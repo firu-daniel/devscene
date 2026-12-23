@@ -1,10 +1,14 @@
 """The rule this file exists to enforce: each function of `host/docs_target_edits.py` changes or
 adds its entry in the `## Survey — task` section and keeps every other byte of the list, gives the
-same text when applied twice, and leaves a list `parse_docs_section` reads.
+same text when applied twice, and leaves a list `parse_docs_section` reads; `with_taken_over` moves
+every target an earlier section left open into the section of the run it is given, losing none and
+leaving none open twice; and `taken_over_slugs` names exactly the targets that were moved, or were
+missed by the review of one that was.
 
 Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` fixes, and every expected text is a literal written from that format, never
-taken from the module's output.
+taken from the module's output. The two literals a takeover is told by are compared with that
+document, a source guard: no behavioural test starts a session that reads it.
 
 Deliberately not covered:
 - Each value `target_entry` refuses in an open entry: `test_docs_target_list.py`'s.
@@ -17,15 +21,32 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.docs_target_edits import (
+    MISSED_REASON,
+    MOVED_CAUSE,
     MissedDocument,
     is_index_step,
     missed_slug,
+    section_text,
+    taken_over_slugs,
     with_index,
     with_missed,
     with_skipped,
+    with_taken_over,
     with_written,
 )
-from devscene_flow_host.records.docs_targets import DocsTarget, parse_docs_section
+from devscene_flow_host.records.docs_targets import (
+    TASK_RUN,
+    DocsSection,
+    DocsTarget,
+    SurveySection,
+    earlier_sections,
+    parse_docs_section,
+    review_round_run,
+)
+
+_INSTRUCTIONS: Final = (
+    Path(__file__).resolve().parents[2] / "plugin/instructions/docs_phase_instructions.md"
+)
 
 _HEAD: Final = """\
 # Documentation targets — feat_x
@@ -335,3 +356,557 @@ def test_a_text_with_no_final_line_break_gains_none(newline: str) -> None:
     assert with_skipped(text, _GUIDE_TARGET, "refused") == expected
     indexed = f"{_HEAD}{_GUIDE}{_INDEX_STEP}".replace("\n", newline).removesuffix(newline)
     assert with_index(text, "docs") == indexed
+
+
+def _taken_over(text: str, run: str = TASK_RUN) -> str:
+    """`with_taken_over`'s result, once what every result must hold is checked."""
+    path = Path("list.md")
+    was_open = {
+        target.slug
+        for section in earlier_sections(text, path, run=run)
+        for target in section.targets
+        if target.mark == " "
+    }
+    result = with_taken_over(text, "docs", run=run)
+    assert with_taken_over(result, "docs", run=run) == result
+    for section in earlier_sections(result, path, run=run):
+        assert all(target.mark != " " for target in section.targets)
+    own = parse_docs_section(result, path, run=run)
+    held = [] if own is None else [target.slug for target in own.targets]
+    assert was_open <= set(held)
+    assert len(held) == len(set(held))
+    return result
+
+
+def test_the_open_entries_of_two_earlier_sections_move_and_the_others_stay() -> None:
+    text = """\
+# Documentation targets — feat_x
+
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [x] `done` · new · docs/done.md
+  - reason: a done page
+  - hints:
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the flags
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: the writer failed
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints:
+- [ ] `export` · new · docs/export.md
+  - reason: a new format
+  - hints: the csv
+
+## Survey — task
+- surveyed: 03
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+
+## Notes
+- [ ] not an entry
+"""
+    expected = """\
+# Documentation targets — feat_x
+
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [x] `done` · new · docs/done.md
+  - reason: a done page
+  - hints:
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the flags
+  - cause: moved to task
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: the writer failed
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [-] `search` · update · docs/search.md
+  - reason: a new query
+  - hints:
+  - cause: moved to task
+- [-] `export` · new · docs/export.md
+  - reason: a new format
+  - hints: the csv
+  - cause: moved to task
+
+## Survey — task
+- surveyed: 03
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the flags
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints:
+- [ ] `export` · new · docs/export.md
+  - reason: a new format
+  - hints: the csv
+
+## Notes
+- [ ] not an entry
+"""
+    assert _taken_over(text) == expected
+
+
+@pytest.mark.parametrize("mark", [" ", "x", "-"])
+def test_a_slug_both_sections_name_keeps_the_new_entry_alone(mark: str) -> None:
+    cause = "  - cause: refused\n" if mark == "-" else ""
+    own = f"""\
+## Survey — task
+- surveyed: 02
+- result: targets
+- [{mark}] `guide` · update · docs/cli/guide.md
+  - reason: a renamed flag
+  - hints:
+{cause}"""
+    text = f"""\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the flags
+
+{own}"""
+    expected = f"""\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the flags
+  - cause: moved to task
+
+{own}"""
+    assert _taken_over(text) == expected
+
+
+def test_a_slug_open_in_two_earlier_sections_is_added_once_as_the_first_has_it() -> None:
+    text = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: the first
+  - hints:
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [ ] `guide` · update · docs/guide.md
+  - reason: the second
+  - hints:
+
+## Survey — task
+- surveyed: 03
+- result: none
+- reason: no product-code changes
+"""
+    expected = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: the first
+  - hints:
+  - cause: moved to task
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [-] `guide` · update · docs/guide.md
+  - reason: the second
+  - hints:
+  - cause: moved to task
+
+## Survey — task
+- surveyed: 03
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: the first
+  - hints:
+"""
+    assert _taken_over(text) == expected
+
+
+def test_an_entry_goes_before_the_index_the_section_holds() -> None:
+    text = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+
+## Survey — task
+- surveyed: 02
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `index` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+"""
+    expected = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+  - cause: moved to task
+
+## Survey — task
+- surveyed: 02
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+- [ ] `index` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+"""
+    assert _taken_over(text) == expected
+
+
+def test_an_index_taken_over_goes_last() -> None:
+    text = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `index` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+
+## Survey — task
+- surveyed: 03
+- result: targets
+- [ ] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+"""
+    expected = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `index` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+  - cause: moved to task
+
+## Survey — user_review round 2
+- surveyed: 02
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+  - cause: moved to task
+
+## Survey — task
+- surveyed: 03
+- result: targets
+- [ ] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+- [ ] `index` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+"""
+    assert _taken_over(text) == expected
+
+
+def test_an_index_under_another_slug_goes_after_the_one_the_section_holds() -> None:
+    earlier = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `contents` · update · docs/INDEX.md
+  - reason: a new area
+  - hints:
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+
+"""
+    result = _taken_over(f"{earlier}{_HEAD}{_INDEX}")
+    assert _marks(result) == [
+        (" ", "guide", "docs/guide.md"),
+        (" ", "index", "docs/INDEX.md"),
+        (" ", "contents", "docs/INDEX.md"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "own",
+    [
+        pytest.param("- result: none\n- reason: no product-code changes\n", id="nothing"),
+        pytest.param("- result: targets\n- [x] `login` · new · docs/login.md\n", id="targets"),
+    ],
+)
+def test_with_nothing_open_before_it_the_text_is_unchanged(own: str) -> None:
+    text = f"""\
+## Survey — user_review round 1
+- surveyed: 01
+- result: none
+- reason: only tests
+
+## Survey — task
+- surveyed: 02
+{own}
+## Survey — user_review round 2
+- surveyed: 03
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+"""
+    assert _taken_over(text) == text
+
+
+def test_an_entry_with_no_reason_is_moved_and_a_cause_it_has_is_not_copied() -> None:
+    text = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+- [ ] `panel` · update · docs/panel.md
+  - cause: left over
+  - hints: the filter
+
+## Survey — task
+- surveyed: 02
+- result: none
+- reason: no product-code changes
+"""
+    expected = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - cause: moved to task
+- [-] `panel` · update · docs/panel.md
+  - cause: moved to task
+  - hints: the filter
+
+## Survey — task
+- surveyed: 02
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+- [ ] `panel` · update · docs/panel.md
+  - hints: the filter
+"""
+    assert _taken_over(text) == expected
+
+
+_BEFORE: Final = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+
+"""
+_BEFORE_MOVED: Final = """\
+## Survey — user_review round 1
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+  - cause: moved to task
+
+"""
+_OWN_NONE: Final = """\
+## Survey — task
+- surveyed: 02
+- result: none
+- reason: no product-code changes
+"""
+_OWN_RECEIVED: Final = """\
+## Survey — task
+- surveyed: 02
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+"""
+
+
+@pytest.mark.parametrize("before", ["\n", "\r\n"])
+@pytest.mark.parametrize("own", ["\n", "\r\n"])
+@pytest.mark.parametrize("final_break", [True, False])
+def test_an_added_line_ends_as_its_sections_heading_does(
+    before: str, own: str, final_break: bool
+) -> None:
+    text = _BEFORE.replace("\n", before) + _OWN_NONE.replace("\n", own)
+    expected = _BEFORE_MOVED.replace("\n", before) + _OWN_RECEIVED.replace("\n", own)
+    if not final_break:
+        text, expected = text.removesuffix(own), expected.removesuffix(own)
+    assert _taken_over(text) == expected
+
+
+def test_a_round_takes_over_from_the_task_section_and_an_earlier_round() -> None:
+    text = """\
+## Survey — task
+- surveyed: 01
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+
+## Survey — user_review round 1
+- surveyed: 02
+- result: targets
+- [ ] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+
+## Survey — user_review round 2
+- surveyed: 03
+- result: none
+- reason: no product-code changes
+"""
+    expected = """\
+## Survey — task
+- surveyed: 01
+- result: targets
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+  - cause: moved to user_review round 2
+
+## Survey — user_review round 1
+- surveyed: 02
+- result: targets
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: moved to user_review round 2
+
+## Survey — user_review round 2
+- surveyed: 03
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints:
+- [ ] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+"""
+    assert _taken_over(text, review_round_run(2)) == expected
+
+
+def test_a_takeover_with_no_section_of_the_run_is_a_value_error() -> None:
+    with pytest.raises(ValueError) as raised:
+        with_taken_over(_BEFORE, "docs")
+    assert str(raised.value) == "the target list has no section '## Survey — task'"
+
+
+def test_the_text_of_a_section_ends_before_the_next_heading_with_no_line_break() -> None:
+    text = f"{_BEFORE}{_OWN_NONE}\n\n## Notes\n"
+    own = "## Survey — task\n- surveyed: 02\n- result: none\n- reason: no product-code changes"
+    assert section_text(text) == own
+    assert section_text(f"{_BEFORE}{_OWN_NONE}") == own
+    assert section_text(text.replace("\n", "\r\n")) == own.replace("\n", "\r\n")
+    assert section_text(text, run=review_round_run(1)) == _BEFORE.removesuffix("\n\n")
+    assert section_text(text, run=review_round_run(2)) is None
+
+
+def _moved(slug: str, cause: str, mark: str = "-") -> SurveySection:
+    target = DocsTarget(
+        mark=mark, slug=slug, action="new", path="docs/a.md", reason="", hints="", cause=cause
+    )
+    return SurveySection(run="user_review round 1", line=0, surveyed="01", targets=(target,))
+
+
+def _own(**reasons: str) -> DocsSection:
+    targets = tuple(_target(slug, f"docs/{slug}.md", reason) for slug, reason in reasons.items())
+    return DocsSection(surveyed="02", targets=targets)
+
+
+_BY: Final = "reported as missed by the review of "
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        pytest.param(_own(guide="a new command", login="a field"), {"guide"}, id="moved"),
+        pytest.param(_own(guide="", search=f"{_BY}guide"), {"guide", "search"}, id="missed"),
+        pytest.param(
+            _own(export=f"{_BY}search", search=f"{_BY}guide", guide=""),
+            {"guide", "search", "export"},
+            id="chain-of-two",
+        ),
+        pytest.param(_own(a=f"{_BY}b", b=f"{_BY}a"), set(), id="name-each-other"),
+        pytest.param(
+            _own(guide=f"{_BY}search", search=f"{_BY}guide"),
+            {"guide", "search"},
+            id="name-each-other-one-moved",
+        ),
+        pytest.param(_own(login="", search=f"{_BY}login"), set(), id="missed-by-another"),
+        pytest.param(_own(guide="", search=f"{_BY}guide too"), {"guide"}, id="reason-not-exact"),
+        pytest.param(_own(search=f"{_BY}guide"), set(), id="reporter-not-in-the-section"),
+    ],
+)
+def test_a_target_taken_over_is_moved_or_missed_by_one_that_was(
+    section: DocsSection, expected: set[str]
+) -> None:
+    earlier = [_moved("other", "refused"), _moved("guide", "moved to task")]
+    assert taken_over_slugs(earlier, section) == expected
+
+
+@pytest.mark.parametrize(
+    "earlier",
+    [
+        pytest.param(_moved("guide", "moved to user_review round 1"), id="another-run"),
+        pytest.param(_moved("guide", "moved to task again"), id="cause-not-exact"),
+        pytest.param(_moved("guide", "moved to task", mark=" "), id="not-skipped"),
+    ],
+)
+def test_a_cause_that_does_not_name_the_run_takes_nothing_over(earlier: SurveySection) -> None:
+    assert taken_over_slugs([earlier], _own(guide="")) == set()
+
+
+def test_a_round_is_told_by_its_own_cause() -> None:
+    earlier = [_moved("guide", "moved to user_review round 2"), _moved("login", "moved to task")]
+    section = _own(guide="", login="")
+    assert taken_over_slugs(earlier, section, run=review_round_run(2)) == {"guide"}
+
+
+def test_the_literals_are_those_of_the_instructions() -> None:
+    document = _INSTRUCTIONS.read_text(encoding="utf-8")
+    assert f"`{MOVED_CAUSE.format(run='<run>')}`" in document
+    assert f"`{MISSED_REASON.format(reporter='<slug>')}`" in document

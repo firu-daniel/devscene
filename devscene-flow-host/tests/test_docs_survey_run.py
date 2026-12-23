@@ -2,10 +2,11 @@
 the `task_docs_survey` row to one of its exits and, when it hands off, names `Dd` as the next entry
 exactly when the ledger still has it open. A target is written, reviewed and committed, and the row
 hands off with `Dd` ticked; so do an empty survey and a survey that fails on every attempt, and none
-of them asks anything. A list only the engine session can continue, a docs phase that is off and an
-agent that answers `phase_disabled` change no ledger. A saved call at `commit` is continued with no
-second survey, and one at `save` with no session at all; a drive stopped at `survey` checks again
-before it surveys, and one paused at `review` reviews the document without writing it again. A drive
+of them asks anything. A committed list with an earlier section that does not parse, a docs phase
+that is off and an agent that answers `phase_disabled` change no ledger. A saved call at `commit` is
+continued with no second survey, and one at `save` with no session at all; a drive stopped at
+`survey` checks again before it surveys, and one paused at `review` reviews the document without
+writing it again. A drive
 that dispatches nothing reads no plugin file, so it builds no `ClaudeExecutor`. A pause names the
 pending node under phase `D`. A refused tick parks at `tick`, and its answer re-runs the tick alone.
 
@@ -276,18 +277,18 @@ def test_a_target_is_written_reviewed_and_committed_and_the_entry_ticked(tmp_pat
     assert row.lines[0] == _HEARTBEAT
 
 
-def test_a_list_after_another_runs_section_leaves_the_entry_open_with_no_session(
+def test_a_list_after_a_section_that_does_not_parse_leaves_the_entry_open_with_no_session(
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path)
-    row.plant_list(
+    planted = (
         "# Documentation targets — feat_x\n\n"
         "## Survey — user_review round 1\n"
-        "- surveyed: 1234567\n"
-        "- result: none\n"
-        "- reason: nothing new\n" + _LIST.removeprefix("# Documentation targets — feat_x\n")
+        "- surveyed: 1234567\n" + _LIST.removeprefix("# Documentation targets — feat_x\n")
     )
+    row.plant_list(planted)
     assert row.drive_without_plugin() == RowOutcome("handed_off", (), "Dd")
+    assert row.target_list() == planted
     assert row.commits() == []
     assert row.ledger() == _OPEN_LEDGER
 

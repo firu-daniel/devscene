@@ -5,7 +5,9 @@ each call, reads no other node's block, and refuses another node, no range and n
 on disk before it returns `targets` or `targets_none`, leaves the list byte-identical on every
 `Failed`, and logs every way the survey gave nothing, a lone surrogate replaced, with one
 observation for `phase_disabled` and `blocker`. Once the section is written it logs each of the
-return's `notes`, and observes only an untrusted-instruction report among them.
+return's `notes`, and observes only an untrusted-instruction report among them. The write that adds
+the section also moves in every target an earlier section left open, and those are logged once,
+before the notes; an earlier section that is malformed is an `agent` failure.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy and the main
 checkout are planted under `tmp_path`. Every expected text is a literal written from the target
@@ -13,6 +15,7 @@ list's format and the task plan, never taken from the output of the code under t
 
 Deliberately not covered:
 - Each value the section builders refuse: `test_docs_target_list.py`'s.
+- Every way an entry moves between sections: `test_docs_target_edits.py`'s.
 - Committing the list: the step's own suite's.
 """
 
@@ -182,8 +185,55 @@ def test_a_section_is_appended_to_the_bytes_already_there(tmp_path: Path) -> Non
     path = tmp_path / _LIST
     path.parent.mkdir(parents=True)
     path.write_bytes(b"# T \xff\r\n")
-    write_section(repo_root=tmp_path, state_dir="state", branch="feat_x", section="## S\n- a")
-    assert path.read_bytes() == b"# T \xff\r\n\n## S\n- a\n"
+    taken_over = write_section(
+        repo_root=tmp_path,
+        state_dir="state",
+        branch="feat_x",
+        docs_root="docs",
+        section="## Survey — task\n- result: none\n- reason: a",
+    )
+    assert taken_over == ()
+    assert path.read_bytes() == (
+        b"# T \xff\r\n\n## Survey \xe2\x80\x94 task\n- result: none\n- reason: a\n"
+    )
+
+
+def test_the_slugs_taken_over_are_given_once_in_file_order(tmp_path: Path) -> None:
+    path = tmp_path / _LIST
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "## Survey — user_review round 1\n"
+        "- result: targets\n"
+        "- [ ] `search` · new · docs/search.md\n"
+        "- [ ] `export` · new · docs/export.md\n"
+        "\n"
+        "## Survey — user_review round 2\n"
+        "- result: targets\n"
+        "- [ ] `search` · update · docs/search.md\n"
+        "- [ ] `alerts` · new · docs/alerts.md\n",
+        encoding="utf-8",
+    )
+    taken_over = write_section(
+        repo_root=tmp_path,
+        state_dir="state",
+        branch="feat_x",
+        docs_root="docs",
+        section="## Survey — task\n- result: none\n- reason: a",
+    )
+    assert taken_over == ("search", "export", "alerts")
+
+
+def test_a_write_with_no_docs_root_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError) as raised:
+        write_section(
+            repo_root=tmp_path,
+            state_dir="state",
+            branch="feat_x",
+            docs_root=None,
+            section=_NONE_SECTION,
+        )
+    assert str(raised.value) == "the target list needs a docs root"
+    assert not (tmp_path / _LIST).exists()
 
 
 # --- the executor -------------------------------------------------------------------------------
@@ -344,6 +394,166 @@ def test_a_list_with_a_title_keeps_it_and_gains_the_section(tmp_path: Path) -> N
     run.plant("# An older title\n")
     run.nothing("only internal names changed")
     assert run.text() == "# An older title\n\n" + _NONE_SECTION
+
+
+_EARLIER: Final = """\
+# Documentation targets — feat_x
+
+## Survey — user_review round 1
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: the writer failed
+"""
+_EARLIER_MOVED: Final = """\
+# Documentation targets — feat_x
+
+## Survey — user_review round 1
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [-] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+  - cause: moved to task
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: the writer failed
+"""
+_TAKEN_OVER: Final = "D: docs targets taken over from an earlier survey: search"
+
+
+def test_an_open_target_moves_into_the_section_and_the_others_stay(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER)
+    expected = f"""\
+{_EARLIER_MOVED}
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+- [ ] `index` · update · docs/INDEX.md
+  - reason: lists every document
+  - hints:
+"""
+    assert run.targets(_GUIDE, _INDEX) == Completed("targets")
+    assert run.text() == expected
+    assert run.lines == [_HEARTBEAT, _TAKEN_OVER]
+    assert run.observations.added == []
+
+
+def test_a_target_both_surveys_name_keeps_the_new_entry(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER)
+    search = {**_GUIDE, "slug": "search", "output_path": "docs/cli/search.md"}
+    expected = f"""\
+{_EARLIER_MOVED}
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [ ] `search` · new · docs/cli/search.md
+  - reason: a new command
+  - hints: the command's flags
+"""
+    assert run.targets(search) == Completed("targets")
+    assert run.text() == expected
+    assert run.lines == [_HEARTBEAT, _TAKEN_OVER]
+
+
+def test_nothing_to_document_with_an_open_target_before_it_becomes_targets(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER)
+    result = run.run(
+        Completed("targets_none"),
+        {"reason": "only internal names changed", "notes": ["docs/old.md looks unused"]},
+    )
+    expected = f"""\
+{_EARLIER_MOVED}
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+"""
+    assert result == Completed("targets_none")
+    assert run.text() == expected
+    assert run.lines == [
+        _HEARTBEAT,
+        "D: the docs survey found nothing to write: only internal names changed",
+        _TAKEN_OVER,
+        "D: docs survey note: docs/old.md looks unused",
+    ]
+
+
+def test_nothing_to_document_with_no_open_target_before_it_stays_none(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER_MOVED)
+    assert run.nothing("only internal names changed") == Completed("targets_none")
+    assert run.text() == f"{_EARLIER_MOVED}\n{_NONE_SECTION}"
+    assert run.lines == [
+        _HEARTBEAT,
+        "D: the docs survey found nothing to write: only internal names changed",
+    ]
+
+
+def test_every_slug_taken_over_is_on_one_line_that_utf_8_can_hold(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.list.parent.mkdir(parents=True)
+    run.list.write_bytes(
+        b"## Survey \xe2\x80\x94 user_review round 1\n"
+        b"- result: targets\n"
+        b"- [ ] `search` \xc2\xb7 new \xc2\xb7 docs/search.md\n"
+        b"- [ ] `a\xffb` \xc2\xb7 new \xc2\xb7 docs/ab.md\n"
+    )
+    run.targets(_GUIDE)
+    assert run.lines == [
+        _HEARTBEAT,
+        "D: docs targets taken over from an earlier survey: search, a?b",
+    ]
+
+
+def test_a_refused_answer_moves_no_target(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER)
+    before = run.list.read_bytes()
+    cause = "the target path '/guide.md' is absolute"
+    assert run.targets({**_GUIDE, "output_path": "/guide.md"}) == Failed("infra", cause)
+    assert run.list.read_bytes() == before
+    assert run.lines == [_HEARTBEAT, f"D: the docs survey failed: {cause}"]
+
+
+@pytest.mark.parametrize("outcome", ["targets", "targets_none"])
+def test_a_malformed_earlier_section_is_an_agent_failure_that_writes_nothing(
+    tmp_path: Path, outcome: str
+) -> None:
+    run = _Run(tmp_path)
+    run.plant(_EARLIER.replace("- result: targets", "- result: some"))
+    before = run.list.read_bytes()
+    cause = (
+        f"the target list was not written: {run.list}: unknown result 'some' under "
+        "'## Survey — user_review round 1'"
+    )
+    answer = {"targets": [_GUIDE], "reason": "only internal names changed"}
+    assert run.run(Completed(outcome), answer) == Failed("agent", cause)
+    assert run.list.read_bytes() == before
+    assert run.lines == [_HEARTBEAT, f"D: the docs survey failed: {cause}"]
 
 
 def test_machine_paths_are_taken_out_of_every_value(tmp_path: Path) -> None:

@@ -15,6 +15,9 @@ skipped entry with no cause, `none` with no reason — is a `RecordError` naming
 problem, and, for a round, always the heading read.
 `parse_docs_section` reads the same section entry by entry: `None` where `parse_docs_targets` is
 `NoDocsTargetList` or `NothingToDocument`, and the same `RecordError` where it raises one.
+`earlier_sections` gives every survey section before the first heading of `run`, in file order, and
+every one of the text when `run` has none. Each is found by its position, so two under one heading
+are both given; a malformed one is the `RecordError` `parse_docs_targets` raises for its run.
 `read_docs_targets` is `parse_docs_targets` over the list at `HEAD`, and `NoDocsTargetList` when
 `HEAD` holds none. `docs_list_text` is the text of the list on disk with its line endings kept,
 `None` when the file is missing and a `RecordError` when it is not UTF-8. `has_survey_section` is
@@ -24,10 +27,12 @@ Every line form read here is written by `plugin/instructions/docs_phase_instruct
 values and decides no wording.
 
 Deliberately not covered:
-- Any section but `run`'s: only `has_survey_section` and `DocsSection.follows_another` see it.
+- A section after `run`'s own: only `has_survey_section` sees it. One before it is read by
+  `earlier_sections` alone.
 - Which run or round is the branch's current one: the caller names it.
 - The `surveyed` line, an entry's `reason` and `hints` lines, and a `cause` under an entry that is
-  not skipped: none is checked; `parse_docs_section` gives each as it stands, `""` when absent.
+  not skipped: none is checked; `parse_docs_section` and `earlier_sections` give each as it stands,
+  `""` when absent.
 - An entry under `result: none`, which is ignored.
 - Why a run has no list: the cause is in the run log only.
 """
@@ -101,10 +106,18 @@ class DocsTarget:
 
 @dataclass(frozen=True)
 class DocsSection:
-    """`follows_another` is true when another run's survey section stands before this one."""
-
     surveyed: str
-    follows_another: bool
+    targets: tuple[DocsTarget, ...]
+
+
+@dataclass(frozen=True)
+class SurveySection:
+    """`line` is the index of the section's heading among the text's lines split at `"\\n"`;
+    `targets` is `()` when the survey found nothing to document."""
+
+    run: str
+    line: int
+    surveyed: str
     targets: tuple[DocsTarget, ...]
 
 
@@ -155,19 +168,50 @@ def parse_docs_section(text: str, path: Path, *, run: str = TASK_RUN) -> DocsSec
     return section if isinstance(section, DocsSection) else None
 
 
+def earlier_sections(text: str, path: Path, *, run: str = TASK_RUN) -> tuple[SurveySection, ...]:
+    lines = _stripped_lines(text)
+    own_heading = f"{SURVEY_HEADING_PREFIX}{run}"
+    end = lines.index(own_heading) if own_heading in lines else len(lines)
+    return tuple(
+        _survey_section(lines, position, path)
+        for position in range(end)
+        if lines[position].startswith(SURVEY_HEADING_PREFIX)
+    )
+
+
 def has_survey_section(text: str) -> bool:
-    return _holds_survey_heading(text.split("\n"))
+    return any(line.startswith(SURVEY_HEADING_PREFIX) for line in text.split("\n"))
 
 
 def _parse(text: str, path: Path, run: str) -> DocsSection | NothingToDocument | NoDocsTargetList:
-    lines = [line.rstrip() for line in text.split("\n")]
+    lines = _stripped_lines(text)
     heading = f"{SURVEY_HEADING_PREFIX}{run}"
     if heading not in lines:
         return NoDocsTargetList()
     position = lines.index(heading)
+    targets = _targets_at(lines, position, path)
+    if isinstance(targets, NothingToDocument):
+        return targets
+    return DocsSection(surveyed=_surveyed_at(lines, position), targets=targets)
+
+
+def _survey_section(lines: list[str], position: int, path: Path) -> SurveySection:
+    targets = _targets_at(lines, position, path)
+    return SurveySection(
+        run=lines[position].removeprefix(SURVEY_HEADING_PREFIX),
+        line=position,
+        surveyed=_surveyed_at(lines, position),
+        targets=() if isinstance(targets, NothingToDocument) else targets,
+    )
+
+
+def _targets_at(
+    lines: list[str], position: int, path: Path
+) -> tuple[DocsTarget, ...] | NothingToDocument:
+    heading = lines[position]
     section = _section_under(lines, position)
     # The task run's messages keep their wording; a round's says which of the sections it means.
-    where = "" if run == TASK_RUN else f", in '{heading}'"
+    where = "" if heading == TASK_SURVEY_HEADING else f", in '{heading}'"
     result = _value(section, RESULT_PREFIX)
     if result is None:
         raise RecordError(f"{path}: no '{RESULT_PREFIX}' line under '{heading}'")
@@ -178,15 +222,15 @@ def _parse(text: str, path: Path, run: str) -> DocsSection | NothingToDocument |
         return NothingToDocument(reason)
     if result != RESULT_TARGETS:
         raise RecordError(f"{path}: unknown result '{result}' under '{heading}'")
-    return DocsSection(
-        surveyed=_value(section, SURVEYED_PREFIX) or "",
-        follows_another=_holds_survey_heading(lines[:position]),
-        targets=_entries(path, section, where),
-    )
+    return _entries(path, section, where)
 
 
-def _holds_survey_heading(lines: list[str]) -> bool:
-    return any(line.startswith(SURVEY_HEADING_PREFIX) for line in lines)
+def _surveyed_at(lines: list[str], position: int) -> str:
+    return _value(_section_under(lines, position), SURVEYED_PREFIX) or ""
+
+
+def _stripped_lines(text: str) -> list[str]:
+    return [line.rstrip() for line in text.split("\n")]
 
 
 def _section_under(lines: list[str], heading: int) -> list[str]:

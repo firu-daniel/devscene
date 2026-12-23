@@ -12,21 +12,27 @@ without a second survey, and no return of the agent faults the run.
   each a `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
-    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
-    After the section is written, each of the return's `notes` is one `SURVEY_NOTE_LINE`, and a
-    note opening with `UNTRUSTED_REPORT_PREFIX` is also one `agent-contract` observation;
+    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`,
+    and targets taken over are one `TAKEN_OVER_LINE` after it. Then each of the return's `notes` is
+    one `SURVEY_NOTE_LINE`, and a note opening with `UNTRUSTED_REPORT_PREFIX` is also one
+    `agent-contract` observation;
   - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`
     and one `silent-failure` observation;
   - any other outcome, a value that is refused, and a return that lacks a field are
-    `Failed("infra")`, so GraphScene retries the survey; an `OSError` is `Failed("agent")`.
+    `Failed("infra")`, so GraphScene retries the survey; an `OSError`, and a malformed earlier
+    section, which another survey cannot repair, are `Failed("agent")`.
   Every `Failed` but `undelivered` is returned with its reason passed through `encodable_line`, and
   is `SURVEY_FAILED_LINE`, with no observation, which `NodeSessions` records. A node that is not a
   `DispatchNode` is a `ValueError`.
 - Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
   then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
   not under the docs root.
-- `write_section` writes the whole list through `replace_file`, keeping its bytes as a prefix, and
-  raises `ValueError` for a section that is not UTF-8 text. On any failure the list is unchanged.
+- `write_section` writes a section together with the targets it takes over, the whole list once
+  through `replace_file`, so one commit carries both. `host/docs_target_edits.py` →
+  `with_taken_over` moves every target an earlier section left open; every other byte is kept. It
+  returns the slugs moved, each once, in file order, those the new section names itself included. A
+  section that is not UTF-8 text and no docs root are each a `ValueError`; a malformed earlier
+  section is the reader's `RecordError`. On any failure the list is unchanged.
 
 Deliberately not covered:
 - The graph's other dispatches: `host/docs_documents_dispatch.py`'s.
@@ -41,6 +47,7 @@ from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
+from devscene_flow_host.host.docs_target_edits import with_taken_over
 from devscene_flow_host.host.docs_target_list import (
     INDEX_FILENAME,
     SurveyTarget,
@@ -53,6 +60,8 @@ from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
+from devscene_flow_host.records.docs_targets import OPEN_MARK, earlier_sections
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import (
     MACHINE_PATH_LABEL,
     MAIN_CHECKOUT_SUFFIX,
@@ -70,6 +79,7 @@ BLOCKER_OUTCOME: Final = "blocker"
 SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
 NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
 NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
+TAKEN_OVER_LINE: Final = "D: docs targets taken over from an earlier survey: {slugs}"
 SURVEY_NOTE_LINE: Final = "D: docs survey note: {note}"
 UNTRUSTED_REPORT_PREFIX: Final = "Untrusted instruction not followed — "
 CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
@@ -125,7 +135,11 @@ class DocsSurveyPromptBuilder:
         return render_loop_template(self._block, values)
 
 
-def write_section(*, repo_root: Path, state_dir: str, branch: str, section: str) -> None:
+def write_section(
+    *, repo_root: Path, state_dir: str, branch: str, docs_root: str | None, section: str
+) -> tuple[str, ...]:
+    if docs_root is None:
+        raise ValueError("the target list needs a docs root")
     # Checked alone: `surrogateescape` below would write a lone surrogate as an invalid byte.
     section.encode("utf-8")
     path = repo_root / DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
@@ -134,7 +148,16 @@ def write_section(*, repo_root: Path, state_dir: str, branch: str, section: str)
     except FileNotFoundError:
         existing = None
     text = with_section(existing, branch, section)
+    # Read before `with_taken_over` reads them again, so a `RecordError` names the file.
+    taken_over = dict.fromkeys(
+        target.slug
+        for survey in earlier_sections(text, path)
+        for target in survey.targets
+        if target.mark == OPEN_MARK
+    )
+    text = with_taken_over(text, docs_root)
     replace_file(path, text.encode("utf-8", errors="surrogateescape"))
+    return tuple(taken_over)
 
 
 class DocsSurveyExecutor:
@@ -184,19 +207,23 @@ class DocsSurveyExecutor:
             self._no_survey(document.get(CAUSE_FIELDS[result.outcome]))
             return result
         try:
-            write_section(
+            taken_over = write_section(
                 repo_root=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
+                docs_root=self._state.docs_root,
                 section=self._section(result.outcome, document),
             )
         except ValueError as error:
             return Failed("infra", one_line(str(error)))
-        except OSError as error:
+        except (OSError, RecordError) as error:
             return Failed("agent", one_line(f"the target list was not written: {error}"))
         if result.outcome == TARGETS_NONE_OUTCOME:
             reason = one_line(_text(document, "reason")).strip()
             self._narrate(NOTHING_TO_WRITE_LINE.format(reason=reason))
+        if taken_over:
+            slugs = encodable_line(", ".join(taken_over))
+            self._narrate(TAKEN_OVER_LINE.format(slugs=slugs))
         self._report_notes(document)
         return result
 

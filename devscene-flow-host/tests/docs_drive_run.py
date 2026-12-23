@@ -8,7 +8,8 @@ main checkout `main`, carrying `fake_launcher.py`'s launcher, whose one round pa
 and the commit wrapper below. The table is the Run gates, docs and statistics rows over the real
 graphs and the real `plugin/`, all read only. The agents are `fake_planning_agent.py`'s: `writer` is
 the `docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer`
-the `docs-reviewer`'s; `writes` and `reviews` build their entries.
+the `docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result`
+the two sessions that read as `undelivered`.
 - `drive` runs `run_engine` in this process. `drive_killed` runs it as a process of its own, this
   file's `main`, and asserts that it died of `SIGKILL`.
 - The wrapper skips a record that does not exist, refuses a document that is no regular file, and
@@ -17,8 +18,14 @@ the `docs-reviewer`'s; `writes` and `reviews` build their entries.
 - `on_commit` gives the nth call of one artifact kind an action: `refuse` stages its paths and exits
   `1`; `stop` writes the run's `STOP` file once the commit landed; `kill` kills the driver with
   `SIGKILL` once the commit landed, before the driver reads an answer.
+- `merge_main` merges a new commit of `main` into the branch.
+- `section_list` is a list of several runs' sections, each a `survey_section`; `moved` is an earlier
+  section's entry once this run took its target over. `since_commands` and `whole_branch_commands`
+  are the two command pairs a docs prompt may carry.
 - `reset_copy` is the stall watchdog's reset, `harness-run-lib.sh` → `hr_run_reset_var`: a tracked
-  file goes back to `HEAD`'s, an untracked one stays.
+  file goes back to `HEAD`'s, an untracked one stays. `fresh_checkout` leaves the run copy as a new
+  checkout of its branch: every untracked and ignored file is gone too, the saved walk and the
+  progress record included.
 
 Deliberately not covered:
 - The real wrapper's refusals, its cut of a long subject and its push: the `cli` suite's.
@@ -62,6 +69,8 @@ STOP: Final = "harness-runs/STOP"
 LIST: Final = "harness-runs/docs_catalog/feat_x_doc_targets.md"
 STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
+ROUND_1: Final = "user_review round 1"
+ROUND_2: Final = "user_review round 2"
 SURVEY_WALK: Final = "harness-runs/.flow_walker_state/task_docs_survey/feat_x.json"
 SHA: Final = "0123456789abcdef0123456789abcdef01234567"
 
@@ -258,6 +267,15 @@ def reviews(
     }
 
 
+def overloaded(files: Mapping[str, str] | None = None) -> dict[str, object]:
+    """`files`, here and below, is what the session left on disk before it ended."""
+    return {"overloaded": True, "writes": dict(files or {})}
+
+
+def no_result(files: Mapping[str, str] | None = None) -> dict[str, object]:
+    return {"no_result": True, "writes": dict(files or {})}
+
+
 def _stop_file(stop: bool) -> dict[str, str]:
     return {STOP: ""} if stop else {}
 
@@ -277,6 +295,43 @@ def target_list(surveyed: str, *entries: tuple[str, str]) -> str:
         f"- surveyed: {surveyed}\n"
         "- result: targets\n" + "".join(f"- [{mark}] {text}" for mark, text in entries)
     )
+
+
+def survey_section(run: str, surveyed: str, *entries: tuple[str, str]) -> str:
+    """`run` is `task`, `ROUND_1` or `ROUND_2`; each entry is as in `target_list`."""
+    return f"## Survey — {run}\n- surveyed: {surveyed}\n- result: targets\n" + "".join(
+        f"- [{mark}] {text}" for mark, text in entries
+    )
+
+
+def nothing_section(surveyed: str, reason: str) -> str:
+    return f"## Survey — task\n- surveyed: {surveyed}\n- result: none\n- reason: {reason}\n"
+
+
+def section_list(*sections: str) -> str:
+    return "\n".join(["# Documentation targets — feat_x\n", *sections])
+
+
+def moved(text: str) -> tuple[str, str]:
+    return "-", f"{text}  - cause: moved to task\n"
+
+
+_EXCLUDED: Final = (
+    "':(top,exclude)harness-runs/*feat_x*' ':(top,exclude)harness-runs/docs_catalog/reviews/*'"
+)
+
+
+def since_commands(since: str, end: str) -> tuple[str, str]:
+    commits = f"{since}..{end} --not main -- {_EXCLUDED}"
+    return (
+        f"git log -c --name-only --no-renames --format= {commits}",
+        f"git log -c -p --format=%h {commits}",
+    )
+
+
+def whole_branch_commands(end: str) -> tuple[str, str]:
+    commits = f"main...{end} -- {_EXCLUDED}"
+    return f"git diff --name-only --no-renames {commits}", f"git diff {commits}"
 
 
 def ledger(*, g: str = "x", dd: str, ds: str) -> str:
@@ -464,6 +519,10 @@ class DocsDriveRun:
     def reset_copy(self) -> None:
         git(self.worktree, "read-tree", "--reset", "-u", "HEAD")
 
+    def fresh_checkout(self) -> None:
+        git(self.worktree, "reset", "-q", "--hard", "HEAD")
+        git(self.worktree, "clean", "-q", "-ffdx")
+
     def leave(self, files: Mapping[str, str]) -> None:
         """Each text at its path in the run copy, uncommitted."""
         for rel, text in files.items():
@@ -472,6 +531,13 @@ class DocsDriveRun:
     def land(self, files: Mapping[str, str], message: str) -> None:
         self.leave(files)
         commit(self.worktree, [self.worktree / rel for rel in files], message)
+
+    def merge_main(self, files: Mapping[str, str], message: str) -> None:
+        """`files` in a new commit of `main`, `message` its subject, and a merge of it."""
+        git(self.worktree, "checkout", "-q", "main")
+        self.land(files, message)
+        git(self.worktree, "checkout", "-q", _BRANCH)
+        git(self.worktree, "merge", "-q", "--no-ff", "--no-edit", "main")
 
     def turn_docs_on(self) -> None:
         commit(self.worktree, [_write(self._config, _config(docs=True))], "turn docs on")

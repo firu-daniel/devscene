@@ -3,8 +3,8 @@ stay equal to `plugin/instructions/docs_phase_instructions.md` → `## What to s
 1. The bullets of `### Paths that need no survey` under *"Every path under:"* are
    `NO_SURVEY_DIRECTORIES`, and those under *"Every file, in any directory, named:"* are
    `NO_SURVEY_FILE_NAMES`, each in order.
-2. The two commands of **The whole-branch pair**, their placeholders filled, are `names_command` and
-   `diff_command` for the same values.
+2. The two commands of **The whole-branch pair**, and those of **The since-last-survey pair**, their
+   placeholders filled, are `names_command` and `diff_command` for the same values.
 
 The checks are a source guard, the last resort `.claude/context/conventions.md` → `## The testing
 bar` permits: no behavioural test starts a session that reads the instructions. Each check takes the
@@ -14,8 +14,7 @@ here.
 
 Deliberately not covered:
 - What the list does: `tests/test_docs_survey.py`.
-- What the commands do: `tests/test_survey_range.py`.
-- The since-last-survey pair, which `records/survey_range.py` does not build.
+- What the commands do, and which pair a `since` gives: `tests/test_survey_range.py`.
 """
 
 import os
@@ -35,6 +34,7 @@ _LIST_HEADING = "### Paths that need no survey"
 _DIRECTORIES_LEAD = "Every path under:"
 _FILE_NAMES_LEAD = "Every file, in any directory, named:"
 _PAIR_LEAD = "- **The whole-branch pair**"
+_SINCE_PAIR_LEAD = "- **The since-last-survey pair**"
 _BULLET = re.compile(r"- `([^`]+)`")
 
 
@@ -76,14 +76,14 @@ def _list_mismatches(document: Path) -> list[str]:
     return mismatches
 
 
-def _stated_pair(document: Path) -> list[str]:
-    """The `git` lines of the first fenced block after the pair's lead."""
+def _stated_pair(document: Path, lead: str) -> list[str]:
+    """The `git` lines of the first fenced block after `lead`."""
     commands: list[str] = []
     after_lead = in_fence = False
     for line in document.read_text(encoding="utf-8").splitlines():
         text = line.strip()
         if not after_lead:
-            after_lead = line.startswith(_PAIR_LEAD)
+            after_lead = line.startswith(lead)
         elif text.startswith("```"):
             if in_fence:
                 break
@@ -95,25 +95,30 @@ def _stated_pair(document: Path) -> list[str]:
     return commands
 
 
-def _pair_mismatch(document: Path, built: SurveyRange) -> str | None:
+def _pair_mismatch(document: Path, built: SurveyRange, since: str | None = None) -> str | None:
+    """`since` is the commit `built` was read since; without one the whole-branch pair is held."""
     values = {
         "<state_dir>": "harness-runs",
         "<branch>": "feat_x",
         "<default_branch>": "dev",
         "<end>": built.surveyed,
     }
-    stated = _stated_pair(document)
+    lead, pair = _PAIR_LEAD, "whole-branch"
+    if since is not None:
+        lead, pair = _SINCE_PAIR_LEAD, "since-last-survey"
+        values["<base>"] = since
+    stated = _stated_pair(document, lead)
     if not stated:
-        return "the whole-branch pair states no command"
+        return f"the {pair} pair states no command"
     for token, value in values.items():
         stated = [command.replace(token, value) for command in stated]
     held = [built.names_command, built.diff_command]
     if stated == held:
         return None
-    return f"the whole-branch pair states {stated}; the host builds {held}"
+    return f"the {pair} pair states {stated}; the host builds {held}"
 
 
-def _built(root: Path) -> SurveyRange:
+def _built(root: Path, *, since: str | None = None) -> SurveyRange:
     """The range of a planted repository whose `origin/dev` is its one commit."""
     root.mkdir()
     git(root, "init", "-q", "-b", "dev")
@@ -126,7 +131,7 @@ def _built(root: Path) -> SurveyRange:
         default_branch="dev",
         phases=MappingProxyType({}),
     )
-    return read_survey_range(root, config, "feat_x")
+    return read_survey_range(root, config, "feat_x", since=since)
 
 
 def _planted(root: Path, old: str, new: str) -> Path:
@@ -235,4 +240,37 @@ def test_a_pair_with_no_command_is_reported(tmp_path: Path) -> None:
 
     assert _pair_mismatch(planted, _built(tmp_path / "repo")) == (
         "the whole-branch pair states no command"
+    )
+
+
+def test_the_commands_are_the_instructions_since_last_survey_pair(tmp_path: Path) -> None:
+    built = _built(tmp_path / "repo", since="HEAD")
+    mismatch = _pair_mismatch(_DOCUMENT, built, since=built.surveyed)
+    assert mismatch is None, mismatch
+
+
+def test_a_changed_since_last_survey_command_is_reported(tmp_path: Path) -> None:
+    built = _built(tmp_path / "repo", since="HEAD")
+    planted = _planted(tmp_path, "git log -c -p --format=%h ", "git log -p --format=%h ")
+    end = built.surveyed
+    excluded = (
+        "':(top,exclude)harness-runs/*feat_x*' ':(top,exclude)harness-runs/docs_catalog/reviews/*'"
+    )
+    names = (
+        f"git log -c --name-only --no-renames --format= {end}..{end} --not origin/dev -- {excluded}"
+    )
+    stated = [names, f"git log -p --format=%h {end}..{end} --not origin/dev -- {excluded}"]
+    held = [names, f"git log -c -p --format=%h {end}..{end} --not origin/dev -- {excluded}"]
+
+    assert _pair_mismatch(planted, built, since=end) == (
+        f"the since-last-survey pair states {stated}; the host builds {held}"
+    )
+
+
+def test_a_since_last_survey_pair_with_no_command_is_reported(tmp_path: Path) -> None:
+    built = _built(tmp_path / "repo", since="HEAD")
+    planted = _planted(tmp_path, _SINCE_PAIR_LEAD, "- **The pair**")
+
+    assert _pair_mismatch(planted, built, since=built.surveyed) == (
+        "the since-last-survey pair states no command"
     )

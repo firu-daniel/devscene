@@ -1,8 +1,10 @@
 """The rule this file exists to enforce: `read_survey_range` reads the branch's changed paths from
 the merge base with `origin/<default>`, or with `<default>` when git does not know the first, up to
-`HEAD` or the commit `end` names, the branch's own run artifacts left out and no name quoted. A
-refused git call, neither base existing and an `end` that names no commit raise `RecordError` with a
-one-line message.
+`HEAD` or the commit `end` names, the branch's own run artifacts left out and no name quoted. Given
+a `since` in the history of that end, it reads only what the branch's own commits after `since`
+changed, each path once; any other `since` gives the whole-branch range and no error. A refused git
+call, neither base existing and an `end` that names no commit raise `RecordError` with a one-line
+message.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -16,6 +18,7 @@ Deliberately not covered:
 
 import os
 from pathlib import Path
+from subprocess import CalledProcessError
 from types import MappingProxyType
 from typing import Final
 
@@ -167,3 +170,129 @@ def test_a_non_ascii_file_name_is_read_as_it_is(tmp_path: Path) -> None:
     _repo(tmp_path)
     _commit(tmp_path, "docs/żółw.md")
     assert _names(tmp_path) == ("docs/żółw.md",)
+
+
+def _id(root: Path) -> str:
+    return git(root, "rev-parse", "HEAD").strip()
+
+
+def _change(root: Path, name: str, text: str) -> None:
+    (root / name).write_text(text, encoding="utf-8")
+    commit(root, [root / name], "x")
+
+
+def test_since_a_commit_only_later_changes_are_named_each_once(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "src/before.py")
+    since = _id(tmp_path)
+    _change(tmp_path, "src/app.py", "one\n")
+    _commit(tmp_path, "src/after.py")
+    _change(tmp_path, "src/app.py", "two\n")
+    end = _id(tmp_path)
+    _commit(tmp_path, "src/later.py")
+    excluded = "':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x", end=end, since=since) == SurveyRange(
+        surveyed=end,
+        names=("src/app.py", "src/after.py"),
+        names_command=(
+            f"git log -c --name-only --no-renames --format= {since}..{end} --not origin/dev"
+            f" -- {excluded}"
+        ),
+        diff_command=f"git log -c -p --format=%h {since}..{end} --not origin/dev -- {excluded}",
+    )
+
+
+def test_a_file_only_a_merge_of_the_default_branch_brought_is_not_named(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    since = _id(tmp_path)
+    _commit(tmp_path, "src/mine.py")
+    git(tmp_path, "checkout", "-q", "dev")
+    _commit(tmp_path, "src/theirs.py")
+    git(tmp_path, "update-ref", "refs/remotes/origin/dev", "dev")
+    git(tmp_path, "checkout", "-q", "feat_x")
+    git(tmp_path, "merge", "-q", "--no-edit", "dev")
+    found = read_survey_range(tmp_path, _CONFIG, "feat_x", since=since)
+    assert found.names == ("src/mine.py",)
+
+
+def test_a_conflict_resolved_by_hand_names_the_resolved_file(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _change(tmp_path, "src/app.py", "mine\n")
+    since = _id(tmp_path)
+    git(tmp_path, "checkout", "-q", "dev")
+    _change(tmp_path, "src/app.py", "theirs\n")
+    _commit(tmp_path, "src/theirs.py")
+    git(tmp_path, "update-ref", "refs/remotes/origin/dev", "dev")
+    git(tmp_path, "checkout", "-q", "feat_x")
+    with pytest.raises(CalledProcessError):
+        git(tmp_path, "merge", "-q", "--no-edit", "dev")
+    _change(tmp_path, "src/app.py", "both\n")
+    assert len(git(tmp_path, "rev-list", "--parents", "-n", "1", "HEAD").split()) == 3
+    found = read_survey_range(tmp_path, _CONFIG, "feat_x", since=since)
+    assert found.names == ("src/app.py",)
+
+
+def test_nothing_changed_since_names_nothing(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "src/mine.py")
+    since = _id(tmp_path)
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x", since=since).names == ()
+
+
+@pytest.mark.parametrize(
+    "since",
+    [
+        pytest.param(None, id="none"),
+        pytest.param("", id="empty"),
+        pytest.param("0123456789abcdef0123456789abcdef01234567", id="unknown"),
+        pytest.param("--all", id="option"),
+        pytest.param("^HEAD", id="negated"),
+        pytest.param("rewritten", id="not-an-ancestor"),
+    ],
+)
+def test_any_other_since_gives_the_whole_branch_range(tmp_path: Path, since: str | None) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "src/dropped.py")
+    git(tmp_path, "tag", "rewritten")
+    git(tmp_path, "reset", "-q", "--hard", "dev")
+    _commit(tmp_path, "src/first.py")
+    _commit(tmp_path, "src/second.py")
+    head = _id(tmp_path)
+    if since == "rewritten":
+        since = git(tmp_path, "rev-parse", "rewritten").strip()
+    excluded = "':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x", since=since) == SurveyRange(
+        surveyed=head,
+        names=("src/first.py", "src/second.py"),
+        names_command=f"git diff --name-only --no-renames origin/dev...{head} -- {excluded}",
+        diff_command=f"git diff origin/dev...{head} -- {excluded}",
+    )
+
+
+def test_since_a_commit_run_artifacts_are_left_out_and_no_name_is_quoted(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    since = _id(tmp_path)
+    _commit(
+        tmp_path,
+        "docs/żółw.md",
+        "state/docs_catalog/reviews/guide/review_0.md",
+        "state/flow_progress/feat_x_progress.md",
+        "state/lessons.md",
+    )
+    found = read_survey_range(tmp_path, _CONFIG, "feat_x", since=since)
+    assert found.names == ("docs/żółw.md", "state/lessons.md")
+
+
+def test_since_a_commit_without_the_remote_ref_the_local_branch_is_the_base(
+    tmp_path: Path,
+) -> None:
+    _repo(tmp_path, remote=False)
+    since = _id(tmp_path)
+    _commit(tmp_path, "src/new.py")
+    head = _id(tmp_path)
+    found = read_survey_range(tmp_path, _CONFIG, "feat_x", since=since)
+    assert found.names == ("src/new.py",)
+    assert found.names_command.startswith(
+        f"git log -c --name-only --no-renames --format= {since}..{head} --not dev -- "
+    )
+    assert found.diff_command.startswith(f"git log -c -p --format=%h {since}..{head} --not dev -- ")

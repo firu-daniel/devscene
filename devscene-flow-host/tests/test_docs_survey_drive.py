@@ -5,7 +5,8 @@ list. A branch that changed only listed paths is never surveyed. A survey that i
 attempt and a refused list commit each leave their cause in the log and `Dd` ticked in a commit of
 its own, with no question asked. A drive that ended before the list was committed is resumed to one
 committed section: with no second survey while the list is on disk, with one when it is gone. A
-list that holds another run's section alone, or before this run's, is handed off at `Dd` untouched.
+committed list whose earlier section does not parse, alone or before this run's, is handed off at
+`Dd` untouched.
 A docs phase that is off starts no survey and never ticks an open `Dd`.
 
 The planted run, its commit wrapper and its agents are `docs_drive_run.py`'s. Every expected value
@@ -353,40 +354,31 @@ def test_a_list_lost_before_its_commit_is_surveyed_again_and_committed_once(
     ]
 
 
-# --- another run's section ----------------------------------------------------------------------
+# --- an earlier section that does not parse -----------------------------------------------------
 
-_OTHER_SECTION: Final = (
+_BROKEN_LIST: Final = (
+    "# Documentation targets — feat_x\n\n"
     "## Survey — user_review round 1\n"
     "- surveyed: 1111111111111111111111111111111111111111\n"
-    "- result: targets\n"
-    f"- [x] {SETUP}"
 )
-_OTHER_LIST: Final = f"# Documentation targets — feat_x\n\n{_OTHER_SECTION}"
 
 
 @pytest.mark.parametrize(
-    ("text", "line"),
+    "text",
     [
+        pytest.param(_BROKEN_LIST, id="alone"),
         pytest.param(
-            _OTHER_LIST,
-            "[docs-drive] D: no docs survey: the target list holds another run's section only; "
-            "the engine session surveys what changed since",
-            id="another-runs-section-only",
-        ),
-        pytest.param(
-            f"{_OTHER_LIST}\n"
+            f"{_BROKEN_LIST}\n"
             "## Survey — task\n"
             "- surveyed: 2222222222222222222222222222222222222222\n"
             "- result: targets\n"
             f"- [ ] {GUIDE}",
-            "[docs-drive] D: no documents written: the target list holds another run's section "
-            "before this run's; the engine session continues the list",
-            id="another-runs-section-first",
+            id="before-this-runs",
         ),
     ],
 )
 def test_a_list_the_engine_session_continues_is_handed_off_at_dd_untouched(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str, line: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, text: str
 ) -> None:
     run = DocsDriveRun(tmp_path, monkeypatch, writer=[_SURVEYS, *_WRITES], reviewer=_REVIEWS)
     run.land({LIST: text}, "plant the list")
@@ -399,7 +391,13 @@ def test_a_list_the_engine_session_continues_is_handed_off_at_dd_untouched(
     assert run.committed(LEDGER) == ledger(dd=" ", ds=" ")
     assert not (run.worktree / STATISTICS).exists()
     assert run.questions() == []
-    assert run.lines == [*GATES_LINES, GATES_RESOLVED, line, HANDS_OFF_DD]
+    assert run.lines == [
+        *GATES_LINES,
+        GATES_RESOLVED,
+        "[docs-drive] D: the committed docs target list does not parse: "
+        f"{run.worktree / LIST}: no '- result:' line under '## Survey — user_review round 1'",
+        HANDS_OFF_DD,
+    ]
 
 
 # --- the docs phase off -------------------------------------------------------------------------
