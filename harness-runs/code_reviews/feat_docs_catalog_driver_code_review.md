@@ -16,7 +16,7 @@ The resume and commit rules hold on reading: a tick no commit holds is opened be
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Keep an entry's other text out of the `existing:` paths _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Keep an entry's other text out of the `existing:` paths _(layer: devscene-flow-host)_
 
 ---
 

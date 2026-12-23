@@ -76,3 +76,7 @@ What the agent then does was read, not run: `plugin/agents/docs-writer.md` → `
    Run that file alone: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_checklist.py`.
 
 The code of steps 1 and 2 was run in a probe, `bash scripts/scratch-run.sh harness-runs/scratch/<file>.py`, over every shape in step 4, the plain, wrapped and merged shapes the suite already holds, and an absolute and a `..` path: each gave the expected names. The suite itself was not run.
+
+**Deviations from plan:**
+
+- Step 3's docstring clause *"so no other text of the entry is ever returned as a path"* was not written, because the code of steps 1 and 2 does not hold it: text with no `;` before it on a path's own line (`existing: a/ONE.md, screen: b`), and the first line after an empty `existing:`, still become part of a path. The docstring says instead that any other text on a path's own line is read as part of that path.

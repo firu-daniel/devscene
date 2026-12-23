@@ -278,6 +278,12 @@ def test_a_malformed_entry_is_refused_and_hides_no_other(text: str, cause: str) 
             "stores: app ;\r\n    existing: a/ONE.md +\r\n    TWO.md ;\r\n    screen: b",
             ("docs/a/ONE.md", "docs/a/TWO.md"),
         ),
+        ("existing: a/ONE.md (refresh)\n    screen: b + c", ("docs/a/ONE.md",)),
+        ("existing: a/ONE.md\r\n    screen: b", ("docs/a/ONE.md",)),
+        ("existing: a/ONE.md (refresh); screen: b", ("docs/a/ONE.md",)),
+        ("existing: a/ONE.md; screen: b", ("docs/a/ONE.md",)),
+        ("existing: a/ONE.md (refresh; keep the table) ; screen: b", ("docs/a/ONE.md",)),
+        ("existing: a/ONE.md (refresh) + b/TWO.md (merge)", ("docs/a/ONE.md", "docs/b/TWO.md")),
     ],
 )
 def test_the_existing_token_is_read_as_repo_relative_paths(

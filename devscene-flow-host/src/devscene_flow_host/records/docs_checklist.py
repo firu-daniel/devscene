@@ -13,13 +13,16 @@ The entry's fields have no bash reader; their shape is
 (parse contract)`. `catalog_entry` reads them: the box line is `` `<slug>` · <type> · <path> `` with
 a type of `DOC_TYPES`, `title:` opens a line before the `entry:` line, and the entry is everything
 after `entry:`. Anything else is a `RecordError`. `existing_documents` reads the entry's `existing:`
-token, whose paths are relative to `docs.root`, as repo-relative paths.
+token, whose paths are relative to `docs.root`, as repo-relative paths. The token ends at a `;` with
+a blank or the end after it, or at a line break with no `+` beside it, and a `(…)` note after a path
+is dropped. Any other text on a path's own line is read as part of that path.
 
 It returns values and decides nothing about which entry comes next.
 
 Deliberately not covered:
-- Whether an entry's path is under `docs.root`, and whether an existing document exists: the
-  caller's.
+- Whether an entry's path is under `docs.root`: the caller's.
+- Whether an existing document exists: the writer's, which returns a `blocker` for a file it cannot
+  read.
 - A heading or prose between two entries, which belongs to the block before it.
 - The final entry being the `INDEX`: the caller's.
 """
@@ -40,9 +43,12 @@ ENTRY_PREFIX: Final = "entry:"
 # The blanks are bash's `[[:space:]]`, less the newline that ends the line.
 _BOX: Final = re.compile(r"[ \t\v\f\r]*- \[(?P<mark>[ x])\] (?P<content>.*)")
 _HEAD: Final = re.compile(r"`(?P<slug>[^`]+)` · (?P<type>.*?) · (?P<path>\S.*)")
-# A `;` or `+` separates when it has a blank on both sides, so a wrapped line separates too.
-_EXISTING: Final = re.compile(r"(?<!\S)existing:(?P<value>.*?)(?=\s;(?:\s|$)|$)", re.DOTALL)
-_CLOSING_NOTE: Final = re.compile(r"\([^()]*\)$")
+# A `;` ends the token when a blank or the end follows it, unless it is inside a `(…)` note.
+_EXISTING: Final = re.compile(
+    r"(?<!\S)existing:(?P<value>(?:\([^()]*\)|[^;(]|\((?![^()]*\))|;(?=\S))*)"
+)
+_NOTE: Final = re.compile(r"\s\([^()]*\)(?=\s|$)")
+# A blank may be a line break, so a merge list may wrap at its `+`.
 _JOIN: Final = re.compile(r"\s\+\s")
 
 
@@ -131,9 +137,15 @@ def existing_documents(entry: CatalogEntry, docs_root: str) -> tuple[str, ...]:
     token = _EXISTING.search(entry.entry)
     if token is None:
         return ()
-    names = _JOIN.split(_CLOSING_NOTE.sub("", token["value"].strip()))
+    names: list[str] = []
+    for part in _JOIN.split(_NOTE.sub("", token["value"])):
+        lines = part.strip().splitlines()
+        names.extend(line.strip() for line in lines[:1])
+        # A line break with no `+` beside it ends the list: what follows is no path.
+        if len(lines) > 1:
+            break
     documents: list[PurePosixPath] = []
-    for name in filter(None, (name.strip() for name in names)):
+    for name in filter(None, names):
         relative = PurePosixPath(name)
         if relative.is_absolute():
             raise RecordError(_refused_document(entry, name, "is an absolute path"))
