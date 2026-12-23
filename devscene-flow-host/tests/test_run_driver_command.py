@@ -13,7 +13,9 @@ once, last, on a hand-off, a kill switch and a fault alike, and is declared as t
 `[project.scripts]` names. A finished `user_review` round runs its configured end-of-run
 check after the hand-off line, narrated under `[checks-drive] `, and still answers `next: done`;
 with no check configured it logs no such line. Its observations file carries no
-`# Task run (Phase D)` label, which a task run's ends with.
+`# Task run (Phase D)` label, which a task run's ends with. A `docs` drive answers
+`next: checklist`, writes no observations file and no ledger, commits nothing and runs no configured
+end-of-run check; its missing checklist is a fault naming the file, on stderr and in the run log.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
 printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
@@ -88,6 +90,7 @@ _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
+_CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
 _OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 _OBSERVATIONS_CALL: Final = "commit-on-branch.sh --artifact observations --push"
 _OLD: Final = "sha256:" + "0" * 64
@@ -246,11 +249,11 @@ _FULL_FLAGS: Final = [
         (["--engine", "", *_FULL_FLAGS[2:], "--", "claude"], "--engine needs a non-empty value"),
         (
             ["--engine", "review", *_FULL_FLAGS[2:], "--", "claude"],
-            "unknown engine 'review' (known: task, user_review)",
+            "unknown engine 'review' (known: task, user_review, docs)",
         ),
         (
             [*_FULL_FLAGS, "--engine", "bogus", "--", "claude"],
-            "unknown engine 'bogus' (known: task, user_review)",
+            "unknown engine 'bogus' (known: task, user_review, docs)",
         ),
         (["--bogus", "x", *_FULL_FLAGS, "--", "claude"], "unknown flag '--bogus'"),
         (
@@ -402,11 +405,8 @@ def _round_argv(root: Path, log: Path) -> list[str]:
     return argv
 
 
-def test_a_finished_round_runs_its_end_of_run_check_and_hands_off_done_with_no_closing_label(
-    tmp_path: Path,
-) -> None:
-    root = _plant_finished_round(tmp_path)
-    ran = tmp_path / "check-ran"
+def _configure_end_of_run_check(root: Path, ran: Path) -> None:
+    """One configured check, whose scripts create `ran` when either runs."""
     for name in ("check.sh", "fix.sh"):
         script = root / "bin" / name
         script.write_text(f'#!/usr/bin/env bash\ntouch "{ran}"\n', encoding="utf-8")
@@ -414,6 +414,14 @@ def test_a_finished_round_runs_its_end_of_run_check_and_hands_off_done_with_no_c
     config = json.loads((root / "devscene.config.json").read_text(encoding="utf-8"))
     config["endOfRunChecks"] = [{"name": "c", "check": "bin/check.sh", "fix": "bin/fix.sh"}]
     (root / "devscene.config.json").write_text(json.dumps(config), encoding="utf-8")
+
+
+def test_a_finished_round_runs_its_end_of_run_check_and_hands_off_done_with_no_closing_label(
+    tmp_path: Path,
+) -> None:
+    root = _plant_finished_round(tmp_path)
+    ran = tmp_path / "check-ran"
+    _configure_end_of_run_check(root, ran)
     log = tmp_path / "run.log"
 
     assert _main(_round_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
@@ -439,6 +447,54 @@ def test_a_task_runs_observations_end_with_the_closing_label(tmp_path: Path) -> 
     _plant_repo(root, p1="x", p2="-", p3="x")
     assert _main(_argv(root, tmp_path / "run.log"))[0] == 0
     assert (root / _OBSERVATIONS).read_text(encoding="utf-8").endswith("\n\n" + _LABEL)
+
+
+def _plant_docs_run(tmp_path: Path, *, checklist: bool) -> Path:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    (root / _LEDGER).unlink()
+    if checklist:
+        path = root / _CHECKLIST
+        path.parent.mkdir()
+        path.write_text("- [x] A document\n- [ ] Another document\n", encoding="utf-8")
+        commit(root, [path], "fixture: the checklist")
+    return root
+
+
+def _docs_argv(root: Path, log: Path) -> list[str]:
+    argv = _argv(root, log)
+    argv[argv.index("--engine") + 1] = "docs"
+    return argv
+
+
+def test_a_docs_run_hands_off_at_the_checklist_writing_no_record_and_running_no_check(
+    tmp_path: Path,
+) -> None:
+    root = _plant_docs_run(tmp_path, checklist=True)
+    ran = tmp_path / "check-ran"
+    _configure_end_of_run_check(root, ran)
+    log = tmp_path / "run.log"
+
+    assert _main(_docs_argv(root, log)) == (0, "consumed:\nnext: checklist\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        _SETUP_PASSED,
+        "[run-drive] hand-off: next checklist",
+    ]
+    assert not (root / _OBSERVATIONS).exists()
+    assert not (root / _LEDGER).exists()
+    assert not ran.exists()
+    assert drive_record(_records(root)) == []
+
+
+def test_a_docs_run_with_no_checklist_is_a_fault_naming_the_file(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path, checklist=False)
+    log = tmp_path / "run.log"
+    cause = "no docs checklist at state/docs_catalog/feat_x_docs.md"
+
+    assert _main(_docs_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
+    assert log.read_text(encoding="utf-8").splitlines()[-1] == "[run-drive] " + cause
+    assert not (root / _OBSERVATIONS).exists()
+    assert drive_record(_records(root)) == []
 
 
 def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> None:

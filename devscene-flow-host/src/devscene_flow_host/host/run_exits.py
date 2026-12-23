@@ -101,6 +101,7 @@ from devscene_flow_host.records.branch_artifacts import (
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.ledger import (
+    DOCS_ENGINE,
     DONE_VALUE,
     SKIPPED_VALUE,
     TASK_ENGINE,
@@ -133,6 +134,7 @@ REENTRY_COMMANDS: Final[Mapping[str, str]] = MappingProxyType(
     {
         TASK_ENGINE: "/devscene:branch-start-plan-autonomous",
         USER_REVIEW_ENGINE: "/devscene:branch-start-user-review-fix-autonomous",
+        DOCS_ENGINE: "/devscene:branch-start-docs-autonomous",
     }
 )
 PARTIAL_ARTIFACT: Final = "plan-round-partial"

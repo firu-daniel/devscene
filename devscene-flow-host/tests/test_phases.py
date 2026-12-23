@@ -15,7 +15,8 @@ the round's observations row, owning `R5o` alone, the round's clarification-dige
 `R5c` alone, then the round's completion row, owning `R5` alone, so `R0` and `R4` have no row.
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup` and the user-review engine's `user_review_setup`, and a setup row's
-graph file is listed ahead of the table's when the two are joined.
+graph file is listed ahead of the table's when the two are joined. The `docs` engine comes last,
+with an empty phase table and the one setup row `docs_catalog_setup`.
 
 Every path and entry is planted literally; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -108,8 +109,19 @@ def test_the_task_engines_setup_row_is_task_setup() -> None:
     assert SETUP_TABLES["task"] == (Phase("task_setup", (), "[setup-drive] "),)
 
 
+def test_the_engines_are_task_user_review_and_docs_in_order() -> None:
+    assert ENGINES == ("task", "user_review", "docs")
+
+
+def test_the_docs_engine_has_one_setup_row_and_no_phase_row() -> None:
+    assert PHASE_TABLES["docs"] == ()
+    assert SETUP_TABLES["docs"] == (Phase("docs_catalog_setup", (), "[setup-drive] "),)
+    assert table_graph_files(_FLOWS, SETUP_TABLES["docs"] + PHASE_TABLES["docs"]) == (
+        ("docs_catalog_setup", Path("/repo/scripts/flows/docs_catalog_setup.graph.json")),
+    )
+
+
 def test_the_user_review_engine_has_one_setup_row_then_its_nine_rows_in_order() -> None:
-    assert ENGINES == ("task", "user_review")
     assert PHASE_TABLES["user_review"] == (
         Phase("user_review_fix_planning", ("R1", "R2"), "[fixplan-drive] "),
         Phase("user_review_fixes", ("R3",), "[fixes-drive] "),
@@ -211,7 +223,7 @@ def test_the_setup_tables_hold_the_phase_tables_engines() -> None:
 
 
 def test_the_setup_flows_are_every_setup_rows_flow() -> None:
-    assert SETUP_FLOWS == frozenset({"task_setup", "user_review_setup"})
+    assert SETUP_FLOWS == frozenset({"task_setup", "user_review_setup", "docs_catalog_setup"})
 
 
 def test_setup_then_table_lists_the_setup_graph_first() -> None:

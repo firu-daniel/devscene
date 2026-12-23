@@ -10,6 +10,10 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 - `check_review_file` answers `Completed(PRESENT_OUTCOME)` when `records/review_rounds.py` →
   `active_review_round` finds a round in the worktree, else
   `Completed(MISSING_OUTCOME, <review_path>)`. It has no effect.
+- `check_docs_checklist` is `plugin/commands/branch-start-docs-autonomous.md` → step 4's "Confirm
+  the checklist exists", the source of `DOCS_CHECKLIST`. It answers `Completed(PRESENT_OUTCOME)`
+  when the checklist is a regular file in the worktree, else
+  `Completed(MISSING_OUTCOME, <its repo-relative path>)`. It has no effect.
 - `write_ledger` for the `task` engine answers `Completed(PRESENT_OUTCOME)` when
   `records/ledger.py` → `ledger_path` exists, reading nothing else and computing no digest.
   Otherwise an empty `graph_files` is a `RecordError`; else it calls `host/ledger_creation.py` →
@@ -39,8 +43,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `LookupError`; any other exception propagates.
 
 Deliberately not covered:
-- The park a `missing` or a `modified` leads to, and the screen's reviewer dispatch and parks:
-  `host/setup_run.py`'s.
+- The park or fault a `missing` or a `modified` leads to, and the screen's reviewer dispatch and
+  parks: `host/setup_run.py`'s.
 - The graph nodes routing `write_ledger` and `commit_ledger`, and the drive passing `graph_files`
   and `remote_skipped` in.
 - The ledger commit's push, which is not this node's: it is the drive-start publish of the `task`
@@ -88,6 +92,8 @@ from devscene_flow_host.records.run_reports import run_reports_path
 
 CHECK_TASK_PROMPT: Final = "check_task_prompt"
 CHECK_REVIEW_FILE: Final = "check_review_file"
+CHECK_DOCS_CHECKLIST: Final = "check_docs_checklist"
+DOCS_CHECKLIST: Final = "{state_dir}/docs_catalog/{branch}_docs.md"
 WRITE_LEDGER: Final = "write_ledger"
 COMMIT_LEDGER: Final = "commit_ledger"
 CHECK_TREE: Final = "check_tree"
@@ -102,6 +108,7 @@ SETUP_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         CHECK_TASK_PROMPT: PRESENT_OUTCOME,
         CHECK_REVIEW_FILE: PRESENT_OUTCOME,
+        CHECK_DOCS_CHECKLIST: PRESENT_OUTCOME,
         WRITE_LEDGER: WRITTEN_OUTCOME,
         COMMIT_LEDGER: COMMITTED_OUTCOME,
         CHECK_TREE: UNMODIFIED_OUTCOME,
@@ -168,6 +175,8 @@ class SetupFunctions:
                 return Failed("agent", str(error))
         if call.function == CHECK_REVIEW_FILE:
             return self._check_review_file()
+        if call.function == CHECK_DOCS_CHECKLIST:
+            return self._check_docs_checklist()
         path = task_prompt_path(self._repo_root, self._state_dir, self._branch)
         if path.is_file():
             return Completed(PRESENT_OUTCOME)
@@ -177,6 +186,12 @@ class SetupFunctions:
         if active_review_round(self._repo_root, self._state_dir, self._branch) is None:
             return Completed(MISSING_OUTCOME, review_path(self._state_dir, self._branch))
         return Completed(PRESENT_OUTCOME)
+
+    def _check_docs_checklist(self) -> NodeResult:
+        checklist = DOCS_CHECKLIST.format(state_dir=self._state_dir, branch=self._branch)
+        if (self._repo_root / checklist).is_file():
+            return Completed(PRESENT_OUTCOME)
+        return Completed(MISSING_OUTCOME, checklist)
 
     async def _write_ledger(self) -> NodeResult:
         if self._engine == USER_REVIEW_ENGINE:

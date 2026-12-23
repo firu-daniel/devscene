@@ -50,6 +50,8 @@ RUN_MODE_HEADING: Final = "## Run mode"
 
 TASK_ENGINE: Final = "task"
 USER_REVIEW_ENGINE: Final = "user_review"
+# This engine keeps no ledger, so no ledger header names it.
+DOCS_ENGINE: Final = "docs"
 _TASK_HEADER: Final = f"(engine: {TASK_ENGINE})"
 _USER_REVIEW_HEADER: Final = f"(engine: {USER_REVIEW_ENGINE}, round "
 _ROUND: Final = re.compile(r"[0-9]+")
