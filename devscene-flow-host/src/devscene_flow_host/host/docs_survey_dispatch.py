@@ -48,9 +48,8 @@ from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
-from devscene_flow_host.host.docs_target_edits import with_taken_over
+from devscene_flow_host.host.docs_target_edits import index_path, with_taken_over
 from devscene_flow_host.host.docs_target_list import (
-    INDEX_FILENAME,
     SurveyTarget,
     nothing_section,
     targets_section,
@@ -282,7 +281,7 @@ class DocsSurveyExecutor:
         if not isinstance(items, list):
             raise ValueError("the survey's return has no list 'targets'")
         targets = [_target(item, clean, PurePosixPath(docs_root)) for item in items]
-        index = PurePosixPath(docs_root) / INDEX_FILENAME
+        index = index_path(docs_root)
         targets.sort(key=lambda target: PurePosixPath(target.output_path) == index)
         return targets_section(survey_range.surveyed, targets, run=self._run)
 
