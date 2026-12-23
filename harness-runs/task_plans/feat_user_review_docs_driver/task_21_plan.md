@@ -18,6 +18,12 @@
 - [ ] `instruction-files.md`, the bullets on the docs phase's list: *"In the user-review engine the list alone holds the phase's progress, because that engine's ledger has no docs entry"* is no longer true, since `R5d` is that entry; the list holds each target's progress and `R5d` the phase's. The bullets that name both copies of the docs graph for a renamed heading or a changed route name both docs graphs.
 - [ ] Same file, **With `execution.scriptDrivenPlanning` on, the run driver runs the round's D.1 …**: the driver runs the round's docs phase first, through `plugin/instructions/docs_phase_instructions.md`, so a change to that document's rules reaches a round through the same modules as a task run.
 
+**Deviations from plan:**
+
+- Two sentences the plan does not list also enumerated the driver's round steps without the docs phase, and now name it: `docs/watcher.md` → **Where it runs, by execution mode.** and `docs/remote-execution.md` → the paragraph opening *"A job takes script-driven planning on the same terms as a local run"*, whose *"only at an open entry the driver does not run"* now adds *"or had to leave open"*.
+- The step also says a function that failed outright, or an `R5d` tick that did not land, parks: the graph's `<ask>` routes do so, and "never parks" alone would be wrong.
+- **Assumption:** `docs/instruction-files.md` names a `scripts/flows/` copy of `user_review_docs_survey.graph.json`, which is not in the tree yet; Task 1 leaves that copy to the re-render after the merge. Reversible: a wording change.
+
 **Verification:**
 
 - `grep -n "R5d" docs/watcher.md` shows no sentence that hands a round to the engine session because `R5d` is open, without naming the two cases.
