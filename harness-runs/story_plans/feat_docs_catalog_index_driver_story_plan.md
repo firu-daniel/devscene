@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_index_driv
 10. [x] **Task 10** — Move the existing docs drive suites to the new ending _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Show the INDEX through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Show an interrupted INDEX through whole drives _(layer: devscene-flow-host)_ _(points: 15)_
-13. [ ] **Task 13** — Show a docs run's end-of-run checks through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
+13. [x] **Task 13** — Show a docs run's end-of-run checks through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Update the flow host README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [ ] **Task 15** — Update the watcher and remote-execution documents _(layer: general)_ _(points: 15)_
 16. [ ] **Task 16** — Record the decision and update the maintainer documents _(layer: general)_ _(points: 15)_
