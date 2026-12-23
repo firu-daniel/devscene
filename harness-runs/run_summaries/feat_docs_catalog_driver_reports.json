@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table, its built-subject rule and the exception in its fixed-form rule name only `--artifact docs-document`, with `docs: <new|update> <title>`. This branch adds `--artifact docs-catalog-document`, whose built subject is `docs: <title>`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit that names both kinds in all three places.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here, the row `A new engine row`, asks every engine row for a resolved check, which the `docs` engine's `docs_catalog_documents` row does not have because it owns no ledger entry. The same document's rule that a failed function call parks and resumes at its own node `except in two setup rows` is also false now: the documents row's saved walk is discarded at every launch, so it starts again from `next`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit that exempts a row owning no ledger entry from the first rule and adds the documents row to the exceptions of the second."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table and its built-subject rule know only `--artifact docs-document` with `docs: <new|update> <title>`, and name that kind as the only exception to the fixed-form table. This branch adds `--artifact docs-catalog-document`, whose built subject is `docs: <title>`. The restatement would name both kinds in the table, the built-subject paragraph and the exception. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
