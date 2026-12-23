@@ -3,9 +3,13 @@
 and `ScreenState`, what one drive carries between them.
 
 The rule: each function runs one effect, checks before it acts, and is safe to run again.
-- `screen_plan` runs `run_plan` and answers `Completed(<summary>)`; it sets `state.target` to the
-  first `screen` line's `(path, sha)` when the summary is `screen`, else `None`, and clears
-  `state.safe`.
+- An engine with no `SCREEN_ENTRIES` row (`docs`) has no ledger for `plan` to read a pass back
+  from, so `plan` lists a passed file as `screen` on every call. `state.passed` holds the
+  `(path, sha)` pairs passed in this drive instead; it stays empty for every other engine.
+- `screen_plan` runs `run_plan` and ignores each `screen` line whose pair is in `state.passed`. It
+  answers `Completed(<summary>)`, or `clear` for a `screen` summary with no line left; it sets
+  `state.target` to the first line left's `(path, sha)` when it answers `screen`, else `None`, and
+  clears `state.safe`.
 - `screen_park` answers `Completed("parked")` and writes nothing when `read_open_questions` returns
   any question: the watcher launches no drive while one is open, so an open one is this launch's.
   Otherwise it runs `run_plan`, and a summary other than `unsafe` answers `clear`; otherwise it runs
@@ -17,12 +21,13 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 - `record_screened` answers `absent` with no `state.safe`; otherwise it calls
   `append_screened_line`, whose check-before-write makes a re-run a no-op, answers `recorded`
   whichever it returns, and clears `state.safe`. It commits nothing; an engine with no
-  `SCREEN_ENTRIES` row writes nothing and answers `recorded`.
+  `SCREEN_ENTRIES` row writes no file, adds the pair to `state.passed` and answers `recorded`.
 - `commit_screened` reads no `ScreenState`, so a drive resumed with a fresh one still commits what
   is on disk: a `ledger-flip --entry <the engine's SCREEN_ENTRIES id>` commit without `--push`. An
   engine with no row answers `committed` and calls nothing.
-- `commit_rescreened` runs `run_plan`, and a summary other than `clear` answers `changed`; otherwise
-  `modified_tracked_paths` over the `safe` lines' paths, none answering `clean`; otherwise one
+- `commit_rescreened` runs `run_plan`, and an `unsafe` summary or a `screen` line whose pair is not
+  in `state.passed` answers `changed`; otherwise `modified_tracked_paths` over the paths of the
+  `safe` lines and the passed `screen` lines, none answering `clean`; otherwise one
   `rescreened-input` commit with a `--path` per modified path and `--push`.
 - `mark_screened` reads no `ScreenState`, so a drive resumed with a fresh one still marks: it calls
   `mark_screened_entry`, whose check-before-write makes a re-run a no-op, and answers `marked`
@@ -38,11 +43,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 
 Deliberately not covered:
 - `pis_park_write`'s own ordering on a crash between its re-ask write and its answer removal.
-- An engine with no `SCREEN_ENTRIES` row (`docs`) in the setup graph's cycle: `record_screened`
-  writes nothing that `plan` reads back, so `plan` lists the same file as `screen` on every pass
-  and the cycle never ends: `planning_limits()` sets no dispatch cap and the graph declares no
-  counter, so each pass dispatches the reviewer again. Such an engine's setup row needs its own
-  exit from the cycle; `task_setup`'s graph is built for the `task` engine.
+- A pass kept across drives for an engine with no `SCREEN_ENTRIES` row: `state.passed` lives for
+  one drive, so each launch screens the file again.
 - A process crash between `record_screened` and `commit_screened`: the next launch restarts at the
   graph's start, `screen_plan` then reports `clear`, and the line stays uncommitted until the next
   `ledger-flip` commit carries the ledger file.
@@ -69,6 +71,7 @@ from devscene_flow_host.host.commit_points import (
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screen_calls import (
     ScreenCallError,
+    ScreenPlan,
     run_park,
     run_plan,
     run_verdict,
@@ -126,6 +129,7 @@ class ScreenState:
     def __init__(self) -> None:
         self.target: ScreenTarget | None = None
         self.safe: ScreenTarget | None = None
+        self.passed: set[ScreenTarget] = set()
 
 
 class ScreenFunctions:
@@ -180,11 +184,18 @@ class ScreenFunctions:
     async def _screen_plan(self) -> NodeResult:
         plan = await run_plan(self._script(), self._repo_root, self._branch, self._engine)
         self._state.target = None
-        if plan.summary == "screen":
-            first = next(line for line in plan.lines if line.kind == "screen")
-            self._state.target = ScreenTarget(first.path, first.sha)
         self._state.safe = None
+        if plan.summary == UNSAFE_SUMMARY:
+            return Completed(plan.summary)
+        left = self._left_to_screen(plan)
+        if not left:
+            return Completed(CLEAR_OUTCOME)
+        self._state.target = left[0]
         return Completed(plan.summary)
+
+    def _left_to_screen(self, plan: ScreenPlan) -> list[ScreenTarget]:
+        listed = [ScreenTarget(line.path, line.sha) for line in plan.lines if line.kind == "screen"]
+        return [target for target in listed if target not in self._state.passed]
 
     async def _screen_park(self) -> NodeResult:
         open_questions = await asyncio.to_thread(
@@ -238,6 +249,8 @@ class ScreenFunctions:
                 sha=safe.sha,
             )
         )
+        if self._engine not in SCREEN_ENTRIES:
+            self._state.passed.add(safe)
         self._state.safe = None
         return Completed(RECORDED_OUTCOME)
 
@@ -256,10 +269,11 @@ class ScreenFunctions:
 
     async def _commit_rescreened(self) -> NodeResult:
         plan = await run_plan(self._script(), self._repo_root, self._branch, self._engine)
-        if plan.summary != CLEAR_OUTCOME:
+        if plan.summary == UNSAFE_SUMMARY or self._left_to_screen(plan):
             return Completed(CHANGED_OUTCOME)
-        safe_paths = [line.path for line in plan.lines if line.kind == "safe"]
-        modified = await asyncio.to_thread(modified_tracked_paths, self._repo_root, safe_paths)
+        # No `unsafe` line and no unpassed `screen` line is left, so every line's path has passed.
+        passed_paths = [line.path for line in plan.lines]
+        modified = await asyncio.to_thread(modified_tracked_paths, self._repo_root, passed_paths)
         if not modified:
             return Completed(CLEAN_OUTCOME)
         result = await commit_artifact(

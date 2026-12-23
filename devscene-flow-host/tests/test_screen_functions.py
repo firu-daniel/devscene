@@ -7,11 +7,13 @@ verdict's kind; `record_screened` answers `absent` with no SAFE pair, else write
 once and answers `recorded`, committing nothing; `commit_screened` makes the engine's `ledger-flip
 --entry <id>` commit from what is on disk, with no `ScreenState`; `commit_rescreened` answers
 `changed`, `clean`, or a `rescreened-input` commit with a `--path` per modified tracked path and
-`--push`; `mark_screened` flips the engine's screen entry to `[x]` with no `ScreenState` and
-answers `marked`. A commit contradicted by its return block is `landed_wrong`; exit 3 is
-`committed`; wrapper exit 4 is `Failed("infra")`; another wrapper failure, a screen script
-failure or an unreadable record is `Failed("agent", <message>)`, and nothing propagates out of
-`run`.
+`--push`; for the `docs` engine, which has no ledger, `record_screened` keeps the pair in
+`ScreenState` instead, and `screen_plan` and `commit_rescreened` take a `screen` line for a kept
+pair as passed and any other as still to screen; `mark_screened` flips the engine's screen entry
+to `[x]` with no `ScreenState` and answers `marked`. A commit contradicted by its return block is
+`landed_wrong`; exit 3 is `committed`; wrapper exit 4 is `Failed("infra")`; another wrapper
+failure, a screen script failure or an unreadable record is `Failed("agent", <message>)`, and
+nothing propagates out of `run`.
 
 The screen script and the commit wrapper are the fakes `drive_scripts.py` plants under a fake main
 checkout in `tmp_path`, each recording its argv; the worktree and its ledger are planted under
@@ -353,6 +355,52 @@ def test_record_screened_for_the_docs_engine_writes_nothing(tmp_path: Path) -> N
     assert (_worktree(tmp_path) / _LEDGER).read_text(encoding="utf-8") == _LEDGER_TEXT
 
 
+def _passed(tmp_path: Path, *, engine: str) -> ScreenState:
+    state = ScreenState()
+    state.safe = ScreenTarget(_PROMPT, _SHA_A)
+    assert _run(tmp_path, "record_screened", state, engine=engine) == Completed("recorded")
+    return state
+
+
+def test_a_pair_passed_for_the_docs_engine_makes_the_next_plan_clear(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_A}\nplan: screen 1")
+
+    assert _run(tmp_path, "screen_plan", state, engine="docs") == Completed("clear")
+    assert state.target is None
+
+
+def test_a_passed_path_with_another_sha_is_targeted_again(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_B}\nplan: screen 1")
+
+    assert _run(tmp_path, "screen_plan", state, engine="docs") == Completed("screen")
+    assert state.target == ScreenTarget(_PROMPT, _SHA_B)
+
+
+def test_screen_plan_targets_the_first_line_not_passed(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _plant_screen(
+        tmp_path,
+        plan=f"screen {_PROMPT} {_SHA_A}\nscreen {_ANSWER} {_SHA_B}\nplan: screen 2",
+    )
+
+    assert _run(tmp_path, "screen_plan", state, engine="docs") == Completed("screen")
+    assert state.target == ScreenTarget(_ANSWER, _SHA_B)
+
+
+def test_a_task_plan_still_screens_a_pair_its_ledger_does_not_hold(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    state = _passed(tmp_path, engine="task")
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_A}\nplan: screen 1")
+
+    assert _run(tmp_path, "screen_plan", state) == Completed("screen")
+    assert state.target == ScreenTarget(_PROMPT, _SHA_A)
+
+
 def test_record_screened_over_a_missing_ledger_is_an_agent_failure(tmp_path: Path) -> None:
     _plant(tmp_path, ledger=False)
     state = ScreenState()
@@ -458,6 +506,38 @@ def test_commit_rescreened_commits_each_modified_path_and_pushes(tmp_path: Path)
         f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push"
     ]
     assert screen_record(_records(tmp_path)) == [_PLAN_ARGV]
+
+
+def test_commit_rescreened_for_docs_over_a_sha_not_passed_is_changed(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _modified_prompt(tmp_path)
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_B}\nplan: screen 1")
+
+    assert _run(tmp_path, "commit_rescreened", state, engine="docs") == Completed("changed")
+    assert drive_record(_records(tmp_path)) == []
+
+
+def test_commit_rescreened_for_docs_commits_a_passed_edit_by_its_path(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _modified_prompt(tmp_path)
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_A}\nplan: screen 1")
+
+    assert _run(tmp_path, "commit_rescreened", state, engine="docs") == Completed("committed")
+    assert drive_record(_records(tmp_path)) == [
+        f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push"
+    ]
+
+
+def test_commit_rescreened_for_docs_over_an_unmodified_file_is_clean(tmp_path: Path) -> None:
+    _plant(tmp_path, ledger=False)
+    state = _passed(tmp_path, engine="docs")
+    _git_worktree(tmp_path)
+    _plant_screen(tmp_path, plan=f"screen {_PROMPT} {_SHA_A}\nplan: screen 1")
+
+    assert _run(tmp_path, "commit_rescreened", state, engine="docs") == Completed("clean")
+    assert drive_record(_records(tmp_path)) == []
 
 
 def test_commit_rescreened_contradicted_by_its_return_block_landed_wrong(tmp_path: Path) -> None:

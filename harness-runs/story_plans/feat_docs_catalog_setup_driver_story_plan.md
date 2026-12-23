@@ -24,7 +24,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 **This section is the single source of truth for the implementation loop.** The loop walks the `[ ]` entries below top to bottom. Only the committing role flips a marker to `[x]`: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere, such as sub-step bullets in per-task files, are informational only, and the commit step never touches them.
 
 1. [x] **Task 1** — Ship the `docs_catalog_setup` graph _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — End the screen's cycle for an engine with no ledger _(layer: devscene-flow-host)_ _(points: 15)_
+2. [x] **Task 2** — End the screen's cycle for an engine with no ledger _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Check the checklist and stop the setup row when it is missing _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Register the `docs` engine and its setup row _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Drive a docs catalog run's start and hand off at the checklist _(layer: devscene-flow-host)_ _(points: 15)_
