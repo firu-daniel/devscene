@@ -6,6 +6,12 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth`: the rule listing the rows that are handed `row_ran` as `worked_in_this_drive` leaves out the user-review round's docs row, which this branch adds (`devscene-flow-host/src/devscene_flow_host/host/review_docs_run.py` → `run_review_docs_row`). Supervised follow-up: restate it with `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md, section 'Records, and which one is the truth': the rule listing the rows that are handed `row_ran` as `worked_in_this_drive` is falsified, because this branch adds the user-review round's docs row (`host/review_docs_run.py`, `run_review_docs_row`) to them. The restatement would name that row between the user-review Run gates row and the round's statistics row, and cite its runner. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
