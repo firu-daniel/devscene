@@ -4,7 +4,7 @@
 
 **Depends on:** Task 6, whose command takes `--engine docs` and answers `0` with `consumed:` and `next: checklist` on a hand-off, `3` with `stopped: park` on a park, and `2` with `run-driver: no docs checklist at <path>` on stderr for a missing checklist.
 
-**What Task 8 consumes.** The support module below. It exports a class that plants a run copy on a branch with a git history, beside a main checkout with the screen and commit scripts, and drives `main` once per call. A drive returns its status, stdout and stderr, the prompts of the sessions it launched, and the commits it made. A copy can also be cloned to a second directory, to stand for a fresh checkout.
+**What Task 8 consumes.** The support module below. It exports a class that plants a run copy on a branch with a git history, beside a main checkout with the screen and commit scripts, and drives `main` once per call. A drive returns its status, stdout and stderr, the prompts of the sessions it launched, and the commits it made. Every drive runs with `PD_BACKOFF_SECS` set to `0`, a drive in a child process included, so a retried session starts with no wait and Task 8 sets nothing itself. A copy can also be cloned to a second directory, to stand for a fresh checkout.
 
 ### Targets
 
@@ -15,7 +15,7 @@
 
 **Work:**
 
-- [ ] Write the support module, opening with *"The rule this module exists to enforce"*. Plant everything under `tmp_path`, turn `phases.docs` on, commit a checklist at `<stateDir>/docs_catalog/<branch>_docs.md`, and use the checkout's own `flows/` and `plugin/` read-only. The commit wrapper stub accepts only the `rescreened-input` artifact, so any other commit fails the drive.
+- [ ] Write the support module, opening with *"The rule this module exists to enforce"*. Plant everything under `tmp_path`, turn `phases.docs` on, commit a checklist at `<stateDir>/docs_catalog/<branch>_docs.md`, and use the checkout's own `flows/` and `plugin/` read-only. The commit wrapper stub accepts only the `rescreened-input` artifact, so any other commit fails the drive. Set `PD_BACKOFF_SECS` to `0` in the module for every drive, as `devscene-flow-host/tests/docs_drive_run.py` and `devscene-flow-host/tests/fix_plan_drive_run.py` do: unset, each retry waits 60 seconds, and the suite named as the source does not set it.
 - [ ] Cover the ordinary start: one reviewer session for the checklist, with `Engine: docs` in its prompt; the hand-off; no commit, ledger, observations file or question; the checklist's bytes unchanged. Repeat it with every box ticked, which hands off the same way.
 - [ ] Cover the resume: a second launch screens the checklist again, though the first passed it.
 - [ ] Cover the unsafe checklist, once by the reviewer's verdict and once by the script's own scan: the run parks, and no agent but the reviewer starts, or none at all for the scan. An answer with the file edited has it screened again, commits the edit as `chore: Commit re-screened input edit for <branch>` and hands off. An answer with the file unchanged parks again with no session.
