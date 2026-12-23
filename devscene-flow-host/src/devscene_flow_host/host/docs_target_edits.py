@@ -1,8 +1,9 @@
 """The edits of a run's section in a target list's text, `run` naming the run. `with_written` and
 `with_skipped` mark an entry, `with_missed` and `with_index` add entries, and `with_taken_over`
 moves in every target an earlier section left open. `missed_slug` cleans a reported slug,
-`is_index_step` tells the entry `with_index` adds from one the survey listed, `section_text` gives a
-run's section as it stands, and `taken_over_slugs` tells which of its targets were taken over.
+`is_index_step` tells the entry `with_index` adds from one the survey listed, `index_path` gives the
+index's repo-relative path, `section_text` gives a run's section as it stands, and
+`taken_over_slugs` tells which of its targets were taken over.
 
 The rule: the format is `plugin/instructions/docs_phase_instructions.md` → `## The target list`,
 read as `records/docs_targets.py` reads it, and every byte outside the changed or added entry is
@@ -159,7 +160,7 @@ def with_index(text: str, docs_root: str, *, run: str = TASK_RUN) -> str:
     index = SurveyTarget(
         action=_UPDATE,
         slug=INDEX_SLUG,
-        output_path=str(_index_path(docs_root)),
+        output_path=str(index_path(docs_root)),
         reason=INDEX_REASON,
         hints="",
     )
@@ -298,12 +299,12 @@ def _same_path(held: str, path: str | None) -> bool:
     return path is not None and PurePosixPath(held) == PurePosixPath(path)
 
 
-def _index_path(docs_root: str) -> PurePosixPath:
+def index_path(docs_root: str) -> PurePosixPath:
     return PurePosixPath(docs_root) / INDEX_FILENAME
 
 
 def _is_index(target: DocsTarget, docs_root: str) -> bool:
-    return PurePosixPath(target.path) == _index_path(docs_root)
+    return PurePosixPath(target.path) == index_path(docs_root)
 
 
 def _index_entry(section: _Section, docs_root: str) -> _Entry | None:
