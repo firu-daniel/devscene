@@ -471,7 +471,7 @@ The repository root's `uv.lock` is the workspace's one lock, staged into `dist/p
 bash scripts/python-service.sh --package devscene-flow-host lock
 ```
 
-Provisioning refuses a lock that no longer matches. `tests/test_graphscene_dependency.py` fails until a runtime dependency change is re-locked; it does not check the `dev` group, so no test catches a missed re-lock there.
+`tests/test_graphscene_dependency.py` fails until a runtime dependency change is re-locked. It does not check the `dev` group, and `bash scripts/python-service.sh provision` installs from the lock without checking it, so a missed re-lock of a `dev` tool shows only as the tool missing from the environment. In an adopting repository, `flow-host-provision.sh` refuses a lock that no longer matches.
 
 ## Running the toolchain
 
