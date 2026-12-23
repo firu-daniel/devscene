@@ -35,7 +35,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 7. [x] **Task 7** — Build the catalog prompts _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Share the needs-review entries and append parity gaps _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Choose the next step of a docs catalog run _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Commit an entry, or leave it open with its cause _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Commit an entry, or leave it open with its cause _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Run the documents graph as one row _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Drive the documents row after the start _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Prove the documents through whole drives _(layer: devscene-flow-host)_ _(points: 20)_

@@ -33,3 +33,9 @@
 - `devscene-flow-host/tests/test_catalog_commits.py` passes.
 - After every answer but `committed`, the entry's box is open on disk.
 - No register is written while the record is at `written`.
+
+**Deviations from plan:**
+
+- **Assumption:** `leave` also keeps the record's `cause` when it sets the record back to `open`, so a second call narrates the same line. Reversible: Task 9's `next` drops it when the entry starts over.
+- **Assumption:** `leave` takes the entry from the progress record, and from `state.target` when no record can be read. With neither, it narrates Task 9's `docs: the checklist's open entries stay open: <cause>`. Reversible: it is one branch in `leave`.
+- **Assumption:** `CatalogCommits` takes an `Observations`, because the shared `report_push` needs one; it writes no observations file. Reversible: it is one constructor argument.
