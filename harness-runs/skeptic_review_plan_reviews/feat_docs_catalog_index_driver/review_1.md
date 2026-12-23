@@ -1,0 +1,9 @@
+# Review plan meta-review — iteration 1
+
+## Should Fix
+1. **The fix leaves the flow host README's account of the repair incomplete** — refers to review finding #1. File: `harness-runs/skeptic_reviews/feat_docs_catalog_index_driver_skeptic_review/finding_1.md` (**Fix.**).
+   `devscene-flow-host/README.md` → "**A tick no commit holds.**" says `reopen_uncommitted_ticks` "opens it before the start, because the start commits an edited checklist". After the fix it also runs when a launch finds STOP or the kill switch, where no start follows, and for another reason: the watcher reads the checklist on disk. The finding updates the `engine_run.py` docstring and the test header, and not this bullet. No step fails on the sentence as it stands. `docs/flow-graph-walker.md` → "**A tick no commit holds is undone at every launch, before the start**" needs no change for the fix to hold.
+   **Fix:** in `finding_1.md`, add a step that extends the README bullet: a launch that finds STOP or the kill switch opens the tick too, directly before it answers, and a repair it cannot make is narrated and never changes the answer.
+2. **The clean pass over the other touched layers names no rule it was checked against** — refers to "Structure". File: `harness-runs/skeptic_reviews/feat_docs_catalog_index_driver_skeptic_review.md` (`## Context`).
+   The diff touches `cli`, `plugin`, `devscene-flow-host` and `general`, and the one finding is in `devscene-flow-host`. For the other three the Context names what was read ("the watcher's classification", "the plugin's index blocks", "the documents and schema") but no check drawn from their conventions documents. This is not a Must Fix, because no missed defect was found: the `plugin/` diff and the watcher's `classify_run_exit` were read here, and the rest of the `cli` and `general` diffs were not re-reviewed.
+   **Fix:** in the index's Context, add one clause per layer naming the check that came back clean.
