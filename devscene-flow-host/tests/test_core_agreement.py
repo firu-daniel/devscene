@@ -67,7 +67,8 @@ to `tick` and the capped `redo` route back to the writer; for both docs-survey, 
 branch-statistics, both improvement-observations, both clarification-digest and both run-complete
 graphs check 14
 requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
-`close` and `finish`, and for the docs catalog documents graph none of `save` — and refuses to
+`close` and `finish`, for both docs-survey graphs also `switched_off`'s `phase_off`, and for the
+docs catalog documents graph none of `save` — and refuses to
 pass when an owner document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause, the `docs`
@@ -93,6 +94,7 @@ Deliberately not covered:
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -1747,6 +1749,43 @@ def test_a_docs_survey_tick_that_landed_wrong_routed_to_a_node_is_found() -> Non
             "function-park-resumes: node 'tick' routes 'landed_wrong' to a node, not to an"
             " interrupt binding",
         )
+    ]
+
+
+@pytest.mark.parametrize("load", [_docs_survey_json, _review_docs_json], ids=["task", "round"])
+@pytest.mark.parametrize(
+    ("edge", "at", "problem"),
+    [
+        (
+            None,
+            "nodes.switched_off.outcomes",
+            "function node 'switched_off' declares no 'phase_off' outcome",
+        ),
+        (
+            {"to": "tick"},
+            "nodes.switched_off.outcomes.phase_off",
+            "node 'switched_off' routes 'phase_off' to a node, not to an interrupt binding",
+        ),
+        (
+            {"binding": "<ask>", "resume": "check"},
+            "nodes.switched_off.outcomes.phase_off",
+            "node 'switched_off' parks 'phase_off' resuming at 'check', not at itself",
+        ),
+    ],
+    ids=["missing", "routed", "resumed-elsewhere"],
+)
+def test_a_docs_phase_off_that_does_not_park_at_its_node_is_found(
+    load: Callable[[], dict[str, Any]], edge: dict[str, str] | None, at: str, problem: str
+) -> None:
+    graph = load()
+    outcomes = graph["nodes"]["switched_off"]["outcomes"]
+    if edge is None:
+        del outcomes["phase_off"]
+    else:
+        outcomes["phase_off"] = edge
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(at, f"function-park-resumes: {problem}")
     ]
 
 

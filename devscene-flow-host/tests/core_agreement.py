@@ -110,7 +110,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` or `CHECK_REVIEW_FILE` owes a
   `MISSING_OUTCOME` edge, and one whose `function` is that module's `CHECK_TREE` owes a
-  `MODIFIED_OUTCOME` edge, and one whose
+  `MODIFIED_OUTCOME` edge, and one whose `function` is `host/docs_survey_step.py` →
+  `SETTLE_DOCS_PHASE_OFF` owes a `PHASE_OFF_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
@@ -234,7 +235,12 @@ from devscene_flow_host.host.clarification_digest_step import (
     CLARIFICATION_DIGEST_FUNCTIONS,
     TICK_CLARIFICATION_DIGEST,
 )
-from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, TICK_DOCS_SURVEY
+from devscene_flow_host.host.docs_phase_off import PHASE_OFF_OUTCOME
+from devscene_flow_host.host.docs_survey_step import (
+    DOCS_SURVEY_FUNCTIONS,
+    SETTLE_DOCS_PHASE_OFF,
+    TICK_DOCS_SURVEY,
+)
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     CHECK_REVIEW_LIMIT,
@@ -512,6 +518,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
         TICK_DOCS_SURVEY: LANDED_WRONG_OUTCOME,
+        SETTLE_DOCS_PHASE_OFF: PHASE_OFF_OUTCOME,
         TICK_STATISTICS: LANDED_WRONG_OUTCOME,
         TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
         TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,

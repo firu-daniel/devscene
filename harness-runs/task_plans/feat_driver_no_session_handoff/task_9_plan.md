@@ -35,3 +35,8 @@
 - The four suites named above pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - After an answered `false`, `host/completion_check.py` → `check_completion` over that ledger and configuration reports no disagreement for `docs` and does not list the entry.
 - `grep -rn 'listed\b' devscene-flow-host/src/devscene_flow_host/host/docs_survey_step.py` finds no outcome of that name.
+
+**Deviations from plan:**
+
+- **Assumption:** `DocsSurveyFunctions` takes `flow` with the default `host/phases.py` → `DOCS_SURVEY_PHASE.flow`, as `run` and `entry` default to the task run's. Reversible: `docs_survey_run.py`, not a target here, passes no flow until Task 10. Until then a round's row reads its answers under the task run's flow and so finds none.
+- **Assumption:** `check`'s log line for a phase found off is now `docs_survey_dispatch.py` → `NO_SURVEY_LINE`, the same text without *"the docs entry stays open"*, and `PHASE_OFF_LINE` is gone. Reversible: one log line. The drive suites Tasks 10 and 11 own still expect the old text.

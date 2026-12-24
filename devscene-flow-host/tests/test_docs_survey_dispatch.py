@@ -4,11 +4,11 @@ each call, reads no other node's block, and refuses another node, no range and n
 `DocsSurveyExecutor` has the survey's section
 on disk before it returns `targets` or `targets_none`, leaves the list byte-identical on every
 `Failed`, and logs every way the survey gave nothing, a lone surrogate replaced, with one
-observation for `phase_disabled` and `blocker`. Once the section is written it logs each of the
-return's `notes`, and observes only an untrusted-instruction report among them. The write that adds
-the section also moves in every target an earlier section left open, and those are logged once,
-before the notes; an earlier section that is malformed is an `agent` failure. Told a user-review
-round, it writes that round's section and takes over into it.
+observation for `blocker` and none for `phase_disabled`, on which the run parks. Once the section is
+written it logs each of the return's `notes`, and observes only an untrusted-instruction report
+among them. The write that adds the section also moves in every target an earlier section left open,
+and those are logged once, before the notes; an earlier section that is malformed is an `agent`
+failure. Told a user-review round, it writes that round's section and takes over into it.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy and the main
 checkout are planted under `tmp_path`. Every expected text is a literal written from the target
@@ -738,18 +738,14 @@ def test_a_write_that_fails_is_an_agent_failure_on_one_line(tmp_path: Path) -> N
 
 
 @pytest.mark.parametrize(
-    ("outcome", "document", "cause"),
-    [
-        ("phase_disabled", {"reason": "phases.docs\nis false"}, "phases.docs is false"),
-        ("blocker", {"blocker": "docs/INDEX.md:\nrefused"}, "docs/INDEX.md: refused"),
-        ("blocker", None, "not reported"),
-    ],
+    ("document", "cause"),
+    [({"blocker": "docs/INDEX.md:\nrefused"}, "docs/INDEX.md: refused"), (None, "not reported")],
 )
-def test_no_survey_is_returned_unchanged_logged_and_observed_once(
-    tmp_path: Path, outcome: str, document: Mapping[str, object] | None, cause: str
+def test_a_blocker_is_returned_unchanged_logged_and_observed_once(
+    tmp_path: Path, document: Mapping[str, object] | None, cause: str
 ) -> None:
     run = _Run(tmp_path)
-    result = Completed(outcome)
+    result = Completed("blocker")
     assert run.run(result, document) is result
     assert not run.list.exists()
     assert run.lines == [_HEARTBEAT, f"D: no docs survey: {cause}"]
@@ -761,6 +757,17 @@ def test_no_survey_is_returned_unchanged_logged_and_observed_once(
             "the driver records no documentation targets for the branch",
         )
     ]
+
+
+def test_a_phase_disabled_is_returned_unchanged_and_logged_but_not_observed(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path)
+    result = Completed("phase_disabled")
+    assert run.run(result, {"reason": "phases.docs\nis false"}) is result
+    assert not run.list.exists()
+    assert run.lines == [_HEARTBEAT, "D: no docs survey: phases.docs is false"]
+    assert run.observations.added == []
 
 
 @pytest.mark.parametrize(
