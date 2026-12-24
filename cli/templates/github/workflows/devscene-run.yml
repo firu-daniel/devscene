@@ -228,12 +228,12 @@
 #     applies. No configured value is frozen into this file.
 #
 # A WORKFLOW-FILE CHANGE CANNOT BE PUSHED FROM THIS WORKFLOW. A workflow edit is
-# supervised-only: push-branch.sh refuses, at the first push of every unattended
-# run, local or in a job, a commit that changes a file under
-# `.github/workflows/`, and the watcher fails the run at once with that reason.
-# Here `run` pushes only with GITHUB_TOKEN, which could not push such a commit
-# anyway. A file under any other `workflows/` directory, such as a template
-# tree, is an ordinary file.
+# supervised-only: no unattended push sends a commit that changes a file under
+# `.github/workflows/`. A local run parks for a person to push it. In this job
+# push-branch.sh refuses the push and the watcher fails the run, its reason
+# naming the files. Here `run` pushes only with GITHUB_TOKEN, which could not
+# push such a commit anyway. A file under any other `workflows/` directory, such
+# as a template tree, is an ordinary file.
 #
 # THE PERMISSIONS. `permissions: {}` at workflow level grants nothing, and each
 # job's own block sets every permission it does not list to `none`. Each grant

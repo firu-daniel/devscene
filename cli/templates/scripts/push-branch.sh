@@ -102,7 +102,13 @@
 # a local run the refusal keeps the operator's credential, which may carry the
 # `workflow` scope, from changing CI. In a job, `github.token` could not push
 # the change anyway, and refusing early stops every later push of the run from
-# failing. After the credential scan, which wins when both hold, the paths are
+# failing. When the first listing names a workflow path, the branch's own ref is
+# fetched once into the main checkout's `refs/remotes/<remote>/<branch>` and the
+# commits are listed again, before the credential scan, so both checks read the
+# refreshed set: a hand push from a clone moves the clone's ref and the remote,
+# never the main checkout's ref. A fetch that fails prints one `could not
+# refresh` line and the first listing stands; with no workflow path in it, no
+# fetch runs. After the credential scan, which wins when both hold, the paths are
 # `hr_send_surface_var`'s `HR_SEND_WORKFLOW_PATHS`: one `git log --name-only
 # --no-renames -m --first-parent -z` over the same commits lists the paths they
 # change: both sides of a rename, and a merge's changes against its first
@@ -111,25 +117,27 @@
 # `lib/harness-run-lib.sh` → `HR_REMOTE_WORKFLOWS_DIR`, the mirror of
 # `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`, so a nested
 # `workflows/` directory is an ordinary file. A hit prints the `refusing to
-# push:` line and one more naming the first such path (`printf '%q'`), records
-# the reason without the path through the same record, and exits 0; a failing
-# `log` refuses the same way. A merge counts against its first parent, so a
+# push:` line, its reason ending `; changed: <paths>` (`printf '%q'`, joined with
+# `, `, the first ten and then `, and <n> more`), records that same reason, paths
+# included, through the same record, and exits 0; a failing `log` refuses the
+# same way. A merge counts against its first parent, so a
 # refresh that merges in a default-branch workflow edit is refused too; its way
 # on is to push that merge by hand in a supervised session, after which it is no
 # longer among the commits to send. Whether GitHub refuses a merge that brings a
 # default-branch workflow edit in is unmeasured; that measurement is owed.
 #
-# `--hold-workflows` turns that hit into a hold. Its one caller is the flow
-# host's push node. A send set that carries no credential but changes a
-# workflow path prints `holding the push: the commits to send change a file
+# `--hold-workflows` turns that hit into a hold. Its callers are the commit
+# wrapper's `--hold-workflows`, the flow host's push and the watcher's analytics
+# push. A send set that carries no credential but changes a workflow path
+# prints `holding the push: the commits to send change a file
 # under .github/workflows/; nothing was pushed — push them by hand in a
 # supervised session`, then one `held workflow path: <path>` line per path
 # (`printf '%q'`), writes no push-refusal record, pushes nothing and exits 0.
 # The hold keeps the guard's purpose — nothing reaches the remote — while the
 # run parks rather than fails on the watcher's read of a record. A hand push
-# clears it: a pushed commit is no longer among the commits to send. A
-# credential hit, a failed scan and a failed path listing still refuse and
-# record, with or without the flag.
+# clears it, from whichever copy it was made: after the refresh above, a pushed
+# commit is no longer among the commits to send. A credential hit, a failed scan
+# and a failed path listing still refuse and record, with or without the flag.
 #
 # CALLERS THAT CLASSIFY ITS LINES. `commit-on-branch.sh` → `fe_push` and
 # `devscene-flow-host/src/devscene_flow_host/host/push_points.py` match the
@@ -304,9 +312,10 @@
 # work: no `--force`, no `--force-with-lease`, no history-rewriting flag, no
 # commit of its own, and no non-zero exit, and never pushes back a branch it
 # tracks after its remote deleted it. It never retries a push git reports
-# as `! [rejected]` (non-fast-forward, fetch first), and never fetches or
-# rebases: a push that lost a race fails loudly, which is the run-control rule
-# of record (docs/github-run-control.md -> "A push that loses a race fails
+# as `! [rejected]` (non-fast-forward, fetch first), and never fetches to
+# integrate or rebases — its one fetch, before a workflow hit is judged, moves
+# only `refs/remotes/<remote>/<branch>`: a push that lost a race fails loudly,
+# which is the run-control rule of record (docs/github-run-control.md -> "A push that loses a race fails
 # loudly, and is never fetched, rebased or retried"). It never pushes, or
 # inspects, a submodule: the push passes `--no-recurse-submodules` and
 # `-c submodule.recurse=false`, so a `push.recurseSubmodules` or
@@ -370,8 +379,9 @@
 #   clean             no token in any commit: it pushes as before
 #   workflow edit     mkdir -p "$d/.github/workflows"; : > "$d/.github/workflows/x.yml"
 #                     git -C "$d" add -A; git -C "$d" commit -qm w; push-branch.sh "$d"
-#                     -> exit 0, "refusing to push: ... .github/workflows/ ...",
-#                     "$b" unchanged, one .refusal file
+#                     -> exit 0, "refusing to push: ... .github/workflows/ ...;
+#                     changed: .github/workflows/x.yml", "$b" unchanged, one
+#                     .refusal file whose reason ends the same way
 #   held workflow     as above, then bash "$d/scripts/push-branch.sh" --hold-workflows "$d"
 #                     -> exit 0, "holding the push: ...", "held workflow path:
 #                     .github/workflows/x.yml", "$b" unchanged, no new .refusal file
@@ -477,8 +487,6 @@ if [ "${1-}" = --hold-workflows ]; then
   hold_workflows=1
   shift
 fi
-nl='
-'
 repo_dir="${1:-$PWD}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -623,9 +631,17 @@ fi
 # workflow match holds under `--hold-workflows`.
 hr_send_surface_var "$main_top" "$branch" "$remote"
 send_status=$?
+# The refresh (NO UNATTENDED PUSH CHANGES A WORKFLOW FILE, header).
+if [ "$send_status" -eq 0 ] && [ -n "$HR_SEND_WORKFLOW_PATHS" ]; then
+  if git -C "$main_top" -c core.hooksPath="$pinned" -c submodule.recurse=false fetch --quiet --no-tags --no-recurse-submodules "$remote" "+refs/heads/$branch:refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    hr_send_surface_var "$main_top" "$branch" "$remote"
+    send_status=$?
+  else
+    echo "push-branch.sh: could not refresh $remote/$branch before judging the workflow files; using the last known state"
+  fi
+fi
 send_commits="$HR_SEND_COMMITS"
 send_refusal=""
-send_first_path=""
 send_hold=no
 if [ "$send_status" -eq 1 ]; then
   send_refusal="could not scan the commits to send for a credential"
@@ -665,8 +681,15 @@ elif [ -n "$send_commits" ]; then
       if [ "$hold_workflows" -eq 1 ]; then
         send_hold=yes
       else
-        send_first_path="${HR_SEND_WORKFLOW_PATHS%%"$nl"*}"
-        send_refusal="the commits to send change a file under $HR_REMOTE_WORKFLOWS_DIR/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change"
+        # One line: the push-refusal record takes no newline.
+        changed=""
+        changed_count=0
+        while IFS= read -r changed_path; do
+          changed_count=$((changed_count + 1))
+          [ "$changed_count" -gt 10 ] || changed="${changed:+$changed, }$changed_path"
+        done <<<"$HR_SEND_WORKFLOW_PATHS"
+        [ "$changed_count" -le 10 ] || changed="$changed, and $((changed_count - 10)) more"
+        send_refusal="the commits to send change a file under $HR_REMOTE_WORKFLOWS_DIR/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change; changed: $changed"
       fi
     fi
   fi
@@ -681,7 +704,6 @@ if [ "$send_hold" = yes ]; then
 fi
 if [ -n "$send_refusal" ]; then
   echo "push-branch.sh: refusing to push: $send_refusal"
-  [ -z "$send_first_path" ] || echo "push-branch.sh: the first such path: $send_first_path"
   if ! hr_push_refusal_record "$main_top" "$branch" "refusing to push: $send_refusal"; then
     echo "push-branch.sh: the push-refusal record for $branch could not be written under $main_top/.git"
   fi
