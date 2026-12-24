@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headle
 3. [x] **Task 3** — Give the other suites that run doctor a built driver environment _(layer: cli)_ _(points: 10)_
 4. [x] **Task 4** — Fail doctor on an unbuilt driver environment in every repository _(layer: cli)_ _(points: 10)_
 5. [x] **Task 5** — Keep the watcher suites away from the host's plugin records _(layer: cli)_ _(points: 10)_
-6. [ ] **Task 6** — Have every headless launch take the run driver _(layer: cli)_ _(points: 20)_
+6. [x] **Task 6** — Have every headless launch take the run driver _(layer: cli)_ _(points: 20)_
 7. [ ] **Task 7** — Remove the setting's reader from the run library _(layer: cli)_ _(points: 8)_
 8. [ ] **Task 8** — Accept a leftover setting and report it as removed _(layer: cli)_ _(points: 20)_
 9. [ ] **Task 9** — Refuse to write the removed setting with config set _(layer: cli)_ _(points: 10)_
