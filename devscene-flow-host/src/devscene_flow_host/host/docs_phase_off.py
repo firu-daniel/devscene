@@ -3,8 +3,9 @@ docs phase is found off. It asks, then acts on the answer.
 
 The rule:
 - An answer is an answered pair on disk raised by exactly `<flow> <SWITCHED_OFF_NODE>` +
-  `RAISED_BY_SUFFIX`, read at each call. It is unused until its index is in `used_answers`, so one
-  answer settles the phase once per drive: an agent that reports the phase off again asks again.
+  `RAISED_BY_SUFFIX`, read at each call; `raised_at_switched_off` is the one test of that origin. It
+  is unused until its index is in `used_answers`, so one answer settles the phase once per drive: an
+  agent that reports the phase off again asks again.
 - `settle` does the first of these that holds:
   1. The ledger has `entry` skipped: commit it, `SKIPPED_OUTCOME`.
   2. The run copy's configuration cannot be read: `commit_failure`'s result.
@@ -47,7 +48,7 @@ from devscene_flow_host.host.planning_functions import (
     commit_outcome,
 )
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
-from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -90,7 +91,7 @@ class DocsPhaseOff:
         self._main_repo = main_repo
         self._state_dir = state_dir
         self._branch = branch
-        self._origin = f"{flow} {SWITCHED_OFF_NODE}{RAISED_BY_SUFFIX}"
+        self._flow = flow
         self._entry = entry
         self._put_back = put_back
         self._narrate = narrate
@@ -133,7 +134,7 @@ class DocsPhaseOff:
 
     def _answers(self) -> set[int]:
         pairs = read_answered_pairs(self._repo_root, self._state_dir, self._branch)
-        return {pair.index for pair in pairs if pair.raised_by == self._origin}
+        return {pair.index for pair in pairs if raised_at_switched_off(pair, self._flow)}
 
     def _entry_skipped(self) -> bool:
         entries = read_ledger_entries(self._repo_root, self._state_dir, self._branch)
@@ -164,6 +165,10 @@ class DocsPhaseOff:
             outcome = Completed(SKIPPED_OUTCOME)
         report_push(self._entry, result, self._narrate, self._observations)
         return outcome
+
+
+def raised_at_switched_off(pair: AnsweredPair, flow: str) -> bool:
+    return pair.raised_by == f"{flow} {SWITCHED_OFF_NODE}{RAISED_BY_SUFFIX}"
 
 
 def _word(value: bool | None, none_word: str) -> str:

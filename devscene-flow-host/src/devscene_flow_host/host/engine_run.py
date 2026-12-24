@@ -138,7 +138,7 @@ generating entry consumed is never held, and of every `host/gate_rounds.py` →
 the row consumes one only once G.3's commit lands, and of every answered park of that row naming
 a finding still open in the same round (`host/fix_loop.py` → `fix_answers`, `open_fix_units`),
 since the row consumes one only once its finding's commit lands, and, while `Dd` is open, of every
-answered pair raised at the docs-survey row's `switched_off` (`host/docs_survey_run.py` →
+answered pair raised at the docs-survey row's `switched_off` (`host/docs_phase_off.py` →
 `raised_at_switched_off`), since the row consumes one only once `settle_docs_phase_off` acted on it;
 each only for a row whose graph is in `graphs` — read from disk once the drive has stopped, less
 `consumed`, ascending, a reader's `RecordError` propagating. The watcher leaves each for the unit's,
@@ -178,7 +178,8 @@ from devscene_flow_host.host.catalog_run import run_catalog_row
 from devscene_flow_host.host.catalog_ticks import reopen_uncommitted_ticks
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
-from devscene_flow_host.host.docs_survey_run import raised_at_switched_off, run_docs_survey_row
+from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
+from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.end_of_run_record import (
     unfinished_docs_end_of_run,
     unfinished_end_of_run,
