@@ -6,7 +6,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name the two new test cases that still reach the shim _(layer: general)_
+1. [x] **Finding 1** — Name the two new test cases that still reach the shim _(layer: general)_
 
 ## Should Fix
 
