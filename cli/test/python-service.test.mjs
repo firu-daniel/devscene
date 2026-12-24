@@ -15,16 +15,25 @@
  * gate 13 runnable in a run copy, whose sandboxes allow writes to the copy and a temporary
  * directory only. The read-only legs carry `--no-cache`; provisioning does not.
  *
+ * **Where `git` is Apple's `/usr/bin/git` shim, the script and all it starts run on the real `git`,
+ * and only `git` changes:** the link is alone in a directory under `TMPDIR` that is gone when the
+ * script exits, a failed lookup costs one stderr line and leaves the exit status alone, and on any
+ * other host nothing is created or printed.
+ *
  * Every case runs the fixture's own copy of the script from outside the fixture repository, with
  * `HOME` and `XDG_CACHE_HOME` each a fresh empty directory and an inherited `UV_PROJECT_ENVIRONMENT`
  * pointing at a decoy under `HOME`, so a case proves the wrapper's own value wins. `WORKSPACE_ROOT`
- * is only where the script is read from.
+ * is only where the script is read from. The shim cases stub `uname` and `xcrun`, so they need only a
+ * file at `/usr/bin/git`: they run on Linux too, and are skipped on a host without one.
  *
  * Deliberately not covered:
  * - **The real `uv` under the two sandboxes.** That evidence is gate 13 itself, run in a run copy
  *   bootstrapped with `provision`.
  * - **`container-test` against a real Docker daemon.** No case here starts a service
- *   (`.claude/context/cli.md` → `## What "done" means here`); only its no-`docker` exit is pinned.
+ *   (`.claude/context/cli.md` → `## What "done" means here`); only its no-`docker` exit, and its exit
+ *   and teardown when a stub `docker` fails `up`, are pinned.
+ * - **Apple's real shim, the real `xcrun`, and a whole Run gates round.** The library's own cases are
+ *   `cli/test/gate-git-lib.test.mjs`.
  * - **The real `uv` running a real probe.** That evidence is a `probe` call against the real
  *   toolchain, made by the change that added the verb and by a reviewer using it.
  * - **The F15 placeholder itself.** Only a bubblewrap host mounts `<scriptsDir>/.git`; here the
@@ -61,14 +70,16 @@ const USAGE_PREFIX = 'usage: bash scripts/python-service.sh [--package <dir>] ';
  */
 const BASE_TOOLS = ['bash', 'cksum', 'awk', 'dirname', 'mkdir', 'jq', 'basename'];
 
-const LIBRARY_SOURCE = join(WORKSPACE_ROOT, 'scripts', 'lib', 'harness-run-lib.sh');
+const GIT_LIBRARY_SOURCE = join(WORKSPACE_ROOT, 'scripts', 'lib', 'gate-git-lib.sh');
+const LIBRARY_SOURCE =join(WORKSPACE_ROOT, 'scripts', 'lib', 'harness-run-lib.sh');
 const STATE_DIR = 'state';
 const SCRATCH = `${STATE_DIR}/scratch`;
 const PROBE = `${SCRATCH}/probe.py`;
 
 /**
  * The four values the stub records per call. `pwd -P` because the wrapper `cd`s to the physical
- * root `git` answers with.
+ * root `git` answers with. A second log takes the `git` the call resolves, what that directory holds,
+ * and the wrapper's link directories that exist under `TMPDIR` while the call runs.
  */
 const UV_STUB = [
   '#!/bin/bash',
@@ -82,6 +93,13 @@ const UV_STUB = [
   '  done',
   "  printf 'end\\n'",
   '} >> "$FAKE_UV_LOG"',
+  '(',
+  '  shopt -s nullglob dotglob',
+  '  git="$(command -v git)"',
+  '  beside=("${git%/*}"/*)',
+  '  made=("${TMPDIR:-/tmp}"/devscene-python-git.*)',
+  "  printf '%s\\t%s\\t%s\\n' \"$git\" \"${beside[*]##*/}\" \"${made[*]}\"",
+  ') >> "$FAKE_UV_GIT_LOG"',
   'if [ "${1-}" = sync ]; then',
   '  mkdir -p "$UV_PROJECT_ENVIRONMENT" && : > "$UV_PROJECT_ENVIRONMENT/pyvenv.cfg"',
   'fi',
@@ -139,8 +157,14 @@ function resolveOnBase(tool, pathValue) {
  * `withLibrary` adds what `probe` needs: the library beside the script, a `devscene.config.json`
  * it resolves, and `<stateDir>/scratch/` holding {@link PROBE} and a `.mjs` sibling. Without it the
  * script finds no library, so the root is placed by the bare `git rev-parse` fallback.
+ *
+ * `shim` makes `git` resolve to `/usr/bin/git`: `gate-git-lib.sh` beside the script, no `git` link on
+ * `base`, `TMPDIR` a fixture directory, and `uname` and `xcrun` stubs beside `uv`. `xcrun` logs its
+ * call and names a stub `git` that logs its arguments and runs {@link runnerGit}. `shim.uname` is what
+ * `uname` prints, `shim.xcrunFails` makes `xcrun` exit 1, and `shim.otherGit` puts the stub `git`
+ * ahead of `/usr/bin`, as a Run gates round does.
  */
-async function buildFixture(t, { withLibrary = false } = {}) {
+async function buildFixture(t, { withLibrary = false, shim } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'python-service-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const repo = join(root, 'repo');
@@ -174,8 +198,28 @@ async function buildFixture(t, { withLibrary = false } = {}) {
   const gitBin = join(root, 'git-bin');
   await mkdir(gitBin);
   await symlink(runnerGit(), join(gitBin, 'git'));
-  const base = `${gitBin}${delimiter}${basePath()}`;
+  const realGitDir = join(root, 'real-git');
+  const realGit = join(realGitDir, 'git');
+  const tmp = join(root, 'tmp');
+  const gitLog = join(root, 'git-calls.log');
+  const xcrunLog = join(root, 'xcrun-calls.log');
+  let gitDirs = [gitBin];
+  if (shim !== undefined) {
+    gitDirs = shim.otherGit ? [realGitDir] : [];
+    await mkdir(join(repo, 'scripts', 'lib'), { recursive: true });
+    await copyFile(GIT_LIBRARY_SOURCE, join(repo, 'scripts', 'lib', 'gate-git-lib.sh'));
+    await mkdir(realGitDir);
+    await mkdir(tmp);
+    const stubs = [
+      [realGit, `echo "$*" >>'${gitLog}'\nexec '${runnerGit()}' "$@"`],
+      [join(bin, 'uname'), `echo ${shim.uname ?? 'Darwin'}`],
+      [join(bin, 'xcrun'), `echo "$*" >>'${xcrunLog}'\n${shim.xcrunFails ? 'exit 1' : `echo '${realGit}'`}`],
+    ];
+    for (const [path, body] of stubs) await writeFile(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  }
+  const base = [...gitDirs, basePath()].join(delimiter);
   const log = join(root, 'uv-calls.log');
+  const uvGitLog = join(root, 'uv-git.log');
 
   /** Runs the wrapper from `root`, outside the repository, with the stub first unless `noUv`. */
   const runScript = (args, { env = {}, noUv = false } = {}) =>
@@ -184,6 +228,8 @@ async function buildFixture(t, { withLibrary = false } = {}) {
       XDG_CACHE_HOME: cache,
       UV_PROJECT_ENVIRONMENT: join(home, 'decoy-venv'),
       FAKE_UV_LOG: log,
+      FAKE_UV_GIT_LOG: uvGitLog,
+      ...(shim === undefined ? {} : { TMPDIR: tmp }),
       PATH: noUv ? base : `${bin}${delimiter}${base}`,
       ...env,
     });
@@ -208,6 +254,26 @@ async function buildFixture(t, { withLibrary = false } = {}) {
       });
   };
 
+  /** The lines of one log since the last call, then no log. */
+  const takeLines = async (path) => {
+    if (!existsSync(path)) return [];
+    const text = await readFile(path, 'utf8');
+    await rm(path, { force: true });
+    return text.split('\n').slice(0, -1);
+  };
+
+  /** What each `uv` call since the last call saw of `git` and of the wrapper's link directories. */
+  const takeGitSeen = async () =>
+    (await takeLines(uvGitLog)).map((line) => {
+      const [git, beside, made] = line.split('\t');
+      return { git, beside, made };
+    });
+  const takeGitCalls = () => takeLines(gitLog);
+  const takeXcrunCalls = () => takeLines(xcrunLog);
+
+  /** The wrapper's link directories left under `TMPDIR`, where Apple's tools may write other entries. */
+  const linkDirsLeft = async () => (await readdir(tmp)).filter((name) => name.startsWith('devscene-python-git.'));
+
   const plantVenv = async (pkg = PACKAGE) => {
     await mkdir(join(repo, pkg, '.venv'), { recursive: true });
     await writeFile(join(repo, pkg, '.venv', 'pyvenv.cfg'), 'home = /nowhere\n', 'utf8');
@@ -216,7 +282,26 @@ async function buildFixture(t, { withLibrary = false } = {}) {
   const plantXdist = (pkg) =>
     mkdir(join(repo, pkg, '.venv', 'lib', 'python3.11', 'site-packages', 'xdist'), { recursive: true });
 
-  return { root, repo, home, cache, base, gitBin, runScript, takeCalls, plantVenv, plantXdist };
+  return {
+    root,
+    repo,
+    bin,
+    home,
+    cache,
+    base,
+    gitBin,
+    tmp,
+    realGit,
+    runScript,
+    takeCalls,
+    takeLines,
+    takeGitSeen,
+    takeGitCalls,
+    takeXcrunCalls,
+    linkDirsLeft,
+    plantVenv,
+    plantXdist,
+  };
 }
 
 /** The working directory and four environment values every `uv` call for `pkg` must see. */
@@ -658,6 +743,122 @@ test('check takes no argument and no --package', async (t) => {
     const result = await fixture.runScript(args);
     assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
     assert.deepEqual(await fixture.takeCalls(), [], `${args.join(' ')} called uv`);
+  }
+});
+
+const NEEDS_SHIM_PATH = { skip: existsSync('/usr/bin/git') ? false : 'this host has no /usr/bin/git' };
+const REV_PARSE = /^-C .* rev-parse --show-toplevel$/;
+
+/** Every `uv` call saw one and the same link, alone in its directory under the fixture's `TMPDIR`. */
+function assertLinkSeen(fixture, seen, count, context) {
+  assert.equal(seen.length, count, `${context}: uv calls`);
+  const { made } = seen[0];
+  assert.ok(made.startsWith(`${fixture.tmp}/`), `${context}: ${made}`);
+  assert.match(made.slice(fixture.tmp.length), /^\/devscene-python-git\.\w{6}$/, context);
+  for (const call of seen) assert.deepEqual(call, { git: `${made}/git-bin/git`, beside: 'git', made }, context);
+}
+
+test('with the shim, every uv call and the script itself run on the real git, and nothing else changes', NEEDS_SHIM_PATH, async (t) => {
+  const fixture = await buildFixture(t, { withLibrary: true, shim: {} });
+  await fixture.plantVenv();
+  const probeArgv = [...LEG_PREFIX, 'python', join(fixture.repo, PROBE)];
+  for (const { args, argvs, uvStatus = '0', status = 0 } of [
+    ...LEGS.filter((leg) => leg.args[0] !== 'typecheck'),
+    { args: ['probe', PROBE], argvs: [probeArgv] },
+    { args: ['test'], argvs: [[...LEG_PREFIX, 'pytest']], uvStatus: '5', status: 1 },
+    { args: ['probe', PROBE], argvs: [probeArgv], uvStatus: '7', status: 7 },
+  ]) {
+    const context = `${args.join(' ')}, uv exiting ${uvStatus}`;
+    const result = await fixture.runScript(args, { env: { FAKE_UV_STATUS: uvStatus } });
+    assert.equal(result.status, status, `${context}: ${result.stderr}`);
+    assert.equal(result.stdout, '', context);
+    assert.equal(result.stderr, '', context);
+    assertCalls(await fixture.takeCalls(), fixture.repo, argvs, context);
+    assertLinkSeen(fixture, await fixture.takeGitSeen(), argvs.length, context);
+    const gitCalls = await fixture.takeGitCalls();
+    assert.ok(gitCalls.some((call) => REV_PARSE.test(call)), `${context}: ${gitCalls.join(' | ')}`);
+    assert.deepEqual(await fixture.takeXcrunCalls(), ['--find git'], context);
+    assert.deepEqual(await fixture.linkDirsLeft(), [], context);
+  }
+});
+
+test('check with the shim looks the real git up once, and every leg runs on that one link', NEEDS_SHIM_PATH, async (t) => {
+  const fixture = await buildFixture(t, { shim: {} });
+  for (const row of ROWS) await fixture.plantVenv(row);
+  const result = await fixture.runScript(['check']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, checkLines(ROWS.flatMap(() => ['PASS', 'PASS'])));
+  assert.equal(result.stderr, '');
+  const calls = await fixture.takeCalls();
+  ROWS.forEach((row, i) =>
+    assertCalls(calls.slice(i * 3, i * 3 + 3), fixture.repo, CHECK_ARGVS, `check, ${row}`, row),
+  );
+  assertLinkSeen(fixture, await fixture.takeGitSeen(), CHECK_ARGVS.length * ROWS.length, 'check');
+  const revParses = (await fixture.takeGitCalls()).filter((call) => REV_PARSE.test(call));
+  assert.equal(revParses.length, 1 + ROWS.length * 2, 'the parent and each leg place the root through the real git');
+  assert.deepEqual(await fixture.takeXcrunCalls(), ['--find git']);
+  assert.deepEqual(await fixture.linkDirsLeft(), []);
+});
+
+test('container-test with the shim and a docker that fails `up` exits 1, tears down and leaves no link directory', NEEDS_SHIM_PATH, async (t) => {
+  const fixture = await buildFixture(t, { shim: {} });
+  await fixture.plantVenv();
+  const dockerLog = join(fixture.root, 'docker-calls.log');
+  const docker = `#!/bin/sh\necho "$*" >>'${dockerLog}'\ncase " $* " in *' up '*) exit 1 ;; esac\n`;
+  await writeFile(join(fixture.bin, 'docker'), docker, { mode: 0o755 });
+  const result = await fixture.runScript(['container-test']);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /^container-test: could not start the compose postgres service \(project [^\n]*\)\n$/);
+  const calls = await fixture.takeLines(dockerLog);
+  assert.equal(calls.length, 2, calls.join(' | '));
+  assert.ok(calls[0].endsWith(' up -d --wait postgres'), calls[0]);
+  assert.ok(calls[1].endsWith(' down -v'), calls[1]);
+  assert.deepEqual(await fixture.takeCalls(), []);
+  assert.deepEqual(await fixture.takeXcrunCalls(), ['--find git']);
+  assert.deepEqual(await fixture.linkDirsLeft(), []);
+});
+
+for (const [name, shim, expectedGit] of [
+  ['uname prints Linux', { uname: 'Linux' }, () => '/usr/bin/git'],
+  ['another git is first on PATH, as inside a round', { otherGit: true }, (fixture) => fixture.realGit],
+]) {
+  test(`no lookup, no link directory and no line about git: ${name}`, NEEDS_SHIM_PATH, async (t) => {
+    const fixture = await buildFixture(t, { withLibrary: true, shim });
+    await fixture.plantVenv();
+    for (const args of [['test'], ['probe', PROBE]]) {
+      const context = args.join(' ');
+      const result = await fixture.runScript(args);
+      assert.equal(result.status, 0, `${context}: ${result.stderr}`);
+      assert.equal(result.stderr, '', context);
+      const seen = (await fixture.takeGitSeen()).map(({ git, made }) => ({ git, made }));
+      assert.deepEqual(seen, [{ git: expectedGit(fixture), made: '' }], context);
+      assert.deepEqual(await fixture.takeXcrunCalls(), [], context);
+      assert.deepEqual(await fixture.linkDirsLeft(), [], context);
+    }
+  });
+}
+
+test('a failed lookup costs one stderr line: uv sees the shim, and the exit status is unchanged', NEEDS_SHIM_PATH, async (t) => {
+  const fixture = await buildFixture(t, { withLibrary: true, shim: { xcrunFails: true } });
+  await fixture.plantVenv();
+  for (const [args, uvStatus, status] of [
+    [['test'], '0', 0],
+    [['test'], '5', 1],
+    [['probe', PROBE], '7', 7],
+  ]) {
+    const context = `${args.join(' ')}, uv exiting ${uvStatus}`;
+    const result = await fixture.runScript(args, { env: { FAKE_UV_STATUS: uvStatus } });
+    assert.equal(result.status, status, `${context}: ${result.stderr}`);
+    assert.equal(result.stdout, '', context);
+    assert.equal(
+      result.stderr,
+      "python-service: git: could not find the real git behind Apple's /usr/bin/git shim (xcrun --find git failed); " +
+        'running with the shim, which can be much slower\n',
+      context,
+    );
+    assert.deepEqual((await fixture.takeGitSeen()).map(({ git }) => git), ['/usr/bin/git'], context);
+    assert.deepEqual(await fixture.takeXcrunCalls(), ['--find git'], context);
+    assert.deepEqual(await fixture.linkDirsLeft(), [], context);
   }
 });
 

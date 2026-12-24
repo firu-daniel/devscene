@@ -177,14 +177,14 @@ test('exit 0 passes, and exit 4 is a skip only with skip4', async (t) => {
   assert.ok(failed.endsWith('status=FAIL failed=seed-fail 13x passed=seed-pass blocked=\n'), failed);
 });
 
-test('the 13j arm runs its suite on 4 workers, and no other gate 13 arm passes --workers', async () => {
+test('the 13j arm runs its suite on 5 workers, and no other gate 13 arm passes --workers', async () => {
   // A source assertion, the last resort: the arms are reachable only through a whole round, which
   // this suite does not run.
   const text = await readFile(RUN_GATES, 'utf8');
   const arms = new Map([...text.matchAll(/^[ \t]*(13[a-z])\)([\s\S]*?);;/gm)].map((m) => [m[1], m[2]]));
   const call = /python_gate "[^"]*" noskip (.*)$/.exec((arms.get('13j') ?? '').trim());
   assert.ok(call, 'scripts/run-gates.sh has no `13j)` arm calling python_gate');
-  assert.equal(call[1], 'bash scripts/python-service.sh --package devscene-flow-host test --workers 4');
+  assert.equal(call[1], 'bash scripts/python-service.sh --package devscene-flow-host test --workers 5');
   assert.deepEqual(
     [...arms].filter(([, body]) => body.includes('--workers')).map(([id]) => id),
     ['13j'],

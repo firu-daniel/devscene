@@ -1,10 +1,14 @@
 /**
- * `scripts/lib/gate-git-lib.sh` → `gg_use_real_git`, and `scripts/run-gates.sh`'s call of it.
+ * `scripts/lib/gate-git-lib.sh` → `gg_git_is_shim`, `gg_link_real_git` and `gg_use_real_git`, and
+ * `scripts/run-gates.sh`'s call of the last.
  *
- * **The rule this suite enforces: only `git` changes, and a failed lookup never stops a round.**
+ * **The rule this suite enforces: only `git` changes, and a failed lookup never stops the caller.**
  * Where `git` is `/usr/bin/git` on Darwin, the real binary is linked as the only entry of one
  * directory put first on `PATH`; on any failure `PATH` is byte-identical, that directory is absent
- * and the reason is printed; everywhere else nothing changes and nothing is printed. Always 0.
+ * and the reason is given; everywhere else nothing changes. Both linking functions always return 0:
+ * `gg_use_real_git` prints the outcome, and `gg_link_real_git` prints nothing and leaves it in
+ * `GG_REAL_GIT` or `GG_GIT_REASON`, the other one empty. `gg_git_is_shim` answers by its status alone
+ * and never calls `xcrun`.
  *
  * Each case sources a copy of the library in one `bash` process under its own `os.tmpdir()`
  * directory, removed in process, with `PATH` a stub directory (`uname`, `xcrun`), then
@@ -12,7 +16,8 @@
  * they run on Linux too, and are skipped on a host without one. The suite reads two fixed files and
  * is therefore not a tree guard.
  *
- * Deliberately not covered: Apple's real shim, the real `xcrun`, and a whole Run gates round.
+ * Deliberately not covered: Apple's real shim, the real `xcrun`, a whole Run gates round, and
+ * `scripts/python-service.sh`'s use of the library (`cli/test/python-service.test.mjs`).
  */
 
 import assert from 'node:assert/strict';
@@ -36,8 +41,10 @@ const DRIVER = `
 answers() { for c in bash sed awk python3; do printf '%s=%s;' "$c" "$(command -v "$c")"; done; }
 path_before="$PATH"
 answers_before="$(answers)"
-gg_use_real_git "$1/git-bin" >"$1/said" 2>&1
+GG_REAL_GIT=stale GG_GIT_REASON=stale
+"$2" "$1/git-bin" >"$1/said" 2>&1
 rc=$?
+echo "real=$GG_REAL_GIT reason=$GG_GIT_REASON" >"$1/vars"
 echo "rc=$rc"
 [ "$PATH" = "$path_before" ] && echo "path=same" || echo "path=$PATH"
 [ "$(answers)" = "$answers_before" ] && echo "answers=same" || echo "answers=$(answers)"
@@ -50,14 +57,18 @@ echo "link_dir=$([ -e "$1/git-bin" ] && ls -A "$1/git-bin" || echo absent)"
 const script = (body) => `#!/bin/sh\n${body}\n`;
 
 /**
- * Drive `gg_use_real_git` once.
+ * Drive one function of the library once.
  *
+ * @param {string} [options.call] the function's name
  * @param {string} options.uname what the `uname` stub prints
  * @param {(real: string) => string} [options.xcrun] the stub's body, given the stub git's path
  * @param {string} [options.gitBody] the body of the git `xcrun` names
  * @param {boolean} [options.otherGit] put another `git` ahead of `/usr/bin`
  */
-async function drive(t, { uname, xcrun = (real) => `echo '${real}'`, gitBody = 'echo real-git', otherGit = false }) {
+async function drive(
+  t,
+  { call = 'gg_use_real_git', uname, xcrun = (real) => `echo '${real}'`, gitBody = 'echo real-git', otherGit = false },
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'gate-git-lib-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const stubs = join(root, 'stubs');
@@ -75,7 +86,7 @@ async function drive(t, { uname, xcrun = (real) => `echo '${real}'`, gitBody = '
   await writeFile(join(root, 'driver.sh'), DRIVER);
 
   const path = `${stubs}:/usr/bin:/bin`;
-  const r = await runBash(root, [join(root, 'driver.sh'), root], { PATH: path });
+  const r = await runBash(root, [join(root, 'driver.sh'), root, call], { PATH: path });
   assert.equal(r.status, 0, r.stderr);
   const state = Object.fromEntries(
     r.stdout
@@ -90,6 +101,7 @@ async function drive(t, { uname, xcrun = (real) => `echo '${real}'`, gitBody = '
     real,
     linkDir: join(root, 'git-bin'),
     said: await readFile(join(root, 'said'), 'utf8'),
+    vars: await readFile(join(root, 'vars'), 'utf8'),
     xcrunCalls: existsSync(xcrunLog) ? await readFile(xcrunLog, 'utf8') : '',
   };
 }
@@ -140,6 +152,49 @@ for (const [name, reason, options] of [
     assert.equal(r.state.link_dir, 'absent');
     assert.ok(r.said.startsWith(`${NOT_FOUND}${reason})`), r.said);
     assert.equal(r.said.split('\n').length, 2, 'one line is printed');
+  });
+}
+
+for (const [name, rc, options, need] of [
+  ['0 for the shim', '0', { uname: 'Darwin' }, NEEDS_SHIM_PATH],
+  ['1 on a host that is not Darwin', '1', { uname: 'Linux' }, {}],
+  ['1 with another git ahead of /usr/bin on PATH', '1', { uname: 'Darwin', otherGit: true }, {}],
+]) {
+  test(`gg_git_is_shim returns ${name}, prints nothing and calls no xcrun`, need, async (t) => {
+    const r = await drive(t, { call: 'gg_git_is_shim', ...options });
+    assert.equal(r.state.rc, rc);
+    assert.equal(r.state.path, 'same');
+    assert.equal(r.state.link_dir, 'absent');
+    assert.equal(r.said, '');
+    assert.equal(r.xcrunCalls, '');
+  });
+}
+
+test('gg_link_real_git links the real git, names it in GG_REAL_GIT and prints nothing', NEEDS_SHIM_PATH, async (t) => {
+  const r = await drive(t, { call: 'gg_link_real_git', uname: 'Darwin' });
+  assert.deepEqual(r.state, {
+    rc: '0',
+    path: `${r.linkDir}:${r.path}`,
+    answers: 'same',
+    git: `${r.linkDir}/git`,
+    child: 'real-git',
+    link_dir: 'git',
+  });
+  assert.equal(r.vars, `real=${r.real} reason=\n`);
+  assert.equal(r.said, '');
+});
+
+for (const [name, reason, options, need] of [
+  ['a failed lookup', 'xcrun --find git failed', { uname: 'Darwin', xcrun: () => 'exit 1' }, NEEDS_SHIM_PATH],
+  ['a host without the shim', '', { uname: 'Linux' }, {}],
+]) {
+  test(`gg_link_real_git changes nothing and prints nothing: ${name}`, need, async (t) => {
+    const r = await drive(t, { call: 'gg_link_real_git', ...options });
+    assert.equal(r.state.rc, '0');
+    assert.equal(r.state.path, 'same');
+    assert.equal(r.state.link_dir, 'absent');
+    assert.equal(r.vars, `real= reason=${reason}\n`);
+    assert.equal(r.said, '');
   });
 }
 
