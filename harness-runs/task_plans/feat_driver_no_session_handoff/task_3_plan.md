@@ -28,3 +28,8 @@
 
 - `git grep -nE 'hands the engine session off|handed the (run|round) over|leaves that entry to the engine session' -- plugin/docs/AUTONOMOUS_FLOW.md` prints nothing.
 - Every heading the document had before the change is unchanged, since other files cite them.
+
+**Deviations from plan:**
+
+- Two passages the work list does not name were also changed, because the behaviour above makes them incomplete: **4. The interactive-test phase (Phase E, gated on `phases.qa`).** now says an open `E` or `R4` is marked skipped, and the sentence *"Three parks sit outside that policy"* now counts four, adding the docs phase found off.
+- The closing clause of the row *Routing of the planning loop*, *"and hands the engine session off at the next open ledger entry"*, is replaced by the end-of-run checks and the failed run, which the first verification bullet requires.
