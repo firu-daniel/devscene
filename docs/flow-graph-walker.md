@@ -221,7 +221,11 @@ uv --version
 
 ## 4. What a second flow would need before it adopts the walker
 
-A proposal to the maintainer, not scheduled work. Every other orchestrated loop was out of the pilot's scope, and none is a candidate until the pilot is judged (`harness-runs/task_prompts/feat_orchestrator_flow_graph_planning_pilot_task_prompt.md` → `## Out of scope`). A flow that adopts the walker would need:
+A proposal to the maintainer, not scheduled work. Every other orchestrated loop was out of the pilot's scope, and none is a candidate until the pilot is judged (`harness-runs/task_prompts/feat_orchestrator_flow_graph_planning_pilot_task_prompt.md` → `## Out of scope`).
+
+**Changed 2026-12-24 (`feat_driver_for_every_headless_run`).** The pilot has ended. The task run, the user-review round and the docs catalog run each have their own graphs, walked by the run driver (`## 5. The two drivers`). The list below is what any further flow needs.
+
+A flow that adopts the walker would need:
 
 - **its own graph**, and a flow-id row in `devscene-flow-host/tests/core_agreement.py` → `CORE_FOR_FLOW`;
 - **any outcome or construct the format lacks today** — for example the per-unit loop's iteration over a readiness list;
@@ -489,6 +493,8 @@ GraphScene's `AttemptBook` retries that gate alone after `BACKOFF_SECONDS`, its 
 `ROADMAP.md` → the `Script-driven planning pilot` row ([#159](https://github.com/firu-daniel/devscene/issues/159)) owns the follow-up: the pilot ends with a cost comparison against the orchestrated path, which decides whether the unit loop follows. The suites that drive the driver (`cli/test/planning-driver-walk.test.mjs`, `cli/test/planning-driver-control.test.mjs`, `cli/test/watcher-planning-driver.test.mjs`) run a stub agent CLI; they are evidence of the driver's behaviour, and no figure taken under them is evidence of a saving.
 
 **Changed 2026-11-27 (`feat_planning_driver_python_cutover`).** The two driver suites under `cli/test/` are retired. Their rules are now held against the Python driver by `devscene-flow-host/tests/test_planning_driver_walk.py` and `test_planning_driver_control.py`, with a fake agent (`devscene-flow-host/tests/fake_planning_agent.py`), and `cli/test/watcher-planning-driver.test.mjs` stays. The same reading holds: no figure taken under them is evidence of a saving.
+
+**Changed 2026-12-24 (`feat_driver_for_every_headless_run`).** The pilot has ended and its `ROADMAP.md` row is **Done**; that row no longer plans a cost comparison. The unit loop runs on the driver since 2026-12-07 (`### Phase A — the implementation row`, below), and every headless run takes the driver by the decisions in `### Which runs when`, above. The last sentence of the first paragraph stands: no figure taken under the stub suites is evidence of a saving.
 
 ### Not yet measured, and the hand step that measures it
 
