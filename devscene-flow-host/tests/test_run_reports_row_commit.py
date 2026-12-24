@@ -33,7 +33,7 @@ from observed_run import (
 )
 from round_fixtures import git
 
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _CODE_INDEX: Final = "harness-runs/code_reviews/feat_x_code_review.md"
 # The skeptic row's first commit is `task_skeptic_review.graph.json` → `commit_review`, carrying the
 # C2g tick through `--unit review_plan_file`, whose subject is `unit-commit-lib.sh` →
@@ -111,7 +111,7 @@ def _reviewers_run(
         monkeypatch,
         {"branch-reviewer": [_BRANCH_REVIEW], "skeptic-reviewer": [skeptic]},
         planned=True,
-        qa_open=True,
+        closed=True,
         commits_run_reports=True,
     )
     run.land_clean_reviews()
@@ -123,7 +123,7 @@ def test_each_reviewer_rows_record_commit_lands_before_the_next_row_starts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _reviewers_run(tmp_path, monkeypatch, _SKEPTIC_PASS)
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.sessions() == _REVIEWER_SESSIONS
     commits = _record_commits(run)
     assert len(commits) == 2, _history(run)
@@ -153,7 +153,7 @@ def test_a_refused_row_commit_does_not_stop_the_drive(
 ) -> None:
     run = _reviewers_run(tmp_path, monkeypatch, _SKEPTIC_PASS)
     run.mark("refuse-once-run-reports")
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.sessions() == _REVIEWER_SESSIONS
     assert run.log().count(_NOT_COMMITTED) == 1, run.log()
     commits = _record_commits(run)
@@ -183,12 +183,12 @@ def test_a_refused_row_commit_is_committed_by_the_drive_end_commit(
         tmp_path,
         monkeypatch,
         {"task-plan-writer": [writes_plan(stale=[_STALE_RULE, _STALE_DOCS])]},
-        qa_open=True,
+        closed=True,
         commits_run_reports=True,
     )
     run.land_clean_reviews()
     run.mark("refuse-once-run-reports")
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.log().count(_NOT_COMMITTED) == 1, run.log()
     assert run.subjects()[:2] == [RUN_REPORTS_SUBJECT, OBSERVATIONS_SUBJECT]
     assert _record_commits(run) == [git(run.worktree, "rev-parse", "HEAD").strip()]

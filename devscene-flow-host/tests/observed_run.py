@@ -9,7 +9,9 @@ restore and screen fakes; the home directory `home`; and an agent CLI running
 `fake_planning_agent.py` over `returns`. The graphs and `plugin/` are this checkout's, read only.
 The ledger is planted with `Dc` `[x]`, so the clarification-digest row runs nothing and the
 observations' commits stay the newest, unless `digest_open` plants it `[ ]`; and with `D` `[x]`, so
-a drive that reaches the end hands off `done`, unless `complete_open` plants it `[ ]`. Its
+a drive that reaches the end hands off `done`, unless `complete_open` plants it `[ ]`. `closed`
+plants `Ds` and `Do` `[x]`, so a drive that gets past the Run gates hands off `done` with no
+closing row run. `E` is `[-]`, unless `qa_open` plants it `[ ]`. The ledger's
 `## Run mode` carries `- phases:` and `- remote-skipped:` as the configuration plants them, and a
 `- graph-hash:` over the setup and phase tables' flows, taken from `host/phases.py`.
 - `drive` runs the command's `main` in this process and `child` runs it as a process of its own,
@@ -26,6 +28,8 @@ a drive that reaches the end hands off `done`, unless `complete_open` plants it 
   `kill-driver-end-of-run` kills the driver as `kill-driver` does, at the `end-of-run-fixes` commit.
 - The `end-of-run-fixes` artifact commits its `--path` values, at least one, as
   `chore: Apply end-of-run fixes for feat_x`.
+- `plant_gates` plants `fake_launcher.py`'s launcher beside the wrapper, playing the steps given,
+  and returns its record of calls. Without it the main checkout has no launcher.
 - `checks` configures `endOfRunChecks` in the main checkout alone and plants each check's scripts
   under its `bin/`, a `None` script left out; the run copy then ignores its walk state and its
   clarifications, as an adopting repository does. With no `checks` none of this is planted.
@@ -63,6 +67,7 @@ from typing import Final
 
 import pytest
 
+import fake_launcher
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES
@@ -72,6 +77,7 @@ from drive_scripts import (
     plant_drive_scripts,
     run_digest,
 )
+from fake_launcher import LauncherStep
 from round_fixtures import FAIL_BODY, commit, git, plant_review
 
 BRANCH: Final = "feat_x"
@@ -130,8 +136,8 @@ _LEDGER_TEMPLATE: Final = (
     "- [{qa}] E.      QA passed\n"
     "- [x] G.      Run gates passed\n"
     "- [-] Dd.     Docs phase resolved\n"
-    "- [ ] Ds.     Branch statistics resolved\n"
-    "- [ ] Do.     Improvement observations resolved\n"
+    "- [{closing}] Ds.     Branch statistics resolved\n"
+    "- [{closing}] Do.     Improvement observations resolved\n"
     "- [{dc}] Dc.     Clarification digest resolved\n"
     "- [{d}] D.      Run complete\n"
 )
@@ -335,8 +341,9 @@ class PlantedCheck:
 
 
 class ObservedRun:
-    """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`;
-    `digest_open` leaves the clarification-digest row to run; `complete_open` leaves the
+    """`planned` leaves only the closing steps to drive; `closed` leaves the statistics and
+    observations rows nothing to run; `qa_open` leaves `E` for the setup row to skip; `digest_open`
+    leaves the clarification-digest row to run; `complete_open` leaves the
     run-complete row to run; `commits_run_reports` lets the wrapper commit the run reports
     record; `checks` are the end-of-run checks the main checkout configures."""
 
@@ -347,6 +354,7 @@ class ObservedRun:
         returns: Mapping[str, Sequence[Mapping[str, object]]],
         *,
         planned: bool = False,
+        closed: bool = False,
         qa_open: bool = False,
         digest_open: bool = False,
         complete_open: bool = False,
@@ -401,6 +409,7 @@ class ObservedRun:
         ledger = _LEDGER_TEMPLATE.format(
             digest=run_digest(_FLOWS, _RUN_FLOWS),
             plan="x" if planned else " ",
+            closing="x" if closed else " ",
             qa=" " if qa_open else "-",
             dc=" " if digest_open else "x",
             d=" " if complete_open else "x",
@@ -476,6 +485,16 @@ class ObservedRun:
     def plant_script(self, rel: str, text: str) -> None:
         """A script of the main checkout, which the end-of-run step runs through `bash`."""
         _write(self.main / rel, text)
+
+    def plant_gates(self, *steps: LauncherStep) -> Path:
+        config = self.main / "devscene.config.json"
+        planted = config.read_text(encoding="utf-8")
+        record = fake_launcher.plant_launcher(self.main, self.worktree, STATE, BRANCH, steps)
+        # `plant_launcher` writes its own configuration and scripts directory.
+        config.write_text(planted, encoding="utf-8")
+        launcher = fake_launcher.launcher_of(self.main)
+        launcher.rename(self._scripts / launcher.name)
+        return record
 
     def mark(self, name: str) -> None:
         _write(self._scripts / name, "")

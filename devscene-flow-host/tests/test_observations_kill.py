@@ -31,7 +31,7 @@ from observed_run import (
 )
 from round_fixtures import git
 
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _WRITER_REFUSED: Final = refused_block("task-plan-writer: 2 call(s) in 1 session(s)", 2)
 _REDONE: Final = (
     "## Work was redone after a resume\n"
@@ -55,7 +55,7 @@ def _held_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ObservedRun:
             ],
             "task-plan-reviewer": [{"wait_for": str(tmp_path / "release")}],
         },
-        qa_open=True,
+        closed=True,
     )
     run.land_clean_reviews()
     return run
@@ -82,7 +82,7 @@ def test_the_file_is_there_for_the_first_agent_and_names_each_event_while_the_dr
         assert seen.endswith("\n# Task run (Phase D)\n")
         (tmp_path / "release").write_text("", encoding="utf-8")
         stdout, stderr = process.communicate(timeout=DEADLINE_SECONDS)
-        assert Answer(process.returncode, stdout, stderr) == _HANDS_OFF_E, run.log()
+        assert Answer(process.returncode, stdout, stderr) == _HANDS_OFF_DONE, run.log()
     assert run.committed().count(_WRITER_REFUSED) == 1
     assert " running" not in run.committed()
     run.assert_no_machine_path()
@@ -104,7 +104,7 @@ def test_a_killed_drives_entry_is_kept_once_and_its_cut_off_session_is_redone_wo
         git(run.worktree, "checkout", "HEAD", "--", OBSERVATIONS)
         assert run.on_disk() == _EARLIER
 
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     text = run.committed()
     assert text.count(_WRITER_REFUSED) == 1
     assert text.count("## Agent sessions had refused tool calls") == 1

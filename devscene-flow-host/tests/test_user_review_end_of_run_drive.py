@@ -10,7 +10,9 @@ hands off `done` passes them:
    naming it, and is run again once answered; a correction left uncommitted is committed once;
 4. a drive killed at the fix's commit, and an answered park stopped by STOP, are resumed with no
    question and one fix commit;
-5. a modified file parks the launch once `R5` is resolved and no end-of-run record exists.
+5. a modified file parks the launch once `R5` is resolved and no end-of-run record exists;
+6. a round with `R4` open has it skipped in one commit, with no `qa-tester` session and no
+   dev-server call, and goes on through its Run gates to `done` with the check applied.
 
 Each case runs `review_complete_drive_run.py`'s planted run. The check greps the committable files
 for the word `UNFIXED` and the fix rewrites it to `FIXED`. Every expected value is a literal written
@@ -24,6 +26,8 @@ Deliberately not covered:
 - A job that restores the end-of-run record: the fresh checkout is a new clone, with no record.
 """
 
+import json
+import shlex
 import subprocess
 from pathlib import Path
 from typing import Final
@@ -43,6 +47,7 @@ _PARKED_AGAIN: Final = (3, "stopped: park\nconsumed: 1\n", "")
 _STOPPED: Final = (3, "stopped: stop\n", "")
 
 _FIXES: Final = "chore: Apply end-of-run fixes for feat_x"
+_LEDGER_ADDED: Final = "chore: Add flow-progress ledger for feat_x"
 _SCREENED: Final = "chore: Flow progress R0 for feat_x"
 _SUMMARY_ADDED: Final = "chore: Add run summary for feat_x"
 _OBSERVED: Final = "chore: Log improvement observations for feat_x"
@@ -202,6 +207,51 @@ def test_a_drive_that_hands_off_at_r5d_runs_no_check(
     assert drive.answer == _NEXT_R5D, drive.log
     assert _check_lines(drive) == []
     assert _at_head(run, _SOURCE) == _UNFIXED
+
+
+def test_a_round_with_the_interactive_tests_open_skips_them_and_applies_the_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _run(tmp_path, monkeypatch, _WORDS)
+    planted = run.read(LEDGER)
+    for old, new in (
+        ("- [-] R4.", "- [ ] R4."),
+        ("- [x] RG.", "- [ ] RG."),
+        ("qa=false", "qa=true"),
+    ):
+        assert planted.count(old) == 1, old
+        planted = planted.replace(old, new)
+    assert planted.count("- remote-skipped: none\n") == 1
+    run.write(LEDGER, planted)
+    config = json.loads(run.read("devscene.config.json"))
+    config["phases"]["qa"] = True
+    run.write("devscene.config.json", json.dumps(config))
+    served = tmp_path / "dev-server-calls.log"
+    dev_server = f'#!/usr/bin/env bash\necho "$0 $*" >>{shlex.quote(str(served))}\n'
+    run.plant_script("bin/start-dev-server.sh", dev_server)
+    run.write("bin/start-dev-server.sh", dev_server)
+    run.commit(LEDGER, "devscene.config.json", "bin/start-dev-server.sh")
+
+    ended = run.statistics_drive()
+
+    drive = ended.drive
+    assert drive.answer == _NEXT_DONE, ended.log
+    skips = [landed for landed in drive.commits if landed.subject == _LEDGER_ADDED]
+    assert [landed.files for landed in skips] == [(LEDGER,)]
+    assert git(run.copy, "show", f"{skips[0].sha}:{LEDGER}") == planted.replace(
+        "- [ ] R4.", "- [-] R4."
+    ).replace("- remote-skipped: none\n", "- remote-skipped: qa\n")
+    assert drive.launches == (f"{run.copy} review_2_round_1",)
+    assert drive.agents() == []
+    assert not served.exists()
+    assert run.marks("HEAD")["R4"] == "-"
+    _assert_round_complete(run)
+    assert run.questions() == []
+    assert _at_head(run, _SOURCE) == _FIXED
+    newest = drive.commits[-1]
+    assert (newest.subject, newest.files) == (_FIXES, (_SOURCE,))
+    assert _fix_commits(run) == 1
+    _assert_head_passes(run, tmp_path)
 
 
 # --- Parks --------------------------------------------------------------------------------------

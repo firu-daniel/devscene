@@ -49,7 +49,6 @@ from observed_run import (
 _WRITER: Final = "task-plan-writer"
 _STATISTICS_WRITER: Final = "statistics-plan-writer"
 _HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
 _WRITER_REFUSED: Final = refused_block("task-plan-writer: 2 call(s) in 1 session(s)", 2)
 _REFUSED_HEADING: Final = "## Agent sessions had refused tool calls"
 _STALE_HEADING: Final = "## The plan writer reported stale or missing conventions documents"
@@ -126,10 +125,10 @@ def test_the_refused_calls_of_one_rounds_reviewers_are_one_entry(
             "architecture-reviewer": [{"denials": 1}],
             "task-plan-reviewer": [{"denials": 3}],
         },
-        qa_open=True,
+        closed=True,
     )
     run.land_clean_reviews()
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     text = run.committed()
     assert headings(text).count(_REFUSED_HEADING) == 1
     assert (
@@ -224,12 +223,12 @@ def test_a_planning_drives_staleness_is_in_the_file_after_a_later_closing_step(
         tmp_path,
         monkeypatch,
         {_WRITER: [writes_plan(stale=[item])], _STATISTICS_WRITER: [WRITES_STATISTICS]},
-        qa_open=True,
+        closed=True,
     )
     run.land_counted_conditions()
-    assert run.drive() == _HANDS_OFF_E, run.log()
-    ledger = run.committed(LEDGER)
-    run.land({LEDGER: ledger.replace("- [ ] E.", "- [x] E.")}, "chore: Flow progress E for feat_x")
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
+    assert run.sessions().count(_STATISTICS_WRITER) == 0
+    run.reopen("Ds", "Do")
 
     assert run.drive() == _HANDS_OFF_DONE, run.log()
     text = run.committed()

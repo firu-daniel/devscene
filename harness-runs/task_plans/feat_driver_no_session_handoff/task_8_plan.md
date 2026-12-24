@@ -30,3 +30,13 @@
 
 - The ten suites pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`; in the last one, a case that still ends at `R5d` is Task 11's.
 - `git grep -nE 'next: (E|R4)\b' -- devscene-flow-host/tests/test_run_*.py devscene-flow-host/tests/test_observations_*.py devscene-flow-host/tests/test_end_of_run_drive.py` prints nothing.
+
+**Deviations from plan:**
+
+- `tests/observed_run.py`, which is not under `### Targets`, changed too: six of the target suites, and the new case of `test_run_driver_control.py`, take their planted ledger from it. It gained `closed`, which plants `Ds` and `Do` `[x]`, and `plant_gates`.
+- The planted ledgers of `test_run_driver_command.py`, `test_run_driver_control.py` and `test_run_driver_walk.py`, and the `closed` cases, carry `E` as `[-]`, not open. Only the new skip cases and the end-of-run case plant `E` or `R4` open.
+- The planning-staleness case of `test_observations_drive.py` reopens `Ds` and `Do` between its two drives, where it used to tick `E`.
+- `tests/test_user_review_end_of_run_drive.py` does not pass whole. `test_a_drive_that_hands_off_at_r5d_runs_no_check`, which this task left unchanged and which is Task 11's, exits `2`: `run-driver: the graph names function 'settle_docs_phase_off', which the function host does not provide`. Task 1 put that function in the graphs and Task 9 adds it to the host.
+- The `git grep` check above proves nothing on macOS: that `git grep -E` does not support `\b`, and it printed nothing before the edits as well. The check was made instead with `grep -rnE "next: (E|R4)([^A-Za-z0-9]|$)" devscene-flow-host/tests --include=*.py`, which listed the old stops before the edits and prints nothing after them.
+- "No dev-server script is called" is shown by a recording `start-dev-server.sh` in both checkouts. The plugin's own dev-server scripts are not recorded; the claim for them rests on no agent session having run.
+- `tests/test_clarification_digest_drive.py`, which this task did not edit, was run once because it shares `observed_run.py`; it passed. The test-run rule leaves that run to the Run gates phase.
