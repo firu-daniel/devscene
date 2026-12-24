@@ -9,6 +9,8 @@
 
 **What this task does not do.** The park's title and body, and the rows that run these functions, are Task 10's: this task returns `Completed(PHASE_OFF_OUTCOME, detail)`, and `detail` is the text Task 10 quotes.
 
+**The contract on the answer.** `DocsPhaseOff.used_answers`, exposed unchanged as `DocsSurveyFunctions.used_phase_off_answers`, is a `tuple[int, ...]`: the indices, ascending, of the answered pairs raised at `switched_off` that this drive acted on, `()` when the function has not run. The watcher archives a pair the driver reports as consumed, so Task 10's row reports a pair of this node only when it is in this tuple.
+
 ### Targets
 
 - `devscene-flow-host/src/devscene_flow_host/host/docs_phase_off.py` (new)
@@ -24,9 +26,9 @@
 
 - [ ] `docs_survey_step.py` → `_check`: a configuration that cannot be read, or a `phases.docs` that is not `True`, is `Completed("phase_off")`. A committed list that cannot be read is `Completed("unreadable")`, in the cases that are `UNREADABLE_LINE` today; it keeps that log line and adds one `silent-failure` observation with the cause. The list is not edited. `LISTED_OUTCOME` and *"the docs entry stays open"* go.
 - [ ] `docs_phase_off.py` → `DocsPhaseOff`, run by `DocsSurveyFunctions` for `settle_docs_phase_off`, by the first of these that holds: the entry is already `[-]` — commit and answer `skipped`; the run copy's configuration cannot be read — its `RecordError` is a failed call; `phases.docs` is `True` or `False` and this node's park has an answer not yet used in this drive — `True` is `phase_on`, `False` calls `skip_docs_phase`, commits and answers `skipped`; anything else is `phase_off`, with a detail naming the entry, the recorded `docs` value from `read_recorded_run_mode` and the live one, a value that is neither `true` nor `false` said so. One answer is used once per drive, so an agent that reports the phase off again parks again instead of looping.
-- [ ] The answer is an answered pair raised by exactly `<flow> switched_off` + `RAISED_BY_SUFFIX`, so the functions take the graph's flow. The commit is `commit_artifact` of `ledger-flip` with the entry, pushed, mapped as `entry_ticks.tick_entry` maps its own, with `report_push`. For a round, what the docs step left modified is put back first, as before `tick`.
+- [ ] The answer is an answered pair raised by exactly `<flow> switched_off` + `RAISED_BY_SUFFIX`, read from disk on each call, so the functions take the graph's flow; the node's id is the constant `SWITCHED_OFF_NODE` in `docs_phase_off.py`. Every such pair on disk is added to `used_answers` when the function finds the entry already `[-]`, answers `phase_on`, has marked the entry `[-]` (whether or not the commit then lands, since the next call finds the mark), or asks again because the value is neither `true` nor `false`. A configuration that cannot be read, or an error before the mark is written, uses none. The commit is `commit_artifact` of `ledger-flip` with the entry, pushed, mapped as `entry_ticks.tick_entry` maps its own, with `report_push`. For a round, what the docs step left modified is put back first, as before `tick`.
 - [ ] `docs_survey_dispatch.py`: `phase_disabled` is still returned unchanged and logged, but adds no observation, since the run now parks on it; `blocker` keeps both. In `core_agreement.py`, bind the new function in the docs flows' table and give it an owed park on `phase_off`.
-- [ ] Tests: each branch of `DocsPhaseOff` for `Dd` and `R5d`, the used answer, an answer raised by another node, a refused and a ref-locked commit, and a second run after the commit landed; `check`'s outcomes; the observation's exact fields; and the list byte-identical after `unreadable`.
+- [ ] Tests: each branch of `DocsPhaseOff` for `Dd` and `R5d`, the used answer, an answer raised by another node, a refused and a ref-locked commit, and a second run after the commit landed, each asserting `used_answers`, with an unreadable configuration and a pair of another node leaving it `()`; `check`'s outcomes; the observation's exact fields; and the list byte-identical after `unreadable`.
 
 **Verification:**
 
