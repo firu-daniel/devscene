@@ -191,7 +191,7 @@ def test_the_changes_since_are_surveyed_and_the_open_target_is_taken_over(
     since = _plant_round(run, _LOGIN, _FAQ, (" ", SETUP))
     _change_by_hand(run)
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, *[_WRITER, _REVIEWER] * len(documents), _STATISTICS]
     assert run.landed() == [
         LIST_COMMIT,
@@ -222,7 +222,7 @@ def test_a_survey_that_finds_nothing_with_no_target_to_take_over_ticks_dd_with_t
     since = _plant_round(run, _LOGIN, _FAQ)
     _change_by_hand(run)
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _STATISTICS]
     assert run.calls() == [LIST_FLIP_CALL, STATISTICS_CALL]
     assert run.landed() == [(LIST_SUBJECT, [LIST, LEDGER]), STATISTICS_COMMIT]
@@ -255,7 +255,7 @@ def test_after_two_earlier_sections_the_survey_starts_at_the_last_and_takes_from
     run.land({LIST: planted}, "plant the list")
     _change_by_hand(run, "src/c.py")
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, *[_WRITER, _REVIEWER] * 3, _STATISTICS]
     assert run.landed() == [
         LIST_COMMIT,
@@ -293,7 +293,7 @@ def test_a_file_changed_only_by_merging_main_is_in_no_survey(
     _change_by_hand(run)
     run.merge_main({"src/merged.py": "from main\n"}, "change main")
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER, _STATISTICS]
     names, diff = since_commands(since, run.commit_of(G_SUBJECT))
     assert _commands(run) == [(names, diff)] * 3
@@ -314,7 +314,7 @@ def test_a_last_surveyed_commit_rewritten_out_of_the_history_gives_the_whole_bra
     run.land({LIST: section_list(planted)}, "plant the list")
     _change_by_hand(run)
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER, _STATISTICS]
     surveyed = run.commit_of(G_SUBJECT)
     names, diff = whole_branch_commands(surveyed)
@@ -335,7 +335,7 @@ def test_with_nothing_changed_since_an_open_target_is_written_with_no_survey(
     run = _run(tmp_path, monkeypatch, documents=("setup",))
     since = _plant_round(run, _LOGIN, (" ", SETUP))
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _REVIEWER, _STATISTICS]
     assert run.landed() == [LIST_COMMIT, _SETUP_COMMIT, DD_COMMIT, STATISTICS_COMMIT]
     surveyed = run.commit_of(G_SUBJECT)
@@ -363,7 +363,7 @@ def test_with_no_change_and_no_open_target_the_list_is_committed_with_the_tick(
     if merged:
         run.merge_main({"src/merged.py": "from main\n"}, "change main")
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_STATISTICS]
     assert run.calls() == [LIST_FLIP_CALL, STATISTICS_CALL]
     assert run.landed() == [(LIST_SUBJECT, [LIST, LEDGER]), STATISTICS_COMMIT]
@@ -382,7 +382,7 @@ def test_an_open_index_taken_over_alone_is_written_and_reviewed_as_a_document(
     run = _run(tmp_path, monkeypatch, documents=("index",), index=True)
     since = _plant_round(run, _LOGIN, (" ", INDEX))
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _REVIEWER, _STATISTICS]
     assert run.prompts()[0].startswith(
         "mode: update\n"
@@ -447,7 +447,7 @@ def test_each_document_gets_the_commands_its_target_needs(
     since = _plant_round(run, (" ", SETUP))
     _change_by_hand(run)
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     surveyed = run.commit_of(G_SUBJECT)
     recent, whole = since_commands(since, surveyed), whole_branch_commands(surveyed)
     assert run.sessions() == [
@@ -522,7 +522,7 @@ def test_a_section_after_another_runs_is_continued_at_its_first_open_target(
     # A change after the section's own survey, which no document of the section is given.
     _change_by_hand(run, "src/c.py")
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [_WRITER, _REVIEWER, _WRITER, _REVIEWER, _STATISTICS]
     assert run.prompts()[0].startswith(
         "mode: update\nTarget: action: update, doc_slug: usage, output_path: docs/usage.md\n"

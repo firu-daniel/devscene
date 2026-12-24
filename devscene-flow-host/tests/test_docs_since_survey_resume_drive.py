@@ -200,7 +200,7 @@ def _finish(
 ) -> None:
     """Drives to the end. `sessions` is every docs session over all drives, and `surveyed` the
     commit of this run's survey, the gates' tick when not given."""
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [*sessions, _STATISTICS]
     assert run.landed() == _COMMITS
     surveyed = run.commit_of(G_SUBJECT) if surveyed is None else surveyed
@@ -235,7 +235,7 @@ def test_a_failure_leaves_the_earlier_sections_as_they_were_and_the_run_goes_on(
     if refused:
         run.on_commit("docs-targets", 1, "refuse")
 
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     assert run.sessions() == [*[_WRITER] * len(answers), _STATISTICS]
     planted = section_list(*_planted(since))
     assert run.committed(LIST) == planted
@@ -258,7 +258,7 @@ def test_a_stop_in_the_survey_session(
     kept = restart == "same-copy"
     again = [] if kept else [_SURVEYS]
     run, since = _run(tmp_path, monkeypatch, [surveys(GUIDE_TARGET, stop=True), *again, *_WRITES])
-    assert run.drive() == ("stop", None)
+    assert run.drive() == "stop"
     assert run.sessions() == [_WRITER]
     assert run.landed() == []
     on_disk = (run.worktree / LIST).read_text(encoding="utf-8")
@@ -288,7 +288,7 @@ def test_a_stop_between_two_documents(
 ) -> None:
     run, since = _run(tmp_path, monkeypatch, [_SURVEYS, *_WRITES])
     run.on_commit("docs-document", 1, "stop")
-    assert run.drive() == ("stop", None)
+    assert run.drive() == "stop"
     assert run.landed() == [LIST_COMMIT, _GUIDE_COMMIT]
 
     run.clear_stop()
@@ -307,7 +307,7 @@ def test_a_pause_at_the_review_of_a_document_taken_over(
         monkeypatch,
         [_SURVEYS, _WRITE_GUIDE, _WRITE_SETUP_AND_PAUSE, *again, _WRITE_USAGE],
     )
-    assert run.drive() == ("pause", None)
+    assert run.drive() == "pause"
     before = [_WRITER, *_ONE_DOCUMENT, _WRITER]
     assert run.sessions() == before
     assert run.landed() == [LIST_COMMIT, _GUIDE_COMMIT]
@@ -323,7 +323,7 @@ def test_a_survey_undelivered_until_the_drive_ends(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, restart: _Restart, undelivered: _Undelivered
 ) -> None:
     run, since = _run(tmp_path, monkeypatch, [*[undelivered({})] * 3, _SURVEYS, *_WRITES])
-    assert run.drive() == ("undelivered", None)
+    assert run.drive() == "undelivered"
     assert run.sessions() == [_WRITER] * 3
     assert run.landed() == []
     assert run.uncommitted_docs() == []
@@ -348,7 +348,7 @@ def test_a_document_undelivered_until_the_drive_ends(
             _WRITE_USAGE,
         ],
     )
-    assert run.drive() == ("undelivered", None)
+    assert run.drive() == "undelivered"
     before = [_WRITER, *_ONE_DOCUMENT, *[_WRITER] * 3]
     assert run.sessions() == before
     assert run.landed() == [LIST_COMMIT, _GUIDE_COMMIT]

@@ -117,7 +117,7 @@ def _skipped_line(slug: str, cause: str) -> str:
 
 
 def _drive_to_the_end(run: DocsDriveRun) -> None:
-    assert run.drive() == ("handed_off", "done")
+    assert run.drive() == "handed_off"
     _assert_ended_well(run)
 
 
@@ -317,7 +317,7 @@ def test_a_document_that_cannot_be_written_is_skipped_and_never_tried_again(
     )
     # The drive ends right after the second document, so the next one starts on the same list.
     run.on_commit("docs-document", 1, "stop")
-    assert run.drive() == ("stop", None)
+    assert run.drive() == "stop"
     sessions = [_WRITER, *[_WRITER] * len(answers), _WRITER, _REVIEWER]
     assert run.sessions() == sessions
     assert _skipped_line("guide", cause) in run.lines

@@ -1,5 +1,5 @@
 """The rule this file exists to enforce: `devscene-run-driver` answers the watcher by the story
-index's command-line contract — `0` with exactly `consumed:` and its indices then `next: <entry>`,
+index's command-line contract — `0` with exactly `consumed:` and its indices then `next: done`,
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
 drive consumed answered pairs and, on `park` only, a `held:` line after it with the indices the
 drive holds for a unit that has not committed, `2` with one `run-driver: <cause>` stderr line and
@@ -656,29 +656,28 @@ def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path
 
 
 @pytest.mark.parametrize(
-    ("kind", "consumed", "next_entry", "expected"),
+    ("kind", "consumed", "expected"),
     [
-        ("handed_off", (), "A", (0, "consumed:\nnext: A\n")),
-        ("handed_off", (2, 5), "A", (0, "consumed: 2 5\nnext: A\n")),
-        ("handed_off", (1, 3), "done", (0, "consumed: 1 3\nnext: done\n")),
-        ("unfinished", (), None, (3, "stopped: unfinished\n")),
-        ("unfinished", (1,), None, (3, "stopped: unfinished\nconsumed: 1\n")),
-        ("park", (), None, (3, "stopped: park\n")),
-        ("pause", (), None, (3, "stopped: pause\n")),
-        ("undelivered", (), None, (3, "stopped: undelivered\n")),
-        ("stop", (), None, (3, "stopped: stop\n")),
-        ("kill_switch", (1,), None, (3, "stopped: kill-switch\nconsumed: 1\n")),
-        ("pause", (2,), None, (3, "stopped: pause\nconsumed: 2\n")),
-        ("park", (1, 3), None, (3, "stopped: park\nconsumed: 1 3\n")),
-        ("undelivered", (4,), None, (3, "stopped: undelivered\nconsumed: 4\n")),
-        ("budget", (), None, (3, "stopped: budget\n")),
-        ("budget", (2,), None, (3, "stopped: budget\nconsumed: 2\n")),
+        ("handed_off", (), (0, "consumed:\nnext: done\n")),
+        ("handed_off", (1, 3), (0, "consumed: 1 3\nnext: done\n")),
+        ("unfinished", (), (3, "stopped: unfinished\n")),
+        ("unfinished", (1,), (3, "stopped: unfinished\nconsumed: 1\n")),
+        ("park", (), (3, "stopped: park\n")),
+        ("pause", (), (3, "stopped: pause\n")),
+        ("undelivered", (), (3, "stopped: undelivered\n")),
+        ("stop", (), (3, "stopped: stop\n")),
+        ("kill_switch", (1,), (3, "stopped: kill-switch\nconsumed: 1\n")),
+        ("pause", (2,), (3, "stopped: pause\nconsumed: 2\n")),
+        ("park", (1, 3), (3, "stopped: park\nconsumed: 1 3\n")),
+        ("undelivered", (4,), (3, "stopped: undelivered\nconsumed: 4\n")),
+        ("budget", (), (3, "stopped: budget\n")),
+        ("budget", (2,), (3, "stopped: budget\nconsumed: 2\n")),
     ],
 )
 def test_each_outcome_answers_its_status_and_lines(
-    kind: StopKind, consumed: tuple[int, ...], next_entry: str | None, expected: tuple[int, str]
+    kind: StopKind, consumed: tuple[int, ...], expected: tuple[int, str]
 ) -> None:
-    assert answer(EngineOutcome(kind, consumed=consumed, next_entry=next_entry)) == expected
+    assert answer(EngineOutcome(kind, consumed=consumed)) == expected
 
 
 @pytest.mark.parametrize(

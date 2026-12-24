@@ -297,7 +297,7 @@ def test_with_docs_off_one_drive_passes_the_gates_commits_the_statistics_and_han
 ) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY])
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.launches() == 1
     assert run.calls() == ["commit --artifact ledger-flip --entry G", "push", _STATISTICS_CALL]
@@ -330,7 +330,7 @@ def test_with_dd_open_the_drive_fails_and_the_next_writes_the_statistics_once_it
     ticked = _write(run.worktree / _LEDGER_REL, _ledger(g="x", dd="x", ds=" "))
     commit(run.worktree, [ticked], "tick Dd")
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.launches() == 1
     assert run.subjects() == [_STATISTICS_SUBJECT, "tick Dd", _G_SUBJECT, _PLANTED]
@@ -400,7 +400,7 @@ def test_a_failure_is_logged_and_ds_is_ticked_alone(
     if refused:
         run.refuse_statistics()
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == ["statistics-plan-writer"] * sessions
     assert run.lines == [
         *_GATES_LINES,
@@ -431,7 +431,7 @@ def test_a_drive_that_died_after_the_statistics_commit_resumes_to_done_without_r
     assert run.subjects() == landed
 
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.subjects() == landed
     assert run.committed_ledger() == _ledger(g="x", dd="-", ds="x")
@@ -447,7 +447,7 @@ def test_a_drive_that_died_after_the_statistics_commit_resumes_to_done_without_r
 def test_ds_ticked_with_no_saved_walk_runs_no_row_and_hands_off_done(tmp_path: Path) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY], g="x", ds="x")
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == []
     assert run.launches() == 0
     assert run.calls() == []
@@ -461,14 +461,14 @@ def test_a_drive_stopped_after_the_writer_returned_commits_on_the_next_drive(
     stopping = {"return": _WRITTEN, "writes": {**_WRITES, "harness-runs/STOP": ""}}
     run = _Run(tmp_path, [stopping, _WRITTEN_ENTRY])
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("stop", None)
+    assert outcome.kind == "stop"
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.subjects() == [_G_SUBJECT, _PLANTED]
     assert run.committed_ledger() == _ledger(g="x", dd="-", ds=" ")
 
     (run.worktree / _STATE / "STOP").unlink()
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.subjects() == [_STATISTICS_SUBJECT, _G_SUBJECT, _PLANTED]
     assert run.committed_files("HEAD") == [_FILE, _LEDGER_REL]

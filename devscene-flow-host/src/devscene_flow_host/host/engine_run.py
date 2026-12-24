@@ -353,17 +353,16 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineOutcome:
-    """`next_entry` is `NEXT_DONE` on `handed_off`, else `None`; `detail` is the gate's on
-    `graph_stop`. `held` is non-empty only on `park`, and never on the `docs` engine: the answered
-    escalations a loop row keeps for a unit, the review-question pairs still pending for the index
-    of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
-    answered parks naming a finding still open, less `consumed`, ascending; on the `user_review`
-    engine, every unused answered pair the driver's own start did not raise."""
+    """`detail` is the gate's on `graph_stop`. `held` is non-empty only on `park`, and never on the
+    `docs` engine: the answered escalations a loop row keeps for a unit, the review-question pairs
+    still pending for the index of a row whose generating entry is still open, the Run gates row's
+    answer-mode pairs, and its answered parks naming a finding still open, less `consumed`,
+    ascending; on the `user_review` engine, every unused answered pair the driver's own start did
+    not raise."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
     held: tuple[int, ...] = ()
-    next_entry: str | None = None
     detail: str | None = None
 
 
@@ -614,7 +613,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         if owner is not None:
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
-    return _hand_off(drive, NEXT_DONE, consumed)
+    return _hand_off(drive, consumed)
 
 
 async def _run_docs_table(
@@ -631,7 +630,7 @@ async def _run_docs_table(
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
-    return _hand_off(drive, NEXT_DONE, consumed)
+    return _hand_off(drive, consumed)
 
 
 def _runner(phase: Phase) -> _RowRunner:
@@ -659,11 +658,9 @@ async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _
     return ran
 
 
-def _hand_off(
-    drive: Callable[[str], None], next_entry: str, consumed: Sequence[int]
-) -> EngineOutcome:
-    drive(HANDOFF_NARRATION.format(entry=next_entry))
-    return EngineOutcome("handed_off", consumed=tuple(consumed), next_entry=next_entry)
+def _hand_off(drive: Callable[[str], None], consumed: Sequence[int]) -> EngineOutcome:
+    drive(HANDOFF_NARRATION.format(entry=NEXT_DONE))
+    return EngineOutcome("handed_off", consumed=tuple(consumed))
 
 
 def _unowned_open_entry(

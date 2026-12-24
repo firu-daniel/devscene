@@ -428,9 +428,8 @@ def test_a_meta_pass_commits_its_file_beside_the_index_and_the_finding_is_fixed(
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "done",
         (),
         (),
     )
@@ -465,9 +464,8 @@ def test_a_branch_review_that_found_nothing_is_meta_reviewed_and_no_implementer_
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "done",
         (),
         (),
     )
@@ -511,7 +509,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_writes_re
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == [
         "branch-reviewer",
         "review-plan-reviewer",
@@ -537,7 +535,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_writes_re
 def _park_on_questions(tmp_path: Path, root: Path, command: tuple[str, ...]) -> EngineOutcome:
     log: list[str] = []
     first = _run(tmp_path, root, log, command)
-    assert (first.kind, first.next_entry, first.consumed, first.held) == ("park", None, (), ())
+    assert (first.kind, first.consumed, first.held) == ("park", (), ())
     assert log[-1] == _PARKED
     return first
 
@@ -575,9 +573,8 @@ def test_a_question_park_commits_the_index_unticked_and_its_answer_resumes_at_an
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -616,9 +613,8 @@ def test_a_park_after_the_answer_is_delivered_but_before_the_review_lands_holds_
 
     second = _run(tmp_path, root, [], command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "park",
-        None,
         (),
         (1,),
     )

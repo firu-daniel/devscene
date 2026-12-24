@@ -551,7 +551,7 @@ def _pairs(root: Path) -> list[str]:
 def _park(tmp_path: Path, root: Path, command: tuple[str, ...]) -> EngineOutcome:
     log: list[str] = []
     first = _run(tmp_path, root, log, command)
-    assert (first.kind, first.next_entry, first.consumed, first.held) == ("park", None, (), ())
+    assert (first.kind, first.consumed, first.held) == ("park", (), ())
     assert log[-1] == _PARKED
     return first
 
@@ -569,9 +569,8 @@ def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick(
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "done",
         (),
         (),
     )
@@ -588,7 +587,7 @@ def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick(
     second_log: list[str] = []
     second = _run(tmp_path, root, second_log, command)
 
-    assert (second.kind, second.next_entry) == ("handed_off", "done")
+    assert second.kind == "handed_off"
     assert _agents_called(tmp_path) == ["skeptic-reviewer"]
     assert second_log[-1] == _HANDOFF
     assert _wrapper_calls(root) == [*calls, *_setup_calls(root)]
@@ -609,7 +608,7 @@ def test_a_stop_after_the_clean_reviews_commit_resumes_at_c2m_with_no_reviewer(
     narrator = _hooked_narrator(stopped, _REVIEW_COMMITTED, plant_stop)
     first = asyncio.run(run_engine(replace(request, narrator=narrator)))
 
-    assert (first.kind, first.next_entry) == ("stop", None)
+    assert first.kind == "stop"
     assert _subjects(root) == ["chore: add skeptic review for feat_x", *_SUBJECT_TAIL]
     _assert_review_commit(root, "HEAD", [_INDEX, _LEDGER])
 
@@ -617,7 +616,7 @@ def test_a_stop_after_the_clean_reviews_commit_resumes_at_c2m_with_no_reviewer(
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry) == ("handed_off", "done")
+    assert second.kind == "handed_off"
     assert _agents_called(tmp_path) == ["skeptic-reviewer"]
     assert log[-3:] == [_LOOP_PASSED, _RESOLVED, _HANDOFF]
     _assert_all_ticked(root)
@@ -646,9 +645,8 @@ def test_a_fail_meta_passes_commits_the_index_with_c2g_and_fixes_its_finding(
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "done",
         (),
         (),
     )
@@ -685,9 +683,8 @@ def test_a_fail_with_only_a_should_fix_is_meta_reviewed_and_its_finding_fixed(
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "done",
         (),
         (),
     )
@@ -722,7 +719,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_is_iterat
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == [
         "skeptic-reviewer",
         "review-plan-reviewer",
@@ -773,9 +770,8 @@ def test_a_fail_with_questions_commits_unticked_parks_and_its_answer_reaches_met
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -826,9 +822,8 @@ def test_a_clean_review_with_questions_is_committed_unticked_and_its_clean_answe
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -850,7 +845,7 @@ def test_a_clean_review_with_questions_is_committed_unticked_and_its_clean_answe
     third_log: list[str] = []
     third = _run(tmp_path, root, third_log, command)
 
-    assert (third.kind, third.next_entry) == ("handed_off", "done")
+    assert third.kind == "handed_off"
     assert _agents_called(tmp_path) == ["skeptic-reviewer", "skeptic-reviewer"]
     assert third_log[-1] == _HANDOFF
     assert _wrapper_calls(root) == [*answered, *_setup_calls(root)]
@@ -874,9 +869,8 @@ def test_a_clean_review_with_questions_whose_answer_adds_a_finding_reaches_meta(
 
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -926,9 +920,8 @@ def test_a_killed_answer_drives_leftovers_are_restored_and_the_answer_dispatched
     narrator = _hooked_narrator(log, _ANSWER_HEARTBEAT, look)
     second = asyncio.run(run_engine(replace(request, narrator=narrator)))
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -961,9 +954,8 @@ def test_a_pass_over_the_committed_index_is_meta_reviewed_and_its_commit_consume
 
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1,),
         (),
     )
@@ -996,7 +988,7 @@ def test_a_pass_over_the_committed_index_is_meta_reviewed_and_its_commit_consume
 
     third = _run(tmp_path, root, [], command)
 
-    assert (third.kind, third.next_entry) == ("handed_off", "done")
+    assert third.kind == "handed_off"
     assert len(_agents_called(tmp_path)) == 4
     assert _pairs(root) == ["answer_1.md", "question_1.md"]
 
@@ -1012,7 +1004,7 @@ def test_a_pass_with_questions_over_the_committed_index_parks_again_with_c2g_ope
 
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry) == ("park", None)
+    assert second.kind == "park"
     assert _READ_AS_FAIL not in log
     assert _agents_called(tmp_path) == ["skeptic-reviewer", "skeptic-reviewer"]
     assert _pairs(root) == ["answer_1.md", "question_1.md", "question_2.md"]

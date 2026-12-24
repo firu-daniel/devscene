@@ -542,13 +542,13 @@ class DocsDriveRun:
 
     # --- driving --------------------------------------------------------------------------------
 
-    def drive(self, *, after: Sequence[str] = ()) -> tuple[str, str | None]:
-        """The outcome's kind and next entry; `self.lines` holds this drive's lines, `self.consumed`
-        and `self.held` its pairs."""
+    def drive(self, *, after: Sequence[str] = ()) -> str:
+        """The outcome's kind; `self.lines` holds this drive's lines, `self.consumed` and
+        `self.held` its pairs."""
         self.lines = []
         outcome = _run_engine(self._tmp_path, self.lines, after)
         self.consumed, self.held = outcome.consumed, outcome.held
-        return outcome.kind, outcome.next_entry
+        return outcome.kind
 
     def drive_killed(self) -> None:
         result = subprocess.run(

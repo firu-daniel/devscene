@@ -10,8 +10,7 @@ is optional, with a non-empty value: `REMOTE_SKIPPED_NONE` is `()`, any other va
 `,` and each id must be in `host/ledger_creation.py` → `REMOTE_SKIPPABLE`; the ids reach the setup
 row's `write_ledger` node, which records them on the ledger it creates. The command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
-  newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`; on
-  the `docs` engine the line is always `next: done`.
+  newline, then `next: done` and a newline, on every engine.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
   one of `STOP_WORDS`' values — `unfinished`, `park`, `pause`, `budget`, `undelivered`, `stop`,
   `kill-switch` — `unfinished` being a docs catalog run that ended with a checklist entry left
@@ -40,11 +39,10 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, on every engine and only when the drive handed off
-`NEXT_DONE`, `run_end_of_run_step` runs the configured end-of-run checks, so they
-cover the files those two commits land and, on the `docs` engine, the section of the run summary
-the documents row committed; a hand-off at an entry runs no check, since an engine
-session finishes that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with
+back to its bytes at `HEAD`. Last, on every engine and only when the drive handed off,
+`run_end_of_run_step` runs the configured end-of-run checks, so they cover the files those two
+commits land and, on the `docs` engine, the section of the run summary the documents row
+committed. `passed` answers the hand-off, `park` answers `stopped: park`, each with
 the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
 branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
 prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
@@ -282,9 +280,7 @@ def answer(outcome: EngineOutcome) -> tuple[int, str]:
     if outcome.kind == "graph_stop":
         raise GraphStopped(outcome.detail or "")
     if outcome.kind == "handed_off":
-        if outcome.next_entry is None:
-            raise ValueError("a handed_off outcome carries no next entry")
-        return HANDED_OFF_STATUS, consumed + NEXT_LINE.format(entry=outcome.next_entry) + "\n"
+        return HANDED_OFF_STATUS, consumed + NEXT_LINE.format(entry=NEXT_DONE) + "\n"
     text = STOPPED_LINE.format(kind=STOP_WORDS[outcome.kind]) + "\n"
     if outcome.consumed:
         text += consumed
@@ -394,7 +390,7 @@ async def _drive(
         )
         if not_committed is not None:
             drive(not_committed)
-    if outcome.kind == "handed_off" and outcome.next_entry == NEXT_DONE:
+    if outcome.kind == "handed_off":
         outcome = await _end_of_run(
             outcome,
             EndOfRunRequest(
