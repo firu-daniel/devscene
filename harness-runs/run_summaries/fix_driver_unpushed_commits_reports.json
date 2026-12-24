@@ -6,6 +6,12 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/conventions.md` → `## Workflow files` says the harness's push refuses a workflow change \"in every unattended run, local or in a job, and the run fails\". On this branch a local run holds the push and parks for a push by hand; only a job's run fails. Supervised follow-up: restate that sentence by a hand edit or with `/devscene:analyze` on the cross-layer conventions document."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: `.claude/context/conventions.md` → `## Workflow files` says the harness's push refuses a workflow change in every unattended run, local or in a job, and the run fails. After this branch no unattended push sends one, but a local run parks for the owner to push the commits by hand and continues once answered; only a run in a GitHub job fails, its reason naming the files. Restate it through a supervised `/devscene:analyze` re-run on that document or a hand edit.",
