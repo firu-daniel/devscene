@@ -15,7 +15,8 @@ row's `write_ledger` node, which records them on the ledger it creates. The comm
   one of `STOP_WORDS`' values — `unfinished`, `park`, `pause`, `budget`, `undelivered`, `stop`,
   `kill-switch` — `unfinished` being a docs catalog run that ended with a checklist entry left
   open, `phases.docs` found off included, which the next launch tries again, and `park` the
-  engine's or the end-of-run step's, whose park never has a `held:` line;
+  engine's, the end-of-run step's or a held push's of the two checks below, and only the engine's
+  may have a `held:` line;
   then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
   then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
   newline.
@@ -39,15 +40,22 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, on every engine and only when the drive handed off,
-`run_end_of_run_step` runs the configured end-of-run checks, so they cover the files those two
-commits land and, on the `docs` engine, the section of the run summary the documents row
-committed. `passed` answers the hand-off, `park` answers `stopped: park`, each with
-the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
-branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
-prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
-fresh drive and which creates none on the `docs` engine, `[catalog-drive] ` for that engine's
-documents row, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
+back to its bytes at `HEAD`. Then, on every engine and only when the drive handed off, three steps
+in this order: `held_push_paths`, since those two commits' pushes may be held and no row follows to
+notice; the end-of-run step; and, only when that step passed, `held_push_paths` again, for the
+fixes it committed. Either check finding a held push asks for it through `park_held_push`, narrated
+under `DRIVE_NARRATION`, and answers `stopped: park`, the first with no end-of-run check run; after
+a step that parked, the next drive's start finds the held push. A check's `PushPointError` is a
+fault. STOP and PAUSE are not read here. The step, `run_end_of_run_step`, runs the configured
+end-of-run checks, so they cover the files those two commits land and, on the `docs` engine, the
+section of the run summary the documents row committed. `passed` answers the hand-off, `park`
+answers `stopped: park`, each with the step's `consumed` added to the engine's without duplicates.
+**Nothing that writes a file on the branch may run after the step**: the one file written after it
+is a held push's question, under the ignored clarifications directory. Narration is appended to
+`--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
+whose `write_ledger` node creates the ledger on a fresh drive and which creates none on the `docs`
+engine, `[catalog-drive] ` for that engine's documents row, `[plan-drive] ` for the planning row,
+`[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
 clarification-digest row, `[complete-drive] ` for the run-complete row, and on the `user_review`
@@ -63,6 +71,7 @@ Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
 - Reading any record: `records`'.
 - What the end-of-run step checks, fixes, commits and asks: `host/end_of_run_step.py`'s.
+- When a push is held, and the question's text: `host/held_push.py`'s.
 """
 
 import asyncio
@@ -87,6 +96,7 @@ from devscene_flow_host.host.engine_run import (
     EngineRequest,
     run_engine,
 )
+from devscene_flow_host.host.held_push import held_push_paths, park_held_push
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
@@ -391,6 +401,8 @@ async def _drive(
         if not_committed is not None:
             drive(not_committed)
     if outcome.kind == "handed_off":
+        outcome = await _park_if_push_held(outcome, invocation, state_dir, drive)
+    if outcome.kind == "handed_off":
         outcome = await _end_of_run(
             outcome,
             EndOfRunRequest(
@@ -402,7 +414,28 @@ async def _drive(
                 narrate=narrator(END_OF_RUN_NARRATION),
             ),
         )
+        if outcome.kind == "handed_off":
+            outcome = await _park_if_push_held(outcome, invocation, state_dir, drive)
     return answer(outcome)
+
+
+async def _park_if_push_held(
+    outcome: EngineOutcome,
+    invocation: Invocation,
+    state_dir: str,
+    narrate: Callable[[str], None],
+) -> EngineOutcome:
+    paths = await held_push_paths(invocation.main_repo, invocation.worktree, narrate)
+    if not paths:
+        return outcome
+    park_held_push(
+        repo_root=invocation.worktree,
+        state_dir=state_dir,
+        branch=invocation.branch,
+        paths=paths,
+        narrate=narrate,
+    )
+    return EngineOutcome("park", consumed=outcome.consumed)
 
 
 async def _end_of_run(outcome: EngineOutcome, request: EndOfRunRequest) -> EngineOutcome:
