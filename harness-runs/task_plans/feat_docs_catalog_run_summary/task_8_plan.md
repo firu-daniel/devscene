@@ -19,3 +19,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_catalog_summary_drive.py` passes.
 - With `summary_script` left out, the planted main checkout and the wrapper's answers are what they were, so no other suite over this module needs an edit.
 - Each case that lands a section finds exactly one `## Docs catalog run` line in the committed file.
+
+**Deviations from plan:**
+
+- The second Verification bullet, that no other suite over `docs_catalog_drive_run.py` needs an edit, rests on reading and on one case, not on running those suites: without `summary_script` the wrapper's `$summary` is empty, so a `run-summary` call still falls to the unknown-artifact refusal, and no `run-summary.sh` is planted. `test_a_main_checkout_without_the_script_is_one_line_and_the_check_still_runs` drives that shape. Running the other suites is deferred to the Run gates phase.
+- The `UNFIXED` marker and the kills at a `run-summary` commit are planted here but no case of this task drives them; Task 9's suites are their first users.
