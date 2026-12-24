@@ -9,16 +9,21 @@ The rule:
   (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 4 — commit
   the task plan after it converges`, **Commit mechanism**): `bash <wrapper> --repo <worktree>
   --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--flip <id>] [--path <p>]…
-  [--push]`, one `--path` per `paths` item in order, `--push` only when `push` is true, one fixed
+  [--push [--hold-workflows]]`, one `--path` per `paths` item in order, `--push` only when `push` is
+  true, one fixed
   argument vector with no shell, its working directory the worktree, stdout and stderr both
   captured. Exit `0` and
   exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
   **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
-  deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
+  deciding; `committed` is `True` on exit `0`; `pushed` is `yes`, `no`, `failed`, `refused`, `held`
+  or `gone`, and on exit `3` `held` or `None`. Exit `4` (a ref lock, no commit made) is a
   `CommitRefLockError`; exit `5` (`--require-work` found no work file, nothing ticked or committed)
   a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
+- `commit_artifact` adds `--hold-workflows` to a call with `--push` only outside a GitHub job
+  (`in_job`) and only when `unpushed_workflow_paths` is not empty before the commit. A `RecordError`
+  or `OSError` of that read adds nothing, so the push script still refuses such a push.
 - This module is the one home of the ref-lock retry for a caller with no GraphScene attempt rules
   behind it, through `commit_artifact_retrying` for a ref lock alone and `commit_artifact_twice` for
   any refusal.
@@ -93,9 +98,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
+from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds, in_job
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import unpushed_workflow_paths
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
     BRANCH_REVIEW_ENTRIES,
@@ -126,6 +132,8 @@ from devscene_flow_host.records.ledger import (
 from devscene_flow_host.records.text import one_line
 
 COMMIT_WRAPPER: Final = "commit-on-branch.sh"
+# `push-branch.sh` takes the same flag.
+HOLD_FLAG: Final = "--hold-workflows"
 COMMITTED_EXIT: Final = 0
 NOTHING_TO_COMMIT_EXIT: Final = 3
 REF_LOCK_EXIT: Final = 4
@@ -222,6 +230,7 @@ async def commit_artifact(
     paths: Sequence[str] = (),
     push: bool = True,
 ) -> CommitResult:
+    hold = push and not in_job() and await asyncio.to_thread(_workflow_unpushed, worktree)
     argv = [
         "bash",
         str(wrapper),
@@ -235,8 +244,16 @@ async def commit_artifact(
         *(["--flip", flip] if flip is not None else []),
         *(argument for path in paths for argument in ("--path", path)),
         *(["--push"] if push else []),
+        *([HOLD_FLAG] if hold else []),
     ]
     return await _run_wrapper(argv, worktree, f"--artifact {kind}")
+
+
+def _workflow_unpushed(worktree: Path) -> bool:
+    try:
+        return bool(unpushed_workflow_paths(worktree))
+    except (RecordError, OSError):
+        return False
 
 
 async def commit_artifact_retrying(

@@ -1,13 +1,14 @@
-"""The push a planning node runs apart from its commit: the main checkout's `push-branch.sh
---hold-workflows`, its stdout read into one of five kinds.
+"""The push a planning node runs apart from its commit: the main checkout's
+`push-branch.sh`, its stdout read into one of five kinds.
 
 The rule:
 - `push_script_path` is the one place the main checkout's push script is resolved:
   `<main_repo>/<scriptsDir>/push-branch.sh`, `scriptsDir` read through `read_config`.
-- `push_branch` runs `bash <script> --hold-workflows <worktree>`, one fixed argument vector with no
-  shell, its working directory the worktree, stdin from `DEVNULL`, stdout and stderr both
-  captured. On `asyncio.CancelledError` the child is killed and awaited, and the cancellation
-  re-raised.
+- `push_branch` runs `bash <script> [--hold-workflows] <worktree>`, one fixed argument vector with
+  no shell, its working directory the worktree, stdin from `DEVNULL`, stdout and stderr both
+  captured. The flag is passed unless `in_job()`: a push that changes a workflow file is `held` in a
+  local run and `refused` in a GitHub job. On `asyncio.CancelledError` the child is
+  killed and awaited, and the cancellation re-raised.
 - It mirrors `commit-on-branch.sh` → `fe_push`; the line shapes are owned by `push-branch.sh`'s
   header. Each `push-branch.sh: ` stdout line is read, and the first rule that matches any line
   decides, in this order: `holding the push:` is `held`, carrying every `held workflow path:`
@@ -31,11 +32,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from devscene_flow_host.host.commit_points import CommitPointError
+from devscene_flow_host.host.commit_points import HOLD_FLAG, CommitPointError
+from devscene_flow_host.host.run_control import in_job
 from devscene_flow_host.records.config import read_config
 
 PUSH_SCRIPT: Final = "push-branch.sh"
-HOLD_FLAG: Final = "--hold-workflows"
 _LINE_PREFIX: Final = "push-branch.sh: "
 _HOLDING: Final = "holding the push:"
 _HELD_PATH: Final = "held workflow path: "
@@ -70,7 +71,7 @@ async def push_branch(script: Path, worktree: Path) -> PushResult:
     process = await asyncio.create_subprocess_exec(
         "bash",
         str(script),
-        HOLD_FLAG,
+        *([] if in_job() else [HOLD_FLAG]),
         str(worktree),
         cwd=worktree,
         stdin=asyncio.subprocess.DEVNULL,

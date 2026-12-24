@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `push_script_path` resolves the main checkout's
 `<scriptsDir>/push-branch.sh`; `push_branch` runs it as one fixed argument vector under the
-worktree with `--hold-workflows` first, and reads its stdout into `held` with every held workflow
-path, `refused` for a send-set refusal, `gone`, `failed` for every other refusal, failure or
-non-zero exit, and `pushed` otherwise, each with the line that decided it. A remote with no URL is
-`failed`, never `refused`: a run with no reachable remote must not park.
+worktree, with `--hold-workflows` first unless `HARNESS_JOB_MODE` is exactly `1`, and reads its
+stdout into `held` with every held workflow path, `refused` for a send-set refusal, `gone`,
+`failed` for every other refusal, failure or non-zero exit, and `pushed` otherwise, each
+with the line that decided it. A remote with no URL is `failed`, never `refused`: a run
+with no reachable remote must not park.
 
 Every script is a fake planted under `tmp_path` that logs its arguments, prints one recorded
 `push-branch.sh` line shape and exits with a scripted status. Every expected value is a literal
@@ -48,6 +49,11 @@ _FAILED = (
 _PUSHED = "push-branch.sh: pushed feat_x to origin"
 
 
+@pytest.fixture(autouse=True)
+def _outside_a_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
+
+
 def _plant_script(tmp_path: Path, *, stdout: str = "", status: int = 0) -> Path:
     script = tmp_path / "bin" / "push-branch.sh"
     script.parent.mkdir(parents=True, exist_ok=True)
@@ -90,6 +96,17 @@ def test_the_argv_carries_hold_workflows_first(tmp_path: Path) -> None:
         f"--hold-workflows\t{worktree}\n"
     )
     assert (script.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+@pytest.mark.parametrize(("value", "flag"), [("1", ""), ("0", "--hold-workflows\t")])
+def test_only_a_job_mode_of_1_drops_hold_workflows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str, flag: str
+) -> None:
+    monkeypatch.setenv("HARNESS_JOB_MODE", value)
+    script = _plant_script(tmp_path, stdout=f"{_PUSHED}\n")
+    worktree = _worktree(tmp_path)
+    _push(script, worktree)
+    assert (script.parent / "calls.log").read_text(encoding="utf-8") == f"{flag}{worktree}\n"
 
 
 def test_a_pushed_branch_is_pushed(tmp_path: Path) -> None:

@@ -144,6 +144,7 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    in_job,
     kill_switch_present,
     planning_limits,
 )
@@ -159,7 +160,6 @@ from devscene_flow_host.records.review_park import ReviewParkPair, pending_revie
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
-JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
 _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
@@ -468,7 +468,7 @@ async def start_fix_drive(
             keep_walk=False,
             narrate=narrate,
             observations=observations,
-            job_checkout=environ.get(JOB_MODE_ENV) == "1",
+            job_checkout=in_job(environ),
         )
         restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, branch)
         if restored:

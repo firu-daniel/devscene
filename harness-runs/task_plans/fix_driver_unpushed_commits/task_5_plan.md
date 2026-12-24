@@ -33,3 +33,8 @@
 - `git grep -n "HARNESS_JOB_MODE" -- devscene-flow-host/src` names one constant definition, in `host/run_control.py`; any other hit is prose.
 - `git grep -n "^WORKFLOWS_DIRECTORY" -- devscene-flow-host/src` names one definition, in `records/git_tracked.py`, the file the header of `cli/src/remote/githubActions.ts` declares.
 - The existing cases of `tests/test_commit_points.py` that assert a call ending `--push` pass unedited.
+
+**Deviations from plan:**
+
+- `HOLD_FLAG` moved from `host/push_points.py` to `host/commit_points.py`, and `push_points.py` imports it: both modules now pass the flag, and `push_points.py` already imports `commit_points.py`, so the other direction would be an import cycle.
+- The reader's `git log` also carries `--no-show-signature`: with `log.showSignature` set in the run copy's `.git/config`, `git log` runs the configured `gpg.program`, which `_inert_git`'s readers must not do. A test plants such a program and shows it never runs.
