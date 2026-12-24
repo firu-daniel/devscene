@@ -1025,7 +1025,10 @@ def _answer_both_flows(run: _Run) -> None:
     folder = run.worktree / "state/clarifications/feat_x"
     folder.mkdir(parents=True)
     for n, flow in enumerate(["task_docs_survey", "user_review_docs_survey"], start=1):
-        question = f"# Q\n\nRaised by: {flow} switched_off (script-driven planning)\n"
+        question = (
+            "# The docs phase was found off at switched_off\n\n"
+            f"Raised by: {flow} switched_off (script-driven planning)\n"
+        )
         (folder / f"question_{n}.md").write_text(question, encoding="utf-8")
         (folder / f"answer_{n}.md").write_text("done\n", encoding="utf-8")
 
