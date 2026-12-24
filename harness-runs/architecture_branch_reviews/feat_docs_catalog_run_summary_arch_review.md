@@ -7,7 +7,7 @@ Branch `feat_docs_catalog_run_summary`, reviewed 2026-12-24 as the diff `origin/
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Use `holds_section` for the summary's own section test _(layer: devscene-run-report)_
-2. [ ] **Finding 1** — Give the two run scopes one reader of a file's text at a commit _(layer: devscene-run-report)_
+2. [x] **Finding 1** — Give the two run scopes one reader of a file's text at a commit _(layer: devscene-run-report)_
 
 ## Should Fix
 

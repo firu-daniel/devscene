@@ -12,8 +12,8 @@ unreadable header are each a `RecordError` naming the file.
 
 `RoundScope` reads nothing until a fact is asked for, then reads each fact once. A branch with no
 such commit, and a newest one whose own ledger is not round `number`'s, are each a `RecordError`.
-A file's text at the start commit or at `HEAD` is `""` where that commit does not hold it, and a
-`RecordError` where it is not UTF-8.
+A file's text at the start commit or at `HEAD` is read through
+`devscene_run_report.records.commit_texts` → `CommitTexts`.
 
 What a round added to a file is what `HEAD` holds beyond the start commit:
 - `added_headings`, the lines opening with a prefix, never below 0;
@@ -36,7 +36,6 @@ from typing import Final
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.digest_keys import digested_indices
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_file
 from devscene_flow_host.records.ledger import (
     TASK_ENGINE,
     LedgerHeader,
@@ -46,9 +45,10 @@ from devscene_flow_host.records.ledger import (
 )
 from devscene_flow_host.records.unit_commits import BranchCommit, read_branch_commits
 
+from devscene_run_report.records.commit_texts import HEAD, CommitTexts
+
 LEDGER_SUBJECT: Final = "chore: Add flow-progress ledger for {branch}"
 ENTRY_HEADING: Final = "## "
-_HEAD: Final = "HEAD"
 
 
 def read_round_number(repo_root: Path, state_dir: str, branch: str) -> int:
@@ -66,7 +66,7 @@ class RoundScope:
         self.number = number
         self._state_dir = config.state_dir
         self._default_branch = config.default_branch
-        self._texts: dict[tuple[str, str], str] = {}
+        self._texts = CommitTexts(repo_root)
 
     @cached_property
     def _range(self) -> tuple[str, tuple[BranchCommit, ...]]:
@@ -81,7 +81,7 @@ class RoundScope:
         first: int | None = None
         for at in reversed(starts):
             sha = found.commits[at].sha
-            header = parse_ledger_header(self._text(sha, rel))
+            header = parse_ledger_header(self._texts.at(sha, rel))
             if header is not None and header.round_number == self.number:
                 first = at
                 continue
@@ -107,20 +107,10 @@ class RoundScope:
         return any(commit.subject == subject for commit in self.commits)
 
     def text_at_start(self, rel: str) -> str:
-        return self._text(self._range[0], rel)
+        return self._texts.at(self._range[0], rel)
 
     def text_now(self, rel: str) -> str:
-        return self._text(_HEAD, rel)
-
-    def _text(self, commit: str, rel: str) -> str:
-        key = (commit, rel)
-        if key not in self._texts:
-            held = committed_file(self.repo_root, rel, commit=commit)
-            try:
-                self._texts[key] = "" if held is None else held.data.decode("utf-8")
-            except UnicodeDecodeError:
-                raise RecordError(f"{self.repo_root / rel} at {commit}: not UTF-8 text") from None
-        return self._texts[key]
+        return self._texts.at(HEAD, rel)
 
 
 def added_headings(scope: RoundScope, rel: str, prefix: str) -> int:

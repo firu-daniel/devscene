@@ -10,8 +10,8 @@ The docs phase of a task run or a round commits `DOCS_TARGETS` instead, and anot
 own checklist. No bash reader of this boundary exists.
 
 `CatalogScope` reads nothing until a fact is asked for, then reads each fact once. A branch with no
-own commit is a `RecordError`. A file's text is `""` where the commit does not hold it, and a
-`RecordError` where it is not UTF-8.
+own commit is a `RecordError`. A file's text is read through
+`devscene_run_report.records.commit_texts` → `CommitTexts`.
 
 `added_lines` counts a line as added when an own commit holds it and that commit's first parent does
 not. A blank line and a line starting with `#` never count. With `sectioned`, the same text under
@@ -34,12 +34,12 @@ from typing import Final
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_file
 from devscene_flow_host.records.unit_commits import BranchCommit, read_branch_commits
+
+from devscene_run_report.records.commit_texts import HEAD, CommitTexts
 
 SECTION_HEADING: Final = "## "
 _HEADING_MARK: Final = "#"
-_HEAD: Final = "HEAD"
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class CatalogScope:
         self.branch = branch
         self._state_dir = config.state_dir
         self._default_branch = config.default_branch
-        self._texts: dict[tuple[str, str], str] = {}
+        self._texts = CommitTexts(repo_root)
 
     @cached_property
     def commits(self) -> tuple[BranchCommit, ...]:
@@ -70,23 +70,13 @@ class CatalogScope:
         return own
 
     def text_after(self, commit: BranchCommit, rel: str) -> str:
-        return self._text(commit.sha, rel)
+        return self._texts.at(commit.sha, rel)
 
     def text_before(self, commit: BranchCommit, rel: str) -> str:
-        return self._text(f"{commit.sha}~1", rel)
+        return self._texts.at(f"{commit.sha}~1", rel)
 
     def text_now(self, rel: str) -> str:
-        return self._text(_HEAD, rel)
-
-    def _text(self, commit: str, rel: str) -> str:
-        key = (commit, rel)
-        if key not in self._texts:
-            held = committed_file(self.repo_root, rel, commit=commit)
-            try:
-                self._texts[key] = "" if held is None else held.data.decode("utf-8")
-            except UnicodeDecodeError:
-                raise RecordError(f"{self.repo_root / rel} at {commit}: not UTF-8 text") from None
-        return self._texts[key]
+        return self._texts.at(HEAD, rel)
 
 
 def added_lines(
