@@ -521,10 +521,10 @@ Test:
 bash scripts/python-service.sh --package devscene-flow-host test
 ```
 
-The same tests on 4 parallel `pytest-xdist` workers:
+The same tests on 5 parallel `pytest-xdist` workers:
 
 ```
-bash scripts/python-service.sh --package devscene-flow-host test --workers 4
+bash scripts/python-service.sh --package devscene-flow-host test --workers 5
 ```
 
 A test may run beside any other and in any order, so each test writes only under its own `tmp_path` and depends on no other test.
@@ -543,4 +543,4 @@ bash scripts/python-service.sh provision
 
 ## Gating
 
-The package is gated by gate 13's legs 13h–13j ([`docs/development.md`](../docs/development.md) → `## 5. Verifying a change`). Leg 13j runs the suite on 4 workers.
+The package is gated by gate 13's legs 13h–13j ([`docs/development.md`](../docs/development.md) → `## 5. Verifying a change`). Leg 13j runs the suite on 5 workers.
