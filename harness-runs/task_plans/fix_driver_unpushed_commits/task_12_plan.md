@@ -16,7 +16,7 @@
 **Work:**
 
 - [ ] `## What it reads, answers and keeps`: add one paragraph, **A held push.**, holding the facts above, beside **The graph-change gate.** Say once that the stop is the same as a kill between a commit and its recorded outcome, which is why no work is repeated.
-- [ ] **The drive start.** and the `push_branch` row of `## The planning functions`: a held publish raises and parks the run before the walk is entered, and in a job the push is refused. Point to the new paragraph instead of repeating it.
+- [ ] **The drive start.** and the `push_branch` row of `## The planning functions`: a held publish raises and parks the run before the walk is entered, and in a job the push is refused. Point to the new paragraph instead of repeating it. `## Where a planning walk enters` step 2: a `held-push` origin (`host/push_points.py` → `HELD_PUSH_RAISER`) joins the origins that are not writer pairs.
 - [ ] `## The layers`: add `HeldPushError` (`host/push_points.py`) and `held_push_paths`, `park_held_push` and `answered_held_push` (`host/held_push.py`) to the `host` row and `unpushed_workflow_paths` to the `records` row.
 - [ ] `## The command line`, the exit-status table: `stopped: park` can be a held push, before or after the end-of-run checks, and its `held:` line then appears on a docs catalog run too.
 

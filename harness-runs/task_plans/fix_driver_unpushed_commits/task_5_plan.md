@@ -5,6 +5,7 @@
 **Depends on:** Task 1 and Task 2. The contracts used here:
 - `bash push-branch.sh [--hold-workflows] <worktree>`: with the flag, a send set changing a workflow file prints `holding the push: …` and one `held workflow path:` line per file; without it, the push is refused with a `refusing to push: … commits to send …` line and a push-refusal record, on which the watcher fails the run.
 - `bash commit-on-branch.sh … --push --hold-workflows`: answers `pushed: held` in its return block, or after `error: nothing to commit` on exit 3.
+- Task 1 owns the header of `cli/src/remote/githubActions.ts`, which declares the Python mirrors of `WORKFLOWS_DIR`. It already names `devscene-flow-host/src/devscene_flow_host/records/git_tracked.py` as the file holding `WORKFLOWS_DIRECTORY`; this task makes the move that header describes.
 
 **Where this task stops.** Nothing here parks or raises: `commit_artifact` returns `pushed == "held"` as it returns any other value. Task 6 builds the check and the park, Tasks 7 to 9 use them.
 
@@ -30,4 +31,5 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_git_tracked.py`, and the same for `tests/test_push_points.py` and `tests/test_commit_points.py`, pass.
 - `git grep -n "HARNESS_JOB_MODE" -- devscene-flow-host/src` names one constant definition, in `host/run_control.py`; any other hit is prose.
+- `git grep -n "^WORKFLOWS_DIRECTORY" -- devscene-flow-host/src` names one definition, in `records/git_tracked.py`, the file the header of `cli/src/remote/githubActions.ts` declares.
 - The existing cases of `tests/test_commit_points.py` that assert a call ending `--push` pass unedited.

@@ -2,7 +2,7 @@
 
 **Goal:** `run_engine` checks for a held push when a drive starts and after each row, and turns a held push from any row into one clean stop on every engine: STOP, the kill switch and PAUSE first, else the park.
 
-**Depends on:** Task 6, which provides `HeldPushError(paths=())` in `host/push_points.py` and, in `host/held_push.py`: `async held_push_paths(main_repo, worktree, narrate) -> tuple[str, ...]`, empty when nothing is held and raising `PushPointError` on a refusal, which a GitHub job always gets; `park_held_push(*, repo_root, state_dir, branch, paths, narrate)`, which writes no second question while any is open; `answered_held_push(repo_root, state_dir, branch) -> tuple[int, ...]`; and `HELD_PUSH_RAISER`. Task 5 provides `unpushed_workflow_paths(worktree)`.
+**Depends on:** Task 6, which provides `HeldPushError(paths=())` and `HELD_PUSH_RAISER` in `host/push_points.py` and, in `host/held_push.py`: `async held_push_paths(main_repo, worktree, narrate) -> tuple[str, ...]`, empty when nothing is held and raising `PushPointError` on a refusal, which a GitHub job always gets; `park_held_push(*, repo_root, state_dir, branch, paths, narrate)`, which writes no second question while any is open; and `answered_held_push(repo_root, state_dir, branch) -> tuple[int, ...]`. Task 6 also makes the planning row ignore an answered pair raised by `HELD_PUSH_RAISER`, which is still on disk when that row runs in the same drive. Task 5 provides `unpushed_workflow_paths(worktree)`.
 
 **Where this task stops.** Task 8 makes the rows raise `HeldPushError`; until then only the engine's own checks do. The check after the last row, around the end-of-run step, is Task 9's.
 

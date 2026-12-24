@@ -75,3 +75,4 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 | 24 | `docs/development.md` → **Round 12 — 2026-10-09** | — | `refused push` | `no-change` | record of a past verification round |
 | 25 | `docs/development.md` → roadmap item 35 | — | `supervised-only` | `no-change` | names a measurement still owed for a job, where the refusal stands |
 | 26 | `.claude/context/conventions.md` → `## Workflow files` | — | `harness's push refuses` | `no-change` | a conventions document; its sentence "and the run fails" is no longer true of a local run, recorded in `corpus_staleness` |
+| 27 | `devscene-flow-host/README.md` → `## Where a planning walk enters` step 2 | — | its list of origins that are not writer pairs, which Task 6 extends; the command does not reach it | `change` | Task 12 |
