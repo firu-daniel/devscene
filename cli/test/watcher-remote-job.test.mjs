@@ -12,6 +12,12 @@
  * override, so on a Linux host the job writes its placeholder manifest there, never in a CI runner's
  * own `$RUNNER_TEMP`, and never under the checkout, where the watcher refuses to write one.
  *
+ * **Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), its session this suite's
+ * own stub.** The session's prompt is the stand-in's, so no case asserts the watcher's wording: what a
+ * launch was told is read from the driver's arguments and the clarification channel it found
+ * (`launches()`), and from the run's record while each session ran (`sessionRecords()`). `job` holds
+ * every call to its expected number of launches.
+ *
  * **Job mode launches only on a base profile its launch check passes:** a sandbox switched off with
  * no opt-out marker launches nothing and ends `failed`, and the opt-out shape `applySandbox` writes
  * launches. RED ONCE: the refusal case was confirmed red once with `run_profile_check`'s sandbox
@@ -36,21 +42,21 @@
  * `resumed, no ledger:` cases assert it for an `answer` and a `pause` resume, and every other case
  * that resumes and asserts completion stages a finished ledger in the launch it asserts on. The
  * `none:` case's ledger-less `job: completed stop` is the first-launch control for that rule. The
- * `unfinished:` cases assert the decision, the prompt count, `pause_reason` and the notifications.
+ * `unfinished:` cases assert the decision, the launch count, `pause_reason` and the notifications.
  * RED ONCE, each against the fixture's installed copy of the watcher or its library, never the
  * tracked template: `run_job`'s `unfinished)` arm removed -> the exhausted pause's notification
  * reads *paused itself on API overload*; `unfinished` left out of `hr_remote_status_write`'s
  * `pause_reason` vocabulary -> `pause_reason` written empty; `classify_run_exit`'s `unfinished`
- * write made unconditional, overwriting `user` -> the user-pause case shows `pause_reason`
- * `unfinished`; the usage / budget precedence removed from `classify_run_exit`'s `unfinished` arm
- * -> both cases show `pause_reason` `unfinished` and two prompts; `pause_note_stale 1` dropped from
- * `classify_run_exit`'s `unfinished` write -> the auto-resume case fails; `pause_note_stale 1`
- * dropped from its held-reason write -> the in-job usage relaunch case fails, and the user, usage
- * and budget cases with it; `pause_note_stale` dropped from `hr_remote_status_write` -> the
- * auto-resume, user, usage and budget cases show it absent from the bundle; `run_job`'s
+ * write made unconditional, overwriting `user` -> the user-pause case launches three
+ * times; the usage / budget precedence removed from `classify_run_exit`'s `unfinished` arm -> both cases launch three times, and the in-job usage relaunch case once; `pause_note_stale 1`
+ * dropped from `classify_run_exit`'s `unfinished` write -> the auto-resume case fails;
+ * `pause_note_stale 1` dropped from its held-reason write -> the in-job usage relaunch case's second
+ * session runs under a record without it, and the user, usage and budget cases fail with it;
+ * `pause_note_stale` dropped from `hr_remote_status_write` -> the auto-resume, user, usage, budget
+ * and in-job usage relaunch cases show it absent from the bundle; `run_job`'s
  * `prev_note_stale` read dropped -> both restored `pause_note_stale` pause-note cases fail;
- * `classify_run_exit`'s resume signal ignored -> both `resumed, no ledger:` cases end
- * `job: completed stop`.
+ * `classify_run_exit`'s resume signal ignored -> the `pause` `resumed, no ledger:` case ends
+ * `job: completed stop`, and the `answer` one's log line names an earlier park, not the resume.
  *
  * **A job commits each session's run analytics on its branch and pushes nothing for them:** the
  * workflow's `Push the branch` step does. The `run analytics:` case drives a job with the real
@@ -72,7 +78,7 @@
  * `REPEAT_PAUSE_WAIT_TENTHS`, scaled by `HARNESS_TEST_TIME_SCALE`, for PAUSE: under N concurrent
  * watchers, and equally under a loaded full-suite run, a watcher's pass outlasts a 2-second lead, the
  * gate then reads an elapsed window and downgrades it (the watcher's usage-gate invariant 1), and the
- * run completes unpaused on one prompt — a failure of the fixture's timing, not of the race. The race
+ * run completes unpaused on one launch — a failure of the fixture's timing, not of the race. The race
  * window, a tag written after its PAUSE, does not depend on the lead. Repetition is off by
  * default because N concurrent watchers multiply the suite's load for evidence only a maintainer
  * needs: that the registry write race stays closed under contention, not one lucky pass. Its figure
@@ -97,7 +103,6 @@ import { scaleBound } from './helpers/timing.mjs';
 import { createWatcherFixture } from './helpers/watcher.mjs';
 
 const STATE_DIR = 'devscene';
-const PROMPT_DELIMITER = '----- end of prompt -----';
 
 /** The bound on one watcher run — the header argues the value. */
 const WATCHER_RUN_TIMEOUT_MS = scaleBound(120_000);
@@ -185,21 +190,25 @@ const rateLimitRejected = (aheadSecs) =>
   `printf '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","rateLimitType":"five_hour","resetsAt":%s,"isUsingOverage":false}}\\n' "$(( $(date +%s) + ${aheadSecs} ))"`;
 
 /**
- * A watcher fixture plus this suite's own stub, which — unlike the shared one — saves its whole
- * argument vector, and a `job` driver. `runAnalytics` is passed to `createWatcherFixture`.
+ * A watcher fixture whose launches take the stand-in driver, plus this suite's own stub, which —
+ * unlike the shared one — saves its whole argument vector and the run's record as it stood during the
+ * session, and `job`, which runs the subcommand. `runAnalytics` is passed to `createWatcherFixture`.
  *
  * @param {import('node:test').TestContext} t
  * @param {{ runAnalytics?: boolean }} [options]
  */
 async function createJobFixture(t, { runAnalytics = false } = {}) {
-  const w = await createWatcherFixture(t, { runAnalytics });
-  if (w === null) return null;
+  // The shared stub's prompt recorder is left out: this suite's stub replaces it, so it would read empty.
+  const shared = await createWatcherFixture(t, { runAnalytics, driver: true });
+  if (shared === null) return null;
+  const { prompts: _unused, ...w } = shared;
 
   const recorder = join(w.dir, 'job-test');
   const stubPath = join(recorder, 'agent-stub.sh');
   const bodyPath = join(recorder, 'agent-stub-body.sh');
   const argvPath = join(recorder, 'argv.txt');
-  const promptsPath = join(recorder, 'prompts.txt');
+  const sessionRecordsPath = join(recorder, 'session-records.jsonl');
+  const registryPath = join(w.dir, STATE_DIR, 'autonomous_logs', 'registry.json');
   const xdgState = join(w.dir, 'xdg-state');
   const runnerTemp = `${w.dir}-runner-temp`;
   t.after(() => rm(runnerTemp, { recursive: true, force: true }));
@@ -214,8 +223,8 @@ async function createJobFixture(t, { runAnalytics = false } = {}) {
     [
       '#!/usr/bin/env bash',
       `printf '%s\\n' "$@" > ${shellQuote(argvPath)}`,
-      `printf '%s\\n%s\\n' "$2" ${shellQuote(PROMPT_DELIMITER)} >> ${shellQuote(promptsPath)}`,
       'sleep 0.3',
+      `jq -c --arg b ${shellQuote(w.branch)} '.runs[$b]' ${shellQuote(registryPath)} >> ${shellQuote(sessionRecordsPath)}`,
       `. ${shellQuote(bodyPath)}`,
       'exit 0',
       '',
@@ -261,6 +270,8 @@ async function createJobFixture(t, { runAnalytics = false } = {}) {
     // Empty, so no launch resolves the host's own plugin records (`helpers/watcher.mjs`, choice 10).
     CLAUDE_CONFIG_DIR: '',
     ...env,
+    // The stub `uv` first, which hands a launch to the stand-in driver (`helpers/watcher.mjs`, choice 9).
+    PATH: w.watcherEnv(env).PATH,
   });
 
   return {
@@ -270,12 +281,28 @@ async function createJobFixture(t, { runAnalytics = false } = {}) {
     watcher,
     jobEnv,
     setStub: (shellBody) => writeFile(bodyPath, `${shellBody}\n`, 'utf8'),
-    job: (args, env = {}) =>
-      runBash(w.dir, [watcher, 'job', ...args], jobEnv(env), { timeoutMs: WATCHER_RUN_TIMEOUT_MS, signal: t.signal }),
+    /**
+     * One `job <branch> <engine> <resume>` run, held to `launches` calls of the driver, each for that
+     * engine. `label` opens the failure's message.
+     */
+    async job(args, env = {}, { launches = 1, label = '' } = {}) {
+      const before = w.launches().length;
+      const result = await runBash(w.dir, [watcher, 'job', ...args], jobEnv(env), {
+        timeoutMs: WATCHER_RUN_TIMEOUT_MS,
+        signal: t.signal,
+      });
+      assert.deepEqual(
+        w.launches().slice(before).map(({ engine }) => engine),
+        Array(launches).fill(args[1]),
+        `${label}the driver was not launched ${launches} time(s)\n${result.stdout}\n${result.stderr}`,
+      );
+      return result;
+    },
     argv: () => (existsSync(argvPath) ? readFileSync(argvPath, 'utf8').split('\n').slice(0, -1) : null),
-    prompts: () =>
-      existsSync(promptsPath)
-        ? readFileSync(promptsPath, 'utf8').split(`${PROMPT_DELIMITER}\n`).slice(0, -1)
+    /** The run's registry record as each session found it, in launch order. */
+    sessionRecords: () =>
+      existsSync(sessionRecordsPath)
+        ? readFileSync(sessionRecordsPath, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
         : [],
     status: () => JSON.parse(readFileSync(remoteStatus, 'utf8')),
     ghCalls: () =>
@@ -308,7 +335,7 @@ test('refusals: nothing is launched', async (t) => {
     ['a non-integer HARNESS_INPUT_CHAIN', [j.branch, 'task', 'none'], { HARNESS_INPUT_CHAIN: 'x' }],
   ];
   for (const [name, args, env] of cases) {
-    const result = await j.job(args, env);
+    const result = await j.job(args, env, { launches: 0, label: `${name}: ` });
     assert.equal(result.status, 2, `${name}: exited ${result.status}\n${result.stdout}\n${result.stderr}`);
     assert.equal(j.argv(), null, `${name}: the stub was launched`);
     assert.equal(existsSync(j.remoteStatus), false, `${name}: a status was written`);
@@ -359,7 +386,7 @@ test('none: the launch line, the start and stop records, and the parked detail',
 });
 
 test('a local run that parks names neither the job command nor the GitHub route', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -368,6 +395,7 @@ test('a local run that parks names neither the job command nor the GitHub route'
   await w.setStub('printf "## Q2\\n" > "$CLAR/question_2.md"');
   await w.tick({ HARNESS_JOB_MODE: '' });
 
+  assert.deepEqual(w.launches().map(({ engine }) => engine), ['task'], w.watcherLog());
   const parked = w.notifications().filter((n) => n.event === 'parked');
   assert.equal(parked.length, 1, w.watcherLog());
   assert.doesNotMatch(parked[0].detail, /\/devscene:branch-answer/);
@@ -422,7 +450,7 @@ test('launch check: a base profile with the sandbox off and no opt-out marker la
       profile.sandbox.enabled = false;
       assert.ok(!(profile._README ?? []).some((line) => String(line).startsWith(SANDBOX_OPT_OUT_MARKER)));
     });
-    const result = await j.job([j.branch, 'task', 'none']);
+    const result = await j.job([j.branch, 'task', 'none'], {}, { launches: 0 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(j.argv(), null, 'the stub was launched');
     assert.equal(j.status().status, 'failed');
@@ -449,7 +477,7 @@ test('launch check: a base profile with the sandbox off and no opt-out marker la
   });
 });
 
-test('answer: the prompt names the restored answer', async (t) => {
+test('answer: the driver finds the restored pair at the top level', async (t) => {
   const j = await createJobFixture(t);
   if (j === null) return;
 
@@ -458,7 +486,7 @@ test('answer: the prompt names the restored answer', async (t) => {
   await j.setStub(await stageLedger(j, taskLedger(j.branch, TASK_LEDGER_IDS)));
   const result = await j.job([j.branch, 'task', 'answer']);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.match(j.prompts().at(-1), /clarifications\/feat_x\/answer_1\.md/);
+  assert.deepEqual(j.launches()[0].topLevel, ['answer_1.md', 'question_1.md']);
   assert.equal(j.status().status, 'completed');
   assert.ok(j.notifications().some((n) => n.event === 'resumed' && /remote job/.test(n.detail)));
   j.assertLaneUntouched();
@@ -506,8 +534,9 @@ test('a pause resume launched with an answered pair at the top level ends comple
 
 test('pause note: kept only for a pause resume of a paused job of the same engine', async (t) => {
   const NOTE = '# Pause note\n\nstopped mid Phase B\n';
-  const STOP_KILL = /RESUME after the previous job was stopped or ended without pausing: there is no pause note/;
-  const PARK_RESUME = /This is a RESUME: every question file of this park has been answered/;
+  const NO_NOTE_LOG = /job: 'feat_x' resumes after a job that did not pause for engine \S+ \(.*\) — no pause note$/m;
+  const ASIDE_LOG =
+    /job: 'feat_x' carried a \S*PAUSE_PROGRESS\.md that is not this run's \(.*\) — moved aside to \S*remote_superseded\//;
 
   const fixture = async (t, { restored, note }) => {
     const j = await createJobFixture(t);
@@ -526,94 +555,87 @@ test('pause note: kept only for a pause resume of a paused job of the same engin
       const moved = superseded();
       assert.equal(moved.length, 1, `${label}: ${JSON.stringify(moved)}`);
       assert.equal(readFileSync(join(supersededDir, moved[0]), 'utf8'), NOTE, `${label}: the moved note changed`);
+      assert.match(j.watcherLog(), ASIDE_LOG, label);
     };
-    return { j, notePath, supersededDir, superseded, assertMovedAside };
+    /** Whether the one session ran under a record saying the run has no pause note of its own. */
+    const assertNoteStale = (stale, label) => {
+      const records = j.sessionRecords();
+      assert.equal(records.length, 1, `${label}: ${JSON.stringify(records)}`);
+      assert.equal(records[0].pause_note_stale ?? '', stale ? '1' : '', label);
+      assert.equal(NO_NOTE_LOG.test(j.watcherLog()), stale, `${label}: the no-pause-note line\n${j.watcherLog()}`);
+    };
+    return { j, notePath, supersededDir, superseded, assertMovedAside, assertNoteStale };
   };
 
-  await t.test('restored running + a note, resume pause: stop/kill clause, note moved aside', async (t) => {
+  await t.test('restored running + a note, resume pause: recorded stale, note moved aside', async (t) => {
     const f = await fixture(t, { restored: { status: 'running' }, note: true });
     if (f === null) return;
     const result = await f.j.job([f.j.branch, 'task', 'pause']);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const prompt = f.j.prompts().at(-1);
-    assert.match(prompt, STOP_KILL);
-    assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
+    f.assertNoteStale(true, 'running');
     f.assertMovedAside('running');
   });
 
-  await t.test('restored paused, same engine + a note, resume pause: the note is named and kept byte-identical', async (t) => {
+  await t.test('restored paused, same engine + a note, resume pause: not stale, the note kept byte-identical', async (t) => {
     const f = await fixture(t, { restored: { status: 'paused', engine: 'task' }, note: true });
     if (f === null) return;
     const result = await f.j.job([f.j.branch, 'task', 'pause']);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const prompt = f.j.prompts().at(-1);
-    assert.match(prompt, /RESUME from a PAUSE: read devscene\/PAUSE_PROGRESS\.md/);
-    assert.doesNotMatch(prompt, STOP_KILL);
+    f.assertNoteStale(false, 'paused');
     assert.equal(readFileSync(f.notePath, 'utf8'), NOTE);
     assert.deepEqual(f.superseded(), []);
+    assert.doesNotMatch(f.j.watcherLog(), ASIDE_LOG);
   });
 
   for (const reason of ['unfinished', 'budget']) {
-    await t.test(`restored paused / ${reason} with pause_note_stale, same engine + a note, resume pause: stop/kill clause, note moved aside`, async (t) => {
+    await t.test(`restored paused / ${reason} with pause_note_stale, same engine + a note, resume pause: recorded stale, note moved aside`, async (t) => {
       const f = await fixture(t, { restored: { status: 'paused', engine: 'task', pause_reason: reason, pause_note_stale: '1' }, note: true });
       if (f === null) return;
       const result = await f.j.job([f.j.branch, 'task', 'pause']);
       assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-      const prompt = f.j.prompts().at(-1);
-      assert.match(prompt, STOP_KILL);
-      assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
+      f.assertNoteStale(true, `${reason} stale`);
       f.assertMovedAside(`${reason} stale`);
     });
   }
 
-  await t.test('restored paused by engine task, job engine user_review: stop/kill clause, note moved aside', async (t) => {
+  await t.test('restored paused by engine task, job engine user_review: recorded stale, note moved aside', async (t) => {
     const f = await fixture(t, { restored: { status: 'paused', engine: 'task' }, note: true });
     if (f === null) return;
-    const result = await f.j.job([f.j.branch, 'user_review', 'pause']);
+    // The staged ledger is the task engine's, unfinished to a round, so an allowance would relaunch it.
+    const result = await f.j.job([f.j.branch, 'user_review', 'pause'], { REMOTE_AUTO_RESUME_MAX: '0' });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const prompt = f.j.prompts().at(-1);
-    assert.match(prompt, STOP_KILL);
-    assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
+    f.assertNoteStale(true, 'engine mismatch');
     f.assertMovedAside('engine mismatch');
   });
 
-  await t.test('resume none with a carried note: moved aside, the fresh prompt unchanged', async (t) => {
-    const f = await fixture(t, { restored: null, note: false });
+  await t.test('resume none with a carried note: moved aside, not recorded stale', async (t) => {
+    const f = await fixture(t, { restored: null, note: true });
     if (f === null) return;
-    const baseline = await f.j.job([f.j.branch, 'task', 'none']);
-    assert.equal(baseline.status, 0, `${baseline.stdout}\n${baseline.stderr}`);
-    const fresh = f.j.prompts().at(-1);
-
-    await writeFile(f.notePath, NOTE, 'utf8');
     const result = await f.j.job([f.j.branch, 'task', 'none']);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.equal(f.j.prompts().at(-1), fresh);
+    f.assertNoteStale(false, 'none');
     f.assertMovedAside('none');
   });
 
-  await t.test('resume answer, restored parked, same engine + a note: moved aside, park-resume clause only', async (t) => {
+  await t.test('resume answer, restored parked, same engine + a note: moved aside, not recorded stale', async (t) => {
     const f = await fixture(t, { restored: { status: 'parked', engine: 'task' }, note: true });
     if (f === null) return;
     await f.j.writeQuestion(1, '## Q1\n');
     await f.j.writeAnswer(1, 'a1\n');
     const result = await f.j.job([f.j.branch, 'task', 'answer']);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const prompt = f.j.prompts().at(-1);
-    assert.match(prompt, PARK_RESUME);
-    assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
-    assert.doesNotMatch(prompt, STOP_KILL);
+    assert.deepEqual(f.j.launches()[0].topLevel, ['answer_1.md', 'question_1.md']);
+    f.assertNoteStale(false, 'answer');
     f.assertMovedAside('answer');
     assert.equal(f.j.record().pause_note_stale ?? '', '');
   });
 
-  await t.test('restored running, no note, resume pause: stop/kill clause, nothing moved, no aside logged', async (t) => {
+  await t.test('restored running, no note, resume pause: recorded stale, nothing moved, no aside logged', async (t) => {
     const f = await fixture(t, { restored: { status: 'running' }, note: false });
     if (f === null) return;
     const result = await f.j.job([f.j.branch, 'task', 'pause']);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    const prompt = f.j.prompts().at(-1);
-    assert.match(prompt, STOP_KILL);
-    assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
+    f.assertNoteStale(true, 'running, no note');
     assert.equal(existsSync(f.supersededDir), false, 'something was moved under remote_superseded/');
     assert.doesNotMatch(f.j.watcherLog(), /moved aside|remote_superseded/);
   });
@@ -665,6 +687,7 @@ test('a job killed mid-run leaves running / continue', async (t) => {
   assert.equal(j.status().status, 'running');
   assert.equal(j.status().decision, 'continue');
   assert.equal(j.status().detail, 'job started');
+  assert.deepEqual(j.launches().map(({ engine }) => engine), ['task']);
   j.assertLaneUntouched();
 });
 
@@ -843,15 +866,17 @@ test('budget: a hosted self-pause continues, silently', async (t) => {
       HARNESS_JOB_STARTED_EPOCH: String(nowSecs()),
       REMOTE_SELF_PAUSE_AFTER_SECS: '1',
       REMOTE_AUTO_RESUME_DELAY_SECS: '0',
-    });
+    }, { launches: 2 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(lastLine(result.stdout), 'job: paused continue');
-    assert.equal(j.prompts().length, 2);
     assert.equal(j.status().pause_reason, 'budget');
     assert.equal(j.status().auto_resumes, '1');
   });
 
-  await t.test('self-hosted with the variable unset -> no self-pause', async () => {
+  await t.test('self-hosted with the variable unset -> no self-pause', async (t) => {
+    // Its own fixture: the first case's PAUSE_ACK would read as this run's own pause.
+    const j = await createJobFixture(t);
+    if (j === null) return;
     await j.setStub(`${HONOUR_PAUSE(30)}\n${await stageLedger(j, taskLedger(j.branch, TASK_LEDGER_IDS))}`);
     const result = await j.job([j.branch, 'task', 'none'], {
       HARNESS_JOB_STARTED_EPOCH: String(nowSecs() - 100000),
@@ -874,10 +899,9 @@ test('usage: a short reset is waited out in the job, a reset past the deadline g
       const result = await j.job([j.branch, 'task', 'none'], {
         USAGE_CHECK_INTERVAL_SECS: '1',
         USAGE_RESUME_MARGIN_SECS: '0',
-      });
+      }, { launches: 2, label });
       assert.equal(result.status, 0, `${label}${result.stdout}\n${result.stderr}`);
       assert.equal(lastLine(result.stdout), 'job: completed stop', label);
-      assert.equal(j.prompts().length, 2, label);
       assert.equal(j.status().pause_reason, '', label);
     };
     if (JOB_USAGE_REPEAT === 1) {
@@ -910,7 +934,6 @@ test('usage: a short reset is waited out in the job, a reset past the deadline g
     const paused = j.notifications().filter((n) => n.event === 'paused');
     assert.equal(paused.length, 1);
     assert.match(paused[0].detail, /reset at ~/);
-    assert.equal(j.prompts().length, 1);
   });
 
   await t.test('a usage_resume_at lost after the gate paused -> repaired to the fallback, wait-poller', async (t) => {
@@ -944,7 +967,6 @@ test('usage: a short reset is waited out in the job, a reset past the deadline g
     const paused = j.notifications().filter((n) => n.event === 'paused');
     assert.equal(paused.length, 1, JSON.stringify(paused));
     assert.match(paused[0].detail, /the recorded reset time was lost/);
-    assert.equal(j.prompts().length, 1);
   });
 
   await t.test('a relaunch held off past the reset -> the in-job wait bound fires, wait-poller', async (t) => {
@@ -998,7 +1020,6 @@ test('usage: a short reset is waited out in the job, a reset past the deadline g
     // `paused_by` is not a bundle field; the registry the bundle was written from carries it.
     assert.equal(j.record().paused_by, '');
     assert.equal(existsSync(join(j.dir, STATE_DIR, 'RESUME')), true, 'the gate never dropped RESUME');
-    assert.equal(j.prompts().length, 1);
   });
 });
 
@@ -1008,12 +1029,12 @@ test('auto-resume: bounded, and reset by a user action', async (t) => {
     if (j === null) return;
     const copy = await stageLedger(j, taskLedger(j.branch, TASK_LEDGER_IDS));
     await j.setStub(`${COUNT_LAUNCH}\nif [ "$n" = 1 ]; then : > "$STATE/PAUSE_ACK"; exit 0; fi\n${copy}`);
-    const result = await j.job([j.branch, 'task', 'none']);
+    const result = await j.job([j.branch, 'task', 'none'], {}, { launches: 2 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(lastLine(result.stdout), 'job: completed stop');
-    assert.equal(j.prompts().length, 2);
     assert.equal(j.status().auto_resumes, '1');
-    assert.match(j.prompts()[1], /RESUME from a PAUSE/);
+    assert.equal(j.sessionRecords()[1].pause_note_stale ?? '', '');
+    assert.equal(j.status().pause_note_stale, '');
     assert.equal(j.notifications().some((n) => n.event === 'paused'), false);
   });
 
@@ -1021,10 +1042,9 @@ test('auto-resume: bounded, and reset by a user action', async (t) => {
     const j = await createJobFixture(t);
     if (j === null) return;
     await j.setStub('exit 2');
-    const result = await j.job([j.branch, 'task', 'none'], { REMOTE_AUTO_RESUME_MAX: '2' });
+    const result = await j.job([j.branch, 'task', 'none'], { REMOTE_AUTO_RESUME_MAX: '2' }, { launches: 3 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(lastLine(result.stdout), 'job: failed stop');
-    assert.equal(j.prompts().length, 3);
     assert.equal(j.status().auto_resumes, '2');
   });
 
@@ -1033,20 +1053,18 @@ test('auto-resume: bounded, and reset by a user action', async (t) => {
     if (j === null) return;
     await j.setStub('exit 2');
     await j.restoreStatus({ auto_resumes: '2' });
-    const user = await j.job([j.branch, 'task', 'none'], { REMOTE_AUTO_RESUME_MAX: '2', HARNESS_INPUT_CHAIN: '0' });
+    const allowance = (chain) => ({ REMOTE_AUTO_RESUME_MAX: '2', HARNESS_INPUT_CHAIN: chain });
+    const user = await j.job([j.branch, 'task', 'none'], allowance('0'), { launches: 3 });
     assert.equal(user.status, 0, `${user.stdout}\n${user.stderr}`);
-    assert.equal(j.prompts().length, 3);
 
     await j.restoreStatus({ auto_resumes: '2' });
-    const chained = await j.job([j.branch, 'task', 'none'], { REMOTE_AUTO_RESUME_MAX: '2', HARNESS_INPUT_CHAIN: '1' });
+    const chained = await j.job([j.branch, 'task', 'none'], allowance('1'), { launches: 1 });
     assert.equal(chained.status, 0, `${chained.stdout}\n${chained.stderr}`);
     assert.equal(lastLine(chained.stdout), 'job: failed stop');
-    assert.equal(j.prompts().length, 4);
   });
 });
 
-test('phases.qa: a job tells the task and user_review engines the QA phase is skipped, and says so on completion', async (t) => {
-  const SKIP_CLAUSE = /This run is a headless launch by the watcher, locally or in a GitHub Actions job/;
+test('phases.qa: a job tells the task and user_review drivers the QA phase is skipped, and says so on completion', async (t) => {
   const SKIP_DETAIL = /interactive tests skipped \(headless run\): run \/devscene:branch-qa-test feat_x from a terminal session/;
 
   for (const qa of [true, false]) {
@@ -1055,7 +1073,9 @@ test('phases.qa: a job tells the task and user_review engines the QA phase is sk
       if (j === null) return;
       const configPath = join(j.dir, 'devscene.config.json');
       const config = JSON.parse(readFileSync(configPath, 'utf8'));
-      await writeFile(configPath, `${JSON.stringify({ ...config, phases: { ...config.phases, qa } }, null, 2)}\n`, 'utf8');
+      // `docs` on for both values: the watcher takes the driver for a docs launch only then.
+      config.phases = { ...config.phases, qa, docs: true };
+      await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
 
       for (const engine of ['task', 'user_review', 'docs']) {
         const before = j.notifications().length;
@@ -1064,7 +1084,10 @@ test('phases.qa: a job tells the task and user_review engines the QA phase is sk
         assert.equal(lastLine(result.stdout), 'job: completed stop', engine);
 
         const expectSkip = qa && engine !== 'docs';
-        assert.equal(SKIP_CLAUSE.test(j.prompts().at(-1)), expectSkip, `${engine}: prompt clause`);
+        const { argv } = j.launches().at(-1);
+        const driverArgs = argv.slice(0, argv.indexOf('--'));
+        const at = driverArgs.indexOf('--remote-skipped');
+        assert.equal(at === -1 ? null : driverArgs[at + 1], expectSkip ? 'qa' : null, `${engine}: ${driverArgs.join(' ')}`);
         const completed = j.notifications().slice(before).filter((n) => n.event === 'completed');
         assert.equal(completed.length, 1, `${engine}: one completed notification`);
         assert.equal(SKIP_DETAIL.test(completed[0].detail ?? ''), expectSkip, `${engine}: completed detail`);
@@ -1147,10 +1170,9 @@ test('report: a job whose sessions keep failing reports failed on its issue once
     REMOTE_AUTO_RESUME_MAX: '2',
     REMOTE_AUTO_RESUME_DELAY_SECS: '0',
     GITHUB_REPOSITORY: FORGE_REPOSITORY,
-  });
+  }, { launches: 3 });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(lastLine(result.stdout), 'job: failed stop');
-  assert.equal(j.prompts().length, 3);
 
   const calls = j.ghCalls();
   // The fixture has no pull request, so each `failed` report labels the issue once.
@@ -1258,12 +1280,10 @@ test('unfinished: a zero exit over an unfinished ledger is resumed, bounded, the
     const result = await j.job([j.branch, 'task', 'none'], {
       REMOTE_AUTO_RESUME_DELAY_SECS: '0',
       REMOTE_AUTO_RESUME_MAX: '1',
-    });
+    }, { launches: 2 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(lastLine(result.stdout), 'job: paused stop');
-    assert.equal(j.prompts().length, 2);
-    assert.match(j.prompts()[1], /RESUME after the previous job was stopped or ended without pausing: there is no pause note/);
-    assert.doesNotMatch(j.prompts()[1], /PAUSE_PROGRESS\.md/);
+    assert.equal(j.sessionRecords()[1].pause_note_stale, '1');
     assert.equal(j.status().status, 'paused');
     assert.equal(j.status().pause_reason, 'unfinished');
     assert.equal(j.status().pause_note_stale, '1');
@@ -1306,7 +1326,6 @@ test('unfinished: a zero exit over an unfinished ledger is resumed, bounded, the
     assert.equal(j.status().pause_reason, 'user');
     assert.equal(j.status().pause_note_stale, '1');
     assert.equal(j.status().decision, 'stop');
-    assert.equal(j.prompts().length, 1);
     const notes = j.notifications();
     const paused = notes.filter((n) => n.event === 'paused');
     assert.equal(paused.length, 1, JSON.stringify(notes));
@@ -1332,7 +1351,6 @@ test('unfinished: a zero exit over an unfinished ledger is resumed, bounded, the
     assert.equal(lastLine(result.stdout), 'job: paused wait-poller');
     assert.equal(j.status().pause_reason, 'usage');
     assert.equal(j.status().pause_note_stale, '1');
-    assert.equal(j.prompts().length, 1);
     assert.match(j.watcherLog(), /paused \(unfinished\)/);
   });
 
@@ -1352,10 +1370,9 @@ test('unfinished: a zero exit over an unfinished ledger is resumed, bounded, the
     assert.equal(lastLine(result.stdout), 'job: paused continue');
     assert.equal(j.status().pause_reason, 'budget');
     assert.equal(j.status().pause_note_stale, '1');
-    assert.equal(j.prompts().length, 1);
   });
 
-  await t.test('a usage pause pending at an unfinished exit, reset in the job -> the relaunch names no pause note', async (t) => {
+  await t.test('a usage pause pending at an unfinished exit, reset in the job -> the relaunch is recorded as having no pause note', async (t) => {
     const j = await createJobFixture(t);
     if (j === null) return;
     const copy = await stageLedger(j, taskLedger(j.branch, []));
@@ -1367,12 +1384,13 @@ test('unfinished: a zero exit over an unfinished ledger is resumed, bounded, the
       USAGE_RESUME_MARGIN_SECS: '0',
       REMOTE_AUTO_RESUME_DELAY_SECS: '0',
       REMOTE_AUTO_RESUME_MAX: '0',
-    });
+    }, { launches: 2 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.equal(lastLine(result.stdout), 'job: paused stop');
-    assert.equal(j.prompts().length, 2);
-    assert.match(j.prompts()[1], /RESUME after the previous job was stopped or ended without pausing: there is no pause note/);
-    assert.doesNotMatch(j.prompts()[1], /PAUSE_PROGRESS\.md/);
+    // The second session's own unfinished exit writes the bundle's value, so only the record it ran
+    // under shows what the first exit left.
+    assert.equal(j.sessionRecords()[1].pause_note_stale, '1');
+    assert.equal(j.status().pause_note_stale, '1');
   });
 });
 
@@ -1386,10 +1404,9 @@ test('resumed, no ledger: an answer resume that exits 0 before any ledger is nev
   const result = await j.job([j.branch, 'task', 'answer'], {
     REMOTE_AUTO_RESUME_DELAY_SECS: '0',
     REMOTE_AUTO_RESUME_MAX: '1',
-  });
+  }, { launches: 2 });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(lastLine(result.stdout), 'job: paused stop');
-  assert.equal(j.prompts().length, 2);
   assert.equal(j.status().status, 'paused');
   assert.equal(j.status().pause_reason, 'unfinished');
   assert.equal(j.status().decision, 'stop');
@@ -1412,7 +1429,6 @@ test('resumed, no ledger: a pause resume that exits 0 before any ledger is never
   const result = await j.job([j.branch, 'task', 'pause'], { REMOTE_AUTO_RESUME_MAX: '0' });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(lastLine(result.stdout), 'job: paused stop');
-  assert.equal(j.prompts().length, 1);
   assert.equal(j.status().pause_reason, 'unfinished');
   const notes = j.notifications();
   assert.equal(notes.some((n) => n.event === 'completed'), false, JSON.stringify(notes));
@@ -1485,7 +1501,7 @@ test('runner wait: logged from the run createdAt, and noted on a resumed comment
       GITHUB_RUN_ATTEMPT: '1',
       GITHUB_REPOSITORY: FORGE_REPOSITORY,
       STUB_RUN_VIEW: JSON.stringify({ createdAt: iso(start - 600) }),
-    });
+    }, { launches: 2 });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
     assert.match(result.stdout, /job: waited 600s for a runner/);
     const resumed = j.ghBodies().filter((b) => b.includes('resumed.'));
@@ -1532,7 +1548,6 @@ test("run analytics: a job commits the session's record on its branch and leaves
 
   const result = await j.job([j.branch, 'task', 'none'], {
     RUN_ANALYTICS_SUSPEND_SOURCE: 'none',
-    CLAUDE_CONFIG_DIR: join(j.dir, 'home', 'no-claude-config'),
   });
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.equal(lastLine(result.stdout), 'job: completed stop');
