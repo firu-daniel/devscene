@@ -78,6 +78,14 @@
 # library is readable beside this file (F15: inside a bubblewrap sandbox, git's discovery from
 # `scripts/` dies on the `<scriptsDir>/.git` placeholder); by the bare `git rev-parse` otherwise.
 #
+# WHICH `git`. On a Mac whose `git` is Apple's `/usr/bin/git` shim, every sub-command, and everything
+# it starts, runs on the real binary `xcrun --find git` names, through `scripts/lib/gate-git-lib.sh`;
+# no other tool resolves differently, and nothing is printed. Where that binary cannot be found, one
+# stderr line says why and the command runs on the shim, slower, with the same exit status. On every
+# other host, with another `git` first on PATH, or with that library missing, nothing changes. A call
+# inside a Run gates round, and each `check` leg, already finds its parent's link first on PATH and
+# changes nothing; where the parent stayed on the shim, it does its own lookup.
+#
 # WHAT probe IS FOR, AND WHAT IT DOES NOT CONTAIN. An agent's language probe that must import what a
 # package declares — which `scratch-run.sh` cannot give it: that table's single-token interpreter
 # cannot name a package's environment (`scripts/scratch-run.sh` → WHAT THAT COSTS). One file and
@@ -97,6 +105,8 @@
 # no `.pytest_cache` for `docs-retrieval-service`, `graphscene`, `devscene-flow-host` or
 # `devscene-run-report` (each one's `pyproject.toml` `addopts` carries `-p no:cacheprovider`); a row
 # whose package leaves it on gets one there, covered the same way.
+# Where `git` is Apple's shim, the link to the real one is `devscene-python-git.XXXXXX/git-bin/git`
+# under $TMPDIR (`/tmp` when unset), removed when this script exits.
 # The legs' `--no-cache` sends `uv`'s own writes to a temporary directory under $TMPDIR. Only `lock`,
 # `sync` and `provision` touch the shared `uv` cache. A run copy's two sandboxes allow writes to that
 # copy and to a temporary directory only (`scripts/launch-sandboxed-gates.sh` → THE BWRAP VECTOR).
@@ -184,6 +194,39 @@ command_name="$1"
 shift
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Empty unless this process created the directory that holds the `git` link.
+git_tmp_dir=""
+# The known file, then the directories: never a recursive removal.
+remove_git_tmp_dir() {
+  if [ -z "$git_tmp_dir" ]; then return 0; fi
+  rm -f "$git_tmp_dir/git-bin/git" 2>/dev/null
+  rmdir "$git_tmp_dir/git-bin" 2>/dev/null
+  rmdir "$git_tmp_dir" 2>/dev/null
+}
+
+# Before this script's first `git` call. stderr only: `run serve-mcp` speaks a protocol on stdout.
+git_lib="$script_dir/lib/gate-git-lib.sh"
+if [ -r "$git_lib" ]; then
+  # shellcheck source=lib/gate-git-lib.sh
+  . "$git_lib"
+  if gg_git_is_shim; then
+    if git_tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/devscene-python-git.XXXXXX" 2>/dev/null)"; then
+      trap remove_git_tmp_dir EXIT
+      # Absolute before the `cd` below, where TMPDIR is relative to the caller's directory.
+      case "$git_tmp_dir" in /*) ;; *) git_tmp_dir="$PWD/$git_tmp_dir" ;; esac
+      gg_link_real_git "$git_tmp_dir/git-bin"
+      git_reason="$GG_GIT_REASON"
+    else
+      git_tmp_dir=""
+      git_reason="could not create a temporary directory"
+    fi
+    if [ -n "$git_reason" ]; then
+      echo "python-service: git: could not find the real git behind Apple's /usr/bin/git shim (${git_reason}); running with the shim, which can be much slower" >&2
+    fi
+  fi
+fi
+
 hr_lib="$script_dir/lib/harness-run-lib.sh"
 if [ -r "$hr_lib" ]; then
   # shellcheck source=lib/harness-run-lib.sh
@@ -433,7 +476,12 @@ case "$command_name" in
     ;;
   probe)
     require_env
-    # `exec`, not `graded`: the file's own status is the answer.
+    # Never `graded`: the file's own status is the answer. `exec` runs no EXIT trap, so it is not
+    # used where the trap has a directory to remove.
+    if [ -n "$git_tmp_dir" ]; then
+      uv run --frozen --no-sync --no-cache python "$probe_target" "$@"
+      exit "$?"
+    fi
     exec uv run --frozen --no-sync --no-cache python "$probe_target" "$@"
     ;;
   container-test)
@@ -459,8 +507,9 @@ case "$command_name" in
       fi
     }
     # Set before `up`, so a failed or interrupted start is torn down too; INT and TERM route
-    # through `exit` so the EXIT trap fires on them.
-    trap teardown EXIT
+    # through `exit` so the EXIT trap fires on them. It replaces the `git` link's own EXIT trap, so
+    # it removes that directory too.
+    trap 'teardown; remove_git_tmp_dir' EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
     if ! docker compose -f "$compose_file" -p "$project" up -d --wait postgres; then

@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
-# gate-git-lib.sh — makes a Run gates round call the real `git` where `git` is
-# Apple's `/usr/bin/git` shim, which can start `xcodebuild` on every call.
+# gate-git-lib.sh — makes a Run gates round, and every `scripts/python-service.sh`
+# command, call the real `git` where `git` is Apple's `/usr/bin/git` shim, which
+# can start `xcodebuild` on every call.
 # Hand-written for this repository; not an `init` output.
 #
-# WHO SOURCES IT: `scripts/run-gates.sh` and `cli/test/gate-git-lib.test.mjs`,
+# WHO SOURCES IT: `scripts/run-gates.sh`, `scripts/python-service.sh`,
+# `cli/test/gate-git-lib.test.mjs` and `cli/test/python-service.test.mjs`,
 # nothing else.
 #
-# SOURCED, NEVER EXECUTED. It sets no shell option. Bash 3.2. Every name is
-# `gg_`, internal ones `gg__`.
+# SOURCED, NEVER EXECUTED. It sets no shell option. Bash 3.2. Every function is
+# `gg_`, internal ones `gg__`; the two result variables are `GG_`.
 #
 # THE RULE THIS LIBRARY EXISTS TO ENFORCE: only `git` changes, and a failed
-# lookup never stops a round. The one directory put on `PATH` holds a single
+# lookup never stops the caller. The one directory put on `PATH` holds a single
 # `git` symlink, never the real binary's own directory, which also holds
 # `python3`, `make`, `clang` and others. Every failure leaves `PATH` as it was.
 #
@@ -23,15 +25,27 @@
 #   DEVELOPER_DIR=/nonexistent gg_use_real_git "$t/git-bin"
 #                                  # -> run-gates: git: could not find the real git …
 
-# gg_use_real_git <link_dir> — when `git` is Apple's shim, put <link_dir>,
-# holding one `git` symlink to the real binary, first on PATH and say so; when
-# the real one cannot be used, say why and change nothing. Silent when `git` is
-# not the shim. <link_dir> must not exist yet; its owner removes it. Always 0.
-gg_use_real_git() {
-  local link_dir="${1-}" shim=/usr/bin/git found real='' reason=''
-  [ "$(uname -s 2>/dev/null)" = Darwin ] || return 0
-  found="$(command -v git 2>/dev/null)" || return 0
-  [ "$found" -ef "$shim" ] || return 0
+# gg_git_is_shim — 0 when `git` is Apple's shim, else 1. Prints nothing and
+# never calls `xcrun`.
+gg_git_is_shim() {
+  local found
+  [ "$(uname -s 2>/dev/null)" = Darwin ] || return 1
+  found="$(command -v git 2>/dev/null)" || return 1
+  [ "$found" -ef /usr/bin/git ] || return 1
+  return 0
+}
+
+# gg_link_real_git <link_dir> — when `git` is Apple's shim, put <link_dir>,
+# holding one `git` symlink to the real binary, first on PATH and set GG_REAL_GIT
+# to that binary; when it cannot be used, set GG_GIT_REASON to why and change
+# nothing. The other variable is empty; both are when `git` is not the shim.
+# Prints nothing: a caller's stdout may carry a protocol. <link_dir> must not
+# exist yet; its owner removes it. Always 0.
+gg_link_real_git() {
+  local link_dir="${1-}" shim=/usr/bin/git real='' reason=''
+  GG_REAL_GIT=''
+  GG_GIT_REASON=''
+  gg_git_is_shim || return 0
 
   # A relative entry would stop resolving at the caller's next `cd`, and a colon
   # would split the entry in two.
@@ -70,11 +84,24 @@ gg_use_real_git() {
   fi
 
   if [ -n "$reason" ]; then
-    printf "run-gates: git: could not find the real git behind Apple's /usr/bin/git shim (%s); running with the shim, which can make the gates much slower\n" "$reason"
+    GG_GIT_REASON="$reason"
     return 0
   fi
   export PATH="$link_dir:$PATH"
   hash -r
-  printf "run-gates: git: using %s instead of Apple's /usr/bin/git shim\n" "$real"
+  GG_REAL_GIT="$real"
+  return 0
+}
+
+# gg_use_real_git <link_dir> — gg_link_real_git for a Run gates round: says on
+# stdout which `git` the round uses, or why it stays on the shim. Silent when
+# `git` is not the shim. Always 0.
+gg_use_real_git() {
+  gg_link_real_git "${1-}"
+  if [ -n "$GG_GIT_REASON" ]; then
+    printf "run-gates: git: could not find the real git behind Apple's /usr/bin/git shim (%s); running with the shim, which can make the gates much slower\n" "$GG_GIT_REASON"
+  elif [ -n "$GG_REAL_GIT" ]; then
+    printf "run-gates: git: using %s instead of Apple's /usr/bin/git shim\n" "$GG_REAL_GIT"
+  fi
   return 0
 }
