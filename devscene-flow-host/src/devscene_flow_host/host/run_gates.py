@@ -18,11 +18,10 @@ review folder is that key's.
 - `run_gate_round` answers `Completed(INTERRUPTED_OUTCOME)` without launching on an arm other than
   `run`, so `resolve` re-decides. Otherwise it runs `host/gate_round.py` → `run_gate_round` with
   label `gate_label(gate_key, j)` and the constructor's `read_process_table` (by default
-  `gate_round.read_process_table`, the real `ps` read), mapping `pass` / `fail` / `in_session` /
-  `interrupted` to `PASSED_OUTCOME` / `FAILED_OUTCOME` / `IN_SESSION_OUTCOME` /
-  `INTERRUPTED_OUTCOME`, except that a `fail` at round `MAX_GATE_ROUNDS` or later narrates `G:
-  round <j> failed at the round cap of <cap>; the run parks` and answers
-  `Completed(ROUND_CAP_OUTCOME)`.
+  `gate_round.read_process_table`, the real `ps` read), mapping `pass` / `fail` / `interrupted` to
+  `PASSED_OUTCOME` / `FAILED_OUTCOME` / `INTERRUPTED_OUTCOME`, except that a `fail` at round
+  `MAX_GATE_ROUNDS` or later narrates `G: round <j> failed at the round cap of <cap>; the run
+  parks` and answers `Completed(ROUND_CAP_OUTCOME)`.
 - `pick_entry`, `check_review_limit`, `advance_layer` and `commit_entry` on the `fix` arm run
   through the constructor's `fix_loop`, as `GateFixLoop.functions(j).run(call)`; without one each
   is `Failed("agent", "<function> at '<node>': no fix loop was given")`, before any effect. On any
@@ -60,8 +59,8 @@ review folder is that key's.
   push's `PushPointError` propagates.
 - A `GateRoundError`, another `CommitPointError` or a `RecordError` is mapped by `commit_failure`:
   a wrapper ref lock is `Failed("infra", …)`, the rest `Failed("agent", <its message>)`.
-- The commit wrapper, the push script and the launcher come from the main checkout. An unknown
-  function raises `ValueError`.
+- The commit wrapper, the push script and the launcher come from the main checkout; the one script
+  run from the run copy is `host/gate_round.py`'s. An unknown function raises `ValueError`.
 
 Deliberately not covered:
 - The gate round's own launch and wait: `host/gate_round.py`'s.
@@ -147,7 +146,6 @@ FIX_OUTCOME: Final = "fix"
 PASSED_OUTCOME: Final = "passed"
 FAILED_OUTCOME: Final = "failed"
 ROUND_CAP_OUTCOME: Final = "round_cap"
-IN_SESSION_OUTCOME: Final = "in_session"
 INTERRUPTED_OUTCOME: Final = "interrupted"
 UNFIXABLE_OUTCOME: Final = "unfixable"
 RUN_GATES_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
@@ -191,7 +189,6 @@ _ROUND_OUTCOMES: Final[Mapping[GateRoundKind, str]] = MappingProxyType(
     {
         "pass": PASSED_OUTCOME,
         "fail": FAILED_OUTCOME,
-        "in_session": IN_SESSION_OUTCOME,
         "interrupted": INTERRUPTED_OUTCOME,
     }
 )

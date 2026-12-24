@@ -170,10 +170,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `PLAN_CHANGED_REASON`, reported at `nodes.commit_update.outcomes.redo.onCap`. That counter's
   `cap` is 2, reported at `counters.redo.cap`, or at `counters` when the counter is missing.
 - 22 `round-hand-off`, for `user_review_run_gates` only: the `resolve` function node's
-  `host/run_gates.py` → `FIX_OUTCOME` edge routes to `host/entry_loop.py` → `PICK_NODE`, and the
-  `gates` function node's `IN_SESSION_OUTCOME` edge routes to a terminal node, each reported at
-  `nodes.<id>.outcomes.<outcome>` for a binding or a route to any other node, at
-  `nodes.<id>.outcomes` when the edge is missing, and at `nodes` when the function node is.
+  `host/run_gates.py` → `FIX_OUTCOME` edge routes to `host/entry_loop.py` → `PICK_NODE`, reported
+  at `nodes.resolve.outcomes.fix` for a binding or a route to any other node, at
+  `nodes.resolve.outcomes` when the edge is missing, and at `nodes` when the function node is.
 - 23 `missing-checklist-stops`, for `docs_catalog_setup` only: `check_checklist` is a function
   node, reported at `nodes` when it is not, whose `function` is `host/setup_functions.py` →
   `CHECK_DOCS_CHECKLIST`, reported at `nodes.check_checklist.function`; and its
@@ -225,7 +224,6 @@ from graphscene import (
     RoundNode,
     RouteEdge,
     StopBinding,
-    TerminalNode,
     Violation,
 )
 
@@ -312,7 +310,6 @@ from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TI
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
     FIX_OUTCOME,
-    IN_SESSION_OUTCOME,
     ROUND_CAP_OUTCOME,
     RUN_GATES_FUNCTIONS,
 )
@@ -488,11 +485,6 @@ _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _GATES_NODE: Final = "gates"
 _RESOLVE_NODE: Final = "resolve"
-# The round's hand-offs: node, outcome, then the node it routes to, `None` for a terminal node.
-_HAND_OFFS: Final[tuple[tuple[str, str, str | None], ...]] = (
-    (_RESOLVE_NODE, FIX_OUTCOME, PICK_NODE),
-    (_GATES_NODE, IN_SESSION_OUTCOME, None),
-)
 _ROUND_CAP_REASON: Final = "round_cap"
 _SPENT_REASON: Final = "cap"
 _CHECKLIST_NODE: Final = "check_checklist"
@@ -1450,33 +1442,28 @@ def _missing_checklist_violations(graph: FlowGraph) -> list[Violation]:
 
 def _hand_off_violations(graph: FlowGraph) -> list[Violation]:
     check = "round-hand-off"
-    found: list[Violation] = []
-    for node_id, outcome, target in _HAND_OFFS:
-        node = graph.nodes.get(node_id)
-        if not isinstance(node, FunctionNode):
-            found.append(
-                Violation("nodes", f"{check}: flow '{graph.flow}' has no '{node_id}' function node")
+    node = graph.nodes.get(_RESOLVE_NODE)
+    if not isinstance(node, FunctionNode):
+        return [
+            Violation(
+                "nodes", f"{check}: flow '{graph.flow}' has no '{_RESOLVE_NODE}' function node"
             )
-            continue
-        edge = node.outcomes.get(outcome)
-        if edge is None:
-            found.append(_undeclared_outcome(check, node, outcome))
-            continue
-        wanted = "a terminal node" if target is None else f"'{target}'"
-        if isinstance(edge, BindingEdge):
-            problem = f"binds '{outcome}' to '{edge.binding}', not to {wanted}"
-        elif (
-            not isinstance(graph.nodes.get(edge.to), TerminalNode)
-            if target is None
-            else edge.to != target
-        ):
-            problem = f"routes '{outcome}' to '{edge.to}', not to {wanted}"
-        else:
-            continue
-        found.append(
-            Violation(f"nodes.{node_id}.outcomes.{outcome}", f"{check}: node '{node_id}' {problem}")
+        ]
+    edge = node.outcomes.get(FIX_OUTCOME)
+    if edge is None:
+        return [_undeclared_outcome(check, node, FIX_OUTCOME)]
+    if isinstance(edge, BindingEdge):
+        problem = f"binds '{FIX_OUTCOME}' to '{edge.binding}', not to '{PICK_NODE}'"
+    elif edge.to != PICK_NODE:
+        problem = f"routes '{FIX_OUTCOME}' to '{edge.to}', not to '{PICK_NODE}'"
+    else:
+        return []
+    return [
+        Violation(
+            f"nodes.{_RESOLVE_NODE}.outcomes.{FIX_OUTCOME}",
+            f"{check}: node '{_RESOLVE_NODE}' {problem}",
         )
-    return found
+    ]
 
 
 def _ways_into(graph: FlowGraph, target: str) -> list[tuple[str, str]]:

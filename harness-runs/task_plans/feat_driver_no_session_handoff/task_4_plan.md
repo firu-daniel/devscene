@@ -40,3 +40,9 @@
 - The four suites named above pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `grep -rn 'in_session\|IN_SESSION' devscene-flow-host/src/devscene_flow_host/host/run_gates.py` prints nothing.
 - The mirror case `test_the_supervisor_args_mirror_the_launcher` has a sibling that reads `run-test-suite.sh`'s detach line, so a change to the worker's `args` fails a test.
+
+**Deviations from plan:**
+
+- `tests/test_core_agreement.py` does not pass whole: four docs-survey cases fail, `test_the_real_docs_survey_graph_agrees_with_the_real_documents`, `test_a_docs_survey_tick_that_landed_wrong_routed_to_a_node_is_found`, `test_a_docs_document_heading_missing_from_the_instructions_is_found` and `test_the_real_round_docs_survey_graph_agrees_with_the_real_documents`. Each reports only the extra violation that node `switched_off` names `settle_docs_phase_off`, which the host's function table does not hold: Task 1 put it in the graphs and Task 9 adds it to the host. Every Run gates case in the file passes.
+- **Assumption:** the scripted suite's `reused` step prints the verdict the test planted in the lane rather than writing one, as the real script does; reversible, since only the test support reads it.
+- Ending a round follows how this call started it. A round the launcher left live, joined on a later `in-session` answer after the profile changed, is looked for by the unsandboxed worker's `args`, so it is narrated as `no round in flight to end` and keeps running.

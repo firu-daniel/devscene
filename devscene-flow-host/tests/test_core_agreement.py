@@ -54,7 +54,7 @@ the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`,
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
 `round_cap`; for the user-review round's Run gates graph,
 `cli/templates/scripts/flows/user_review_run_gates.graph.json`, check 22 `round-hand-off`,
-requiring `resolve`'s `fix` to route to `pick` and `gates`' `in_session` to the terminal node;
+requiring `resolve`'s `fix` to route to `pick`;
 for the docs catalog setup graph check 23 `missing-checklist-stops`, requiring `check_checklist`
 to run `check_docs_checklist` and its `missing` to stop with the reason `missing`;
 for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
@@ -1729,18 +1729,6 @@ def test_a_round_fix_review_dispatching_another_agent_is_found() -> None:
             "nodes.review.agent",
             "loop-dispatch: dispatch node 'review' dispatches 'layer-implementer', not the fix"
             " loop's 'layer-reviewer'",
-        )
-    ]
-
-
-def test_a_round_with_no_in_session_edge_is_found() -> None:
-    graph = _review_gates_json()
-    del graph["nodes"]["gates"]["outcomes"]["in_session"]
-
-    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
-        Violation(
-            "nodes.gates.outcomes",
-            "round-hand-off: function node 'gates' declares no 'in_session' outcome",
         )
     ]
 
