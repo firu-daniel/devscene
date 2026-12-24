@@ -21,6 +21,9 @@ a record, environment and steps of its own, and writes no configuration. The ste
   0 for `pass` and 1 for any other.
 - `refuse(reason)`: nothing on stdout, `<script name>: <reason>` on stderr, exit 2.
 With no step left it refuses with `NO_STEP_REASON`.
+
+`finish_once_joined` ends a live round only after the driver has read it as live, so a case can show
+a round joined without racing its verdict.
 """
 
 import json
@@ -31,9 +34,12 @@ import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
-from devscene_flow_host.records.gate_lane import gate_lane_dir
+from devscene_flow_host.records.gate_lane import GateLane, gate_lane_dir, read_gate_lane
+
+if TYPE_CHECKING:
+    import pytest
 
 SCRIPTS_DIR: Final = "scripts"
 POLL_SLICE_SECONDS: Final = 0.05
@@ -92,6 +98,19 @@ def plant_suite(
 ) -> Path:
     lane = gate_lane_dir(worktree, state_dir, branch)
     return _plant(suite_of(worktree), ".fake_suite", lane, script)
+
+
+def finish_once_joined(monkeypatch: "pytest.MonkeyPatch", line: str) -> None:
+    """Writes verdict `line` right after each `pending` read the driver makes of a lane."""
+
+    def read(repo_root: Path, state_dir: str, branch: str, label: str, *, now: float) -> GateLane:
+        lane = read_gate_lane(repo_root, state_dir, branch, label, now=now)
+        if lane.kind == "pending":
+            verdict = gate_lane_dir(repo_root, state_dir, branch) / f"{label}.verdict"
+            _write_whole(verdict, f"{line}\n")
+        return lane
+
+    monkeypatch.setattr("devscene_flow_host.host.gate_round.read_gate_lane", read)
 
 
 def _plant(path: Path, play_directory: str, lane: Path, script: Sequence[LauncherStep]) -> Path:

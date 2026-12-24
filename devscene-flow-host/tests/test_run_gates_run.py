@@ -1,12 +1,13 @@
 """The rule this file exists to enforce: `host/run_gates_run.py` → `run_gates_row` drives the
 `task_run_gates` row to one of its exits and acts on it — a pass ticks `G` and hands off with no
-entry; an in-session answer hands off at `G` with the ledger untouched; a launcher refusal
-parks once, raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one
-re-runs the launcher and is consumed; PAUSE mid-wait tries to end the round and writes the `G`
-pause record; STOP and the kill switch mid-wait try to end the round and halt; a push's
-`branch_gone` parks. An open `task_run_gates <node>` question parks with nothing run; a writer's
-`questions` stop parks once, naming the index only under the `Park answer:` clause; a round-1
-not-fixable stop parks naming round 1's index, which its answer then makes round 1's `answer` arm;
+entry, whether the launcher or, on its `in-session`, the run copy's own suite ran the round; a
+launcher refusal parks once, raised by `task_run_gates gates`, and starts no suite; a saved
+unanswered park runs nothing; an answered one re-runs the launcher and is consumed; PAUSE mid-wait
+tries to end the round and writes the `G` pause record; STOP and the kill switch mid-wait try to end
+the round and halt; a push's `branch_gone` parks. An open `task_run_gates <node>` question parks
+with nothing run; a writer's `questions` stop parks once, naming the index only under the
+`Park answer:` clause; a round-1 not-fixable stop parks naming round 1's index, which its
+answer then makes round 1's `answer` arm;
 an answered pair raised by a graph node off the `answer` arm is consumed; a pending answer pair is
 consumed only once G.3's commit lands; the launcher receives none of the flow host's Python
 variables nor its `<venv>/bin` `PATH` entry, and the rest of the environment unchanged.
@@ -323,12 +324,21 @@ def test_the_launcher_receives_none_of_the_flow_hosts_python_environment(tmp_pat
     assert received["GATES_UNRELATED"] == "kept as given"
 
 
-def test_in_session_hands_off_at_g_with_the_ledger_untouched(tmp_path: Path) -> None:
-    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+def test_an_unsandboxed_pass_ticks_g_and_hands_off_with_no_entry(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _ledger(worktree) == _LEDGER
-    assert lines[-1] == "G: the engine session runs Phase G from here"
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _ledger(worktree) == _TICKED
+    assert (_argv(record), _argv(suite)) == ([f"{worktree} task_round_1"], ["task_round_1"])
+    assert lines == [
+        "G: round 1 runs its gates",
+        _HEARTBEAT,
+        "G: the main checkout's profile has the sandbox off; the driver runs task_round_1 "
+        "unsandboxed",
+        "[G · gates · round 1] pass",
+        f"G: ledger entry G ticked: {_SHA} chore: Flow progress G for feat_x",
+    ]
 
 
 # --- parks --------------------------------------------------------------------------------------
@@ -336,8 +346,10 @@ def test_in_session_hands_off_at_g_with_the_ledger_untouched(tmp_path: Path) -> 
 
 def test_a_launcher_refusal_parks_raised_by_the_gates_node(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.refuse("not a run copy")])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
     assert outcome == RunGatesOutcome("park", (), None)
+    assert _argv(suite) == []
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
     assert "launch-sandboxed-gates.sh: not a run copy" in question

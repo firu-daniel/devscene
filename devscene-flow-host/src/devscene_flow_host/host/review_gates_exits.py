@@ -1,25 +1,23 @@
 """`act_on_review_gates_exit`: what the run driver does once a walk of `user_review_run_gates` has
-stopped — the hand-off, the parks, the pauses and the stops — returning the stop kind and the
-hand-off entry.
+stopped — the hand-off, the parks, the pauses and the stops — returning the stop kind.
 
 The rule:
-- An `End` reads the ledger's `USER_REVIEW_RUN_GATES_ENTRY` (`RG`) mark: resolved is
-  `("handed_off", None)`; open, which only the launcher's `in-session` answer reaches, narrates
-  `HAND_OFF_LINE` and is `("handed_off", RG)`.
+- An `End` is `handed_off`, with no ledger read.
 - A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES`,
   `run_gates_run.LOOP_STOP_NODES` with `REVIEW_NODE` and `LIMIT_NODE`, is tested before the
   round-cap and `GATES_PARK_REASONS` tests, which share `blocker`, `error` and `cap` with it. It
   re-resolves the gate round from the tree under `review_gate_key(review_round)` and is
   `loop_exits.act_on_loop_exit` over a `run` `LoopOutcome` carrying `failed_review`, with row
   `review_gate_fix_row(review_round, <gate round>)` and `round_line` `RUN_GATES_PARK_LINE` of
-  `review_round`; the stop kind it returns comes with no entry.
+  `review_round`.
 - Each park's text:
   - `<ask>` at a function node is `call_failures.function_failure_park`'s title and text over the
     node's `launch_result`;
   - a `Stop` with `ROUND_CAP_OUTCOME` is `host/run_gates_run.py` → `round_cap_exit_park`'s with
     `review_gate_key(review_round)`;
   - a `Stop` whose reason is in `GATES_PARK_REASONS` is `host/run_gates_run.py` →
-    `gates_exit_park`'s with `review_gate_key(review_round)` and `entry` `RG`.
+    `gates_exit_park`'s with `review_gate_key(review_round)` and `entry`
+    `USER_REVIEW_RUN_GATES_ENTRY` (`RG`).
 - Every park is raised as `<flow> <node>`, its body `RUN_GATES_PARK_LINE` of `review_round`, a blank
   line, then the text above passed through `machine_path_cleaner`; it is written by
   `run_records.write_park`, never `park_once`, which goes by the raiser alone and so would let an
@@ -33,6 +31,7 @@ The rule:
 Deliberately not covered:
 - A still-open park of the round before a walk, running the walk, and the `consumed` pairs: the
   caller's.
+- An `End` with `RG` still open, which is a fault: `host/engine_run.py`'s resolved check.
 - The task run's Run gates exits: `host/run_gates_run.py`.
 - The park texts: `host/gates_parks.py`, `host/call_failures.py` and `host/loop_exits.py`.
 """
@@ -85,17 +84,11 @@ from devscene_flow_host.host.run_gates_run import (
 )
 from devscene_flow_host.host.run_records import write_park
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
-from devscene_flow_host.records.ledger import (
-    RESOLVED_VALUES,
-    USER_REVIEW_ENGINE,
-    USER_REVIEW_RUN_GATES_ENTRY,
-    read_ledger_entries,
-)
+from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE, USER_REVIEW_RUN_GATES_ENTRY
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.round_parks import RUN_GATES_PARK_LINE
 from devscene_flow_host.records.test_fix_plans import review_gate_key
 
-HAND_OFF_LINE: Final = "G: the engine session runs this round's Run gates from here"
 ROUND_FIX_STOP_NODES: Final = (*LOOP_STOP_NODES, REVIEW_NODE, LIMIT_NODE)
 
 
@@ -116,18 +109,12 @@ async def act_on_review_gates_exit(
     observations: Observations,
     narrate: Callable[[str], None],
     failed_review: FailedReview | None = None,
-) -> tuple[StopKind, str | None]:
+) -> StopKind:
     reentry_command = REENTRY_COMMANDS[USER_REVIEW_ENGINE]
     if isinstance(exit_, End):
-        entries = read_ledger_entries(repo_root, state_dir, branch)
-        entry = USER_REVIEW_RUN_GATES_ENTRY
-        mark = next((found.mark for found in entries if found.id == entry), None)
-        if mark in RESOLVED_VALUES:
-            return "handed_off", None
-        narrate(HAND_OFF_LINE)
-        return "handed_off", entry
+        return "handed_off"
     if isinstance(exit_, Halt) and exit_.reason in ("stop", "pause", "undelivered"):
-        kind = await act_on_halt(
+        return await act_on_halt(
             exit_,
             graph=graph,
             walker=walker,
@@ -141,7 +128,6 @@ async def act_on_review_gates_exit(
             narrate=narrate,
             reentry_command=reentry_command,
         )
-        return kind, None
     parks = _Parks(
         graph=graph,
         sessions=sessions,
@@ -159,13 +145,13 @@ async def act_on_review_gates_exit(
         if isinstance(node, FunctionNode):
             park = function_failure_park(node, sessions.launch_result(node.id))
             await parks.write(node.id, park.title, park.body)
-            return "park", None
+            return "park"
     if isinstance(exit_, Stop) and exit_.binding == ESCALATE_BINDING:
         if exit_.node in ROUND_FIX_STOP_NODES:
             resolved = await asyncio.to_thread(
                 resolve_gate_round, repo_root, state_dir, branch, review_gate_key(review_round)
             )
-            kind = await act_on_loop_exit(
+            return await act_on_loop_exit(
                 LoopOutcome("run", exit=exit_, sessions=sessions, failed_review=failed_review),
                 row=review_gate_fix_row(review_round, resolved.number),
                 graph=graph,
@@ -178,14 +164,13 @@ async def act_on_review_gates_exit(
                 now=datetime.now(UTC),
                 round_line=RUN_GATES_PARK_LINE.format(number=review_round),
             )
-            return kind, None
         if exit_.reason == ROUND_CAP_OUTCOME:
             await parks.round_cap(exit_)
-            return "park", None
+            return "park"
         if exit_.reason in GATES_PARK_REASONS:
             await parks.gates(exit_)
-            return "park", None
-        kind = await act_on_exit(
+            return "park"
+        return await act_on_exit(
             PlanningOutcome("run", exit=exit_, sessions=sessions),
             graph=graph,
             repo_root=repo_root,
@@ -198,7 +183,6 @@ async def act_on_review_gates_exit(
             now=datetime.now(UTC),
             reentry_command=reentry_command,
         )
-        return kind, None
     node_id = exit_.node if isinstance(exit_, (Interrupt, Stop)) else NO_NODE
     raise ValueError(
         UNBOUND_EXIT.format(flow=graph.flow, exit=f"{type(exit_).__name__} at '{node_id}'")

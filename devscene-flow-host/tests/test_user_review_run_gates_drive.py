@@ -1,13 +1,17 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive of
 a round whose fixes have landed runs the round's Run gates, makes, reviews, commits and pushes the
-round's open test fixes before its next gate round, hands off where it should, parks where it
-should, and keeps every artifact the round's own.
+round's open test fixes before its next gate round, parks where it should, and keeps every artifact
+the round's own.
 
 - A `pass` ticks `RG` in its own commit and pushes, with no writer. The hand-off at `R5d` that
   follows is the docs row's: the planted configuration has `phases.docs` off while `R5d` is open.
+  A case that closes the entries after `RG` hands off `done` instead.
 - A `fail` writes the round's test fix plan, gates it and commits it with its review folder; its
   fixes are then made and the next gate round runs. A `fail` after the fixes writes the next gate
-  round's plan; an `in-session` launch hands off at `RG` with no gate run.
+  round's plan.
+- With every launch answering `in-session`, the run copy's own suite runs each round to the same
+  ends: fail, plan, fix, next round and pass in one drive; the round-cap park; and a park on the
+  suite's refusal, whose answer starts the round again. A launcher that refuses never reaches it.
 - Each open fix is implemented, reviewed and committed with its review files and its readiness
   tick, then pushed. A `FAIL` review sends the fix back with that review's file; a fix found
   already passing commits with its body record and nothing outside the state directory.
@@ -72,7 +76,7 @@ _ANSWER_1: Final = f"{PAIRS}/answer_1.md"
 _QUESTION_2: Final = f"{PAIRS}/question_2.md"
 
 _NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
-_NEXT_RG: Final = (0, "consumed:\nnext: RG\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _TICK: Final = "chore: Flow progress RG for feat_x"
 _PLAN_COMMIT: Final = "chore: add code review for feat_x"
@@ -379,15 +383,18 @@ def test_a_fix_found_already_passing_commits_its_record_and_nothing_outside_the_
 
 
 # G.1 `fail` after the fixes → G.2 for gate round 2, whose `Earlier logs:` names round 1's log;
-# round 2's fix lands, then gate round 3's `in-session` ends the walk at `gates_end` with `RG` open.
-def test_a_fail_after_the_fixes_writes_the_next_rounds_plan_and_in_session_hands_off_at_rg(
+# round 2's fix lands, then gate round 3 passes.
+def test_a_fail_after_the_fixes_writes_the_next_rounds_plan_and_lands_its_fix_before_a_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     log_2 = f"{LOGS}/review_1_round_2.log"
     run = ReviewGatesRun(
-        tmp_path, monkeypatch, [fake_launcher.pending(f"fail {log_2}"), fake_launcher.in_session()]
+        tmp_path,
+        monkeypatch,
+        [fake_launcher.pending(f"fail {log_2}"), fake_launcher.pending("pass")],
     )
     run.plant_round(test_fixes=("a",))
+    run.close_after_gates()
     run.write(_LOG_1, "failed\n")
     index_2 = f"{PLANS}/feat_x_review_1_round_2.md"
     plan_2 = open_test_fix_plan("c", j=2)
@@ -397,7 +404,7 @@ def test_a_fail_after_the_fixes_writes_the_next_rounds_plan_and_in_session_hands
         implementer=[_writes("first", "src/a.py"), _writes("third", "src/c.py")],
     )
 
-    assert drive.answer == _NEXT_RG
+    assert drive.answer == _NEXT_DONE
     assert drive.agents() == [
         IMPLEMENTER,
         LAYER_REVIEWER,
@@ -422,8 +429,9 @@ def test_a_fail_after_the_fixes_writes_the_next_rounds_plan_and_in_session_hands
         "fix: Test fix 1 — c",
     ]
     assert git(run.copy, "show", f"HEAD:{index_2}").count("1. [x] **Finding 1** — c") == 1
-    assert _TICK not in drive.subjects()
-    assert drive.ledger["RG"] == " "
+    subjects = drive.subjects()
+    assert subjects.index("fix: Test fix 1 — c") < subjects.index(_TICK)
+    assert drive.ledger["RG"] == "x"
     _assert_branch(run, drive)
 
 
@@ -616,22 +624,122 @@ def test_an_implementer_blocker_parks_with_its_reason_and_its_answer_reaches_the
     _assert_branch(run, parked, resumed)
 
 
-# G.1 step 2 "`in-session`": the walk ends at `gates_end` with `RG` open.
-def test_an_in_session_launcher_hands_off_at_rg_with_no_gate_run(
+# --- With the sandbox off -----------------------------------------------------------------------
+
+
+# G.1 step 2 "`in-session`", over the whole sequence of a fail, its plan, its fix and a pass.
+def test_unsandboxed_rounds_are_planned_fixed_and_regated_in_one_drive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.in_session()])
+    run = ReviewGatesRun(
+        tmp_path,
+        monkeypatch,
+        [fake_launcher.in_session()] * 2,
+        suite=[fake_launcher.pending(_FAIL_1), fake_launcher.pending("pass")],
+    )
+    run.close_after_gates()
+
+    drive = run.gates_drive(test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")])
+
+    assert drive.answer == _NEXT_DONE
+    assert drive.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
+    assert drive.launches == (
+        _launch(run, "review_1_round_1"),
+        _launch(run, "review_1_round_2"),
+    )
+    assert drive.suite_runs == ("review_1_round_1", "review_1_round_2")
+    assert _fix_commits(drive) == [
+        ("fix: Test fix 1 — a", ("src/a.py", _INDEX_1, f"{_item(1)}review_0.md"))
+    ]
+    subjects = drive.subjects()
+    assert subjects.index(_PLAN_COMMIT) < subjects.index("fix: Test fix 1 — a")
+    assert subjects.index("fix: Test fix 1 — a") < subjects.index(_TICK)
+    assert drive.ledger["RG"] == "x"
+    _assert_branch(run, drive)
+
+
+def test_an_unsandboxed_fail_at_the_round_cap_parks_naming_its_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log_5 = f"{LOGS}/review_1_round_5.log"
+    run = ReviewGatesRun(
+        tmp_path,
+        monkeypatch,
+        [fake_launcher.in_session()],
+        suite=[fake_launcher.pending(f"fail {log_5}")],
+    )
+    indices = [f"{PLANS}/feat_x_review_1_round_{j}.md" for j in range(1, 5)]
+    for index in indices:
+        run.write(index, _DONE)
+    run.commit(*indices)
+    run.write(log_5, "failed\n")
 
     drive = run.gates_drive()
 
-    assert drive.answer == _NEXT_RG
+    assert drive.answer == _PARKED
     assert drive.agents() == []
-    assert drive.launches == (_launch(run, "review_1_round_1"),)
-    assert not (run.copy / LOGS / "review_1_round_1.verdict").exists()
-    assert drive.pushes == ()
-    assert _TICK not in drive.subjects()
+    assert drive.suite_runs == ("review_1_round_5",)
+    assert sorted(drive.pairs) == [_QUESTION_1]
+    question = drive.pairs[_QUESTION_1]
+    assert question.startswith("# Phase G round 5: the gates failed at the round cap of 5\n")
+    assert _raised_by("gates") in question
+    assert _ROUND_LINE in question
+    assert f"Logs:\n\n- `{log_5}`\n\n" in question
     assert drive.ledger["RG"] == " "
     _assert_branch(run, drive)
+
+
+def test_a_suite_refusal_parks_at_gates_and_the_answered_park_starts_the_round_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ReviewGatesRun(
+        tmp_path,
+        monkeypatch,
+        [fake_launcher.in_session()] * 2,
+        suite=[fake_launcher.refuse("no config"), fake_launcher.pending("pass")],
+    )
+    run.close_after_gates()
+
+    parked = run.gates_drive()
+
+    assert parked.answer == _PARKED
+    assert parked.suite_runs == ("review_1_round_1",)
+    question = parked.pairs[_QUESTION_1]
+    assert _raised_by("gates") in question
+    assert _ROUND_LINE in question
+    assert "\nrun-test-suite.sh: no config\n" in question
+    assert parked.ledger["RG"] == " "
+
+    run.answer(1, "Fixed.\n")
+    resumed = run.gates_drive()
+
+    assert resumed.answer == (0, "consumed: 1\nnext: done\n", "")
+    assert resumed.launches == (_launch(run, "review_1_round_1"),)
+    assert resumed.suite_runs == ("review_1_round_1",)
+    assert resumed.ledger["RG"] == "x"
+    _assert_branch(run, parked, resumed)
+
+
+def test_a_launcher_refusal_parks_with_its_message_and_never_starts_the_suite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ReviewGatesRun(
+        tmp_path,
+        monkeypatch,
+        [fake_launcher.refuse("not a run copy")],
+        suite=[fake_launcher.pending("pass")],
+    )
+
+    parked = run.gates_drive()
+
+    assert parked.answer == _PARKED
+    assert parked.launches == (_launch(run, "review_1_round_1"),)
+    assert parked.suite_runs == ()
+    question = parked.pairs[_QUESTION_1]
+    assert _raised_by("gates") in question
+    assert "\nlaunch-sandboxed-gates.sh: not a run copy\n" in question
+    assert parked.ledger["RG"] == " "
+    _assert_branch(run, parked)
 
 
 # --- Isolation ----------------------------------------------------------------------------------

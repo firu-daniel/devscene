@@ -1,10 +1,10 @@
 """The rule this file exists to enforce: the shipped `task_run_gates` graph, driven through
 `host/run_gates_run.py` → `run_gates_row` over a planted repository, takes every route
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` and
-`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; an in-session answer hands
-off at `G`, the one route that does; a complete round 1 launches round 2; a refusal parks until
-answered; PAUSE tries to end the round and a resumed drive launches it again; STOP tries to end the
-round and halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
+`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; a complete round 1
+launches round 2; a refusal parks until answered, and never reaches the run copy's own suite;
+PAUSE tries to end the round and a resumed drive launches it again; STOP tries to end the round and
+halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
 review the test fix plan` through `### G.3 Commit the test fix plan`, run by the driver: a `fail`
 below the cap writes, gates, commits and pushes the plan; a gate `FAIL` revises against its
 findings file; a gate `PASS`, with no finding or with none above Should Fix, commits its saved
@@ -24,8 +24,13 @@ by STOP or PAUSE after a finding's commit resumes at the next open finding; a fi
 parks once, naming the finding with its round, and its answer reaches that finding alone. A finding
 whose commit twice finds no work file parks the same way, and its answer reaches its next
 implementer. A `fail` at the round cap writes no plan and parks, naming the logs that exist; once
-answered, the round is launched again, and parks again on a `fail` or ticks `G` on a pass. The
-other suites test the parts; this one shows them composed.
+answered, the round is launched again, and parks again on a `fail` or ticks `G` on a pass.
+
+With every launch answering `in-session`, the run copy's own suite, planted through `plant_suite`,
+runs each round to the same ends: fail, plan, fix, next round and pass in one drive; the round-cap
+park; a park on the suite's refusal, whose answer starts the round again; and, after a STOP during
+the round, a live round joined or a finished one's verdict taken, neither started again. The other
+suites test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
 real `plugin/` core, both read only. The worktree is a `git init` repository under `tmp_path` with
@@ -113,7 +118,9 @@ _SUBJECT: Final = "chore: Flow progress G for feat_x"
 _FAIL: Final = "fail harness-runs/test_run_logs/feat_x/task_round_1.log"
 _FAIL_2: Final = "fail harness-runs/test_run_logs/feat_x/task_round_2.log"
 _FAIL_5: Final = "fail harness-runs/test_run_logs/feat_x/task_round_5.log"
-_HAND_OFF: Final = "G: the engine session runs Phase G from here"
+_UNSANDBOXED: Final = (
+    "G: the main checkout's profile has the sandbox off; the driver runs {label} unsandboxed"
+)
 _PARKED: Final = "PARKED: feat_x — 1 question(s) at harness-runs/clarifications/feat_x/"
 _TITLE_1: Final = "# Phase G round 1: nothing on the test fix plan is the branch's to fix"
 _REVIEWS_1: Final = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/"
@@ -1197,19 +1204,126 @@ def test_an_answered_round_cap_park_that_passes_ticks_g(tmp_path: Path) -> None:
     assert _committed_ledger(worktree) == _TICKED
 
 
-# Route 3 — G.1 step 2 "`in-session` — issue the run form below".
-def test_an_in_session_answer_hands_off_at_g_launching_once(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()])
-    outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _argv(record) == [f"{worktree} task_round_1"]
-    assert _committed_ledger(worktree) == _LEDGER
+def _suite(worktree: Path, *steps: LauncherStep) -> Path:
+    return fake_launcher.plant_suite(worktree, _STATE, _BRANCH, steps)
+
+
+# Route 3 — G.1 step 2 "`in-session` — issue the run form below", over route 2's whole sequence.
+def test_unsandboxed_rounds_are_planned_fixed_and_regated_in_one_drive(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, fake_launcher.pending(_FAIL), fake_launcher.pending("pass"))
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(1, _OPEN)],
+            "layer-implementer": [_implemented("cli/a.txt")],
+        },
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_2"]
+    assert _argv(suite) == ["task_round_1", "task_round_2"]
+    assert git(worktree, "log", "-3", "--format=%s").splitlines() == [
+        _SUBJECT,
+        "fix: Test fix 1",
+        _PLAN_SUBJECT,
+    ]
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE
+    assert _committed_ledger(worktree) == _TICKED
     assert lines == [
         "G: round 1 runs its gates",
         "[G · gates · round 1] → run-test-suite.sh",
-        "G: the launcher answered in-session, so the engine session runs this round",
-        _HAND_OFF,
+        _UNSANDBOXED.format(label="task_round_1"),
+        f"[G · gates · round 1] {_FAIL}",
+        _WRITE_BEAT,
+        _ARCH_BEAT,
+        _PLAN_COMMITTED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 1),
+        "G: round 2 runs its gates",
+        "[G · gates · round 2] → run-test-suite.sh",
+        _UNSANDBOXED.format(label="task_round_2"),
+        "[G · gates · round 2] pass",
+        f"G: ledger entry G ticked: {_SHA} {_SUBJECT}",
     ]
+
+
+# Route 3 at the cap: route 2e's park over an unsandboxed round 5.
+def test_an_unsandboxed_fail_at_the_round_cap_parks_naming_its_log(tmp_path: Path) -> None:
+    main, worktree, record, command = _round_cap(tmp_path, [fake_launcher.in_session()])
+    suite = _suite(worktree, fake_launcher.pending(_FAIL_5))
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert _argv(record) == [f"{worktree} task_round_5"]
+    assert _argv(suite) == ["task_round_5"]
+    question = _question(worktree, 1)
+    assert question.startswith(f"{_CAP_TITLE}\n")
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert f"- `{_LOGS}/task_round_5.log`\n" in question
+    assert lines[-2:] == ["G: round 5 failed at the round cap of 5; the run parks", _PARKED]
+    assert _agent_calls(tmp_path) == []
+    assert _committed_ledger(worktree) == _LEDGER
+
+
+# Route 3 with route 7's refusal, made by the suite.
+def test_a_suite_refusal_parks_until_answered_then_starts_the_round_again(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, fake_launcher.refuse("no config"), fake_launcher.pending("pass"))
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("park", (), None)
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert "```text\nrun-test-suite.sh: no config\n```\n" in question
+    assert _committed_ledger(worktree) == _LEDGER
+
+    _write(worktree / _ANSWER_1, "Fixed.\n")
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+def _stopped_unsandboxed(tmp_path: Path, *steps: LauncherStep) -> tuple[Path, Path, Path]:
+    """A drive STOP halted during unsandboxed round 1, with STOP cleared."""
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, *steps)
+    stop = worktree / _STATE / "STOP"
+    outcome, _ = _drive(tmp_path, main, worktree, on_heartbeat=stop)
+    assert outcome == RunGatesOutcome("stop", (), None)
+    assert _argv(suite) == ["task_round_1"]
+    assert _committed_ledger(worktree) == _LEDGER
+    stop.unlink()
+    return main, worktree, suite
+
+
+# Route 3 after route 9's halt: a live round is joined.
+def test_a_drive_stopped_during_an_unsandboxed_round_resumes_on_the_live_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, worktree, suite = _stopped_unsandboxed(tmp_path, fake_launcher.pending())
+    fake_launcher.finish_once_joined(monkeypatch, "pass")
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(suite) == ["task_round_1"]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# The same halt over a finished round: the script is asked, and answers the verdict it kept.
+def test_a_drive_stopped_during_an_unsandboxed_round_takes_a_finished_rounds_verdict(
+    tmp_path: Path,
+) -> None:
+    main, worktree, suite = _stopped_unsandboxed(
+        tmp_path, fake_launcher.pending("pass"), fake_launcher.reused()
+    )
+    verdict = worktree / _LOGS / "task_round_1.verdict"
+    written = verdict.stat().st_mtime_ns
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+    assert verdict.stat().st_mtime_ns == written
+    assert _committed_ledger(worktree) == _TICKED
 
 
 # Route 4 — G.0 "**Tracked, with a `[ ]` entry** — … Resume at **G.4** on it; do not re-run the
@@ -1248,6 +1362,7 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path, [fake_launcher.refuse("not a run copy"), fake_launcher.pending("pass")]
     )
+    suite = _suite(worktree, fake_launcher.pending("pass"))
     outcome, lines = _drive(tmp_path, main, worktree)
     assert outcome == RunGatesOutcome("park", (), None)
     question = _question(worktree, 1)
@@ -1269,6 +1384,7 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     outcome, _ = _drive(tmp_path, main, worktree)
     assert outcome == RunGatesOutcome("handed_off", (1,), None)
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    assert _argv(suite) == []
     assert _committed_ledger(worktree) == _TICKED
 
 

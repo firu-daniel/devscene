@@ -15,6 +15,11 @@ table order, so it is the one the drive computes and the graph-change gate does 
   `finding_<K>.md` beside the index.
 - `gates` is the launcher's script, `fake_launcher.py`'s steps played across every drive of the
   run, in order; with none left the launcher refuses.
+- `suite`, when given, is the script of the run copy's own `run-test-suite.sh`, `plant_suite`'s
+  steps played the same way. It is committed in `bin`, the scripts directory the main checkout's
+  configuration names, so an `in-session` launch starts it.
+- `close_after_gates` commits every entry after `RG` `[x]`, so a drive whose gates pass hands off
+  `done` with no later row run.
 - `gates_drive` runs one drive and returns its `GatesDrive`. Each of its arguments scripts one
   agent, as `fake_planning_agent.py`'s entries; `architecture-reviewer` with no entry left passes
   and saves its `review_<n>.md`. `implementer` and `layer-reviewer` are scripted as
@@ -27,8 +32,8 @@ table order, so it is the one the drive computes and the graph-change gate does 
   `ucl_record_cause` and `ucl_body_record` from the staged finding file.
 - `GatesDrive.ledger` is each entry's mark in the ledger on disk once the drive ended;
   `GatesDrive.pairs` is every file under the clarification folder, text by path;
-  `GatesDrive.launches` and `GatesDrive.pushes` are the launcher's argv lines and the push
-  script's record lines this drive added.
+  `GatesDrive.launches`, `GatesDrive.suite_runs` and `GatesDrive.pushes` are the launcher's and
+  the suite's argv lines and the push script's record lines this drive added.
 - The wrapper also takes `--unit review_plan_file --plan <index> [--extra <dir>]`: it stages the
   index, the folder beside it and `--extra`, each skipped when neither on disk nor tracked, under
   `ucl_review_kind_subject`'s subject, and exits `3` when nothing is staged.
@@ -72,6 +77,9 @@ _LANDED: Final = Fix(1, "Centre the button")
 # `init`'s contents rule for the test-run log directory (`cli/src/generators/repoRoot.ts` →
 # `CONTENTS_IGNORED_DIRS`), which `fix_item_drive_run.py`'s rules leave out.
 _LOGS_IGNORED: Final = "state/test_run_logs/*\n"
+# The scripted suite's own record, which no commit or restore may touch.
+_SUITE_RECORD_IGNORED: Final = "scripts/.fake_suite/\n"
+_AFTER_GATES: Final = ("R5d", "R5s", "R5o", "R5c", "R5")
 _OPEN_ENTRY: Final = re.compile(r"^[0-9]+\. \[ \]", re.MULTILINE)
 _DONE_ENTRY: Final = re.compile(r"^[0-9]+\. \[x\]", re.MULTILINE)
 _LEDGER_TEXT: Final = (
@@ -166,6 +174,7 @@ class GatesDrive:
     ledger: Mapping[str, str]
     pairs: Mapping[str, str]
     launches: tuple[str, ...]
+    suite_runs: tuple[str, ...]
     pushes: tuple[str, ...]
 
     def agents(self) -> list[str]:
@@ -180,11 +189,17 @@ class GatesDrive:
 
 class ReviewGatesRun(FixItemRun):
     def __init__(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gates: Sequence[LauncherStep]
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        gates: Sequence[LauncherStep],
+        *,
+        suite: Sequence[LauncherStep] | None = None,
     ) -> None:
         monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
         super().__init__(tmp_path, monkeypatch)
-        self.write(".gitignore", self.read(".gitignore") + _LOGS_IGNORED)
+        ignored = self.read(".gitignore") + _LOGS_IGNORED + _SUITE_RECORD_IGNORED
+        self.write(".gitignore", ignored)
         self.commit(".gitignore")
         self._test_fix_writer: Sequence[Mapping[str, object]] = ()
         self._records = self._commits_log.parent
@@ -196,6 +211,14 @@ class ReviewGatesRun(FixItemRun):
         (self._main / "devscene.config.json").write_text(config, encoding="utf-8")
         launcher = fake_launcher.launcher_of(self._main)
         launcher.rename(bin_dir / launcher.name)
+        self._suite_record: Path | None = None
+        if suite is not None:
+            self._suite_record = fake_launcher.plant_suite(self.copy, "state", "feat_x", suite)
+            script = fake_launcher.suite_of(self.copy)
+            planted = f"bin/{script.name}"
+            (self.copy / "bin").mkdir()
+            script.rename(self.copy / planted)
+            self.commit(planted)
         wrapper = bin_dir / "commit-on-branch.sh"
         units = wrapper.rename(wrapper.with_name("commit-unit.sh"))
         unit_text = units.read_text(encoding="utf-8")
@@ -257,6 +280,20 @@ class ReviewGatesRun(FixItemRun):
     def launched(self) -> list[str]:
         return self._launches.read_text(encoding="utf-8").splitlines()
 
+    def close_after_gates(self) -> None:
+        text = self.read(LEDGER)
+        for entry in _AFTER_GATES:
+            open_line = f"- [ ] {entry}."
+            assert text.count(open_line) == 1, f"the planted ledger has no open {entry}"
+            text = text.replace(open_line, f"- [x] {entry}.")
+        self.write(LEDGER, text)
+        self.commit(LEDGER)
+
+    def _suite_ran(self) -> list[str]:
+        if self._suite_record is None:
+            return []
+        return self._suite_record.read_text(encoding="utf-8").splitlines()
+
     def gates_drive(
         self,
         *,
@@ -267,6 +304,7 @@ class ReviewGatesRun(FixItemRun):
     ) -> GatesDrive:
         self._test_fix_writer = test_fix_writer
         launched = len(self.launched())
+        suite_ran = len(self._suite_ran())
         pushed = len(self._pushes())
         drive = self.drive(architecture=architecture, implementer=implementer, reviewer=reviewer)
         ledger = self.read(LEDGER).splitlines()
@@ -277,6 +315,7 @@ class ReviewGatesRun(FixItemRun):
             ledger={line[6:].split(".")[0]: line[3] for line in ledger if line.startswith("- [")},
             pairs={path: text.decode("utf-8") for path, text in self.files(PAIRS).items()},
             launches=tuple(self.launched()[launched:]),
+            suite_runs=tuple(self._suite_ran()[suite_ran:]),
             pushes=tuple(self._pushes()[pushed:]),
         )
 

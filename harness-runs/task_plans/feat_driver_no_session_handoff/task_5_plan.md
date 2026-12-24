@@ -32,3 +32,12 @@
 - The suites named under Targets pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`, except where a case still ends at the docs entry `R5d`, which is unchanged by this task.
 - With a launcher that refuses, both rows park with the launcher's message and the planted suite's record is empty.
 - `grep -rn 'HAND_OFF_LINE' devscene-flow-host/src devscene-flow-host/tests` prints nothing.
+
+**Deviations from plan:**
+
+- `tests/test_user_review_run_gates_drive.py` and `tests/test_user_review_run_gates_interruptions.py` do not pass whole. Every failing case is one this task left unchanged that expects `next: R5d`; each drive exits `2` instead. One was read in full: `run-driver: the graph names function 'settle_docs_phase_off', which the function host does not provide`. The others show the same truncated answer. Task 1 put that function in the graph and Task 9 adds it to the host. The same cases failed before the test edits. What those cases assert after the hand-off line is unverified until Task 9.
+- **Assumption:** the round cases this task adds or rewrites close every entry after `RG` through a new `ReviewGatesRun.close_after_gates`, so a pass ends at `next: done` and they run to their end before Task 9; reversible, since it is a planted ledger.
+- `tests/fake_launcher.py`, not a target, gained `finish_once_joined`, which ends a live round only after the driver has read it as live. Both rows' suites use it, and it keeps the resume cases free of a timed wait.
+- On a finished round the suite script is asked a second time and answers its kept verdict, as `host/gate_round.py` → `_start_suite` does; "no second start" is asserted as the verdict file left unwritten, not as an empty suite record.
+- `test_an_unreadable_walk_restarts_at_resolve_and_writes_no_committed_plan_again` stops its first drive with a PAUSE rather than a scripted pass: it needs `RG` still open for the second drive.
+- `host/engine_run.py`'s docstring still says a Run gates row can end with its entry open on an `in-session` gate round, which is no longer true. It is not a target here.

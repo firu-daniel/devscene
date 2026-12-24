@@ -47,12 +47,9 @@ The rule:
   - `RunGatesFunctions`, given the request's `read_process_table` (by default the real `ps`
     read), `on_plan_committed` calling `ReviewAnswers.review_committed(GATES_ANSWER_LABEL)`, and
     `session_env(environ, venv=…)` as its environment: the gates must import the branch's own
-    packages, as they do when an engine session launches the round, never the main checkout's
-    that the flow host's `PYTHONPATH` names.
+    packages, never the main checkout's that the flow host's `PYTHONPATH` names.
 - Acting on the exit:
-  - `End` reads `G`'s ledger mark: resolved is `handed_off` with `next_entry` `None`; otherwise,
-    which only the launcher's `in-session` answer reaches, `HAND_OFF_LINE` is narrated and it is
-    `handed_off` with `next_entry` `RUN_GATES_ENTRY`;
+  - `End` is `handed_off`, with no ledger read;
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
     `call_failures.function_failure_park`'s over the node's `launch_result`;
   - a `Stop` bound `ESCALATE_BINDING` at a node of `LOOP_STOP_NODES`, tested before the reasons
@@ -96,8 +93,8 @@ The rule:
   raised for Phase G has no such origin and is left for G.0.
 
 Deliberately not covered:
-- The engine's row loop, its resolved check, the hand-off line and reporting the held pairs on a
-  park: `host/engine_run.py`.
+- The engine's row loop, its resolved check, which faults an `End` with `G` still open, the hand-off
+  line and reporting the held pairs on a park: `host/engine_run.py`.
 - The gate round's launch, wait and round-ending step, the ledger flip's and the plan's commits:
   `host/run_gates.py` and `host/gate_round.py`.
 - The prompts, the return mapping and the park texts: `host/gates_dispatch.py` and
@@ -209,11 +206,7 @@ from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadl
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.gate_lane import gate_commit_path, gate_log_path
-from devscene_flow_host.records.ledger import (
-    RESOLVED_VALUES,
-    RUN_GATES_ENTRY,
-    read_ledger_entries,
-)
+from devscene_flow_host.records.ledger import RUN_GATES_ENTRY
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices, test_fix_plan_path
@@ -229,7 +222,6 @@ GATES_PARK_REASONS: Final = (
 LOOP_STOP_NODES: Final = (IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE)
 GATES_ANSWER_LABEL: Final = "the test fix plan"
 RUN_GATES_PAUSE_PHASE: Final = "G"
-HAND_OFF_LINE: Final = "G: the engine session runs Phase G from here"
 ALREADY_PARKED_NARRATION: Final = (
     "G: the park raised by {node} is still unanswered; not written again"
 )
@@ -476,12 +468,7 @@ async def _act(
     branch = request.branch
     state_dir = request.state_dir
     if isinstance(exit_, End):
-        entries = read_ledger_entries(request.worktree, state_dir, branch)
-        mark = next((entry.mark for entry in entries if entry.id == RUN_GATES_ENTRY), None)
-        if mark in RESOLVED_VALUES:
-            return RunGatesOutcome("handed_off", consumed)
-        request.narrate(HAND_OFF_LINE)
-        return RunGatesOutcome("handed_off", consumed, RUN_GATES_ENTRY)
+        return RunGatesOutcome("handed_off", consumed)
     if isinstance(exit_, Interrupt) and exit_.binding == ASK_BINDING:
         node = graph.nodes.get(exit_.node)
         if isinstance(node, FunctionNode):

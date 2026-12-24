@@ -5,6 +5,8 @@ made twice and no `RG` tick without a `pass` verdict.
 
 - STOP, the kill switch and PAUSE during the wait on a gate round each try to end the round, halt
   with `RG` open, and the next launch acts on the round's finished verdict with no gate run again.
+- STOP during a round the run copy's own suite runs, on the launcher's `in-session`, halts the same
+  way; the next launch joins a live round or takes a finished one's verdict, starting neither again.
 - Three undelivered writer dispatches self-pause the drive naming `write`; the next launch writes
   the plan and makes its fix with no gate run again.
 - A writer killed in answer mode leaves the tracked index modified; the next launch neither parks on
@@ -26,7 +28,8 @@ made twice and no `RG` tick without a `pass` verdict.
   consumed only by the drive whose fix commit landed.
 
 A drive that finishes the gates hands off at `R5d` from the docs row, because the planted
-configuration has `phases.docs` off while `R5d` is open; every interruption lands before that row.
+configuration has `phases.docs` off while `R5d` is open; every interruption lands before that row. A
+case that closes the entries after `RG` hands off `done` instead.
 
 Each case runs `review_gates_drive_run.py`'s planted run and ends by checking the branch's commits:
 no commit carries a half-written plan or fix, a committed plan with a readiness entry was gated by
@@ -57,6 +60,7 @@ from typing import Final
 import pytest
 
 import fake_launcher
+from fake_launcher import LauncherStep
 from fix_item_drive_run import IMPLEMENTER, LAYER_REVIEWER
 from fix_plan_drive_run import ARCHITECTURE, LEDGER, PAIRS, Commit, Cut, Drive
 from review_gates_drive_run import (
@@ -82,7 +86,7 @@ _REENTRY: Final = "/devscene:branch-start-user-review-fix-autonomous"
 _ROUTE: Final = "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
 
 _NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
-_NEXT_RG: Final = (0, "consumed:\nnext: RG\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _STOPPED: Final = (3, "stopped: stop\n", "")
 _TICK: Final = "chore: Flow progress RG for feat_x"
@@ -377,6 +381,59 @@ def test_a_signal_during_the_wait_halts_with_rg_open_and_the_next_launch_uses_th
     _assert_branch(run, halted, resumed)
 
 
+def _stopped_unsandboxed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *suite: LauncherStep
+) -> tuple[ReviewGatesRun, GatesDrive]:
+    """A drive STOP halted during unsandboxed gate round 1, with STOP cleared."""
+    run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.in_session()] * 2, suite=suite)
+    run.close_after_gates()
+    signal = run.copy / "state/STOP"
+    _signal_on_launch(tmp_path, signal)
+
+    halted = run.gates_drive()
+
+    assert halted.answer == _STOPPED
+    assert halted.suite_runs == (_LABEL,)
+    assert run.marks("HEAD")["RG"] == " "
+    signal.unlink()
+    return run, halted
+
+
+# `_start_suite` reads a `pending` lane and starts nothing.
+def test_a_drive_stopped_during_an_unsandboxed_round_resumes_on_the_live_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, halted = _stopped_unsandboxed(tmp_path, monkeypatch, fake_launcher.pending())
+    fake_launcher.finish_once_joined(monkeypatch, "pass")
+
+    resumed = run.gates_drive()
+
+    assert resumed.answer == _NEXT_DONE
+    assert resumed.launches == (_launch(run),)
+    assert resumed.suite_runs == ()
+    assert resumed.ledger["RG"] == "x"
+    _assert_branch(run, halted, resumed)
+
+
+# The script is asked, and answers the verdict it kept, as `ONE RUN PER LABEL` does.
+def test_a_drive_stopped_during_an_unsandboxed_round_takes_a_finished_rounds_verdict(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, halted = _stopped_unsandboxed(
+        tmp_path, monkeypatch, fake_launcher.pending("pass"), fake_launcher.reused()
+    )
+    verdict = run.copy / LOGS / f"{_LABEL}.verdict"
+    written = verdict.stat().st_mtime_ns
+
+    resumed = run.gates_drive()
+
+    assert resumed.answer == _NEXT_DONE
+    assert resumed.suite_runs == (_LABEL,)
+    assert verdict.stat().st_mtime_ns == written
+    assert resumed.ledger["RG"] == "x"
+    _assert_branch(run, halted, resumed)
+
+
 # --- Signals inside a fix ------------------------------------------------------------------------
 
 
@@ -648,32 +705,30 @@ def test_a_flip_killed_after_its_ledger_write_is_ticked_in_its_own_commit_next(
 
 
 # `run_review_gates_row`: a walk the store cannot read is none, so the walk starts at `resolve`.
-# The first drive's plan and fix are committed and gate round 2 answered `in-session`, so
-# `resolve`'s `run` arm launches gate round 2 again with no writer and no fix.
+# The first drive's plan and fix are committed and a PAUSE stops it at `pick`, so `resolve`'s `run`
+# arm launches gate round 2 with no writer and no fix.
 def test_an_unreadable_walk_restarts_at_resolve_and_writes_no_committed_plan_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewGatesRun(
-        tmp_path,
-        monkeypatch,
-        [
-            fake_launcher.pending(_FAIL_1),
-            fake_launcher.in_session(),
-            fake_launcher.pending("pass"),
-        ],
+        tmp_path, monkeypatch, [fake_launcher.pending(_FAIL_1), fake_launcher.pending("pass")]
     )
+    run.close_after_gates()
     planned = run.gates_drive(
-        test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")]
+        test_fix_writer=[_PLANNED],
+        implementer=[_writes("fixed", "src/a.py", **{"state/PAUSE": ""})],
     )
-    assert planned.answer == _NEXT_RG
+    assert planned.answer == (3, "stopped: pause\n", "")
+    assert planned.launches == (_launch(run),)
     assert [subject for subject, _ in _fix_commits(planned)] == [_FIX_A]
+    run.remove("state/PAUSE")
     run.write(_WALK, "not a walk\n")
 
     resumed = run.gates_drive(
         test_fix_writer=[_PLANNED], implementer=[_writes("again", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == []
     assert resumed.launches == (_launch(run, 2),)
     assert _PLAN_COMMIT not in resumed.subjects()

@@ -47,7 +47,7 @@ The rule:
   `GATES_ANSWER_LABEL`, is the writer's `Park answer:` clause and is consumed by
   `on_plan_committed`.
 - The exit is `host/review_gates_exits.py` → `act_on_review_gates_exit`'s, given the loop's
-  `last_failed`; its entry is the outcome's `next_entry`.
+  `last_failed`; its stop kind is the outcome's.
 - `consumed`, whenever a walk ran and whatever its exit, is ascending and without duplicates: the
   pairs of this round at the top level when the drive began whose `origin_node` is a node of the
   graph outside `REVIEWED_FIX_LOOP_NODES` and which are not among the drive-start
@@ -340,7 +340,7 @@ async def run_review_gates_row(
 
     pending = await pending_nodes(walker) if isinstance(exit_, Halt) else ()
     consumed = tuple(sorted({*unread, *answers.consumed(), *item_answers.consumed(pending)}))
-    kind, next_entry = await act_on_review_gates_exit(
+    kind = await act_on_review_gates_exit(
         exit_,
         graph=graph,
         walker=walker,
@@ -357,7 +357,7 @@ async def run_review_gates_row(
         narrate=request.narrate,
         failed_review=fix_loop.last_failed,
     )
-    return RowOutcome(kind, consumed, next_entry)
+    return RowOutcome(kind, consumed)
 
 
 def _executor(

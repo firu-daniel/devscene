@@ -6,11 +6,13 @@ continues at its node; a saved `Call` at `flip` continues there; the answer arm'
 carries this round's pair and not another round's; `consumed` holds a this-round round-cap answer,
 leaves an engine-session pair and a task-run pair, and holds the answer-mode pair only once the
 plan's commit landed; a drive that has worked halts on budget before `resolve` when the deadline
-has passed. On the `fix` arm the drive makes the round's fix, has it reviewed and commits it with
-its review file, then runs the next gate round; a fix's implementer prompt carries this round's
-answered blocker and not an earlier round's or a task run's; an answered fix park is consumed only
-once that fix's commit lands; an answered review-limit park restores the run copy and starts
-again from `resolve`; an answered commit park continues at `commit` with nothing dispatched again.
+has passed. On the launcher's `in-session` the run copy's own suite runs the round; its refusal
+parks at `gates`, and the answered park starts the round again. On the `fix` arm the drive makes
+the round's fix, has it reviewed and commits it with its review file, then runs the next gate round;
+a fix's implementer prompt carries this round's answered blocker and not an earlier round's or a
+task run's; an answered fix park is consumed only once that fix's commit lands; an answered
+review-limit park restores the run copy and starts again from `resolve`; an answered commit park
+continues at `commit` with nothing dispatched again.
 
 The graph is the real `cli/templates/scripts/flows/user_review_run_gates.graph.json` and the plugin
 the real `plugin/`, both read only. The worktree is a `git init` repository under `tmp_path` with
@@ -367,6 +369,25 @@ def test_an_unanswered_function_park_stays_parked_and_an_answered_one_continues_
     assert row.run() == RowOutcome("handed_off", (1,), None)
     assert "G: round 1 runs its gates" not in row.lines
     assert row.launches() == _launched(row, "review_1_round_1", "review_1_round_1")
+    assert row.ledger() == _TICKED
+
+
+def test_a_suite_refusal_parks_at_gates_and_the_answered_park_starts_the_round_again(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.in_session()] * 2)
+    steps = [fake_launcher.refuse("no config"), fake_launcher.pending("pass")]
+    suite = fake_launcher.plant_suite(row.root, _STATE, _BRANCH, steps)
+    assert row.run() == RowOutcome("park", (), None)
+    question = (row.root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert f"Raised by: {_raiser('gates')}\n" in question
+    assert "\nrun-test-suite.sh: no config\n" in question
+    assert row.ledger() == _LEDGER
+
+    row.answer(1)
+    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.launches() == _launched(row, "review_1_round_1", "review_1_round_1")
+    assert suite.read_text(encoding="utf-8").splitlines() == ["review_1_round_1"] * 2
     assert row.ledger() == _TICKED
 
 
