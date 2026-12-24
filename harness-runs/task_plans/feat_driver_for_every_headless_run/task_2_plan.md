@@ -25,6 +25,13 @@ It takes the root of a repository that already holds a `devscene.config.json`, i
 - [ ] `doctor.test.mjs`: call it after each other `init` whose case asserts exit status 0, `CLEAN_SUMMARY`, or an exact set or count of failing checks. Those that build their own fixture call `runCli(…, ['init', …])` directly instead of `wiredFixture`; the builder that runs `config set execution.target` then `init` is one. A `doctor` run from a linked worktree is graded on the main checkout, so plant there. Leave a case alone where its fixture has no usable configuration.
 - [ ] Where a case names `flow-host` or counts warnings, update it for the check now passing. Loosen no assertion.
 
+**Deviations from plan:**
+
+- The plan names the builder that runs `config set execution.target` then `init` (`remoteFixture`) as one that builds its own fixture. It starts from `wiredFixture`, which already plants, and a re-run `init` leaves `<scriptsDir>/python/.venv` in place, so a second call there would do nothing and none was added. The same holds for every `init --force` and `init --upgrade-workflows` over a planted fixture. The two cases that move `scriptsDir` and run `init` again do plant again. Checked by running the suite with the unbuilt-environment `warn` in `cli/src/doctor/checks.ts` → `FLOW_HOST_CHECK` temporarily changed to `fail`: 297 tests, 285 pass, 0 fail, 12 skipped, the same counts as without the change. The change was reverted.
+- The fixtures `writeRetrievalConfig` wires without `init` (`retrievalDoctorFixture`, `pythonDoctorFixture`) are not planted: no case over them asserts exit 0, `CLEAN_SUMMARY` or a count of failing checks, and they carry no shipped Python packages, so `flow-host` reports package drift first.
+- No case needed updating for `flow-host` or a warning count.
+- Evidence downgrade: 12 cases (the `daemon-path` ones and the `command-resolves` deploy case) were skipped in both runs with "this host has no service manager: … launchctl did not answer", so they did not execute here. That they run over a planted fixture rests on reading: every `init`-built fixture in the file comes from `wiredFixture` or from a builder that now plants.
+
 **Verification:**
 
 - `npm test --workspace cli -- test/doctor.test.mjs` passes, with the same number of cases as before the change.
