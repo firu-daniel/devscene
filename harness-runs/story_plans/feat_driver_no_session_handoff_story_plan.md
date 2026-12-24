@@ -34,7 +34,7 @@ Each entry resolves to `harness-runs/task_plans/feat_driver_no_session_handoff/t
 12. [x] **Task 12** — Move the docs-phase and round-start suites off a hand-off at an unowned entry _(layer: devscene-flow-host)_ _(points: 15)_
 13. [x] **Task 13** — Fail a run whose ledger has an open entry the driver does not run _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Make `next: done` the driver command's only hand-off _(layer: devscene-flow-host)_ _(points: 20)_
-15. [ ] **Task 15** — Bring the flow host's README in line with the driver's endings _(layer: devscene-flow-host)_ _(points: 15)_
+15. [x] **Task 15** — Bring the flow host's README in line with the driver's endings _(layer: devscene-flow-host)_ _(points: 15)_
 16. [ ] **Task 16** — Copy the changed graphs into this repository's own `scripts/flows/` _(layer: general)_ _(points: 5)_
 17. [ ] **Task 17** — Rewrite the watcher guide's driver sequence _(layer: general)_ _(points: 15)_
 18. [ ] **Task 18** — Correct the remaining operator and maintainer documents _(layer: general)_ _(points: 15)_
