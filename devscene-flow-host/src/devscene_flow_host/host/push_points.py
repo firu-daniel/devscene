@@ -19,9 +19,14 @@ The rule:
   exit, is `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
   non-zero exit with no such line, `push-branch.sh exited <rc>`; for `pushed`, the last stdout
   line, or empty.
+- `HeldPushError` carries a held push out of a row, with the workflow files in `paths`. It is not a
+  `CommitPointError`, which the steps catch and turn into a failed call: it must pass through them.
+- `HELD_PUSH_RAISER` is here, not in `host/held_push.py`: that module imports `host/run_exits.py`,
+  which imports `host/planning_entry.py`, a reader of the name.
 
 Deliberately not covered:
 - Which outcome a `PushResult` routes to: `host/planning_functions.py`'s.
+- Asking for the push by hand: `host/held_push.py`'s.
 - The push itself, its retries, its credential scan and the refusal record: `push-branch.sh`'s.
 - stderr, where git's own ref-status lines go: captured and never read.
 """
@@ -37,6 +42,9 @@ from devscene_flow_host.host.run_control import in_job
 from devscene_flow_host.records.config import read_config
 
 PUSH_SCRIPT: Final = "push-branch.sh"
+HELD_PUSH_RAISER: Final = "held-push"
+PUBLISH_GONE: Final = "publish: the remote deleted this run's branch: {line}"
+PUBLISH_REFUSED: Final = "publish: refused: {line}"
 _LINE_PREFIX: Final = "push-branch.sh: "
 _HOLDING: Final = "holding the push:"
 _HELD_PATH: Final = "held workflow path: "
@@ -54,6 +62,14 @@ PushKind = Literal["pushed", "failed", "held", "gone", "refused"]
 
 class PushPointError(CommitPointError):
     """A push point's call failed; the message is one line naming the call and its cause."""
+
+
+class HeldPushError(Exception):
+    """The run's commits change these workflow files, so only a push by hand can publish them."""
+
+    def __init__(self, paths: tuple[str, ...] = ()) -> None:
+        super().__init__(paths)
+        self.paths = paths
 
 
 @dataclass(frozen=True)

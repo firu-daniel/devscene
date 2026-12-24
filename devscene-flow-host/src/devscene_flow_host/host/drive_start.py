@@ -48,7 +48,12 @@ from typing import Final
 
 from devscene_flow_host.host.commit_points import CommitPointError
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.push_points import PushPointError, push_branch
+from devscene_flow_host.host.push_points import (
+    PUBLISH_GONE,
+    PUBLISH_REFUSED,
+    PushPointError,
+    push_branch,
+)
 from devscene_flow_host.records.config import read_config
 
 RESTORE_SCRIPT: Final = "restore-run-copy.sh"
@@ -136,9 +141,9 @@ async def publish_landed(
     elif pushed.kind == "held":
         narrate(f"publish: push held — {', '.join(pushed.held_paths)}")
     elif pushed.kind == "gone":
-        raise PushPointError(f"publish: the remote deleted this run's branch: {pushed.line}")
+        raise PushPointError(PUBLISH_GONE.format(line=pushed.line))
     else:
-        raise PushPointError(f"publish: refused: {pushed.line}")
+        raise PushPointError(PUBLISH_REFUSED.format(line=pushed.line))
 
 
 async def prepare_drive(

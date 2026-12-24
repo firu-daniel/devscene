@@ -33,3 +33,7 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_held_push.py`, and the same for `tests/test_planning_entry.py`, pass.
 - `bash scripts/python-service.sh --package devscene-flow-host typecheck` reports nothing in the files this task touches.
 - The module's docstring states its rule and what it leaves out: which stop a held push becomes, and archiving the answer.
+
+**Deviations from plan:**
+
+- **Assumption:** the still-parked line gives each open question's origin without the ` (script-driven planning)` suffix, as the other rows' lines name bare nodes, and the question's path where it has no `Raised by:` line; only a narrated line depends on it, so it is reversible.
