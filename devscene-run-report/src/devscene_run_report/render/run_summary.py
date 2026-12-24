@@ -54,6 +54,7 @@ from devscene_flow_host.records.run_reports import (
     NoneReported,
     NotReported,
     RunReports,
+    holds_section,
     run_summary_path,
 )
 from devscene_flow_host.records.text import one_line
@@ -452,9 +453,9 @@ def append_section(
 
 
 def _held_section(text: str, heading: str) -> str | None:
-    lines = text.split("\n")
-    if heading not in lines:
+    if not holds_section(text, heading):
         return None
+    lines = text.split("\n")
     start = lines.index(heading)
     end = next(
         (
