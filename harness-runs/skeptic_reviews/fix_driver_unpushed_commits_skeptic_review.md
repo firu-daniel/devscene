@@ -14,7 +14,7 @@ Checked and clean: every new function has a caller on the path that needs it. Ev
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Relaunch the run driver after its own clean stop, whatever the push state is by then _(layer: cli, general)_
+1. [x] **Finding 1** — Relaunch the run driver after its own clean stop, whatever the push state is by then _(layer: cli, general)_
 
 ---
 

@@ -282,8 +282,10 @@
 #     the last owning RUN_COMPLETE_ENTRY) is pending, or the MAIN checkout
 #     configures an end-of-run check (`hr_end_of_run_checks_configured`), which
 #     a finished ledger cannot show as still owed, or the branch's unpushed
-#     commits change a workflow file (`hr_push_held`), so the resume reaches
-#     the driver's own check and not an engine session, or the branch's
+#     commits change a workflow file (`hr_push_held`) or the run's last driver
+#     launch stopped cleanly (`driver_stop_kind`), so the resume reaches the
+#     driver's own check and not an engine session, whether or not those
+#     commits were pushed by hand first, or the branch's
 #     clarifications directory holds an answered top-level pair the driver
 #     raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -1996,6 +1998,10 @@ job_report() {
 #                       otherwise. Read and cleared by classify_run_exit on every
 #                       non-pause exit; it is how the park-loop guard counts only
 #                       park-resumed sessions. Cleared on a fresh launch
+#   driver_stop_kind    the kind of the last driver launch's clean stop
+#                       (PLANNING_DRIVER_STOP_KIND), empty after a hand-off or a
+#                       fault. Written by planning_driver_run at every driver
+#                       launch; read by planning_driver_ready
 #   resume_max_question_index
 #                       the highest numbered question_<n>.md index, top level and
 #                       answered/ together, when the park resume launched. An
@@ -3987,8 +3993,9 @@ engine_pipeline() {
 # RUN TAKES THE RUN DRIVER in the header), with the derived runtime root in
 # PLANNING_DRIVER_PLUGIN_ROOT; otherwise 1, with the reason in
 # PLANNING_DRIVER_OFF_REASON. Over a finished task ledger with nothing else
-# pending, unpushed commits that change a workflow file (`hr_push_held`) make
-# the driver ready. <engine_kind> is `task`, `user_review` or `docs`;
+# pending, the driver is ready when unpushed commits change a workflow file
+# (`hr_push_held`) or the run's last driver launch stopped cleanly
+# (`driver_stop_kind`). <engine_kind> is `task`, `user_review` or `docs`;
 # `docs` also needs `phases.docs` `true`, read from the MAIN checkout.
 planning_driver_ready() {
   local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" missing_status=0 f ledger phases
@@ -4059,7 +4066,8 @@ planning_driver_ready() {
     ! planning_driver_review_pending "$ledger" &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
     ! hr_end_of_run_checks_configured "$MAIN_REPO" &&
-    ! hr_push_held "$MAIN_REPO" "$branch"; then
+    ! hr_push_held "$MAIN_REPO" "$branch" &&
+    [ -z "$(registry_get "$branch" driver_stop_kind)" ]; then
     PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
     return 1
   fi
@@ -4214,6 +4222,7 @@ planning_driver_run() {
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
   PLANNING_DRIVER_STOP_KIND=""
+  registry_set "$branch" driver_stop_kind ""
   local drive_work="planning"
   if [ "$engine" = "user_review" ]; then drive_work="round start, fix planning, fixes, UI-test plan update and Run gates"; fi
   if [ "$engine" = "docs" ]; then drive_work="docs run"; fi
@@ -4281,6 +4290,7 @@ planning_driver_run() {
         "stopped: "?*) PLANNING_DRIVER_STOP_KIND="${stop_line#stopped: }" ;;
         *) PLANNING_DRIVER_STOP_KIND=unreadable ;;
       esac
+      registry_set "$branch" driver_stop_kind "$PLANNING_DRIVER_STOP_KIND"
       case "$stop_line" in
         "stopped: undelivered")
           PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive $drive_work dispatches undelivered — "

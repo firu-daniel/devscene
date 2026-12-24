@@ -6,7 +6,7 @@
  * **The rule this suite enforces: after the run driver stops cleanly, a held push neither fails the
  * run nor leaves a push-refusal record, and no stop lets a run whose commits are held end as
  * `completed`.** Such a stop over a finished ledger is `paused` / `unfinished`, and its resume calls
- * the driver again. What the hold does not cover stays as it was: a credential, and a plain hand-off,
+ * the driver again, even when the held commits were pushed by hand first. What the hold does not cover stays as it was: a credential, and a plain hand-off,
  * are still refused and end the run `failed`. Every case is graded on the registry status, the record
  * directory (pending and `handled/`) and the bare remote's ref.
  *
@@ -251,6 +251,32 @@ test('stopped: stop over a finished ledger and an unpushed workflow commit: paus
   assert.equal(f.record().status, 'paused', show(f));
   await assertHeld(f, before, headResumed);
 });
+
+for (const [kind, driver] of [
+  ['stop', STOP],
+  ['pause', { ...PAUSE, stdout: 'stopped: pause\nconsumed: 1' }],
+]) {
+  test(`stopped: ${kind} over a finished ledger, then the held commits pushed by hand: the resume calls the driver again, no engine session, completed`, async (t) => {
+    const f = await heldFixture(t);
+    if (f === null) return;
+    await f.setDriver(driver);
+    await f.armAnsweredPark();
+    await f.pass();
+    assert.equal(f.driverCalls(), 1, show(f));
+    assert.equal(f.record().status, 'paused', show(f));
+
+    // The push moves the main checkout's remote-tracking ref, so hr_push_held no longer answers held.
+    await runGit(f.dir, [...NO_HOOKS, 'push', '--quiet', 'origin', BRANCH]);
+    assert.equal(await f.originTip(), await f.head(), show(f));
+    await f.setDriver(DONE);
+    await f.resume();
+    await f.pass();
+    assert.equal(f.driverCalls(), 2, show(f));
+    assert.deepEqual(f.prompts(), [], `an engine session was launched\n${show(f)}`);
+    assert.equal(f.record().status, 'completed', show(f));
+    assert.deepEqual([f.pending(), f.handled()], [[], []], show(f));
+  });
+}
 
 test('stopped: stop over a finished ledger with no workflow commit: completed, and the branch is pushed', async (t) => {
   const f = await heldFixture(t, { path: 'ordinary.txt', content: 'ordinary\n' });

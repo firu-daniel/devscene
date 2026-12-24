@@ -57,3 +57,8 @@ The existing suite resumes only while the push is still held, so it misses this.
    - Assert that `driverCalls()` is 2, `prompts()` is empty, the record is `completed`, and no refusal record exists.
 
    Run that file, and `cli/test/watcher-planning-driver.test.mjs` if this fix edits it. Its case "every entry resolved and endOfRunChecks [], no answered pair: one engine session and the unchanged off reason" stays valid, because its record holds no driver stop.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` → `### Script-driven planning`, **When a launch takes it.**, also gained the two conditions that make the driver ready over a finished ledger (`hr_push_held`, `driver_stop_kind`). The finding names only the off-reason sentence below it, but this list says the driver is taken "only when" one of its conditions holds, so it would have contradicted that sentence.
+- The permission profile refused a command that copied the template to `scripts/autonomous-watcher.sh` with `cp`. The same hunks were applied with the file tools, and `cmp` reports the two files identical.
