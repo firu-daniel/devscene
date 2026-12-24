@@ -31,3 +31,8 @@
 - `git grep -nE 'or (handed|hands) (the run )?over' -- README.md ROADMAP.md docs/config.md docs/remote-execution.md` prints nothing.
 - `git grep -nE 'never runs? (its gates )?unsandboxed' -- docs/cli.md docs/sandbox-record.md` shows only sentences limited to a sandbox that is on.
 - Each file's headings are unchanged.
+
+**Deviations from plan:**
+
+- `docs/instruction-files.md` has four bullets opening *"On a headless round, the run driver runs"* that named a later engine session, not three; all four are corrected.
+- `docs/cli.md` §6, **Four scripts run outside the sandbox, each in one spelling.**: its sentence on the opt-out said only that *"the run form runs as before"*; it now names the run driver as who starts it.
