@@ -24,7 +24,7 @@ Constraints that bind the whole branch:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/refactor_remove_engine_session/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Move the run driver suite to drives that end at `done`, and pin the vector the driver receives _(layer: cli)_ _(points: 20)_
+1. [x] **Task 1** — Move the run driver suite to drives that end at `done`, and pin the vector the driver receives _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Remove the watcher's own session launch, and fail a drive that answers a ledger entry _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Describe the watcher without an engine session in its header and comments _(layer: cli)_ _(points: 15)_
 4. [ ] **Task 4** — Correct the other shipped scripts, state directory READMEs and source comments _(layer: cli)_ _(points: 10)_
