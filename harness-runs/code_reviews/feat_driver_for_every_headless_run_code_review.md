@@ -28,7 +28,7 @@ Layers touched with no finding:
 3. [x] **Finding 3** — Correct the executor docstring's pilot wording and citation _(layer: devscene-flow-host)_
 4. [x] **Finding 4** — State the built driver environment as a gate 5 precondition _(layer: general)_
 5. [x] **Finding 2** — Record that the pilot ended in the flow-graph document _(layer: general)_
-6. [ ] **Finding 1** — Describe a headless run as the driver's in three documents _(layer: general)_
+6. [x] **Finding 1** — Describe a headless run as the driver's in three documents _(layer: general)_
 
 ---
 
