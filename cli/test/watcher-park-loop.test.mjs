@@ -5,11 +5,14 @@
  * baseline is bounded, the bound is a distinct status an operator can clear, and a run that raises
  * one is never caught, however fast it re-parks.** The measured basis for the shipped default is
  * `docs/watcher.md` §4 → **A resume that makes no progress is bounded.**
+ *
+ * Each resume is one launch of the stand-in driver (`helpers/watcher.mjs`, choice 11), whose session
+ * runs the case's stub.
  */
 
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -58,7 +61,7 @@ async function answerOpenQuestion(w) {
 const events = (w) => w.notifications().map((n) => n.event);
 
 test('forced no progress trips the guard, and PARK_LOOP_CLEAR releases it', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
   await t.test('index detector: two resumes that raise nothing above index 5 become park_loop', async () => {
     await w.writeQuestion(5, '## Q5\n');
@@ -67,6 +70,7 @@ test('forced no progress trips the guard, and PARK_LOOP_CLEAR releases it', asyn
     await w.setStub(LOWEST_FREE_INDEX_STUB);
 
     await w.tick();
+    assert.equal(w.launches().length, 1, w.watcherLog());
     assert.equal(w.record().status, 'parked', w.watcherLog());
     assert.equal(w.record().park_loop_cycles, '1');
 
@@ -74,7 +78,7 @@ test('forced no progress trips the guard, and PARK_LOOP_CLEAR releases it', asyn
     const before = w.notifications().length;
     await w.tick();
 
-    assert.equal(w.prompts().length, 2, w.watcherLog());
+    assert.equal(w.launches().length, 2, w.watcherLog());
     assert.equal(w.record().status, 'park_loop', w.watcherLog());
     assert.equal(w.record().park_loop_cycles, '2');
     assert.deepEqual(events(w).slice(before), ['resumed', 'park_loop']);
@@ -87,7 +91,7 @@ test('forced no progress trips the guard, and PARK_LOOP_CLEAR releases it', asyn
     await answerOpenQuestion(w);
     const notificationsBefore = w.notifications().length;
     await w.tick();
-    assert.equal(w.prompts().length, 2, `a held run was resumed:\n${w.watcherLog()}`);
+    assert.equal(w.launches().length, 2, `a held run was resumed:\n${w.watcherLog()}`);
     assert.equal(w.notifications().length, notificationsBefore);
     assert.equal(w.record().status, 'park_loop');
   });
@@ -100,14 +104,14 @@ test('forced no progress trips the guard, and PARK_LOOP_CLEAR releases it', asyn
 
     assert.equal(existsSync(clearFile), false);
     assert.match(w.watcherLog(), new RegExp(`park loop cleared for '${w.branch}' \\(PARK_LOOP_CLEAR found\\)`));
-    assert.equal(w.prompts().length, 3, w.watcherLog());
+    assert.equal(w.launches().length, 3, w.watcherLog());
     assert.equal(w.record().status, 'completed', w.watcherLog());
     assert.equal(w.record().park_loop_cycles, '0');
   });
 });
 
 test('run B: two fast re-parks that each raise a higher-indexed question stay parked', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
   // Built from parts so the retired knob's name appears nowhere under cli/.
   const retiredKnob = new RegExp(['PARK', 'LOOP', 'WINDOW', 'SECS'].join('_'));
@@ -121,6 +125,7 @@ test('run B: two fast re-parks that each raise a higher-indexed question stay pa
   for (let round = 1; round <= 2; round += 1) {
     if (round > 1) await answerOpenQuestion(w);
     await w.tick();
+    assert.equal(w.launches().length, round, w.watcherLog());
     assert.equal(w.record().status, 'parked', `round ${round}:\n${w.watcherLog()}`);
     assert.equal(w.record().park_loop_cycles, '0', `round ${round}`);
     assert.equal(events(w).includes('park_loop'), false, `round ${round}`);
@@ -130,7 +135,7 @@ test('run B: two fast re-parks that each raise a higher-indexed question stay pa
 });
 
 test('a real multi-park is never caught', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -141,7 +146,7 @@ test('a real multi-park is never caught', async (t) => {
   for (let round = 1; round <= 3; round += 1) {
     if (round > 1) await answerOpenQuestion(w);
     await w.tick();
-    assert.equal(w.prompts().length, round, w.watcherLog());
+    assert.equal(w.launches().length, round, w.watcherLog());
     assert.equal(w.record().status, 'parked', `round ${round}:\n${w.watcherLog()}`);
     assert.equal(w.record().park_loop_cycles, '0', `round ${round}`);
   }
@@ -150,7 +155,7 @@ test('a real multi-park is never caught', async (t) => {
 });
 
 test('a legacy in-flight park is not caught, and a pause-resume is not counted', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -168,7 +173,7 @@ test('a legacy in-flight park is not caught, and a pause-resume is not counted',
 
   // Shipped defaults: no PARK_LOOP_* variable is passed.
   await w.tick();
-  assert.equal(w.prompts().length, 1, w.watcherLog());
+  assert.equal(w.launches().length, 1, w.watcherLog());
   assert.equal(w.record().status, 'parked', w.watcherLog());
   assert.equal(w.record().park_loop_cycles, '0');
   assert.doesNotMatch(w.watcherLog(), /made no progress/);
@@ -177,13 +182,15 @@ test('a legacy in-flight park is not caught, and a pause-resume is not counted',
   await w.writeAnswer(5, 'a5\n');
   await w.setStub(finishedLedgerBody(w.branch));
   await w.tick();
-  assert.equal(w.prompts().length, 2, w.watcherLog());
+  assert.equal(w.launches().length, 2, w.watcherLog());
   assert.equal(w.record().status, 'completed', w.watcherLog());
   assert.equal(w.record().park_loop_cycles, '0');
   assert.equal(events(w).includes('park_loop'), false);
 
   await t.test('pause-resume: a parked exit leaves park_loop_cycles as it was', async () => {
     const stateDir = join(w.dir, 'devscene');
+    // The finished ledger of the resume above would leave the driver nothing to start for.
+    await rm(join(stateDir, 'flow_progress', `${w.branch}_progress.md`));
     await w.seedRecord({ status: 'paused', park_loop_cycles: '1', resume_max_question_index: '5' });
     await writeFile(join(stateDir, 'PAUSE_ACK'), '', 'utf8');
     await writeFile(join(stateDir, 'RESUME'), '', 'utf8');
@@ -193,7 +200,7 @@ test('a legacy in-flight park is not caught, and a pause-resume is not counted',
 
     await w.tick();
 
-    assert.equal(w.prompts().length, 3, w.watcherLog());
+    assert.equal(w.launches().length, 3, w.watcherLog());
     assert.match(w.watcherLog(), new RegExp(`resuming paused run '${w.branch}'`));
     assert.equal(w.record().status, 'parked', w.watcherLog());
     assert.equal(w.record().park_loop_cycles, '1');

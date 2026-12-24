@@ -12,6 +12,10 @@
  * the workflow's `always()` step saves it on a cancel, still says `running`. The same outcome inside
  * one local process is the local resume suites' (`watcher-park-resume.test.mjs`, `watcher-usage-resume.test.mjs`).
  *
+ * **Every job launches the stand-in driver once** (`helpers/watcher.mjs`, choice 11), whose session is
+ * this file's own agent stub, and the cases assert what each launch found at the clarification
+ * directory's top level.
+ *
  * **Between jobs only the bundle crosses.** `remote-run.sh save` writes it; everything a fresh runner
  * would not have — the registry, the branch's clarification directory, `PAUSE_PROGRESS.md`,
  * `remote_status.json` and the PAUSE / RESUME / PAUSE_ACK sentinels — is removed; the fixture's own
@@ -148,7 +152,7 @@ async function wireForge(w, scratch) {
  * @param {import('node:test').TestContext} t
  */
 async function createSequenceFixture(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const scratch = join(w.dir, 'sequence-test');
@@ -200,8 +204,11 @@ async function createSequenceFixture(t) {
     HOME: join(w.dir, 'home'),
     XDG_CONFIG_HOME: join(w.dir, 'home', '.config'),
     XDG_STATE_HOME: xdgState,
-    // Empty, so no launch resolves the host's own plugin records (`helpers/watcher.mjs`, choice 10).
+    // Empty, so a launch resolves the plugin records planted under `HOME` and never the host's own
+    // (`helpers/watcher.mjs`, choice 10).
     CLAUDE_CONFIG_DIR: '',
+    // The stub `uv` first, which answers a driver launch with the stand-in (choice 9).
+    PATH: w.watcherEnv().PATH,
     ...env,
   });
   const bounded = { timeoutMs: RUN_TIMEOUT_MS, signal: t.signal };
@@ -337,6 +344,15 @@ async function playSequence(t, { job2Env = () => ({}), job2Stub = HONOUR_PAUSE(P
   assert.equal(job3.status, 0, `job 3: ${job3.stdout}\n${job3.stderr}`);
   // First, so the pre-fix outcome — job 3 re-parked on the pair it launched with — fails here by name.
   assert.equal(s.status().status, 'completed', `job 3\n${job3.stdout}\n${s.watcherLog()}`);
+  assert.deepEqual(
+    s.launches().map(({ engine, topLevel }) => ({ engine, topLevel })),
+    [
+      { engine: 'task', topLevel: [] },
+      { engine: 'task', topLevel: ['answer_1.md', 'question_1.md'] },
+      { engine: 'task', topLevel: ['answer_1.md', 'question_1.md'] },
+    ],
+    s.watcherLog(),
+  );
   assert.ok(existsSync(join(s.clarDir, 'answered', 'question_1.md')), 'question_1.md was not archived');
   assert.ok(existsSync(join(s.clarDir, 'answered', 'answer_1.md')), 'answer_1.md was not archived');
   assert.deepEqual(

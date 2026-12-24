@@ -24,3 +24,10 @@
 - The five suites pass, and every case that launches shows the expected number of entries in `launches()`.
 - A failing session is still `failed`. Where a case asserted the session's own exit code in the notification, it now asserts the driver's `(exit 2)`.
 - No case was removed except the two on the Phase G prompt wording, each of which has its replacement.
+
+**Deviations from plan:**
+
+- `watcher-park-loop.test.mjs`: the `pause-resume` subtest removes the finished ledger the resume before it wrote. Over a finished task ledger `planning_driver_ready` finds nothing pending and the launch would not take the driver.
+- `watcher-ledger-classification.test.mjs`: the two `note, …` cases also read `pause_note_stale` as the relaunched session finds it, from a copy of the registry the stub takes, because the relaunch's own exit writes the field again. The header's red records were rerun against the fixture's installed watcher under eight mutations and restated from the results. The record for `spawn_engine`'s read kept job-mode only is gone, since that read reaches only the prompt.
+- No case in the five suites asserted a session's own exit code in a notification, so none changed to `(exit 2)`. The failing-session case in `watcher-running-count.test.mjs` still asserts `failed`.
+- **Assumption:** the cases that launch nothing (the four that call `classify_run_exit` directly, and the `running_count` cases that seed records) keep a fixture without `driver` — reversible, test-only.
