@@ -28,3 +28,9 @@ This document is a dated record: an older decision keeps its text, and a new sec
 
 - Every section `git grep -nE 'hands? off at|hand-off (is now|after|at)|in-session' -- docs/flow-graph-walker.md` reaches either is the new section, carries the pointer, or is named in its superseded list.
 - Every file and symbol the new section names exists.
+
+**Deviations from plan:**
+
+- The document never names `R4`, so no bullet carries a pointer for it; the new section names it under the rule that would have handed off there, **No row runs past an unowned open entry**.
+- The verification command also reaches `### Not yet measured, and the hand step that measures it`, only because "plain-session" contains "in-session"; that section is about no hand-off and is left as it is.
+- Pointers were also added where the command does not reach but the text states a superseded hand-off: **What stays.** in `### Which runs when`, **The watcher launches the driver first.**, **Two steps per launch.** and the opening paragraphs of Phase A and Phases A1.5 and A2, among others.
