@@ -108,7 +108,7 @@ _ENTRIES_GONE = """\
 
 - **Documents:** 4 of 6 checklist entries written; 2 already ticked before this run
 - **Needs review:** 1 recorded → harness-runs/docs/needs_review.md; 2 more recorded and no longer in the file
-- **Parity gaps:** none recorded; 1 more recorded and no longer in the file
+- **Parity gaps:** 1 recorded and no longer in harness-runs/docs/parity_gaps.md
 
 📌 Dispatch additions: 2 recorded → harness-runs/dispatch_additions/docs_x.md
 

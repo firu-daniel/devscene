@@ -68,7 +68,11 @@ def _register(fact: RegisterEntries | NotEnabled | Unreadable) -> str:
         return one_line(
             f"not enabled (authority: `phases.{fact.phase}` is not `true` in {CONFIG_FILENAME})"
         )
-    line = f"{len(fact.entries)} recorded → {fact.path}" if fact.entries else "none recorded"
+    if not fact.entries:
+        if fact.gone > 0:
+            return one_line(f"{fact.gone} recorded and no longer in {fact.path}")
+        return "none recorded"
+    line = f"{len(fact.entries)} recorded → {fact.path}"
     if fact.gone > 0:
         line += f"; {fact.gone} more recorded and no longer in the file"
     return one_line(line)

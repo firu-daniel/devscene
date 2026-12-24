@@ -19,7 +19,7 @@ Every requirement of the task prompt traces to code in the diff. Every accompany
 
 1. [x] **Finding 1** — Drop the sentence in `## Resume` that changes nothing the session does _(layer: plugin)_
 2. [x] **Finding 3** — Cite the new decision section from the watcher document _(layer: general)_
-3. [ ] **Finding 2** — Word a register whose recorded lines are all gone without "none recorded" _(layer: devscene-run-report)_
+3. [x] **Finding 2** — Word a register whose recorded lines are all gone without "none recorded" _(layer: devscene-run-report)_
 
 ---
 
