@@ -588,15 +588,21 @@ function pluginFileMissing(f, file) {
   return `'${f.plugin}/${file}' is not readable: run claude plugin update ${PLUGIN_KEY}`;
 }
 
-/** Asserts one launch refused for `reason`, the whole cause and remedy: neither driver nor session ran. */
-function assertRefused(f, reason, detail = show(f)) {
+/** How a local refusal's notification ends; a job's has no such hint. */
+const RESUME_HINT = `; once that is done, run /devscene:branch-resume ${BRANCH}`;
+
+/**
+ * Asserts one launch refused for `reason`, the whole cause and remedy: neither driver nor session ran.
+ * `hint` is what the notification adds to it.
+ */
+function assertRefused(f, reason, detail = show(f), hint = RESUME_HINT) {
   assert.deepEqual(f.calls(), [], detail);
   const record = f.record();
   assert.equal(record.status, 'failed', detail);
   assert.equal(record.pid, '', detail);
   assert.equal(record.launch_refused, reason, detail);
   const failed = f.notifications().filter((n) => n.event === 'failed' && n.branch === BRANCH);
-  assert.deepEqual(failed.map((n) => n.detail), [`not launched: ${reason}`], detail);
+  assert.deepEqual(failed.map((n) => n.detail), [`not launched: ${reason}${hint}`], detail);
   const lines = watcherLines(f, `not launching '${BRANCH}': `);
   assert.equal(lines.length, 1, detail);
   assert.ok(lines[0].endsWith(`not launching '${BRANCH}': ${reason}`), lines[0]);
@@ -675,7 +681,7 @@ for (const engine of ['task', 'user_review', 'docs']) {
     const detail = `${result.stdout}\n${show(f)}`;
     assert.equal(result.status, 0, detail);
     assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
-    assertRefused(f, driverScriptMissing(f), detail);
+    assertRefused(f, driverScriptMissing(f), detail, '');
     assert.equal(f.watcherLog().includes('auto-resume'), false, detail);
     assert.equal(remoteStatus(f).detail, `not launched: ${driverScriptMissing(f)}`, detail);
   });
@@ -2064,7 +2070,7 @@ test('a docs job with phases.docs off: refused, naming its one file once and the
   const detail = `${result.stdout}\n${show(f)}`;
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
   const reason = `phases.docs is not true in '${f.dir}/devscene.config.json': set it to true there, then commit the change and push it to the run's branch '${BRANCH}'`;
-  assertRefused(f, reason, detail);
+  assertRefused(f, reason, detail, '');
   assert.equal(remoteStatus(f).detail, `not launched: ${reason}`, detail);
 });
 

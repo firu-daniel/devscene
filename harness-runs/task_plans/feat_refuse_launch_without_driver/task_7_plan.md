@@ -39,3 +39,10 @@
 - Both suites pass. After every successful resume the record holds an empty `launch_refused`, and the refused launch itself added no commit to the branch.
 - After a resume of a run whose ledger has finished entries, the ledger is the one it had before the refusal: nothing in the watcher resets it.
 - `remote-run.sh` is unchanged, and no pass starts a record with `execution` `github-actions`.
+
+**Deviations from plan:**
+
+- `cli/test/watcher-planning-driver.test.mjs` is changed although it is not a target: its `assertRefused` compared the whole notification, which now ends with the resume hint outside a job. Its job cases assert that the hint is absent.
+- The stand-in driver's arguments are the same for all three kinds of resume, so `watcher-refused-launch.test.mjs` has one more case per kind, which replaces `spawn_engine` and records the arguments `resume_paused_runs` gives it.
+- **Assumption:** a launch the stall watchdog's restart had refused is resumed by the `resume_kind` its record holds, which that restart does not write. A run first launched fresh is therefore started again without the pause argument. The driver continues from the committed ledger either way, and the choice is one `case` in `resume_paused_run`.
+- **Evidence downgrade:** the single-file run of `watcher-planning-driver.test.mjs` passed the tool's 600 s limit and was moved to the background, so it is not reported as a pass. The end of the output it had returned by then, cases 133 to 137, held no `not ok` line; the earlier part was not read. The suite runs again in the Run gates phase.

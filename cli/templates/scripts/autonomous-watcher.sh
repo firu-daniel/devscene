@@ -39,7 +39,9 @@
 # THEREFORE CONSUMED BY THIS COPY, which the slice before it deliberately did not
 # do. It also carries THE TWO RESUME PASSES, the only ones that bring a run BACK:
 # a `parked` run whose clarification answer has landed, and a `paused` run whose
-# RESUME sentinel has landed. Both re-launch the SAME engine in the run's
+# RESUME sentinel has landed. The second also starts a REFUSED LAUNCH again on a
+# RESUME: a `failed` record whose `launch_refused` says why its run driver could
+# not start. Both re-launch the SAME engine in the run's
 # EXISTING working copy — they never create one — through `spawn_engine`'s 4th
 # and 5th arguments, and they are what makes yielding a session cost nothing
 # while a run waits. For a record whose `execution` is `github-actions` each
@@ -298,6 +300,8 @@
 #     place: one `not launching '<branch>': <reason>` line, the record `failed`
 #     with the reason in `launch_refused`, and one `failed` notification. The
 #     reason names the cause and ends with its remedy. Nothing is archived.
+#     Outside a job the notification then names `/devscene:branch-resume`,
+#     whose RESUME starts the refused launch again as what it was.
 #   * NOTHING LEFT TO DO NEEDS NO DRIVER. A `task` run whose ledger has none of
 #     the above pending is judged before the environment and the plugin: the
 #     launch subshell runs neither the driver nor a session, and
@@ -401,8 +405,8 @@
 #
 #   * SKIPPED FOR A REMOTE DROP: the usage hold, the concurrency cap and the
 #     machine lane. The job gates itself, and no local component gates a remote
-#     run. The kill switch still defers it, and a parked, paused or park-loop
-#     record still rejects it.
+#     run. The kill switch still defers it, and a parked, paused, park-loop or
+#     refused-launch record still rejects it.
 #   * THE INTAKE REFUSAL APPLIES BEFORE THE TARGET IS EVEN READ: a drop on a
 #     protected, unjudgeable or invalid branch is archived as rejected_ in
 #     process_inbox_file with no `remote-run.sh sync`, commit, push or
@@ -1266,7 +1270,10 @@
 #                    the stub NOT launched, one `not launching 'feat_x'` line
 #                    and ONE `failed` notification, both naming that file and
 #                    `claude plugin update`, and the record `failed` with the
-#                    same reason in launch_refused
+#                    same reason in launch_refused. A drop on feat_x is then
+#                    archived as rejected_<ts>_…; put plugin.json back,
+#                    `touch "$d/devscene/RESUME"` and tick -> the stub launched
+#                    and launch_refused empty
 #   unresolvable  printf 'x' > "$d/devscene.config.json"
 #                 -> one line on stderr, exit 1, nothing under "$d/devscene"
 
@@ -2017,13 +2024,18 @@ job_report() {
 #                       session, `pause` when the pause resume did, and empty
 #                       otherwise. Read and cleared by classify_run_exit on every
 #                       non-pause exit; it is how the park-loop guard counts only
-#                       park-resumed sessions. Cleared on a fresh launch
+#                       park-resumed sessions. Cleared on a fresh launch. A
+#                       refused launch keeps it, and resume_paused_run reads
+#                       from it what to start again
 #   launch_refused      why the last launch was refused because its run driver
 #                       could not start: the cause, then its remedy. Non-empty
 #                       marks that refusal and no other. Written by
 #                       spawn_refused in the write that sets `failed`, empty
-#                       after any other refusal; cleared by launch_run and
-#                       run_job
+#                       after any other refusal; cleared by launch_run, run_job
+#                       and begin_refused_resume. Outside job mode a `failed`
+#                       record that holds it can be resumed: a RESUME starts it
+#                       again (resume_paused_run), a drop on its branch is
+#                       rejected, and cleanup-merged-worktrees.sh keeps its copy
 #   driver_stop_kind    the kind of the last driver launch's clean stop
 #                       (PLANNING_DRIVER_STOP_KIND), empty after a hand-off or a
 #                       fault. Written by planning_driver_run at every driver
@@ -3208,12 +3220,31 @@ spawn_refuse() {
 # when it returns 1: the record goes to `failed`, with one `failed`
 # notification naming the reason, and no pid stays attached. `launch_refused`
 # goes in the same write: the reason after a driver refusal, empty after any
-# other.
+# other. Outside job mode a driver refusal can be resumed
+# (record_launch_refused), and the notification ends by saying how.
 spawn_refused() {
-  local driver_refusal=""
-  [ -z "$SPAWN_REFUSED_DRIVER" ] || driver_refusal="$SPAWN_REFUSAL"
+  local driver_refusal="" hint="" worktree state_rel
+  if [ -n "$SPAWN_REFUSED_DRIVER" ]; then
+    driver_refusal="$SPAWN_REFUSAL"
+    if [ "$JOB_MODE" != "1" ]; then
+      hint="; once that is done, run /devscene:branch-resume $1"
+      # Ahead of the write that makes the record resumable, so a RESUME left
+      # from before the refusal never starts the run and one written after the
+      # refusal is never removed here.
+      worktree="$(registry_get "$1" worktree)"
+      if [ -n "$worktree" ] && state_rel="$(run_state_dir "$worktree")"; then
+        rm -f "$worktree/$state_rel/RESUME"
+      fi
+    fi
+  fi
   registry_set "$1" status failed pid "" launch_refused "$driver_refusal"
-  notify failed "$1" "$2" "not launched: ${SPAWN_REFUSAL:-the launch was refused}"
+  notify failed "$1" "$2" "not launched: ${SPAWN_REFUSAL:-the launch was refused}$hint"
+}
+
+# record_launch_refused <branch> — true when <branch>'s record is a launch
+# refused because its run driver could not start, which a RESUME starts again.
+record_launch_refused() {
+  [ "$(registry_get "$1" status)" = "failed" ] && [ -n "$(registry_get "$1" launch_refused)" ]
 }
 
 # headless_qa_skipped <engine> — 0 for every launch the watcher makes, local or
@@ -5388,6 +5419,11 @@ EOF
 # the unattended run, whose profile floor is what makes that run safe. All four
 # sentinels are FLAT under `<state_dir>/` — never a `<state_dir>/pause/` subdir,
 # because on a case-insensitive filesystem those two paths collide.
+#
+# A REFUSED LAUNCH IS RESUMED THE SAME WAY: a `failed` record whose
+# `launch_refused` is not empty (record_launch_refused) starts again on the same
+# trigger, as the launch that was refused — a park resume, a pause resume or a
+# fresh launch, which `resume_kind` still says.
 # -----------------------------------------------------------------------------
 
 # begin_pause_resume <branch> <state_abs>
@@ -5407,28 +5443,45 @@ begin_pause_resume() {
   registry_set "$branch" resume_kind pause
 }
 
+# begin_refused_resume <branch> <state_abs>
+#
+# begin_pause_resume's counterpart for a refused launch: the same sentinels go,
+# and `launch_refused` is cleared in the write that sets `running`.
+# `resume_kind`, `resumed_for_index`, `resume_max_question_index` and
+# `pause_note_stale` stay as the refused launch had them.
+begin_refused_resume() {
+  local branch="$1" state_abs="$2"
+  rm -f "$state_abs/PAUSE" "$state_abs/RESUME" "$state_abs/PAUSE_ACK"
+  registry_set "$branch" status running launch_refused ""
+  registry_set "$branch" resumed_at "$(date '+%Y-%m-%dT%H:%M:%S')"
+}
+
 # resume_paused_run <branch>
 #
-# Resume one paused run if a RESUME trigger has landed in its working copy.
+# Resume one paused run, or start one refused launch again, if a RESUME trigger
+# has landed in its working copy.
 # Return codes, the missing-working-copy outcome and the kill-switch/cap ordering
 # are resume_parked_run's, for the same reasons. A remote record returns 1 and
 # logs nothing, and a record with no `copy_kind` is skipped, as there.
 resume_paused_run() {
   local branch="$1"
-  local worktree log_path
+  local worktree log_path refused="" run="paused run" left="paused" resume="pause-resume"
+  if record_launch_refused "$branch"; then
+    refused=1 run="refused launch" left="refused" resume="resume"
+  fi
   record_is_remote "$branch" && return 1
   record_has_no_copy_kind "$branch" && return 1
   worktree="$(registry_get "$branch" worktree)"
   log_path="$(registry_get "$branch" log_path)"
   [ -n "$worktree" ] || return 1
   [ -d "$worktree" ] || {
-    log "paused run '$branch': working copy missing ($worktree) — leaving it paused"
+    log "$run '$branch': working copy missing ($worktree) — leaving it $left"
     return 1
   }
 
   local state_rel
   state_rel="$(run_state_dir "$worktree")" || {
-    log "paused run '$branch': the state directory in '$worktree' is unresolvable — leaving it paused"
+    log "$run '$branch': the state directory in '$worktree' is unresolvable — leaving it $left"
     return 1
   }
   local state_abs="$worktree/$state_rel"
@@ -5442,7 +5495,7 @@ resume_paused_run() {
   # removed on a deferral: the trigger must survive so the next pass, or the pass
   # after the brake is released, still finds it.
   if kill_switch_active; then
-    log "global kill switch present ($GLOBAL_STOP) — deferring pause-resume of '$branch'"
+    log "global kill switch present ($GLOBAL_STOP) — deferring $resume of '$branch'"
     return 11
   fi
 
@@ -5451,7 +5504,7 @@ resume_paused_run() {
   local current
   current="$(running_count)"
   if [ "$current" -ge "$RUN_CAP" ]; then
-    log "at cap ($current/$RUN_CAP) — deferring pause-resume of '$branch'"
+    log "at cap ($current/$RUN_CAP) — deferring $resume of '$branch'"
     return 10
   fi
 
@@ -5459,8 +5512,24 @@ resume_paused_run() {
   # the parked resume — and note it sits ABOVE the sentinel removal below: a
   # deferral must leave PAUSE, RESUME and PAUSE_ACK exactly where they are, or
   # the trigger this pass declined to act on would be gone by the next one.
-  if lane_blocks_start "$branch" "the resume of the paused run"; then
+  if lane_blocks_start "$branch" "the resume of the $run"; then
     return 10
+  fi
+
+  # A refused launch starts again as what it was. The fields that say so are
+  # read, never written, so one refused again can be resumed again.
+  if [ -n "$refused" ]; then
+    local resume_indexes="" pause_resume=""
+    case "$(registry_get "$branch" resume_kind)" in
+      answer) resume_indexes="$(registry_get "$branch" resumed_for_index)" ;;
+      pause) pause_resume=1 ;;
+    esac
+    log "resuming refused launch '$branch' (RESUME trigger found) in $worktree"
+    begin_refused_resume "$branch" "$state_abs"
+    notify resumed "$branch" "$log_path" "after a refused launch"
+    open_log_terminal "$branch" "$log_path"
+    spawn_engine "$branch" "$worktree" "$log_path" "$resume_indexes" "$pause_resume" || spawn_refused "$branch" "$log_path"
+    return 0
   fi
 
   # Re-launch the SAME engine in the SAME working copy with the pause-resume
@@ -5473,8 +5542,8 @@ resume_paused_run() {
   return 0
 }
 
-# Every `paused` record, offered to the resume above, under the same gating as
-# the parked pass.
+# Every `paused` record and every refused launch, offered to the resume above,
+# under the same gating as the parked pass.
 resume_paused_runs() {
   registry_init
   if kill_switch_active; then
@@ -5483,7 +5552,7 @@ resume_paused_runs() {
   local b
   while IFS= read -r b; do
     [ -n "$b" ] || continue
-    [ "$(registry_get "$b" status)" = "paused" ] || continue
+    [ "$(registry_get "$b" status)" = "paused" ] || record_launch_refused "$b" || continue
     resume_paused_run "$b" || true
   done <<EOF
 $(registry_branches)
@@ -5924,7 +5993,8 @@ fail_before_launch() {
 
 # Archive the inbox file as rejected_<ts>_<name> and notify, and NEVER call
 # registry_set — which is the whole difference from fail_before_launch above.
-# Used when the record already there (`parked`, `paused`, `park_loop`) has to survive
+# Used when the record already there (`parked`, `paused`, `park_loop`, or a
+# refused launch: `failed` with a non-empty `launch_refused`) has to survive
 # untouched so the resume pass can still pick that run up once its clarification
 # answer or its RESUME sentinel lands. Stamping `failed` over it would strand a
 # run that nothing ever goes back for. Also used by process_inbox_file's intake
@@ -6155,6 +6225,17 @@ process_inbox_file() {
   if [ "$existing_status" = "paused" ]; then
     log "'$branch' has a paused run — rejecting '$fname' (drop $hint_state/RESUME in $hint_worktree to resume it, or resolve the pause, then drop the file again)"
     reject_preserving_status "$branch" "$file" "$fname" "(the branch has a paused run — resume it with a RESUME sentinel, then drop the file again)"
+    return 0
+  fi
+
+  # A REFUSED LAUNCH owns its working copy and the fields that say what it was:
+  # a fresh launch would clear them, and an answer given before the refusal with
+  # them. Rejected the same way.
+  if record_launch_refused "$branch"; then
+    local refusal
+    refusal="$(registry_get "$branch" launch_refused)"
+    log "'$branch' has a refused launch — rejecting '$fname' ($refusal; once that is done, run /devscene:branch-resume $branch, then drop the file again)"
+    reject_preserving_status "$branch" "$file" "$fname" "(the branch has a run whose launch was refused: $refusal; once that is done, run /devscene:branch-resume $branch, then drop the file again)"
     return 0
   fi
 
