@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "user_review_run_gates",
-  "description": "The Run gates of a user-review round and its test fixes. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks RG and push pushes the branch. On fail below the round cap, or on G.0's pending-answer arm, write dispatches test-fix-plan-writer, arch gates the plan through architecture-reviewer (FAIL re-dispatches revise, capped at 5 iterations), then commit_plan commits the plan as G.3 does, plan_push pushes it and the walk returns to resolve. A fixable: 0 plan without the Park answer: clause is committed, pushed by unfixable_push, then parked. On G.0's fix arm the walk runs the reviewed unit loop over the plan's first open finding — per layer one implementer dispatch and one layer-reviewer review, a failed review going back to the implementer through the review limit, a finding whose test already passes closed by its commit — then one commit and one push per finding, and returns to resolve when no finding is open. The walk ends at gates_end only on a launcher answer of in-session, so the engine session runs the round's Run gates. A fail at the round cap parks. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "The Run gates of a user-review round and its test fixes. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks RG and push pushes the branch. On fail below the round cap, or on G.0's pending-answer arm, write dispatches test-fix-plan-writer, arch gates the plan through architecture-reviewer (FAIL re-dispatches revise, capped at 5 iterations), then commit_plan commits the plan as G.3 does, plan_push pushes it and the walk returns to resolve. A fixable: 0 plan without the Park answer: clause is committed, pushed by unfixable_push, then parked. On G.0's fix arm the walk runs the reviewed unit loop over the plan's first open finding — per layer one implementer dispatch and one layer-reviewer review, a failed review going back to the implementer through the review limit, a finding whose test already passes closed by its commit — then one commit and one push per finding, and returns to resolve when no finding is open. The driver runs the round unsandboxed itself when the launcher answers in-session, and the walk ends at gates_end only after the pass is pushed. A fail at the round cap parks. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "run": {},
@@ -9,7 +9,6 @@
       "fix": {},
       "passed": {},
       "failed": {},
-      "in_session": {},
       "interrupted": {},
       "committed": {},
       "landed_wrong": {},
@@ -130,9 +129,6 @@
         "round_cap": {
           "binding": "<escalate>",
           "reason": "round_cap"
-        },
-        "in_session": {
-          "to": "gates_end"
         },
         "interrupted": {
           "to": "resolve"
