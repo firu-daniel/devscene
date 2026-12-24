@@ -297,8 +297,5 @@
       "fix": "scripts/fix-machine-paths.sh",
       "helpers": ["scripts/lib/machine-paths.mjs"]
     }
-  ],
-  "execution": {
-    "scriptDrivenPlanning": true
-  }
+  ]
 }
