@@ -1,0 +1,10 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, first bullet, \"Its commit wrapper, scripts and trusted paths come from the main checkout, never the run copy\". Task 4 falsifies it for one script. The restatement needs the exception: `run_gate_round` starts the run copy's `run-test-suite.sh`, that script alone, and only after the main checkout's launcher answered `in-session` for that start, because the script takes its root from its own location; the launcher, the scripts directory's name and every other script still come from the main checkout. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
