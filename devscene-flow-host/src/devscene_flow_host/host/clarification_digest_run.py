@@ -17,6 +17,7 @@ Deliberately not covered:
 from typing import Final
 
 from devscene_flow_host.host.clarification_digest_step import ClarificationDigestFunctions
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.single_row import (
     RefusingExecutor,
     RowOutcome,
@@ -31,8 +32,10 @@ ALREADY_PARKED_NARRATION: Final = (
 
 
 async def run_clarification_digest_row(request: RowRequest) -> RowOutcome:
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=ClarificationDigestFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -41,6 +44,7 @@ async def run_clarification_digest_row(request: RowRequest) -> RowOutcome:
             home=request.environ.get("HOME"),
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
         ),
         executor=lambda _sessions: RefusingExecutor("clarification digest"),
         pause_phase=CLARIFICATION_DIGEST_PAUSE_PHASE,

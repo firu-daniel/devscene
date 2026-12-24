@@ -1,5 +1,5 @@
-"""GraphScene's `RunSignals` and `DispatchCounter` over the harness's files, the kill switch, and
-the planning run's `ExecutionLimits`.
+"""GraphScene's `RunSignals` and `DispatchCounter` over the harness's files, the kill switch,
+the planning run's `ExecutionLimits`, and whether this process runs in a GitHub job.
 
 The rule:
 - `FileRunSignals` answers STOP as `<stateDir>/STOP` existing and PAUSE as `<stateDir>/PAUSE`
@@ -26,6 +26,8 @@ The rule:
   run of decimal digits is 60, a value above 60 is capped to 60, and `0` is no backoff. It is a
   test-only override, an environment value rather than a `devscene.config.json` key because it
   exists only so test suites need not sleep; a real run never sets it.
+- `in_job` is whether `HARNESS_JOB_MODE` is exactly `1`, as the watcher reads it, in the environment
+  given or, with none, in `os.environ` at call time.
 
 Deliberately not covered:
 - Halting on a signal: GraphScene's `clear_set`.
@@ -61,6 +63,7 @@ MAX_CONCURRENT_DISPATCHES: Final = 5
 MAX_ATTEMPTS: Final = 3
 BACKOFF_SECONDS: Final = 60.0
 BACKOFF_ENV: Final = "PD_BACKOFF_SECS"
+JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
 UNDELIVERED_LIMIT: Final = 3
 
 _COUNTER_LINE: Final = re.compile("([0-9]+)\n")
@@ -167,6 +170,10 @@ def backoff_seconds(environ: Mapping[str, str] = os.environ) -> float:
     if _DECIMAL.fullmatch(raw) is None:
         return BACKOFF_SECONDS
     return min(float(int(raw, 10)), BACKOFF_SECONDS)
+
+
+def in_job(environ: Mapping[str, str] | None = None) -> bool:
+    return (os.environ if environ is None else environ).get(JOB_MODE_ENV) == "1"
 
 
 def planning_limits() -> ExecutionLimits:

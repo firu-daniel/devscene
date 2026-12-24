@@ -10,9 +10,10 @@ function-node pair never counted as a writer pair; with `discard_walk` no saved 
 `answered_function_park` holding only for an answered park at a function node; otherwise a start
 at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the usability
 `pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the graph. A
-`graph-hash` pair and a setup pair never reach a writer; an unreadable saved walk is a start
-carrying `lost_walk`; a start with writer pairs takes no counters, one without rebuilds the loop
-budget; and `planning_resolved` agrees with `PlanningDone` on every ledger `_decide` decides.
+`graph-hash` pair, a `held-push` pair and a setup pair never reach a writer; an unreadable saved
+walk is a start carrying `lost_walk`; a start with writer pairs takes no counters, one without
+rebuilds the loop budget; and `planning_resolved` agrees with `PlanningDone` on every ledger
+`_decide` decides.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -77,6 +78,7 @@ _UI_TEST_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
 _PLAN_REVIEW_0: Final = "state/task_plan_reviews/feat_x/review_0.md"
 _ARCH_REVIEW_0: Final = "state/architecture_reviews/feat_x/review_0.md"
+_HELD_PUSH: Final = "held-push (script-driven planning)"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress\n"
     "\n"
@@ -495,6 +497,32 @@ def test_a_graph_hash_pair_is_left_out(tmp_path: Path) -> None:
     walker = _plant(tmp_path, story=True)
     _pair(tmp_path, 1, "graph-hash (script-driven planning)")
     assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
+
+
+def test_a_held_push_pair_leaves_a_finished_plan_at_commit_task_plan(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    _pair(tmp_path, 1, _HELD_PUSH)
+    assert _decide(walker, tmp_path) == StartWalk("commit_task_plan", None, ())
+
+
+def test_a_held_push_pair_leaves_an_open_plan_at_plan_round(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    _pair(tmp_path, 1, _HELD_PUSH)
+    assert _decide(walker, tmp_path) == StartWalk("plan_round", None, ())
+
+
+def test_a_saved_writer_dispatch_is_continued_without_a_held_push_pair(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    walker.start(PLAN_WRITER_ENTRY)
+    _pair(tmp_path, 1, _HELD_PUSH)
+    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
+
+
+def test_beside_a_held_push_pair_only_the_writers_own_pair_is_kept(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    _pair(tmp_path, 1, _HELD_PUSH)
+    kept = _pair(tmp_path, 2, "plan-writer")
+    assert _decide(walker, tmp_path) == StartWalk("plan_writer", None, (kept,))
 
 
 def test_a_setup_pair_is_not_a_writer_pair(tmp_path: Path) -> None:

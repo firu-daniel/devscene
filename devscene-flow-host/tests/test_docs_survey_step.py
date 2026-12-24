@@ -54,6 +54,7 @@ from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState
 from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, DocsSurveyFunctions
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.push_points import HeldPushLatch
 from round_fixtures import commit, git
 
 _GRAPH = load_graph_file(
@@ -266,6 +267,7 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
             run=run,
             entry=entry,
             leave_clean=leave_clean,

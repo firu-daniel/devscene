@@ -34,6 +34,7 @@ from typing import Final
 from graphscene import FunctionNode, Interrupt
 
 from devscene_flow_host.host.graph_change import discard_walk
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.review_complete_flow import REVIEW_COMPLETE_FLOW
 from devscene_flow_host.host.row_walk import open_park_nodes
 from devscene_flow_host.host.run_complete_run import (
@@ -72,8 +73,10 @@ async def run_review_complete_row(request: RowRequest, *, worked_in_this_drive: 
             [REVIEW_COMPLETE_FLOW],
         )
         request.narrate(line)
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=RunCompleteFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -82,6 +85,7 @@ async def run_review_complete_row(request: RowRequest, *, worked_in_this_drive: 
             environ=request.environ,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
             engine=USER_REVIEW_ENGINE,
         ),
         executor=lambda _sessions: RefusingExecutor("run complete"),

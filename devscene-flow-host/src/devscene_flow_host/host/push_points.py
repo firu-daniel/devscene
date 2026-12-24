@@ -1,13 +1,14 @@
-"""The push a planning node runs apart from its commit: the main checkout's `push-branch.sh
---hold-workflows`, its stdout read into one of five kinds.
+"""The push a planning node runs apart from its commit: the main checkout's
+`push-branch.sh`, its stdout read into one of five kinds.
 
 The rule:
 - `push_script_path` is the one place the main checkout's push script is resolved:
   `<main_repo>/<scriptsDir>/push-branch.sh`, `scriptsDir` read through `read_config`.
-- `push_branch` runs `bash <script> --hold-workflows <worktree>`, one fixed argument vector with no
-  shell, its working directory the worktree, stdin from `DEVNULL`, stdout and stderr both
-  captured. On `asyncio.CancelledError` the child is killed and awaited, and the cancellation
-  re-raised.
+- `push_branch` runs `bash <script> [--hold-workflows] <worktree>`, one fixed argument vector with
+  no shell, its working directory the worktree, stdin from `DEVNULL`, stdout and stderr both
+  captured. The flag is passed unless `in_job()`: a push that changes a workflow file is `held` in a
+  local run and `refused` in a GitHub job. On `asyncio.CancelledError` the child is
+  killed and awaited, and the cancellation re-raised.
 - It mirrors `commit-on-branch.sh` → `fe_push`; the line shapes are owned by `push-branch.sh`'s
   header. Each `push-branch.sh: ` stdout line is read, and the first rule that matches any line
   decides, in this order: `holding the push:` is `held`, carrying every `held workflow path:`
@@ -18,9 +19,18 @@ The rule:
   exit, is `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
   non-zero exit with no such line, `push-branch.sh exited <rc>`; for `pushed`, the last stdout
   line, or empty.
+- `HeldPushError` carries a held push out of a row, with the workflow files in `paths`. No function
+  node raises it: an exception out of `FunctionHost.run` is a defect.
+- `HeldPushLatch` is how a function node reports a held push of its landed commit: it calls `note`
+  and returns its outcome. The row's runner creates one per drive of the row, hands it to its
+  function host and its signals (`host/row_walk.py` → `HeldPushSignals`), and raises the error
+  itself once the walk has paused. `held` never goes back to false.
+- `HELD_PUSH_RAISER` is here, not in `host/held_push.py`: that module imports `host/run_exits.py`,
+  which imports `host/planning_entry.py`, a reader of the name.
 
 Deliberately not covered:
 - Which outcome a `PushResult` routes to: `host/planning_functions.py`'s.
+- Asking for the push by hand: `host/held_push.py`'s.
 - The push itself, its retries, its credential scan and the refusal record: `push-branch.sh`'s.
 - stderr, where git's own ref-status lines go: captured and never read.
 """
@@ -31,11 +41,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
-from devscene_flow_host.host.commit_points import CommitPointError
+from devscene_flow_host.host.commit_points import HOLD_FLAG, CommitPointError
+from devscene_flow_host.host.run_control import in_job
 from devscene_flow_host.records.config import read_config
 
 PUSH_SCRIPT: Final = "push-branch.sh"
-HOLD_FLAG: Final = "--hold-workflows"
+HELD_PUSH_RAISER: Final = "held-push"
+PUBLISH_GONE: Final = "publish: the remote deleted this run's branch: {line}"
+PUBLISH_REFUSED: Final = "publish: refused: {line}"
 _LINE_PREFIX: Final = "push-branch.sh: "
 _HOLDING: Final = "holding the push:"
 _HELD_PATH: Final = "held workflow path: "
@@ -55,6 +68,26 @@ class PushPointError(CommitPointError):
     """A push point's call failed; the message is one line naming the call and its cause."""
 
 
+class HeldPushError(Exception):
+    """The run's commits change these workflow files, so only a push by hand can publish them."""
+
+    def __init__(self, paths: tuple[str, ...] = ()) -> None:
+        super().__init__(paths)
+        self.paths = paths
+
+
+class HeldPushLatch:
+    def __init__(self) -> None:
+        self._held = False
+
+    @property
+    def held(self) -> bool:
+        return self._held
+
+    def note(self) -> None:
+        self._held = True
+
+
 @dataclass(frozen=True)
 class PushResult:
     kind: PushKind
@@ -70,7 +103,7 @@ async def push_branch(script: Path, worktree: Path) -> PushResult:
     process = await asyncio.create_subprocess_exec(
         "bash",
         str(script),
-        HOLD_FLAG,
+        *([] if in_job() else [HOLD_FLAG]),
         str(worktree),
         cwd=worktree,
         stdin=asyncio.subprocess.DEVNULL,

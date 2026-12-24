@@ -28,6 +28,7 @@ from graphscene import Completed
 
 from devscene_flow_host.host.catalog_summary import CatalogSummary
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from round_fixtures import commit, git
 
 _MODULE: Final = "devscene_flow_host.host.catalog_summary"
@@ -146,6 +147,7 @@ class _Run:
             environ={**os.environ, "PLANTED_MARK": "marked"},
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
         )
         result = asyncio.run({"write": summary.write, "commit": summary.commit}[node]())
         assert isinstance(result, Completed)

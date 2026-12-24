@@ -15,6 +15,9 @@ to `absent`, and runs no program the repository's own configuration names.
 `modified_tracked_files` is the tracked paths that differ from `HEAD`, sorted, a staged new file
 among them, without untracked, ignored and filtered paths and files differing only by a line-ending
 conversion, and runs no such program either.
+`unpushed_workflow_paths` is the distinct root workflow files that commits `origin` is not known to
+hold change, in first-seen order, both sides of a rename and a merge's change against its first
+parent among them; `()` with no `origin` ref and on a detached `HEAD`; and runs no such program.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -50,6 +53,7 @@ from devscene_flow_host.records.git_tracked import (
     modified_tracked_files,
     stored_as_committed,
     uncommitted_changes,
+    unpushed_workflow_paths,
 )
 from round_fixtures import commit, git
 
@@ -66,6 +70,122 @@ def _repo(root: Path) -> None:
     (root / "docs").mkdir()
     (root / "docs/index.md").write_text("committed\n", encoding="utf-8")
     commit(root, [root / "docs/index.md"], "one")
+
+
+_CI = ".github/workflows/ci.yml"
+
+
+def _commit_file(root: Path, rel: str, text: str = "x\n") -> None:
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text(text, encoding="utf-8")
+    commit(root, [root / rel], rel)
+
+
+def _origin_at_head(root: Path, branch: str = "feat_x") -> None:
+    git(root, "update-ref", f"refs/remotes/origin/{branch}", "HEAD")
+
+
+def test_the_unpushed_workflow_paths_are_distinct_and_newest_commit_first(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    assert unpushed_workflow_paths(root) == ()
+    _commit_file(root, _CI)
+    _commit_file(root, "src/app.py")
+    _commit_file(root, ".github/workflows/é one.yml")
+    _commit_file(root, _CI, "again\n")
+    assert unpushed_workflow_paths(root) == (_CI, ".github/workflows/é one.yml")
+
+
+def test_a_workflow_commit_origin_holds_is_not_unpushed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _commit_file(root, _CI)
+    _origin_at_head(root)
+    _commit_file(root, "src/app.py")
+    assert unpushed_workflow_paths(root) == ()
+
+
+def test_a_workflow_file_renamed_out_of_the_directory_is_unpushed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _commit_file(root, _CI)
+    _origin_at_head(root)
+    git(root, "mv", _CI, "ci.yml")
+    git(root, "commit", "-q", "-m", "moved")
+    assert unpushed_workflow_paths(root) == (_CI,)
+
+
+def test_a_nested_workflows_directory_is_not_counted(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    _commit_file(root, "docs/.github/workflows/ci.yml")
+    assert unpushed_workflow_paths(root) == ()
+
+
+def test_a_merge_counts_what_it_changes_against_its_first_parent(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    git(root, "checkout", "-q", "-b", "side")
+    _commit_file(root, _CI)
+    git(root, "checkout", "-q", "feat_x")
+    _commit_file(root, "src/app.py")
+    git(root, "merge", "-q", "--no-ff", "-m", "merge", "side")
+    # With `side`'s own commit excluded, only the merge can name the file.
+    git(root, "update-ref", "-d", "refs/remotes/origin/feat_x")
+    git(root, "update-ref", "refs/remotes/origin/side", "side")
+    assert unpushed_workflow_paths(root) == (_CI,)
+
+
+def test_a_branch_origin_lacks_is_compared_with_every_other_origin_ref(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _commit_file(root, _CI)
+    _origin_at_head(root, "main")
+    assert unpushed_workflow_paths(root) == ()
+    _commit_file(root, ".github/workflows/release.yml")
+    assert unpushed_workflow_paths(root) == (".github/workflows/release.yml",)
+
+
+def test_with_no_origin_ref_nothing_is_unpushed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _commit_file(root, _CI)
+    git(root, "update-ref", "refs/remotes/upstream/feat_x", "HEAD~1")
+    assert unpushed_workflow_paths(root) == ()
+
+
+def test_a_detached_head_has_no_unpushed_workflow_paths(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    _commit_file(root, _CI)
+    git(root, "checkout", "-q", "--detach")
+    assert unpushed_workflow_paths(root) == ()
+
+
+def test_a_configured_signature_program_never_runs_for_the_unpushed_paths(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    _commit_file(root, _CI)
+    raw = git(root, "cat-file", "commit", "HEAD")
+    headers, _, message = raw.partition("\n\n")
+    signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----"
+    signed = tmp_path / "signed"
+    signed.write_text(f"{headers}\n{signature}\n\n{message}", encoding="utf-8")
+    signed_id = git(root, "hash-object", "-t", "commit", "-w", str(signed)).strip()
+    git(root, "update-ref", "refs/heads/feat_x", signed_id)
+    program, ran = _marker_script(tmp_path, "gpg")
+    git(root, "config", "log.showSignature", "true")
+    git(root, "config", "gpg.program", str(program))
+    assert unpushed_workflow_paths(root) == (_CI,)
+    assert not ran.exists()
+    # The plant is live: a plain `git log` runs the program.
+    git(root, "log", "-1")
+    assert ran.exists()
 
 
 def test_a_committed_file_is_tracked_and_its_committed_text_returned(tmp_path: Path) -> None:

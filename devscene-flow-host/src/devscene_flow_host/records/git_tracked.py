@@ -30,16 +30,25 @@ every path of `filtered_paths`, and every path `hash-object --stdin-paths` canno
 staged among them. It leaves out untracked files, the paths of `stored_as_committed`, and the paths
 of `filtered_paths`, which cannot be judged without running a filter and which
 `commit-on-branch.sh` refuses.
+`unpushed_workflow_paths` is the distinct paths under the root's `WORKFLOWS_DIRECTORY` changed by
+commits of the checked-out branch that the remote is not known to hold, in first-seen order. It
+reads what `hr_send_surface_var` (`cli/templates/scripts/lib/harness-run-lib.sh`) reads for
+`push-branch.sh`: the commits not in `refs/remotes/origin/<branch>`, or in no
+`refs/remotes/origin/*` ref when that one is absent, a rename counted on both sides and a merge
+against its first parent. It is `()` with no `origin` ref at all and on a detached `HEAD`. It
+fetches nothing, so a commit pushed from elsewhere counts as unpushed until the ref is refreshed.
 
 **`uncommitted_changes`, `modified_tracked_files`, `committed_file`, `head_commit`, `holds_commit`,
-`filtered_paths` and `stored_as_committed` run outside the sandbox over a working copy whose
-`.git/config` a session may have edited, so they must run nothing that configuration names.** They
-use only `ls-tree`,
-`ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr` and `hash-object`,
+`filtered_paths`, `stored_as_committed` and `unpushed_workflow_paths` run outside the sandbox over a
+working copy whose `.git/config` a session may have edited, so they must run nothing that
+configuration names.** They use only `ls-tree`,
+`ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
+`for-each-ref`, `rev-list` and `log`,
 never `git status` or `git diff`, which can run a filter driver, pass `-c core.fsmonitor=false`, and
 set `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone is a failure and not a fetch.
 `hash-object` can run a filter driver too, so it is given no path with one, and the drivers named
 `unspecified` and `unset`, which `check-attr` prints as it prints no driver, are emptied for it.
+`log` can run an external diff, a text conversion and a signature check, so each is switched off.
 
 Deliberately not covered:
 - A path outside the repository.
@@ -47,6 +56,7 @@ Deliberately not covered:
 - Content conversion: a file that a filter or line-ending setting stores in another form than the
   disk's is always in `uncommitted_changes`.
 - A sparse checkout, whose left-out files are `absent`.
+- A branch whose configured remote is not `origin`: `unpushed_workflow_paths` still reads `origin`.
 - `GIT_NO_LAZY_FETCH` on a git older than 2.45, which may ignore it.
 """
 
@@ -66,6 +76,10 @@ EXECUTABLE_MODE: Final = "100755"
 LINK_MODE: Final = "120000"
 # The fingerprint of a path `HEAD` holds and the disk does not.
 ABSENT: Final = "absent"
+# The mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`, which owns the name.
+WORKFLOWS_DIRECTORY: Final = ".github/workflows"
+_BRANCH_REFS: Final = "refs/heads/"
+_ORIGIN_REFS: Final = "refs/remotes/origin/"
 _SHA256_ID_LENGTH: Final = 64
 _NO_HIDDEN_DRIVER: Final = tuple(
     argument
@@ -221,6 +235,42 @@ def modified_tracked_files(repo_root: Path) -> tuple[str, ...]:
     tracked = [rel for rel in changes if rel not in untracked]
     left_out = filtered_paths(repo_root, tracked) | stored_as_committed(repo_root, tracked)
     return tuple(sorted(rel for rel in tracked if rel not in left_out))
+
+
+def unpushed_workflow_paths(repo_root: Path) -> tuple[str, ...]:
+    head = os.fsdecode(_inert_git(repo_root, "rev-parse", "--symbolic-full-name", "HEAD")).strip()
+    if not head.startswith(_BRANCH_REFS):
+        return ()
+    listed = _inert_git(repo_root, "for-each-ref", "--format=%(refname)", _ORIGIN_REFS)
+    known = os.fsdecode(listed).splitlines()
+    if not known:
+        return ()
+    tracking = _ORIGIN_REFS + head.removeprefix(_BRANCH_REFS)
+    exclusion = tracking if tracking in known else "--remotes=origin"
+    commits = _inert_git(repo_root, "rev-list", head, "--not", exclusion, "--")
+    # `log --stdin` with no revision would log `HEAD`.
+    if not commits:
+        return ()
+    changed = _inert_git(
+        repo_root,
+        "log",
+        "--format=",
+        "--name-only",
+        "--no-renames",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-show-signature",
+        "-m",
+        "--first-parent",
+        "--no-walk=unsorted",
+        "-z",
+        "--stdin",
+        stdin=commits,
+    )
+    names = (os.fsdecode(name) for name in changed.split(b"\0"))
+    return tuple(
+        dict.fromkeys(name for name in names if name.startswith(f"{WORKFLOWS_DIRECTORY}/"))
+    )
 
 
 def _head_entries(repo_root: Path) -> dict[str, tuple[str, str, str]]:

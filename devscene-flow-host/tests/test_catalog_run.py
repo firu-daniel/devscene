@@ -42,6 +42,7 @@ from devscene_flow_host.host.catalog_run import (
 )
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from round_fixtures import commit, git
 
@@ -379,6 +380,7 @@ def _functions(worktree: Path, main: Path, lines: list[str]) -> CatalogFunctions
         progress=DocsProgressStore(worktree, "state", "feat_x"),
         narrate=lines.append,
         observations=Observations(),
+        latch=HeldPushLatch(),
     )
 
 

@@ -3,7 +3,8 @@
 and the list's last commit.
 
 The rule: the docs phase is best-effort, so each method answers only `Completed`, whatever was
-refused, missing or unreadable, and each is safe to run again.
+refused, missing or unreadable, and each is safe to run again. A landed commit whose push was held
+is noted on the row's `HeldPushLatch` by `report_push` and changes no answer.
 - The targets read, changed and counted are those of the section of `run` alone. A pushed commit is
   reported under `entry`.
 - Every commit goes through `host/commit_points.py` → `commit_artifact_twice`, which owns the second
@@ -72,6 +73,7 @@ from devscene_flow_host.host.docs_target_edits import (
 from devscene_flow_host.host.entry_ticks import log_landed, report_push
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_NEEDS_REVIEW, DOCS_TARGETS
 from devscene_flow_host.records.config import read_config
@@ -126,6 +128,7 @@ class DocsDocumentCommits:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
         run: str = TASK_RUN,
         entry: str = DOCS_ENTRY,
     ) -> None:
@@ -136,6 +139,7 @@ class DocsDocumentCommits:
         self._progress = progress
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._run = run
         self._entry = entry
         self._take_out_paths = machine_path_cleaner(
@@ -342,7 +346,7 @@ class DocsDocumentCommits:
             self._narrate(LANDED_ANYWAY_LINE.format(kind=kind))
         else:
             log_landed(line, name, result, self._narrate)
-            report_push(self._entry, result, self._narrate, self._observations)
+            report_push(self._entry, result, self._narrate, self._observations, self._latch)
         return None
 
     def _ticked_at_head(self, record: TargetProgress) -> bool:

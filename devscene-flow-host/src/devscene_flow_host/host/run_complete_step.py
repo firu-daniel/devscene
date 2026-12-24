@@ -39,7 +39,7 @@ land leave the entry open.
 - `tick_run_complete` is `host/entry_ticks.py` → `tick_entry` over the terminal entry, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
-  which changes no outcome.
+  which changes no outcome, and notes a held push on `latch`.
 - Every quoted cause is flattened by `one_line`. The commit wrapper and `run-summary.sh` come from
   the main checkout. An unknown function raises `LookupError`.
 
@@ -80,6 +80,7 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.put_back import put_back_to_head
 from devscene_flow_host.host.run_complete_park import INCOMPLETE_OUTCOME
 from devscene_flow_host.host.summary_script import WRITE_ROUND_VERB, WRITE_VERB, write_summary
@@ -136,6 +137,7 @@ class RunCompleteFunctions:
         environ: Mapping[str, str],
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
         engine: str = TASK_ENGINE,
     ) -> None:
         self._repo_root = repo_root
@@ -145,6 +147,7 @@ class RunCompleteFunctions:
         self._environ = environ
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._engine = engine
         self._entry = TERMINAL_ENTRIES[engine]
         self._verb = _WRITE_VERBS[engine]
@@ -173,6 +176,7 @@ class RunCompleteFunctions:
                     branch=self._branch,
                     narrate=self._narrate,
                     observations=self._observations,
+                    latch=self._latch,
                 )
             except (CommitPointError, RecordError) as error:
                 return commit_failure(error)
@@ -236,7 +240,7 @@ class RunCompleteFunctions:
         else:
             log_landed(SUMMARY_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
-        report_push(self._entry, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations, self._latch)
         return outcome
 
     async def _commit_file(self) -> CommitResult:

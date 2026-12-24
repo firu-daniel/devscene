@@ -2,7 +2,8 @@
 row to its exit with only what the caller gives. A graph of function nodes ends `handed_off` with no
 session and no executor built; a saved `Call` is continued, so the node before it does not run
 again; a failed function parks once, stays parked unanswered, and once answered is re-run alone; a
-pause names the pending node under the caller's phase.
+pause names the pending node under the caller's phase; and a held push stops the row past the call
+that met it with `HeldPushError`, writing no pause, unless STOP or the row's end comes first.
 
 The graph is planted here, two function nodes `first` and `second`, its functions a scripted host
 that records each call. The worktree and the main checkout are planted under `tmp_path`. The
@@ -23,10 +24,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
+import pytest
 from graphscene import Call, Completed, Executor, Failed, FlowGraph, NodeResult, load_graph
 
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
 from devscene_flow_host.host.walking import open_walker
 
@@ -119,6 +122,7 @@ class _Row:
 
     def drive(self) -> RowOutcome:
         self.lines = []
+        self.latch = HeldPushLatch()
         self.functions.calls = []
         request = RowRequest(
             branch=_BRANCH,
@@ -142,6 +146,7 @@ class _Row:
             run_single_row(
                 request,
                 functions=self.functions,
+                latch=self.latch,
                 executor=_never_built,
                 pause_phase="X",
                 already_parked="X: {node} is already parked",
@@ -205,3 +210,43 @@ def test_a_pause_names_the_pending_node_under_the_given_phase(tmp_path: Path) ->
     progress = (row.worktree / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
     assert "- phase: X\n- next step: call second\n" in progress
     assert row.lines[-1] == "PAUSED: feat_x — X"
+
+
+def test_a_held_push_stops_the_row_past_its_call_and_writes_no_pause(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    pause = row.worktree / _STATE / "PAUSE"
+
+    def hold() -> None:
+        _write(pause, "")
+        row.latch.note()
+
+    row.functions.during = {"do_first": hold}
+    with pytest.raises(HeldPushError):
+        row.drive()
+    assert row.functions.calls == ["do_first"]
+    assert not (row.worktree / _STATE / "PAUSE_PROGRESS.md").exists()
+    assert row.lines == []
+    assert row.questions() == []
+
+    pause.unlink()
+    assert row.drive() == RowOutcome("handed_off")
+    assert row.functions.calls == ["do_second"]
+
+
+def test_a_stop_wins_over_a_held_push(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+
+    def hold() -> None:
+        _write(row.worktree / _STATE / "STOP", "")
+        row.latch.note()
+
+    row.functions.during = {"do_first": hold}
+    assert row.drive() == RowOutcome("stop")
+    assert row.functions.calls == ["do_first"]
+
+
+def test_a_push_held_at_the_last_call_still_hands_off(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    row.functions.during = {"do_second": lambda: row.latch.note()}
+    assert row.drive() == RowOutcome("handed_off")
+    assert row.latch.held is True

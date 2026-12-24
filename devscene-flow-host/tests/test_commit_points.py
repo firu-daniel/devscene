@@ -2,7 +2,8 @@
 `<scriptsDir>/commit-on-branch.sh`; `commit_artifact` runs the commit wrapper as one fixed
 argument vector under the worktree, passing `--iteration` right after `--round` when given,
 `--flip` when given, one `--path` per given path in order before `--push` and none when no path is
-given, and `--push` only when asked;
+given, and `--push` only when asked, with `--hold-workflows` after it only outside a GitHub job and
+only when an unpushed commit changes a workflow file;
 reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
@@ -64,12 +65,20 @@ from devscene_flow_host.host.commit_points import (
     unit_landed_wrong_reason,
 )
 from devscene_flow_host.records.errors import RecordError
+from round_fixtures import commit, git
 
 _BOUNDED_WAIT_SECONDS = 20.0
 _POLL_SECONDS = 0.05
 _STATE_DIR = "devscene"
 _BRANCH = "feat_x"
 _LEDGER_REL = "devscene/flow_progress/feat_x_progress.md"
+
+
+@pytest.fixture(autouse=True)
+def _outside_a_job(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _plant_wrapper(tmp_path: Path, *, stdout: str = "", status: int = 0, body: str = "") -> Path:
@@ -195,6 +204,68 @@ def test_no_paths_passes_no_path_flag(tmp_path: Path) -> None:
     worktree = _worktree(tmp_path)
     _commit(wrapper, worktree, "rescreened-input", paths=())
     assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\trescreened-input\t--push"]
+
+
+def _repository(tmp_path: Path, rel: str) -> Path:
+    """A repository on `feat_x` whose one commit `origin` lacks changes `rel`."""
+    root = _worktree(tmp_path)
+    git(root, "init", "-q", "-b", _BRANCH)
+    for name in ("README.md", rel):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("x\n", encoding="utf-8")
+    commit(root, [root / "README.md"], "one")
+    git(root, "update-ref", f"refs/remotes/origin/{_BRANCH}", "HEAD")
+    commit(root, [root / rel], "two")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("rel", "job_mode", "push", "ending"),
+    [
+        (".github/workflows/ci.yml", "", True, "\t--push\t--hold-workflows"),
+        ("src/app.py", "", True, "\t--push"),
+        (".github/workflows/ci.yml", "1", True, "\t--push"),
+        (".github/workflows/ci.yml", "", False, ""),
+    ],
+)
+def test_hold_workflows_is_passed_only_for_a_local_push_of_a_workflow_commit(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    rel: str,
+    job_mode: str,
+    push: bool,
+    ending: str,
+) -> None:
+    monkeypatch.setenv("HARNESS_JOB_MODE", job_mode)
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _repository(tmp_path, rel)
+    _commit(wrapper, worktree, "task-plan", push=push)
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\ttask-plan{ending}"]
+
+
+def test_a_directory_that_is_no_repository_passes_no_hold_workflows(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _commit(wrapper, worktree, "task-plan")
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\ttask-plan\t--push"]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "status", "committed"),
+    [
+        ("commit_sha: abc\npushed: held\n", 0, True),
+        ("error: nothing to commit\npushed: held\n", 3, False),
+    ],
+)
+def test_a_held_push_is_read_on_exit_0_and_on_exit_3(
+    tmp_path: Path, stdout: str, status: int, committed: bool
+) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout=stdout, status=status)
+    result = _commit(wrapper, _worktree(tmp_path), "task-plan")
+    assert (result.committed, result.pushed) == (committed, "held")
 
 
 def test_exit_0_is_committed(tmp_path: Path) -> None:

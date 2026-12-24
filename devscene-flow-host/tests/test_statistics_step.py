@@ -40,6 +40,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.statistics_step import (
     STATISTICS_FUNCTIONS,
     StatisticsExecutor,
@@ -273,6 +274,7 @@ class _Run:
             branch=_BRANCH,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
             entry=entry,
             artifact=artifact,
             require_change=require_change,

@@ -5,6 +5,11 @@ built only when a walk dispatches.
 The rule:
 - `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
   `kill_switch_present(main_repo)`; `halted_by`, `time_stop` and `pause_requested` pass through.
+- `HeldPushSignals` is any signals whose `pause_requested` is also true once the row's
+  `HeldPushLatch` is held, the inner one then not asked; `stop_requested` passes through.
+- `raise_after_held_push` raises `HeldPushError` for a `pause` `Halt` while the latch is held, and
+  returns for every other exit. A runner calls it before it acts on the exit, so no pause file is
+  written for a held push.
 - `open_park_nodes` is the graph's nodes with an open question (`read_open_questions`) raised by
   exactly `<flow> <node>` + `run_records.RAISED_BY_SUFFIX`, in question order, without duplicates.
 - `park_once` writes one park through `run_records.write_park`, raised by `<flow> <node>`, then
@@ -36,11 +41,22 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Dispatch, Executor, FlowGraph, Halt, NodeResult, Walker
+from graphscene import (
+    Call,
+    Dispatch,
+    Executor,
+    FlowGraph,
+    Halt,
+    NodeResult,
+    RunExit,
+    RunSignals,
+    Walker,
+)
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
+from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
 from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
 from devscene_flow_host.host.run_exits import (
     PARKED_LINE,
@@ -81,6 +97,23 @@ class KillSwitchSignals:
 
     def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return self._inner.pause_requested(pending)
+
+
+class HeldPushSignals:
+    def __init__(self, inner: RunSignals, latch: HeldPushLatch) -> None:
+        self._inner = inner
+        self._latch = latch
+
+    def stop_requested(self) -> bool:
+        return self._inner.stop_requested()
+
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        return self._latch.held or self._inner.pause_requested(pending)
+
+
+def raise_after_held_push(exit_: RunExit, latch: HeldPushLatch) -> None:
+    if latch.held and isinstance(exit_, Halt) and exit_.reason == "pause":
+        raise HeldPushError()
 
 
 class FirstDispatchExecutor:

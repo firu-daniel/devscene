@@ -7,17 +7,17 @@
  * exit or its own `pushed:` value, and a refusal leaves the readiness index, the ledger and
  * `refs/heads/<branch>` byte-identical** — `--require-work` with no work file is exit 5, a ref that
  * cannot be locked is exit 4 in a front-end form and exit 1 in the plain form, and a push is reported
- * as `yes`, `refused`, `gone` or `failed` by cause.
+ * as `yes`, `refused`, `held`, `gone` or `failed` by cause.
  *
  * The ref lock is held for real, as a `refs/heads/<branch>.lock` file git itself honours. The
- * `refused` case plants a `push-branch.sh` printing that script's send-set refusal line, because
- * driving the real one there needs a credential or a workflow edit in the commits to send; the
- * `failed` and `gone` cases run the real script. Not covered here: `--flip`, which
+ * `refused` cases and the argument and precedence cases of `--hold-workflows` plant a
+ * `push-branch.sh` printing that script's own lines; the `failed` and `gone` cases and one `held`
+ * case run the real script. Not covered here: `--flip`, which
  * `cli/test/commit-on-branch-flip.test.mjs` pins.
  */
 
 import assert from 'node:assert/strict';
-import { chmod, cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -40,6 +40,12 @@ const STORY = 'devscene/story_plans/feat_w_story_plan.md';
 const LEDGER = 'devscene/flow_progress/feat_w_progress.md';
 const LEDGER_TEXT = '# Flow progress\n\n- [ ] P1. Plan the story\n';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
+const CREDENTIAL_REFUSAL =
+  'push-branch.sh: refusing to push: the commits to send carry a credential (token, raw); nothing was pushed — rewrite those commits without it, then push by hand';
+const HOLD_LINES = [
+  'push-branch.sh: holding the push: the commits to send change a file under .github/workflows/; nothing was pushed — push them by hand in a supervised session',
+  'push-branch.sh: held workflow path: .github/workflows/x.yml',
+];
 
 const output = (result) => `${result.stdout}\n${result.stderr}`;
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -111,12 +117,20 @@ async function fixture(t) {
       await runGit(wt, ['add', '--', ...Object.keys(files)]);
       await runGit(wt, ['commit', '--quiet', '--no-verify', '-m', 'fixture: seed']);
     },
-    /** Replace the main checkout's `push-branch.sh` with one printing `line` and exiting 0. */
-    plantPush: async (line) => {
+    /**
+     * Replace the main checkout's `push-branch.sh` with one that records its arguments for
+     * `pushArgs`, prints `lines` and exits 0.
+     */
+    plantPush: async (...lines) => {
       const path = join(main, 'scripts', 'push-branch.sh');
-      await writeFile(path, `#!/usr/bin/env bash\nprintf '%s\\n' ${quote(line)}\nexit 0\n`);
+      await writeFile(
+        path,
+        `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > ${quote(join(root, 'push-args'))}\nprintf '%s\\n' ${lines.map(quote).join(' ')}\nexit 0\n`,
+      );
       await chmod(path, 0o755);
     },
+    /** The arguments the planted script's last call received. */
+    pushArgs: async () => (await readFile(join(root, 'push-args'), 'utf8')).trimEnd().split('\n'),
   };
   await f.seed({ [LEDGER]: LEDGER_TEXT });
   return f;
@@ -184,12 +198,95 @@ test('a ref that cannot be locked is exit 4 in a front-end form, both ticks rest
 test('pushed: refused on a send-set refusal line naming commits to send', async (t) => {
   const f = await fixture(t);
   await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
-  await f.plantPush(
-    'push-branch.sh: refusing to push: the commits to send carry a credential (token, raw); nothing was pushed — rewrite those commits without it, then push by hand',
-  );
+  await f.plantPush(CREDENTIAL_REFUSAL);
   const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--push']);
   assert.equal(result.status, 0, output(result));
   assert.equal(parseReturn(result.stdout).pushed, 'refused', output(result));
+});
+
+test('--push --hold-workflows passes the flag first and answers pushed: held, after a commit and with nothing to commit', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  await f.plantPush(...HOLD_LINES);
+  const args = ['--unit', 'task', '--plan', STORY, '--id', '1', '--push', '--hold-workflows'];
+
+  const committed = await f.call(args);
+  assert.equal(committed.status, 0, output(committed));
+  assert.equal(parseReturn(committed.stdout).pushed, 'held', output(committed));
+  assert.deepEqual(await f.pushArgs(), ['--hold-workflows', f.wt]);
+
+  const again = await f.call(args);
+  assert.equal(again.status, 3, output(again));
+  assert.equal(again.stdout, 'error: nothing to commit\npushed: held\n');
+});
+
+test('--push alone passes no flag, and exit 3 prints no other pushed: value', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  await f.plantPush(CREDENTIAL_REFUSAL);
+  const args = ['--unit', 'task', '--plan', STORY, '--id', '1', '--push'];
+  const committed = await f.call(args);
+  assert.equal(committed.status, 0, output(committed));
+  assert.deepEqual(await f.pushArgs(), [f.wt]);
+
+  const again = await f.call([...args, '--hold-workflows']);
+  assert.equal(again.status, 3, output(again));
+  assert.equal(again.stdout, 'error: nothing to commit\n');
+});
+
+test('with --hold-workflows a refusal outranks a hold, and a hold outranks gone', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x', '[ ] **Task 2** — Add y', '[ ] **Task 3** — Add z']) });
+  const gone = 'push-branch.sh: origin no longer has feat_w';
+  const cases = [
+    ['1', [CREDENTIAL_REFUSAL], 'refused'],
+    ['2', [...HOLD_LINES, CREDENTIAL_REFUSAL], 'refused'],
+    ['3', [gone, ...HOLD_LINES], 'held'],
+  ];
+  for (const [id, lines, expected] of cases) {
+    await f.plantPush(...lines);
+    const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', id, '--push', '--hold-workflows']);
+    assert.equal(result.status, 0, output(result));
+    assert.equal(parseReturn(result.stdout).pushed, expected, output(result));
+  }
+});
+
+test('--hold-workflows twice or without --push is a usage error that commits nothing', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  const story = await f.read(STORY);
+  const tip = await f.tip();
+  const unit = ['--unit', 'task', '--plan', STORY, '--id', '1'];
+  const cases = [
+    [['--push', '--hold-workflows', '--hold-workflows'], '--hold-workflows is given twice'],
+    [['--hold-workflows'], '--hold-workflows needs --push'],
+  ];
+  for (const [flags, message] of cases) {
+    const result = await f.call([...unit, ...flags]);
+    assert.equal(result.status, 1, output(result));
+    assert.equal(result.stdout, `error: ${message}\n`);
+    assert.equal(await f.read(STORY), story);
+    assert.equal(await f.tip(), tip);
+  }
+});
+
+test('the real push script holds a commit adding a workflow file: the remote is unmoved and no record is written', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x', '[ ] **Task 2** — Add y']) });
+  await f.write('a.txt', 'a\n');
+  const first = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--push', '--hold-workflows']);
+  assert.equal(parseReturn(first.stdout).pushed, 'yes', output(first));
+  const before = await f.originTip();
+  assert.equal(before, await f.tip());
+
+  await f.write('.github/workflows/x.yml', 'on: push\n');
+  const held = await f.call(['--unit', 'task', '--plan', STORY, '--id', '2', '--push', '--hold-workflows']);
+  assert.equal(held.status, 0, output(held));
+  assert.equal(parseReturn(held.stdout).pushed, 'held', output(held));
+  assert.match(held.stderr, /^push-branch\.sh: held workflow path: \.github\/workflows\/x\.yml$/m, output(held));
+  assert.notEqual(await f.tip(), before);
+  assert.equal(await f.originTip(), before);
+  await assert.rejects(readdir(join(f.main, '.git', 'harness-push-refusals')), { code: 'ENOENT' });
 });
 
 test('pushed: failed on a refusal for any other cause', async (t) => {

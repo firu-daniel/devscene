@@ -19,7 +19,10 @@
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
 # `hr_stream_has_credential`), which commits a push would send and which
-# workflow paths they change (`hr_send_surface_var`), records a push refused inside a session
+# workflow paths they change (`hr_send_surface_var`), which remote a push of the
+# branch goes to (`hr_push_remote`), whether an unattended push
+# of the branch would be held over such a path (`hr_push_held`), records a push
+# refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
 # `hr_push_refusal_handled`), and whether this host has a definite missing sandbox
 # prerequisite (`hr_sandbox_prereq_probe_var`, judged by
@@ -517,15 +520,16 @@
 # `hr_stream_has_credential`), the push-refusal record's
 # `HR_PUSH_REFUSAL_FILES` and `HR_PUSH_REFUSAL_REASON`
 # (`hr_push_refusals_for_var`), the send set's `HR_SEND_COMMITS` and
-# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
+# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`, directly or through
+# `hr_push_held`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
 # host's `HR_FLOW_HOST_*` names (assigned at source time).
 # Every one of them is assigned
 # before it is read by the function that owns it, so an inherited value from a
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
 # `hr_run_main_set_var` clears, so a caller sets its main checkout first,
-# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` reads as
-# `hr_pinned_hooks_path` left it, so a caller calls that first, and
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` and `hr_push_remote` read
+# as `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -5946,9 +5950,11 @@ EOF
   return 0
 }
 
-# hr_push_landed <push_wrapper> <worktree> <branch> — run <push_wrapper>, then
-# answer from refs in the main checkout alone (`hr_wrapper_main_of` the
-# wrapper's own directory), because `push-branch.sh` exits 0 on every path:
+# hr_push_landed <push_wrapper> <worktree> <branch> [<push flag>] — run
+# <push_wrapper> on <worktree>, a non-empty <push flag> before it
+# (`--hold-workflows` is read only as the first argument), then answer from refs
+# in the main checkout alone (`hr_wrapper_main_of` the wrapper's own directory),
+# because `push-branch.sh` exits 0 on every path:
 #   0  landed: `refs/heads/<branch>` and `refs/remotes/origin/<branch>` resolve
 #      and are equal, before or after that fetch;
 #   2  the remote moved: after the failed landing, a fetch of
@@ -5960,11 +5966,11 @@ EOF
 #      failed, or a ref did not resolve.
 # It never retries and never rebases; the retry is `push-branch.sh`'s.
 hr_push_landed() {
-  local wrapper="${1-}" worktree="${2-}" branch="${3-}" main head upstream
+  local wrapper="${1-}" worktree="${2-}" branch="${3-}" push_flag="${4-}" main head upstream
   HR_PUSH_REMOTE_TIP=""
   [ -n "$wrapper" ] && [ -n "$worktree" ] && [ -n "$branch" ] || return 1
   main=$(hr_wrapper_main_of "$(dirname "$wrapper")") || return 1
-  "$wrapper" "$worktree"
+  "$wrapper" ${push_flag:+"$push_flag"} "$worktree"
   head=$(git -C "$main" -c core.hooksPath=/dev/null -c submodule.recurse=false \
     rev-parse --verify --quiet "refs/heads/$branch^{commit}") || return 1
   [ -n "$head" ] || return 1
@@ -6366,6 +6372,37 @@ hr_send_surface_var() {
     return 2
   fi
   return 0
+}
+
+# hr_push_remote <main_top> <branch> — print the remote a push of <branch>
+# goes to: `branch.<branch>.remote`, else `origin`. The caller refuses a name
+# starting `-`. Reads `HR_PINNED_HOOKS_PATH`, so a caller calls
+# `hr_pinned_hooks_path` first.
+hr_push_remote() {
+  local main_top="${1-}" branch="${2-}" remote
+  remote=$(git -C "$main_top" -c core.hooksPath="${HR_PINNED_HOOKS_PATH-}" config --get "branch.$branch.remote" 2>/dev/null) || remote=""
+  printf '%s\n' "${remote:-origin}"
+}
+
+# hr_push_held <main_top> <branch> — 0 when the commits a push of <branch>
+# would send change a workflow file, by the last known remote-tracking refs, so
+# `push-branch.sh` holds or refuses it; 1 otherwise, and 1 when that cannot be
+# judged. The remote is `hr_push_remote`'s. A <main_top>
+# with no ref at all under `refs/remotes/<remote>/` is 1: a repository that
+# never reached its remote owes it nothing. Reads only: it fetches nothing, so
+# a hand push made elsewhere still reads as held until a push refreshes the ref.
+# Sets `HR_PINNED_HOOKS_PATH` and `hr_send_surface_var`'s variables.
+hr_push_held() {
+  local main_top="${1-}" branch="${2-}" remote known
+  [ -n "$main_top" ] && [ -n "$branch" ] || return 1
+  hr_pinned_hooks_path "$main_top" || return 1
+  remote=$(hr_push_remote "$main_top" "$branch")
+  case "$remote" in -*) return 1 ;; esac
+  known=$(git -C "$main_top" -c core.hooksPath="$HR_PINNED_HOOKS_PATH" \
+    for-each-ref --count=1 --format='%(refname)' "refs/remotes/$remote/" 2>/dev/null) || return 1
+  [ -n "$known" ] || return 1
+  hr_send_surface_var "$main_top" "$branch" "$remote" || return 1
+  [ -n "$HR_SEND_WORKFLOW_PATHS" ]
 }
 
 # ---------------------------------------------------------------------------

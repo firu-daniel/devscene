@@ -14,10 +14,11 @@ setup pair as consumed; and acts on STOP and PAUSE as `stop` and `pause`. The sc
 reviewer per file to screen, its prompt the four-line dispatch block naming that file and no other,
 writes the reply where `verdict` reads it, records each `SAFE` pair in the ledger and commits it as
 `ledger-flip --entry P0`; a passed edit to a tracked prompt is committed as `rescreened-input` with
-`--push`. A `<screen_park>` park the script wrote is `park` with no host-written question, left
-only once no question is open, and then continued to a pass. A failed reviewer dispatch writes one
-fail-closed halt raised by the screen's origin, never a second while it stands. Every walk it saves
-stays in the setup flow's own store.
+`--push`, and a held push of it is `HeldPushError` with no pause written, after which the next
+launch runs the screen again. A `<screen_park>` park the script wrote is `park` with no host-written
+question, left only once no question is open, and then continued to a pass. A failed reviewer
+dispatch writes one fail-closed halt raised by the screen's origin, never a second while it stands.
+Every walk it saves stays in the setup flow's own store.
 
 On the `user_review` engine it parks a missing review and a modified tree, the second listing at
 most 20 paths and leaving out the `interrupted_paths` it is given, and re-runs each check on its
@@ -63,6 +64,7 @@ import pytest
 from graphscene import load_graph_file
 
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushError
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest, run_setup
 from devscene_flow_host.records.errors import RecordError
 from drive_scripts import (
@@ -713,6 +715,37 @@ def test_a_passed_edit_to_a_tracked_prompt_is_committed_and_pushed(tmp_path: Pat
         f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push",
         _P0_COMMIT,
     ]
+
+
+def test_a_held_push_of_a_passed_edit_raises_and_the_next_launch_screens_again(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, prompt=True, repo=True)
+    commit(root, [root / _PROMPT], "fixture: the task prompt")
+    _write(root / _PROMPT, "# Task, edited\n")
+    records = _records(tmp_path)
+    plant_screen_script(root / "bin", records, plan=f"safe {_PROMPT} {_SHA_A}\nplan: clear")
+    wrapper = root / "bin" / "commit-on-branch.sh"
+    planted = wrapper.read_text(encoding="utf-8")
+    assert planted.count("pushed: no") == 1
+    wrapper.write_text(planted.replace("pushed: no", "pushed: held"), encoding="utf-8")
+    log: list[str] = []
+
+    with pytest.raises(HeldPushError):
+        _run(tmp_path, root, log)
+
+    rescreened = f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push"
+    assert drive_record(records) == [_LEDGER_COMMIT, rescreened]
+    assert log == []
+    assert _questions(root) == []
+    assert not (root / "state" / "PAUSE_PROGRESS.md").exists()
+
+    # The prompt and the answers may change while the push waits, so the screen runs again.
+    wrapper.write_text(planted, encoding="utf-8")
+    commit(root, [root / _PROMPT], "fixture: the held commit")
+    assert screen_record(records) == [_PLAN_ARGV, _PLAN_ARGV]
+    assert _run(tmp_path, root, log) == SetupOutcome("passed")
+    assert screen_record(records) == [_PLAN_ARGV] * 4
 
 
 _REVIEW: Final = "state/user_reviews/feat_x_review.md"

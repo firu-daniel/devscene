@@ -6,8 +6,8 @@
  * under the root `.github/workflows/` is held — a hold line and one `held workflow path:` line per
  * path, nothing pushed, no push-refusal record, exit 0 — while the same call without the flag still
  * refuses and records.** A hand push clears the hold, because a pushed commit is no longer among the
- * commits to send. Every case is graded on the bare remote's ref and the record directory, never on
- * the exit status alone.
+ * commits to send, even when this checkout's remote-tracking ref has not seen that push. Every case
+ * is graded on the bare remote's ref and the record directory, never on the exit status alone.
  *
  * Every case runs under a fake `HOME` and `XDG_CONFIG_HOME` and blanks the four token variables, so
  * the host's own credentials are never a source.
@@ -73,6 +73,15 @@ async function adoptedFixture(t) {
       await runGit(dir, ['commit', '--quiet', '-m', message]);
     },
     head: async () => (await runGit(dir, ['rev-parse', 'HEAD'])).stdout.trim(),
+    trackingTip: async () => (await runGit(dir, ['rev-parse', `refs/remotes/origin/${BRANCH}`])).stdout.trim(),
+    /** Push by hand, then set the tracking ref back: the state a hand push from a clone leaves here. */
+    async pushByHandElsewhere() {
+      const stale = await this.trackingTip();
+      await runGit(dir, [...NO_HOOKS, 'push', '--quiet', 'origin', BRANCH]);
+      await runGit(dir, ['update-ref', `refs/remotes/origin/${BRANCH}`, stale]);
+      assert.equal(await this.originTip(), await this.head());
+      assert.notEqual(await this.trackingTip(), await this.head());
+    },
     originTip: async () =>
       (await runBash(origin, ['-c', `git rev-parse --verify --quiet refs/heads/${BRANCH}`])).stdout.trim(),
     records() {
@@ -136,6 +145,45 @@ test('a nested docs/.github/workflows/y.yml is pushed normally under the flag', 
   assert.doesNotMatch(r.stdout, /holding the push/, output(r));
   assert.equal(await f.originTip(), await f.head());
   assert.deepEqual(f.records(), []);
+});
+
+async function assertPushedWithoutHold(f, r) {
+  assert.equal(r.status, 0, output(r));
+  assert.match(r.stdout, /^push-branch\.sh: pushed feat_x to origin$/m, output(r));
+  assert.doesNotMatch(r.stdout, /holding the push|held workflow path|could not refresh/, output(r));
+  assert.equal(await f.originTip(), await f.head(), output(r));
+  assert.equal(await f.trackingTip(), await f.originTip(), output(r));
+  assert.deepEqual(f.records(), []);
+}
+
+test('a held commit pushed by hand behind a stale tracking ref is not held again', async (t) => {
+  const f = await adoptedFixture(t);
+  await f.commitFiles(['.github/workflows/x.yml']);
+  await f.pushByHandElsewhere();
+  await assertPushedWithoutHold(f, await f.push('--hold-workflows'));
+});
+
+test('behind the same stale tracking ref, one more ordinary commit lands', async (t) => {
+  const f = await adoptedFixture(t);
+  await f.commitFiles(['.github/workflows/x.yml']);
+  await f.pushByHandElsewhere();
+  await f.commitFiles(['ordinary.txt']);
+  assert.notEqual(await f.originTip(), await f.head());
+  await assertPushedWithoutHold(f, await f.push('--hold-workflows'));
+});
+
+test('an unreachable remote keeps the hold and says the ref was not refreshed', async (t) => {
+  const f = await adoptedFixture(t);
+  const before = await f.originTip();
+  await f.commitFiles(['.github/workflows/x.yml']);
+  await runGit(f.dir, ['remote', 'set-url', 'origin', join(f.dir, 'no-such-remote.git')]);
+  const r = await f.push('--hold-workflows');
+  await assertHeld(f, r, before, ['.github/workflows/x.yml']);
+  assert.match(
+    r.stdout,
+    /^push-branch\.sh: could not refresh origin\/feat_x before judging the workflow files; using the last known state$/m,
+    output(r),
+  );
 });
 
 test('after a hand push of the held commit, the same call pushes the next ordinary commit', async (t) => {

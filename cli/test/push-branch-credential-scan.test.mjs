@@ -227,14 +227,28 @@ test('fail closed: a scan that cannot run (no grep on PATH) is refused, with a r
   );
 });
 
-const WORKFLOW = /push-branch\.sh: refusing to push: the commits to send change a file under \.github\/workflows\/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change/;
+const WORKFLOW = /push-branch\.sh: refusing to push: the commits to send change a file under \.github\/workflows\/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change; changed: /;
 
 async function assertWorkflowRefused(f, r, before) {
   const record = await assertRefused(f, r, before, WORKFLOW);
-  assert.match(record, /\.github\/workflows\//);
-  assert.doesNotMatch(record, /ci\.yml/);
-  assert.match(r.stdout, /push-branch\.sh: the first such path: \.github\/workflows\/ci\.yml$/m, output(r));
+  assert.match(record, /^reason=refusing to push: .*; changed: \.github\/workflows\/ci\.yml$/m);
+  assert.match(r.stdout, /refusing to push: .*; changed: \.github\/workflows\/ci\.yml$/m, output(r));
 }
+
+test('past ten changed workflow files, the refusal names the first ten and counts the rest', async (t) => {
+  const f = await adoptedFixture(t);
+  const before = await f.originTip();
+  const paths = Array.from({ length: 11 }, (_, i) => `.github/workflows/w${String(i + 1).padStart(2, '0')}.yml`);
+  mkdirSync(join(f.dir, '.github/workflows'), { recursive: true });
+  for (const path of paths) writeFileSync(join(f.dir, path), 'on: push\n');
+  await runGit(f.dir, ['add', '--', ...paths]);
+  await runGit(f.dir, ['commit', '--quiet', '-m', 'add eleven workflows']);
+  const r = await f.push();
+  const record = await assertRefused(f, r, before, WORKFLOW);
+  const ending = `; changed: ${paths.slice(0, 10).join(', ')}, and 1 more\n`;
+  assert.ok(record.endsWith(ending), record);
+  assert.ok(r.stdout.includes(ending), output(r));
+});
 
 test('a commit adding .github/workflows/ci.yml is refused', async (t) => {
   const f = await adoptedFixture(t);
@@ -280,7 +294,7 @@ test('a merge bringing a workflow edit in counts against its first parent', asyn
   await runGit(f.dir, [...NO_HOOKS, 'push', '--quiet', 'origin', 'side']);
   await runGit(f.dir, ['checkout', '--quiet', BRANCH]);
   await runGit(f.dir, ['merge', '--quiet', '--no-ff', '--no-edit', 'side']);
-  // Only the merge itself is sent: `side` is excluded through `--remotes=origin`.
+  // Only the merge itself is in the first listing, before the refresh: `side` is excluded through `--remotes=origin`.
   await runGit(f.dir, ['update-ref', '-d', `refs/remotes/origin/${BRANCH}`]);
   const before = await f.originTip();
   const sent = await f.git(['rev-list', BRANCH, '--not', '--remotes=origin']);
@@ -314,6 +328,7 @@ test('a commit carrying both a token and a workflow file is refused with the cre
   const r = await f.push({ GH_TOKEN: TOKEN });
   const record = await assertRefused(f, r, before, CREDENTIAL('the job token', 'raw'));
   assert.match(record, /carry a credential/);
-  assert.doesNotMatch(r.stdout, /first such path/);
+  assert.doesNotMatch(record, /ci\.yml/);
+  assert.doesNotMatch(output(r), /ci\.yml/);
   assertNoValue(r, TOKEN);
 });

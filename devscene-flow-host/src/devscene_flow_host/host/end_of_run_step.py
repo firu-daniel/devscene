@@ -66,6 +66,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import (
     EXECUTABLE_MODE,
     LINK_MODE,
+    WORKFLOWS_DIRECTORY,
     committed_file,
     filtered_paths,
     head_commit,
@@ -78,8 +79,6 @@ from devscene_flow_host.records.text import encodable_line
 RAISED_BY: Final = "end-of-run-checks"
 END_OF_RUN_ARTIFACT: Final = "end-of-run-fixes"
 MAX_FIX_ROUNDS: Final = 3
-# The mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`, which owns the name.
-WORKFLOWS_DIRECTORY: Final = ".github/workflows"
 
 CHECK_LINE: Final = "{name}: running the check {script}"
 FIX_LINE: Final = "{name}: running the fix {script}"

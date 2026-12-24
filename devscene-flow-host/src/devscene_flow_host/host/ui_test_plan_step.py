@@ -18,7 +18,7 @@ Done summary reads it as an updated plan.
   other result keeps it, so an answered park makes the same commit again.
 - A `CommitPointError` or a `RecordError` is `commit_failure`'s result. An unknown function raises
   `LookupError`. After every commit `report_push` reports a push that did not land, which changes
-  no outcome. The commit wrapper comes from the main checkout.
+  no outcome, and notes a held push on `latch`. The commit wrapper comes from the main checkout.
 
 Deliberately not covered:
 - How often a `redo` may repeat: the graph's `redo` counter's.
@@ -52,6 +52,7 @@ from devscene_flow_host.host.planning_functions import (
     commit_failure,
     commit_outcome,
 )
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -96,6 +97,7 @@ class UiTestPlanFunctions:
         review_round: int,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -104,6 +106,7 @@ class UiTestPlanFunctions:
         self._review_round = review_round
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._updates = UiTestUpdateStore(repo_root, state_dir, branch)
         self._refusals = RefusalStore(repo_root, state_dir, branch)
 
@@ -177,6 +180,7 @@ class UiTestPlanFunctions:
             landed,
             self._narrate,
             self._observations,
+            self._latch,
             phase=NARRATION_PHASE,
         )
         return outcome
@@ -190,6 +194,7 @@ class UiTestPlanFunctions:
             branch=self._branch,
             narrate=self._narrate,
             observations=self._observations,
+            latch=self._latch,
             phase=NARRATION_PHASE,
         )
 

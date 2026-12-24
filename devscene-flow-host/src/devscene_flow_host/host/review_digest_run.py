@@ -42,6 +42,7 @@ from devscene_flow_host.host.clarification_digest_step import (
     clarification_digest_path,
 )
 from devscene_flow_host.host.graph_change import discard_walk
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import (
@@ -77,8 +78,10 @@ async def run_review_digest_row(request: RowRequest, *, worked_in_this_drive: bo
             [REVIEW_DIGEST_FLOW],
         )
         request.narrate(REWRITE_LINE)
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=ClarificationDigestFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -87,6 +90,7 @@ async def run_review_digest_row(request: RowRequest, *, worked_in_this_drive: bo
             home=request.environ.get("HOME"),
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
             entry=REVIEW_DIGEST_ENTRY,
             leave_clean=True,
         ),

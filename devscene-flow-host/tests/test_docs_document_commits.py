@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `DocsDocumentCommits` commits a document with its tick and
 its records, closes a target that cannot be written or committed so that nothing of it lands later,
 and commits what the list still holds at the end, with two calls of the wrapper at most for each
-commit, the same answer when run again, and never a raise or a `Failed`. Told a user-review round,
-it changes that round's section alone; told an entry, it reports a failed push under it.
+commit, the same answer when run again, never a `Failed`, and no raise. A landed commit whose push
+was held sets the row's `HeldPushLatch` and changes no answer. Told a user-review round, it changes
+that round's section alone; told an entry, it reports a failed push under it.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. The commit wrapper is a stub that really commits the list and its `--path`
@@ -29,6 +30,7 @@ from graphscene import Completed
 from devscene_flow_host.host.docs_document_commits import DocsDocumentCommits
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.ledger import REVIEW_STATISTICS_ENTRY
 from round_fixtures import commit, git
 
@@ -203,7 +205,8 @@ class _Run:
         return self.write_record(step, **changes)
 
     def answer(self, node: str) -> str:
-        """One call, its object new, as in a drive of its own."""
+        """One call, its object and its latch new, as in a drive of its own."""
+        self.latch = HeldPushLatch()
         commits = DocsDocumentCommits(
             repo_root=self.root,
             main_repo=self.main,
@@ -213,6 +216,7 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=self.latch,
             **self.told,
         )
         step = {"save": commits.save, "close": commits.close, "finish": commits.finish}[node]
@@ -413,8 +417,19 @@ def test_a_push_that_failed_changes_no_answer(tmp_path: Path) -> None:
     run = _Run(tmp_path, actions="failed")
     run.written()
     assert run.answer("save") == "committed"
+    assert run.latch.held is False
     assert run.lines[1:] == ["D: the push did not land: failed"]
     assert [added[0] for added in run.observations.added] == ["silent-failure"]
+
+
+def test_a_save_whose_push_is_held_is_committed_and_sets_the_latch(tmp_path: Path) -> None:
+    run = _Run(tmp_path, actions="held")
+    run.written()
+    assert run.answer("save") == "committed"
+    assert run.latch.held is True
+    assert run.holds(_GUIDE_DONE)
+    assert run.commits == 1
+    assert run.progress.read() is None
 
 
 def test_a_register_that_cannot_be_written_refuses_the_document(tmp_path: Path) -> None:
@@ -581,6 +596,25 @@ def test_a_close_that_landed_behind_an_error_is_not_tried_again(tmp_path: Path) 
     assert run.commits == 1
 
 
+def test_a_close_whose_push_is_held_is_closed_and_sets_the_latch(tmp_path: Path) -> None:
+    run = _Run(tmp_path, actions="held")
+    run.write_record("open", cause="blocked")
+    assert run.answer("close") == "closed"
+    assert run.latch.held is True
+    lines = [
+        "D: docs target list committed: abc docs-targets",
+        "D: the push did not land: held",
+        "D: docs target guide skipped: blocked",
+    ]
+    assert run.progress.read() is None
+    assert run.holds(_entry("-", "guide", "docs/guide.md", "blocked"))
+    assert run.lines == lines
+    assert [added[1] for added in run.observations.added] == ["The docs target guide was skipped"]
+    assert run.answer("close") == "closed"
+    assert run.calls == [_CLOSE_CALL]
+    assert run.lines == lines
+
+
 def test_a_list_that_cannot_be_written_stops_the_phase(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -636,6 +670,25 @@ def test_a_finish_refused_twice_is_finished(tmp_path: Path) -> None:
         "commit-on-branch.sh --artifact docs-targets exited 4: ref lock held",
         _TOTALS,
     ]
+
+
+def test_a_finish_whose_push_is_held_is_finished_and_its_repeat_only_counts(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path, _MIXED, actions="held")
+    run.plant(_REGISTER, b"left\n")
+    assert run.answer("finish") == "finished"
+    assert run.latch.held is True
+    assert run.files() == [_REGISTER]
+    lines = [
+        "D: docs target list committed: abc docs-targets",
+        "D: the push did not land: held",
+        _TOTALS,
+    ]
+    assert run.lines == lines
+    assert run.answer("finish") == "finished"
+    assert len(run.calls) == 1
+    assert run.lines == [*lines, _TOTALS]
 
 
 def test_a_list_that_is_gone_is_finished(tmp_path: Path) -> None:

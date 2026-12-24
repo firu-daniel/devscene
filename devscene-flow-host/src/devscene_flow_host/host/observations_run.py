@@ -15,6 +15,7 @@ Deliberately not covered:
 from typing import Final
 
 from devscene_flow_host.host.observations_step import ObservationsFunctions
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.single_row import (
     RefusingExecutor,
     RowOutcome,
@@ -29,8 +30,10 @@ ALREADY_PARKED_NARRATION: Final = (
 
 
 async def run_observations_row(request: RowRequest) -> RowOutcome:
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=ObservationsFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -38,6 +41,7 @@ async def run_observations_row(request: RowRequest) -> RowOutcome:
             branch=request.branch,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
         ),
         executor=lambda _sessions: RefusingExecutor("observations"),
         pause_phase=OBSERVATIONS_PAUSE_PHASE,

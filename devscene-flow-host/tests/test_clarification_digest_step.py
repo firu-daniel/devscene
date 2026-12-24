@@ -41,6 +41,7 @@ from devscene_flow_host.host.clarification_digest_step import (
     ClarificationDigestFunctions,
 )
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.push_points import HeldPushLatch
 from round_fixtures import commit, git
 
 _GRAPH = load_graph_file(
@@ -207,6 +208,7 @@ class _Run:
             home=str(self.home),
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
             **options,
         )
 

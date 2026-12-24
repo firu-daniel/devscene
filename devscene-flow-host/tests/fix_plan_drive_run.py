@@ -25,9 +25,12 @@ launcher is scripted otherwise keeps every question.
   included, reach a bare repository, and `clone_afresh` makes `copy` a new clone of it.
 - `Drive.sessions` holds the fix-planning agents alone, never the screening ones. Reviewers sent
   together end in any order, so each run of reviewers is sorted by agent name.
-- `Commit.questions` is how many questions were on disk when the commit landed.
+- `Commit.questions` is how many questions were on disk when the commit landed, `0` for a commit
+  made during the drive by anything but the wrapper.
 - The wrapper skips a path neither on disk nor tracked, ticks the `--flip` entry in the same
-  commit, and answers exit `3` when nothing is staged, as the real one does.
+  commit, and answers exit `3` when nothing is staged, as the real one does. It takes
+  `--hold-workflows` and does nothing with it: `held_push_remote.py`'s wrapper, in front of this
+  one, holds the push.
 
 Deliberately not covered:
 - The real wrapper's refusals and its push: the `cli` suite's.
@@ -74,7 +77,7 @@ _GATES_REFUSAL: Final = "fix_plan_drive_run: no gate round runs here"
 # More refusals than any case has drives reaching the round's Run gates.
 _GATE_DRIVES: Final = 10
 
-# Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`.
+# Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push [--hold-workflows]]`.
 _WRAPPER: Final = (
     f". {shlex.quote(str(_SCRIPTS / 'lib' / 'unit-commit-lib.sh'))}\n"
     'refuse() { echo "error: $1"; exit 1; }\n'
@@ -83,6 +86,7 @@ _WRAPPER: Final = (
     'while [ "$#" -gt 0 ]; do\n'
     '  case "$1" in\n'
     "    --push) pushed=yes; shift; continue ;;\n"
+    "    --hold-workflows) shift; continue ;;\n"
     '    --round) round="$2" ;;\n'
     '    --iteration) iteration="$2" ;;\n'
     '    --entry) entry="$2" ;;\n'
@@ -422,7 +426,7 @@ class FixPlanRun:
             subject = git(self.copy, "show", "-s", "--format=%s", sha).strip()
             files = git(self.copy, "show", "--format=", "--name-only", "--no-renames", sha)
             commits.append(
-                Commit(sha, subject, tuple(sorted(files.splitlines())), int(questions[sha]))
+                Commit(sha, subject, tuple(sorted(files.splitlines())), int(questions.get(sha, 0)))
             )
         return tuple(commits)
 

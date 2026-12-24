@@ -39,6 +39,7 @@ import pytest
 from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
 
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_complete_step import (
     RUN_COMPLETE_FUNCTIONS,
     RunCompleteFunctions,
@@ -238,6 +239,7 @@ class _Run:
             environ=dict(os.environ),
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
             **given,
         )
 
