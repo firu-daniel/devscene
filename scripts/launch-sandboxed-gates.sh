@@ -22,7 +22,10 @@
 # (`docs/sandbox-verification.md` §5 F10, the user's ruling: route 1, the run
 # copy's own `run-test-suite.sh` never excluded). On macOS the exclusion is
 # also what lets `sandbox-exec` apply its profile at all: inside the session's
-# own Seatbelt sandbox it cannot apply another.
+# own Seatbelt sandbox it cannot apply another. The one exception to "never
+# runs unsandboxed" is the repository's own choice: a base profile whose
+# `.sandbox.enabled` is `false` (check 4), which this script answers
+# `in-session` and starts nothing for.
 #
 # WHY IT MAY BE EXCLUDED: the git wrappers' two grounds. It is run from the main
 # checkout, which the profile write-protects as it does the git wrappers, and it
@@ -244,6 +247,9 @@
 # admits any arguments from any session, and nothing here can tie a target
 # to its caller. A session or driver failure leaves the detached round running, and G.0 on resume
 # reuses its verdict or waits on it.
+# A round the driver started unsandboxed, on `in-session`, has no `--supervise`
+# process: the driver finds its worker by the `args` `run-test-suite.sh`'s
+# launch line gives it, `bash <scripts dir>/run-test-suite.sh <label>`.
 #
 # Usage:
 #   launch-sandboxed-gates.sh <target> <label>               start a sandboxed gate run of <label> in <target>
@@ -264,7 +270,9 @@
 #      `.running` or wrote `.verdict` at or after this call's start second;
 #      collect it with `run-test-suite.sh --wait <label>`
 #   4  `in-session` — the base profile's `.sandbox.enabled` is `false`, on any
-#      host; issue the run form in the session
+#      host; an orchestrating session issues the run form itself, and the run
+#      driver starts it itself
+#      (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`)
 # The supervisor exits with its sandbox's status, 143 after a `TERM`, 2 on a
 # refusal and 4 in-session, printing nothing on stdout.
 
