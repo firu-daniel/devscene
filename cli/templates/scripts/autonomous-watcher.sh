@@ -4995,31 +4995,41 @@ classify_run_exit() {
     log "run '$branch' completed — branch ready for review"
     # The detail gains `run summary on the branch: <state_rel>/run_summaries/<branch>.md`
     # only when the state directory resolved and, at the copy's HEAD, that file is
-    # committed (engine `task` or empty) or holds the section of the round the
-    # committed ledger names (engine `user_review`); otherwise it is unchanged.
-    # A round is tested by its section's whole heading line because the file may
-    # hold only the task run's section or another round's. The run writes and
-    # commits the file; this only reads it.
+    # committed and holds more than a docs catalog run's section (engine `task` or
+    # empty), holds the section of the round the committed ledger names (engine
+    # `user_review`), or holds the docs catalog run's section (engine `docs`);
+    # otherwise it is unchanged. A round and a docs run are tested by their
+    # section's whole heading line because the file may hold only other runs'
+    # sections. The run writes and commits the file; this only reads it.
     local completed_engine completed_detail="" summary_rel=""
-    local round_ledger round_heading round_summary
+    local round_ledger round_heading summary_text
     completed_engine="$(registry_get "$branch" engine)"
     if headless_qa_skipped "$completed_engine"; then
       completed_detail="ready for review; interactive tests skipped (headless run): run /devscene:branch-qa-test $branch from a terminal session"
     fi
     case "$completed_engine" in
       '' | task)
-        if [ -n "$state_abs" ]; then
+        if [ -n "$state_abs" ] &&
+          summary_text="$(git -C "$worktree" show "HEAD:${state_rel%/}/run_summaries/$branch.md" 2>/dev/null)" &&
+          ! hr_summary_holds_docs_only "$summary_text"; then
           summary_rel="${state_rel%/}/run_summaries/$branch.md"
-          git -C "$worktree" cat-file -e "HEAD:$summary_rel" >/dev/null 2>&1 || summary_rel=""
         fi
         ;;
       user_review)
         if [ -n "$state_abs" ] &&
           round_ledger="$(git -C "$worktree" show "HEAD:${state_rel%/}/flow_progress/${branch}_progress.md" 2>/dev/null)" &&
           round_heading="$(hr_round_summary_heading "$round_ledger")" &&
-          round_summary="$(git -C "$worktree" show "HEAD:${state_rel%/}/run_summaries/$branch.md" 2>/dev/null)"; then
-          case $'\n'"$round_summary"$'\n' in
+          summary_text="$(git -C "$worktree" show "HEAD:${state_rel%/}/run_summaries/$branch.md" 2>/dev/null)"; then
+          case $'\n'"$summary_text"$'\n' in
             *$'\n'"$round_heading"$'\n'*) summary_rel="${state_rel%/}/run_summaries/$branch.md" ;;
+          esac
+        fi
+        ;;
+      docs)
+        if [ -n "$state_abs" ] &&
+          summary_text="$(git -C "$worktree" show "HEAD:${state_rel%/}/run_summaries/$branch.md" 2>/dev/null)"; then
+          case $'\n'"$summary_text"$'\n' in
+            *$'\n'"$HR_DOCS_SUMMARY_HEADING"$'\n'*) summary_rel="${state_rel%/}/run_summaries/$branch.md" ;;
           esac
         fi
         ;;
