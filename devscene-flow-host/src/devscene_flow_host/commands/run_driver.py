@@ -42,7 +42,8 @@ so a resumed job finds the record committed. Each row's own commit of the record
 refused row commit left untracked, never the reports of a row whose refused commit put the record
 back to its bytes at `HEAD`. Last, on every engine and only when the drive handed off
 `NEXT_DONE`, `run_end_of_run_step` runs the configured end-of-run checks, so they
-cover the files those two commits land; a hand-off at an entry runs no check, since an engine
+cover the files those two commits land and, on the `docs` engine, the section of the run summary
+the documents row committed; a hand-off at an entry runs no check, since an engine
 session finishes that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with
 the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
 branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
