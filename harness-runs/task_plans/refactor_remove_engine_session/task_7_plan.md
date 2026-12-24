@@ -18,7 +18,7 @@
 
 **Work:**
 
-- [ ] Both autonomous forks: `<escalate>` and `<ask>` surface live and write no file. The task fork keeps its heading; the fixes fork's becomes ``### `<escalate>` / `<ask>` — the clarification reroute``. Keep the policy's exceptions, and tearing down the dev server before stopping. The task fork's **A workflow park point.** surfaces the per-task file's section and the hand route live, for the checkout the session runs in; drop the question file and the GitHub job. **The Phase G answer lookup.** now finds only a park the run driver raised.
+- [ ] Both autonomous forks: `<escalate>` and `<ask>` surface live and write no file. The task fork keeps its heading; the fixes fork's becomes ``### `<escalate>` / `<ask>` — the clarification reroute``, and that fork's own binding rows cite the new heading. The user-review command no longer quotes the heading: Task 5 removed that citation. Keep the policy's exceptions, and tearing down the dev server before stopping. The task fork's **A workflow park point.** surfaces the per-task file's section and the hand route live, for the checkout the session runs in; drop the question file and the GitHub job. **The Phase G answer lookup.** now finds only a park the run driver raised.
 - [ ] Remove `<gate_launcher>` everywhere: both cores' binding tables, `mode_contract.md`, the four forks' rows, and the note under Phase G. In G.1, step 2 issues the run form directly. Keep the steps numbered 1 to 4, with steps 1 and 4 byte for byte: the flow host holds its own lines equal to them. "Once per label" now names the run form alone.
 - [ ] Cores: delete the sentences about a run resumed in a new GitHub job, in G.1's round cap and in G.2's questions. In the fixes core, QA.0 also runs when `R4` is `[-]`; drop "in a headless round too". Change nothing under a heading that holds a fenced prompt, nor the `fixable: 0` park's routes, which the driver renders.
 - [ ] Fixes fork, on a round the driver partly ran: the roll-up of assumptions applies where `R3` was already resolved when this session entered, instead of citing the deleted paragraph. Keep the rules by which a session that skipped a step reports what the driver did.
@@ -27,6 +27,7 @@
 **Verification:**
 
 - `git grep -n 'gate_launcher' -- plugin` finds only `plugin/docs/AUTONOMOUS_FLOW.md`, which Task 8 owns.
+- `git grep -n 'the park-and-yield clarification reroute' -- plugin` has no hits.
 - `git grep -nE '[Hh]eadless / watcher|PARKED:|GitHub (Actions )?job|launch-sandboxed-gates' -- plugin/instructions` has no hits.
 - These stay in both forks byte for byte: the `<park_answer_lookup>` command, the `<commit_call>` value and `Phase G test-fix-plan-writer`. The task fork also keeps `Phase B review questions`, `Phase C2 review questions`, `Review park: `, `workflow park point: ` and `### Workflow change (applied by hand)`.
 - Every binding a core still declares has a value in each of its forks.

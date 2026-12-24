@@ -16,7 +16,7 @@
 
 **Work:**
 
-- [ ] The three commands: replace `## Two entry points, one engine` with the one way in: a person types the command on the branch, watches it live, and answers questions there. In the steps drop the headless arm of each "(manual) … (headless)" pair, and describe each fork's `<escalate>` / `<ask>` as surfacing live. Keep the `<MAIN_REPO>` rows and clauses byte for byte, twice in the user-review command.
+- [ ] The three commands: replace `## Two entry points, one engine` with the one way in: a person types the command on the branch, watches it live, and answers questions there. In the steps drop the headless arm of each "(manual) … (headless)" pair, and describe each fork's `<escalate>` / `<ask>` as surfacing live. Where step 6 of the plan command and step 7 of the user-review command gloss the fork's bindings, cite the binding by its row in the fork's `## Mode contract — bindings` table, and drop both the phrase `the park-and-yield clarification reroute` and the parenthesis that quotes the subsection's heading: Task 7 renames that heading in the fixes fork. Keep the `<MAIN_REPO>` rows and clauses byte for byte, twice in the user-review command.
 - [ ] The user-review command: delete **A round the run driver started — after step 3.**, the references to it, and the first paragraph of `## Retaining improvement observations`, all of which fire only on the removed prompt. Its ordinary steps already cover such a round: step 6 resolves the paths and falls through on a resolved `R1`, and step 7 starts at the first open entry.
 - [ ] Ledger §1.3: in both templates the parenthesis that ends the `- remote-skipped:` line becomes the text below, byte for byte, with the three spaces before it kept. Change nothing else inside the two fenced blocks. In the marker and switch rules, name the run driver as the writer of a `qa` skip.
 
@@ -29,5 +29,6 @@
 **Verification:**
 
 - `git grep -nE '[Hh]eadless / watcher|launch prompt|headless-run clause|THE RUN DRIVER STARTED|Two entry points' -- plugin/commands plugin/instructions/autonomous_pause_and_ledger.md` has no hits.
+- `git grep -n 'park-and-yield clarification reroute' -- plugin/commands` has no hits.
 - Walk three branches through the changed text and find the next step each time: a new branch; a task branch whose ledger the driver closed up to `G`; a round whose ledger has `R0` to `R3` and `RU` resolved and `RG` open. Report the step each one reaches.
 - `test_ledger_creation.py` of the flow host holds its templates equal to the §1.3 blocks, so it fails from this commit until Task 10 makes the same edit.

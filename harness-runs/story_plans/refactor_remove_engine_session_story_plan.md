@@ -84,7 +84,7 @@ git grep -lE 'engine session|launch prompt|headless-run clause' -- 'harness-runs
 | 9 | `devscene-flow-host/README.md` | — | A | `change` | Task 10 |
 | 10 | `devscene-flow-host/src/devscene_flow_host/host/ledger_templates/task.md` | flow host copy of row 42's block | A | `change` | Task 10 |
 | 11 | `devscene-flow-host/src/devscene_flow_host/host/ledger_templates/user_review.md` | flow host copy of row 42's block | A | `change` | Task 10 |
-| 12 | `docs/cli.md` (the `run-summary.sh` callers; "a push an agent or an engine session makes"; the measured launch prompt) | — | A | `change` | Task 14 |
+| 12 | `docs/cli.md` (the `run-summary.sh` callers; "a push an agent or an engine session makes"; the measured launch prompt; the `<gate_launcher>` citations under **What a host needs.** and **Four scripts run outside the sandbox, each in one spelling.**) | — | A | `change` | Task 14 |
 | 13 | `docs/config.md` (**A removed setting.**) | — | A | `no-change` | says what a watcher an earlier release wrote does, which stays true |
 | 14 | `docs/converging-plan-reviews.md` (the closing paragraph on routing) | — | A | `change` | Task 15; its dated decisions keep their text |
 | 15 | `docs/copilot-foundry-research.md` | — | A | `no-change` | research |

@@ -28,7 +28,11 @@
 
 **Verification:**
 
-- `bash scripts/check-command-spelling.sh` exits 0.
+- Check the exemption table by reading; gate 6d itself is graded at Run gates:
+  - `bash -n scripts/check-command-spelling.sh` exits 0.
+  - `grep -nE "'(cli/templates/scripts/autonomous-watcher\.sh|docs/watcher\.md)\|" scripts/check-command-spelling.sh` has no hits.
+  - The text of each remaining entry is on exactly one line of the file it names.
+  - `git grep -nE '(^|[^A-Za-z0-9_.}/:-])/branch-' -- cli/templates/scripts/autonomous-watcher.sh docs/watcher.md` has no hits.
 - `git diff HEAD -- docs/flow-graph-walker.md` removes no line but the one that gains the superseded mark.
 - Re-run the story index's three derivation entries: every file they list has a row in the register, and each `change` row's file no longer describes an engine session in a headless run.
-- Every anchor this branch renamed or deleted is cited nowhere: grep the tree outside `harness-runs/` for `Two entry points, one engine`, `the headless clarification reroute`, `the park-and-yield clarification reroute`, `gate_launcher` and `A round the run driver started`. The hits left are the conventions document, dated entries and research.
+- Every anchor this branch renamed or deleted is cited nowhere: grep the tree outside `harness-runs/` for `Two entry points, one engine`, `the headless clarification reroute`, `the park-and-yield clarification reroute`, `gate_launcher` and `A round the run driver started`. The hits left are the conventions document, dated entries, research, the self-adopted copies under `scripts/`, and the text that `cli/test/gate-launcher-entry-points.test.mjs` asserts is absent.
