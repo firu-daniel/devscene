@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "docs_catalog_documents",
-  "description": "The documents of a docs catalog run in format 6, declaring its own vocabulary: every open entry of the branch's docs checklist is written, reviewed, revised where its review fails, and committed with its box ticked. The final entry, the INDEX, is taken last, once every other entry is ticked, through the same nodes and with prompts of its own from the same plugin document; a final entry that is another document stays open. next chooses each step from the checklist, the document and the progress record on disk, so every launch enters there. write has docs-writer write the entry's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings. save commits the document with its ticked box and its records; a document whose review could not be made is committed too. leave puts back the document of an entry whose writer failed. An entry that cannot be written or committed ends the walk with its box open, and the next launch tries it again. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while a document still failing must be committed. next_catalog_entry holds the limit of three revisions instead. Only a function that failed outright reaches <ask>. No ledger is written and no node carries a ledger edge: the checklist's boxes are the run's only committed record of progress. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "The documents of a docs catalog run in format 6, declaring its own vocabulary: every open entry of the branch's docs checklist is written, reviewed, revised where its review fails, and committed with its box ticked. The final entry, the INDEX, is taken last, once every other entry is ticked, through the same nodes and with prompts of its own from the same plugin document; a final entry that is another document stays open. next chooses each step from the checklist, the document and the progress record on disk, so every launch enters there. write has docs-writer write the entry's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings. save commits the document with its ticked box and its records; a document whose review could not be made is committed too. leave puts back the document of an entry whose writer failed. An entry that cannot be written or committed ends the walk with its box open, and the next launch tries it again. Once no entry is open, and only then, write_summary writes the run's section of the branch's run summary and commit_summary commits it, with no pause between the two. A section that could not be written or committed is logged and never parks the run. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while a document still failing must be committed. next_catalog_entry holds the limit of three revisions instead. Only a function that failed outright reaches <ask>. No ledger is written and no node carries a ledger edge: the checklist's boxes are the run's only committed record of progress. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "write": {},
@@ -16,6 +16,9 @@
       "phase_disabled": {},
       "blocker": {},
       "committed": {},
+      "nothing": {},
+      "not_written": {},
+      "not_committed": {},
       "recheck": {},
       "error": {
         "held": true
@@ -34,7 +37,9 @@
     "functions": {
       "next_catalog_entry": {},
       "commit_catalog_entry": {},
-      "leave_catalog_entry": {}
+      "leave_catalog_entry": {},
+      "write_catalog_summary": {},
+      "commit_catalog_summary": {}
     }
   },
   "start": "next",
@@ -62,7 +67,7 @@
           "to": "save"
         },
         "done": {
-          "to": "documents_end"
+          "to": "write_summary"
         },
         "left": {
           "to": "documents_end"
@@ -165,6 +170,42 @@
         "error": {
           "binding": "<ask>",
           "resume": "leave"
+        }
+      }
+    },
+    "write_summary": {
+      "kind": "function",
+      "function": "write_catalog_summary",
+      "outcomes": {
+        "written": {
+          "to": "commit_summary"
+        },
+        "nothing": {
+          "to": "documents_end"
+        },
+        "not_written": {
+          "to": "documents_end"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "write_summary"
+        }
+      }
+    },
+    "commit_summary": {
+      "kind": "function",
+      "function": "commit_catalog_summary",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "documents_end"
+        },
+        "not_committed": {
+          "to": "documents_end"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_summary"
         }
       }
     },

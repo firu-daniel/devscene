@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_run_summar
 4. [x] **Task 4** — Render the docs catalog run's section _(layer: devscene-run-report)_ _(points: 15)_
 5. [x] **Task 5** — Add the `write-docs` verb _(layer: devscene-run-report)_ _(points: 20)_
 6. [x] **Task 6** — Write and commit the section from the docs catalog row's function host _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — Add the section's two steps to the documents graph _(layer: cli)_ _(points: 8)_
+7. [x] **Task 7** — Add the section's two steps to the documents graph _(layer: cli)_ _(points: 8)_
 8. [ ] **Task 8** — Show the section landing through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Show an interrupted section and the end-of-run checks through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Describe the section's steps in the flow host's README and driver docstrings _(layer: devscene-flow-host)_ _(points: 10)_
