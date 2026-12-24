@@ -44,3 +44,7 @@ Write no duration that a round recorded about itself, for any gate, and no perce
 - The text this task adds to `docs/development.md` holds no duration a round recorded, for gate 4, 13c, 13g or 13j, and no percentage or ratio computed from one. It names the three `run-analytics.json` records and their round id.
 - The new paragraph names the suite's growth as the only cause, with its evidence. It states nothing listed as not established as a cause, a round's conditions included.
 - Each commit, path and figure in the paragraph comes from a command or source in the table above.
+
+**Deviations from plan:**
+
+- The new text is bold run-ins on Gate 13's existing lines, not a separate paragraph: `docs/security-research/05-dependencies-and-supply-chain.md` cites `docs/development.md` by line number below Gate 13, those citations resolve today, and an added line would break them.

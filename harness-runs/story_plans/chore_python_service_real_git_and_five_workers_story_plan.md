@@ -22,7 +22,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_python_service_real_gi
 2. [x] **Task 2** — Run gate 13j on 5 workers _(layer: general)_ _(points: 5)_
 3. [x] **Task 3** — Pin the wrapper's `git` and gate 13j's 5 workers _(layer: cli)_ _(points: 20)_
 4. [x] **Task 4** — State 5 workers in the `devscene-flow-host` README _(layer: devscene-flow-host)_ _(points: 5)_
-5. [ ] **Task 5** — Document the Python commands' `git`, the 5 workers and why gate 13j got slower _(layer: general)_ _(points: 10)_
+5. [x] **Task 5** — Document the Python commands' `git`, the 5 workers and why gate 13j got slower _(layer: general)_ _(points: 10)_
 
 ## Scope register
 
