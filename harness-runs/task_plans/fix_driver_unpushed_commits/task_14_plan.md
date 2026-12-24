@@ -31,3 +31,8 @@
 - Re-run the story index's `## Scope register` command: every line it prints lies in a site of the register, and no printed sentence says that a local run fails because the driver's push met a workflow change.
 - Each command an adopter runs is alone in a fenced block, one per line.
 - The documents describe present behaviour, with no sentence about what a run did before.
+
+**Deviations from plan:**
+
+- The first **Verification:** bullet is not fully met: `.claude/context/conventions.md` → `## Workflow files` still says the push is refused "in every unattended run, local or in a job, and the run fails". The story's scope register row 26 marks that site `no-change` (recorded in `corpus_staleness`), so it was left as it is. The command also prints lines of `devscene-flow-host/README.md` → **A held push.**, a paragraph Task 12 added after the register was written, so no row names it; its text agrees with the documents written here.
+- `docs/watcher.md`'s status table: the `paused` row also names the held push, beside the `completed` row the plan asks for, because the two rows state the same case.
