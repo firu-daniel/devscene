@@ -48,3 +48,11 @@ not ok 834 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's
   On the Seatbelt arm the list is empty, so the wait returns at once.
 - [ ] Extend `launchClone`'s doc comment to say it also waits for the supervisor's sweep of the stub's placeholders.
 - [ ] Leave `expectedVector`, case (n)'s assertions and `cli/templates/scripts/launch-sandboxed-gates.sh` unchanged.
+
+## Already passing
+
+**Cause:** already passing in one single-file run with no fix applied; the launchClone sweep race is still in the test file
+
+- **(a)** Named test `(n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile`; file run: `cli/test/launch-sandboxed-gates.test.mjs`.
+- **(b)** Command: `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`. Result: `ok 18 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile` (file: 33 pass, 0 fail). The failure this finding describes depends on timing, so one pass run alone does not show it is gone: `launchClone` still returns after the wait for `.running` with no wait for the placeholder sweep, and no earlier unit changed it. The three `**Fix:**` steps above are not applied.
+- **(c)** No code file was edited.
