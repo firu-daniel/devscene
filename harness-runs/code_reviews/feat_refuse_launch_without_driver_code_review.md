@@ -15,7 +15,7 @@ The refusal, the resume of each kind of refused launch, the rejected drop, the c
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Drop the rationale clause from the refused-launch stop in `branch-user-review.md` _(layer: plugin)_
-2. [ ] **Finding 4** — Say that a refused launch that had not started begins from its beginning _(layer: cli, plugin)_
+2. [x] **Finding 4** — Say that a refused launch that had not started begins from its beginning _(layer: cli, plugin)_
 3. [ ] **Finding 3** — Point the "no refusal" assertions at the line the watcher now logs _(layer: cli)_
 4. [ ] **Finding 1** — Name the default branch in a GitHub job's `phases.docs` remedy _(layer: cli, general)_
 
