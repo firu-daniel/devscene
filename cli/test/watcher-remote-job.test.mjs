@@ -258,6 +258,8 @@ async function createJobFixture(t, { runAnalytics = false } = {}) {
     HOME: join(w.dir, 'home'),
     XDG_CONFIG_HOME: join(w.dir, 'home', '.config'),
     XDG_STATE_HOME: xdgState,
+    // Empty, so no launch resolves the host's own plugin records (`helpers/watcher.mjs`, choice 10).
+    CLAUDE_CONFIG_DIR: '',
     ...env,
   });
 
@@ -1549,7 +1551,7 @@ test('status prints the four job-mode tunables with their defaults', async (t) =
   const result = await runBash(
     j.dir,
     [j.watcher, 'status'],
-    { HOME: join(j.dir, 'home'), XDG_CONFIG_HOME: join(j.dir, 'home', '.config') },
+    { HOME: join(j.dir, 'home'), XDG_CONFIG_HOME: join(j.dir, 'home', '.config'), CLAUDE_CONFIG_DIR: '' },
     { timeoutMs: WATCHER_RUN_TIMEOUT_MS, signal: t.signal },
   );
   assert.equal(result.status, 0, result.stderr);

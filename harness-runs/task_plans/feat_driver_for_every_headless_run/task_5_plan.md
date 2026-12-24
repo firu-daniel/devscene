@@ -24,3 +24,8 @@ This task changes no shipped file.
 
 - `watcher-remote-job`, `watcher-remote-park-sequence` and `watcher-headless-qa-skip` pass, each through `npm test --workspace cli -- test/<name>.test.mjs`.
 - `git grep -n "HOME: join(" -- cli/test` shows no suite that starts the watcher with a moved `HOME` and an inherited `CLAUDE_CONFIG_DIR`.
+
+**Deviations from plan:**
+
+- **Assumption:** `cli/test/registry-writer.test.mjs` still moves `HOME` and inherits `CLAUDE_CONFIG_DIR` in two cases, and is left unedited. Both only source `autonomous-watcher.sh status` and call `registry_set` or `classify_run_exit`, so neither starts a pass or a session. Reversible: one line in each `env` object.
+- No assertion needed widening for the `planning driver off for` line: read in the three edited suites, none asserts the watcher log as a whole or a driver line's absence.
