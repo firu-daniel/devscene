@@ -18,7 +18,7 @@ Every requirement of the task prompt traces to code in the diff. Every accompany
 **This section is the single source of truth for the per-item fix loop.** Only the committing role flips a marker. Each entry resolves to `harness-runs/code_reviews/feat_docs_catalog_run_summary_code_review/finding_<K>.md`.
 
 1. [x] **Finding 1** — Drop the sentence in `## Resume` that changes nothing the session does _(layer: plugin)_
-2. [ ] **Finding 3** — Cite the new decision section from the watcher document _(layer: general)_
+2. [x] **Finding 3** — Cite the new decision section from the watcher document _(layer: general)_
 3. [ ] **Finding 2** — Word a register whose recorded lines are all gone without "none recorded" _(layer: devscene-run-report)_
 
 ---
