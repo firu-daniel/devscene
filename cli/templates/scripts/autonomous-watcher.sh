@@ -241,7 +241,8 @@
 #     Any other status, or a `0` whose stdout is not those two lines, is a
 #     failed run.
 #   * READY, asked at every launch and resume in local and job mode alike, only
-#     when the MAIN checkout's devscene.config.json can be read, the engine is
+#     when the MAIN checkout's devscene.config.json can be read, a `task` run's
+#     ledger, where there is one, can be read, the engine is
 #     `task`, `user_review` or `docs`, the flow host's environment can run
 #     `devscene-run-driver` (`hr_flow_host_missing`; an
 #     incomplete workspace, its status 2, is answered `npx devscene init
@@ -261,7 +262,8 @@
 #     <root>/commands/branch-start-user-review-fix-autonomous.md, and is then
 #     ready at every launch and resume whatever its ledger holds, because each
 #     launch repeats the driver's checks. A `docs` run needs `phases.docs`
-#     `true` in the MAIN checkout, <root>/.claude-plugin/plugin.json,
+#     `true` in the MAIN checkout and in the run copy, whose file the driver
+#     reads (in a job the two are one file), <root>/.claude-plugin/plugin.json,
 #     <root>/instructions/prompt_injection_screen.md and
 #     <root>/instructions/docs_orchestration_instructions_autonomous.md, which
 #     the driver cuts its prompts from, and is then ready at
@@ -284,16 +286,22 @@
 #     a finished ledger cannot show as still owed, or the branch's unpushed
 #     commits change a workflow file (`hr_push_held`) or the run's last driver
 #     launch stopped cleanly (`driver_stop_kind`), so the resume reaches the
-#     driver's own check and not an engine session, whether or not those
+#     driver's own check, whether or not those
 #     commits were pushed by hand first, or the branch's
 #     clarifications directory holds an answered top-level pair the driver
 #     raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
 #     ` (script-driven planning)`, which mirrors
 #     devscene-flow-host/src/devscene_flow_host/host/run_records.py →
-#     RAISED_BY_SUFFIX (planning_driver_ready). A launch that is not ready logs
-#     one `planning driver off for '<branch>': <reason>` line and is one engine
-#     session, with no driver.
+#     RAISED_BY_SUFFIX (planning_driver_ready).
+#   * NOT READY IS A REFUSED LAUNCH, with no engine session in the driver's
+#     place: one `not launching '<branch>': <reason>` line, the record `failed`
+#     with the reason in `launch_refused`, and one `failed` notification. The
+#     reason names the cause and ends with its remedy. Nothing is archived.
+#   * NOTHING LEFT TO DO NEEDS NO DRIVER. A `task` run whose ledger has none of
+#     the above pending is judged before the environment and the plugin: the
+#     launch subshell runs neither the driver nor a session, and
+#     classify_run_exit reads the finished ledger.
 #
 # THE USAGE GATE ACTS ON THE ONE SIGNAL NO RUN CAN OBSERVE ABOUT ITSELF. The
 # rate limits it exists for are ACCOUNT-GLOBAL, and they are reported as
@@ -762,7 +770,9 @@
 #     self-pause (`overload`) -> auto-resume, else `stop`; a zero exit over an
 #     unfinished ledger (`unfinished`, written only when no `user`, `usage` or
 #     `budget` pause was pending) -> auto-resume, else `stop`. `failed` ->
-#     auto-resume unless the stall watchdog gave up, else `stop`. Every other
+#     auto-resume, else `stop`; never retried, so `stop` at once, are a run the
+#     stall watchdog gave up on, a refused push, and a launch spawn_engine
+#     refused, one whose run driver cannot start included. Every other
 #     status -> `stop`. An empty HARNESS_JOB_DEADLINE_EPOCH bounds nothing.
 #   * THE BOUNDED AUTO-RESUME: an `overload` pause, an `unfinished` pause and a
 #     `failed` exit earn one while `auto_resumes` is below
@@ -878,6 +888,13 @@
 #                 -> the tunables line shows 99, and POLL_INTERVAL_SECS=7 in the
 #                    environment of that same invocation does NOT displace it;
 #                    remove the file and it is 15 again
+#
+#                 Every entry below that launches needs a run driver that
+#                 starts, or the launch is refused: `run driver`'s environment
+#                 and plugin, or, for a stub that only stands in for a session,
+#                 the stand-in `uv` and plugin records of the harness
+#                 repository's cli/test/helpers/watcher.mjs -> plantDriver
+#
 #   a launch      s="$w/stub"; printf '#!/bin/sh\nprintf %%s\\\\n "{\\"type\\":\\"result\\"}"\nexit 0\n' >"$s"
 #                 chmod +x "$s"
 #                 DEVSCENE_AGENT_CLI="$s" bash -c \
@@ -1246,7 +1263,10 @@
 #                    carrying `--agent devscene:task-plan-writer` and
 #                    `--plugin-dir "$p"`, then one engine session with neither;
 #                    the record ends `completed`. "$p" with no plugin.json ->
-#                    one session and a `planning driver off for 'feat_x'` line
+#                    the stub NOT launched, one `not launching 'feat_x'` line
+#                    and ONE `failed` notification, both naming that file and
+#                    `claude plugin update`, and the record `failed` with the
+#                    same reason in launch_refused
 #   unresolvable  printf 'x' > "$d/devscene.config.json"
 #                 -> one line on stderr, exit 1, nothing under "$d/devscene"
 
@@ -1998,6 +2018,12 @@ job_report() {
 #                       otherwise. Read and cleared by classify_run_exit on every
 #                       non-pause exit; it is how the park-loop guard counts only
 #                       park-resumed sessions. Cleared on a fresh launch
+#   launch_refused      why the last launch was refused because its run driver
+#                       could not start: the cause, then its remedy. Non-empty
+#                       marks that refusal and no other. Written by
+#                       spawn_refused in the write that sets `failed`, empty
+#                       after any other refusal; cleared by launch_run and
+#                       run_job
 #   driver_stop_kind    the kind of the last driver launch's clean stop
 #                       (PLANNING_DRIVER_STOP_KIND), empty after a hand-off or a
 #                       fault. Written by planning_driver_run at every driver
@@ -3167,9 +3193,12 @@ run_profile_check() {
   return 1
 }
 
-# spawn_engine's pre-launch refusal: SPAWN_REFUSAL holds the reason, which the
-# caller's spawn_refused reads. Both run in the caller's shell, never `$(…)`.
+# spawn_engine's pre-launch refusal: SPAWN_REFUSAL holds the reason, and
+# SPAWN_REFUSED_DRIVER is `1` when it is that the run driver cannot start. The
+# caller's spawn_refused reads both. All run in the caller's shell, never
+# `$(…)`.
 SPAWN_REFUSAL=""
+SPAWN_REFUSED_DRIVER=""
 spawn_refuse() {
   SPAWN_REFUSAL="$2"
   log "not launching '$1': $2"
@@ -3177,9 +3206,13 @@ spawn_refuse() {
 
 # spawn_refused <branch> <log_path> — what every caller of spawn_engine does
 # when it returns 1: the record goes to `failed`, with one `failed`
-# notification naming the reason, and no pid stays attached.
+# notification naming the reason, and no pid stays attached. `launch_refused`
+# goes in the same write: the reason after a driver refusal, empty after any
+# other.
 spawn_refused() {
-  registry_set "$1" status failed pid ""
+  local driver_refusal=""
+  [ -z "$SPAWN_REFUSED_DRIVER" ] || driver_refusal="$SPAWN_REFUSAL"
+  registry_set "$1" status failed pid "" launch_refused "$driver_refusal"
   notify failed "$1" "$2" "not launched: ${SPAWN_REFUSAL:-the launch was refused}"
 }
 
@@ -3439,9 +3472,15 @@ session_env_kept() {
 # state whether it is starting or resuming. This helper does NOT touch status or
 # started_at: the caller owns the status transition, so the registry stays honest
 # about fresh versus resume.
+#
+# Returns 1, with nothing spawned, for a launch it refuses (spawn_refuse), one
+# whose run driver cannot start included: no engine session takes its place. A
+# task run with nothing left to do still gets its subshell, which only
+# classifies.
 spawn_engine() {
   local branch="$1" worktree="$2" log_path="$3" resume_indexes="${4:-}" pause_resume="${5:-}"
   SPAWN_REFUSAL=""
+  SPAWN_REFUSED_DRIVER=""
 
   # Every artifact path named in the prompts below is `<state_dir>/…` INSIDE the
   # run's own working copy, so the name is resolved there. Unresolvable is the
@@ -3449,9 +3488,38 @@ spawn_engine() {
   # nobody wrote, and it would look like an empty task rather than an error.
   local state_rel
   state_rel="$(run_state_dir "$worktree")" || {
-    spawn_refuse "$branch" "the state directory in '$worktree' is unresolvable"
-    return 1
+    # An unreadable main configuration leaves no state directory either;
+    # planning_driver_ready, below, refuses on it first and names the remedy.
+    if hr_config_load "$MAIN_REPO"; then
+      spawn_refuse "$branch" "the state directory in '$worktree' is unresolvable"
+      return 1
+    fi
+    state_rel=""
   }
+
+  # Engine binding: written to the registry at launch (launch_run) and re-read
+  # HERE, so a resume — which calls this function unchanged — automatically
+  # re-launches the engine the run started with. An absent field defaults to the
+  # task engine.
+  local engine
+  engine="$(registry_get "$branch" engine)"
+  [ -n "$engine" ] || engine="task"
+
+  # EVERY HEADLESS RUN TAKES THE RUN DRIVER, in the header. Asked ahead of
+  # every other read of the configuration, so an unreadable one is refused with
+  # its remedy.
+  local planning_driver="" driver_ready=0
+  planning_driver_ready "$branch" "$worktree" "$state_rel" "$engine" || driver_ready=$?
+  case "$driver_ready" in
+    0) planning_driver=1 ;;
+    2) ;;
+    *)
+      spawn_refuse "$branch" "$PLANNING_DRIVER_REFUSAL"
+      SPAWN_REFUSED_DRIVER=1
+      return 1
+      ;;
+  esac
+
   # The main checkout's state tree, granted to the run as well: it holds the
   # central logs and the kill switch, and this mirrors the profile's
   # additionalDirectories entry (belt and braces if the two ever diverge).
@@ -3626,14 +3694,6 @@ resume strictly from the committed flow-progress ledger ${state_rel}/flow_progre
 first phase entry still marked [ ] and SKIP every phase already marked [x]; do NOT restart completed phases. "
   fi
 
-  # Engine binding: written to the registry at launch (launch_run) and re-read
-  # HERE, so a resume — which calls this function unchanged — automatically
-  # re-launches the engine the run started with. An absent field defaults to the
-  # task engine.
-  local engine
-  engine="$(registry_get "$branch" engine)"
-  [ -n "$engine" ] || engine="task"
-
   # Empty when `phases.qa` is off or the engine is docs. A round skips only its
   # QA run: the UI-test plan update needs no browser. `handoff_qa_clause` is a
   # round's after the driver hands off, by when the driver has done that update.
@@ -3653,14 +3713,7 @@ a dev server or a browser. "
     headless_qa_clause="${headless_qa_lead}${headless_qa_scope}"
   fi
 
-  # EVERY HEADLESS RUN TAKES THE RUN DRIVER, in the header.
-  local planning_driver=""
-  if planning_driver_ready "$branch" "$worktree" "$state_rel" "$engine"; then
-    planning_driver=1
-  else
-    log "planning driver off for '$branch': $PLANNING_DRIVER_OFF_REASON"
-  fi
-
+  # Nothing launches `launch_prompt`: the driver runs first on every launch.
   # `handoff_prompt` is the engine session's after the driver hands off.
   # No engine's carries the resume clause, whose answer list may name a pair
   # the driver already archived. The task engine's has no pause clause either;
@@ -3790,7 +3843,7 @@ EOF
   session_flags+=(--add-dir "$worktree" --add-dir "$main_state"
     ${extra_dir_args[@]+"${extra_dir_args[@]}"})
 
-  # With the driver on, the plugin's runtime root is a session root too. Where
+  # When the driver runs, the plugin's runtime root is a session root too. Where
   # the profile already lists it — a job's `init --plugin-root-entries` grants
   # it — every session carries it through extra_dir_args, so a node session
   # does not pass it again (the driver's `--plugin-dir-added`) and it is no second
@@ -3859,6 +3912,14 @@ EOF
   registry_set "$branch" launch_answered_set \
     "$(hr_top_level_answered_pairs "$worktree/$state_rel/clarifications/$branch")"
 
+  if [ "$planning_driver" != "1" ]; then
+    log "nothing is left to do for '$branch': its ledger has no pending entry — launching neither the run driver nor a session"
+    # This subshell classifies at once, while a stall restart's caller still
+    # has the marker up, and classify_run_exit would then leave the record
+    # `running`. The subshell the marker guards against is already dead.
+    registry_set "$branch" stall_killing ""
+  fi
+
   # Spawn ONE detached subshell that runs the agent IN THE FOREGROUND and then
   # classifies the exit from its REAL exit code. The agent must be a CHILD of
   # this subshell — not a sibling of a separate monitor — or that code is
@@ -3881,6 +3942,10 @@ EOF
   # the only way to enumerate them is through a parent that is still alive.
   (
     cd "$worktree" || exit 97
+    if [ "$planning_driver" != "1" ]; then
+      classify_run_exit "$branch" "$worktree" "$log_path" 0
+      exit 0
+    fi
     record_work_event "$branch" "$log_path" start
     # The run log's length before this session writes to it, so the stopped-
     # agents scan after it reads only this session's bytes. `$(( ))` strips the
@@ -3925,13 +3990,9 @@ EOF
     # the header).
     #
     # The pipe itself is engine_pipeline, and its head's last four lines are
-    # session_exec. With the driver on, planning_driver_run replaces this
-    # session: it runs the driver and, on a hand-off, the engine session.
-    if [ "$planning_driver" = "1" ]; then
-      planning_driver_run
-    else
-      engine_pipeline "$launch_prompt"
-    fi
+    # session_exec. planning_driver_run runs the driver and, on a hand-off to a
+    # ledger entry, that engine session.
+    planning_driver_run
     rc=$?
     # Before record_run_analytics, which reads the file this closes.
     record_work_event "$branch" "$log_path" stop
@@ -3989,22 +4050,47 @@ engine_pipeline() {
 
 # planning_driver_ready <branch> <worktree> <state_rel> <engine_kind>
 #
-# 0 when this launch takes the driver's sequence (READY, under EVERY HEADLESS
-# RUN TAKES THE RUN DRIVER in the header), with the derived runtime root in
-# PLANNING_DRIVER_PLUGIN_ROOT; otherwise 1, with the reason in
-# PLANNING_DRIVER_OFF_REASON. Over a finished task ledger with nothing else
-# pending, the driver is ready when unpushed commits change a workflow file
-# (`hr_push_held`) or the run's last driver launch stopped cleanly
-# (`driver_stop_kind`). <engine_kind> is `task`, `user_review` or `docs`;
-# `docs` also needs `phases.docs` `true`, read from the MAIN checkout.
+# READY, under EVERY HEADLESS RUN TAKES THE RUN DRIVER in the header. Returns:
+#
+#   0  the driver can start: the derived runtime root is in
+#      PLANNING_DRIVER_PLUGIN_ROOT
+#   1  it cannot: the reason, ending with its remedy, is in
+#      PLANNING_DRIVER_REFUSAL
+#   2  a `task` run's ledger has nothing left to do, so no driver is needed
+#
+# Over a finished task ledger with nothing else pending, the answer is still
+# not 2 when unpushed commits change a workflow file (`hr_push_held`) or the
+# run's last driver launch stopped cleanly (`driver_stop_kind`). <engine_kind>
+# is `task`, `user_review` or `docs`; `docs` also asks planning_driver_docs_on.
+# <state_rel> may be empty when the main checkout's configuration cannot be
+# read, which is refused before it is used.
 planning_driver_ready() {
   local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" missing_status=0 f ledger phases
-  local plugin_files
-  PLANNING_DRIVER_OFF_REASON=""
+  local plugin_files provision
+  PLANNING_DRIVER_REFUSAL=""
   PLANNING_DRIVER_PLUGIN_ROOT=""
   if ! hr_config_load "$MAIN_REPO"; then
-    PLANNING_DRIVER_OFF_REASON="devscene.config.json could not be read"
+    PLANNING_DRIVER_REFUSAL="'$MAIN_REPO/devscene.config.json' could not be read: repair that file"
     return 1
+  fi
+  # Ahead of the environment and the plugin: a run with nothing to do needs
+  # neither. A round and a docs run are asked nothing of a ledger, because each
+  # launch repeats their driver's checks.
+  ledger="$worktree/$state_rel/flow_progress/${branch}_progress.md"
+  if [ "$engine_kind" = "task" ] && [ -e "$ledger" ]; then
+    if ! phases="$(hr_ledger_phases "$ledger")"; then
+      PLANNING_DRIVER_REFUSAL="'$ledger' is not a readable task or user-review ledger: restore it from the last good commit of the branch '$branch'"
+      return 1
+    fi
+    set -- $phases
+    if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
+      ! planning_driver_review_pending "$ledger" &&
+      ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
+      ! hr_end_of_run_checks_configured "$MAIN_REPO" &&
+      ! hr_push_held "$MAIN_REPO" "$branch" &&
+      [ -z "$(registry_get "$branch" driver_stop_kind)" ]; then
+      return 2
+    fi
   fi
   case "$engine_kind" in
     task)
@@ -4019,60 +4105,69 @@ planning_driver_ready() {
         commands/branch-start-user-review-fix-autonomous.md)
       ;;
     docs)
-      if ! hr_phase_enabled "$MAIN_REPO" docs; then
-        PLANNING_DRIVER_OFF_REASON="phases.docs is not true"
-        return 1
-      fi
+      planning_driver_docs_on "$branch" "$worktree" || return 1
       plugin_files=(.claude-plugin/plugin.json instructions/prompt_injection_screen.md
         instructions/docs_orchestration_instructions_autonomous.md)
       ;;
     *)
-      PLANNING_DRIVER_OFF_REASON="the engine is '$engine_kind', not 'task', 'user_review' or 'docs'"
+      PLANNING_DRIVER_REFUSAL="the engine is '$engine_kind', not 'task', 'user_review' or 'docs': correct the 'engine' of the branch '$branch' in '$REGISTRY'"
       return 1
       ;;
   esac
   missing="$(hr_flow_host_missing "$SCRIPT_DIR" "$HR_FLOW_HOST_DRIVER")" || missing_status=$?
   if [ "$missing_status" -eq 2 ]; then
-    PLANNING_DRIVER_OFF_REASON="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): run npx devscene init --upgrade"
+    PLANNING_DRIVER_REFUSAL="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): run npx devscene init --upgrade"
     return 1
   fi
   if [ "$missing_status" -ne 0 ]; then
-    PLANNING_DRIVER_OFF_REASON="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): run bash $SCRIPT_DIR/flow-host-provision.sh outside the sandbox"
+    # flow-host-provision.sh itself refuses without `uv`.
+    provision="run bash $SCRIPT_DIR/flow-host-provision.sh outside the sandbox"
+    command -v uv >/dev/null 2>&1 || provision="install uv first, then $provision"
+    PLANNING_DRIVER_REFUSAL="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): $provision"
     return 1
   fi
   if ! hr_plugin_runtime_root_var "$MAIN_REPO"; then
-    PLANNING_DRIVER_OFF_REASON="the plugin's runtime root could not be resolved from the agent runner's records"
+    PLANNING_DRIVER_REFUSAL="the plugin's runtime root could not be resolved from the agent runner's records: run claude plugin install $HR_PLUGIN_KEY"
     return 1
   fi
   for f in "${plugin_files[@]}"; do
     if [ ! -r "$HR_PLUGIN_RUNTIME_ROOT/$f" ]; then
-      PLANNING_DRIVER_OFF_REASON="'$HR_PLUGIN_RUNTIME_ROOT/$f' is not readable"
+      PLANNING_DRIVER_REFUSAL="'$HR_PLUGIN_RUNTIME_ROOT/$f' is not readable: run claude plugin update $HR_PLUGIN_KEY"
       return 1
     fi
   done
-  ledger="$worktree/$state_rel/flow_progress/${branch}_progress.md"
-  # A round and a docs run are ready whatever any ledger holds: each launch
-  # repeats the checks.
-  if [ "$engine_kind" != "task" ] || [ ! -e "$ledger" ]; then
-    PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
-    return 0
-  fi
-  if ! phases="$(hr_ledger_phases "$ledger")"; then
-    PLANNING_DRIVER_OFF_REASON="'$state_rel/flow_progress/${branch}_progress.md' is not a readable task or user-review ledger"
-    return 1
-  fi
-  set -- $phases
-  if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
-    ! planning_driver_review_pending "$ledger" &&
-    ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
-    ! hr_end_of_run_checks_configured "$MAIN_REPO" &&
-    ! hr_push_held "$MAIN_REPO" "$branch" &&
-    [ -z "$(registry_get "$branch" driver_stop_kind)" ]; then
-    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
-    return 1
-  fi
   PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
   return 0
+}
+
+# planning_driver_docs_on <branch> <worktree>
+#
+# 0 when `phases.docs` is `true` in the main checkout's devscene.config.json and
+# in the run copy's, which is the one the driver reads; otherwise 1, with
+# PLANNING_DRIVER_REFUSAL naming each file to change. In a job the two are one
+# file, named once. The copy is read in a subshell: `hr_config_load` keeps one
+# root per process, and the rest of the pass needs the main checkout's.
+planning_driver_docs_on() {
+  local branch="$1" worktree="$2" main_off="" copy_status=0
+  local main_file="$MAIN_REPO/devscene.config.json" copy_file="$worktree/devscene.config.json"
+  hr_phase_enabled "$MAIN_REPO" docs || main_off=1
+  if [ "$worktree" = "$MAIN_REPO" ]; then
+    [ -n "$main_off" ] || return 0
+    PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$main_file': set it to true there, then commit the change and push it to the run's branch '$branch'"
+    return 1
+  fi
+  (
+    hr_config_load "$worktree" || exit 2
+    hr_phase_enabled "$worktree" docs || exit 1
+  ) || copy_status=$?
+  case "$main_off:$copy_status" in
+    :0) return 0 ;;
+    *:2) PLANNING_DRIVER_REFUSAL="'$copy_file' could not be read: repair that file and commit the change on the run's branch '$branch'" ;;
+    1:0) PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$main_file': set it to true there" ;;
+    :*) PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$copy_file': set it to true there and commit the change on the run's branch '$branch'" ;;
+    *) PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$main_file' or in '$copy_file': set it to true in both, and commit the second change on the run's branch '$branch'" ;;
+  esac
+  return 1
 }
 
 # planning_driver_review_pending <ledger>
@@ -4446,7 +4541,7 @@ launch_run() {
   registry_set "$branch" stall_restarts 0
   registry_set "$branch" stall_warned ""
   registry_set "$branch" stall_killing ""
-  registry_set "$branch" push_refusing "" push_refused ""
+  registry_set "$branch" push_refusing "" push_refused "" launch_refused ""
   registry_set "$branch" paused_by "" usage_resume_at "" pause_reason "" pause_note_stale ""
   registry_set "$branch" resume_kind ""
   registry_set "$branch" park_loop_cycles 0
@@ -7143,7 +7238,7 @@ run_job() {
   registry_set "$branch" stall_restarts 0
   registry_set "$branch" stall_warned ""
   registry_set "$branch" stall_killing ""
-  registry_set "$branch" push_refusing "" push_refused ""
+  registry_set "$branch" push_refusing "" push_refused "" launch_refused ""
   registry_set "$branch" paused_by "" usage_resume_at ""
   registry_set "$branch" resume_kind ""
   registry_set "$branch" park_loop_cycles 0

@@ -40,3 +40,11 @@
 - `grep -n 'planning driver off' cli/templates/scripts/autonomous-watcher.sh` has no hits.
 - After a refused park resume, the answered pair is still at the top level of the clarification directory and `resumed_for_index` still names it.
 - The kill switch, the cap, the usage hold and the machine lane are still asked before `spawn_engine`, and no code of the stall watchdog or the usage gate changed.
+
+**Deviations from plan:**
+
+- `run_state_dir` already fails when the main checkout's `devscene.config.json` cannot be read, so asking for readiness after it could never report that cause. `spawn_engine` now lets that one failure through to `planning_driver_ready`, which refuses on the configuration first. `launch_run`, `resume_parked_run` and `resume_paused_run` still run `run_state_dir` themselves before `spawn_engine`, so in a whole pass an unreadable main configuration keeps their existing outcome: the record is left as it was. The suite covers this cause by calling `spawn_engine` directly.
+- `spawn_engine` clears `stall_killing` before it launches the subshell of a run with nothing left to do. The subshell classifies at once, and `check_stalled_runs` lowers the marker only after the spawn, so the record would otherwise stay `running` with a dead pid and be healed to `failed`. No code of the watchdog changed.
+- The header's REPRO list gained one paragraph ahead of `a launch`: every entry that launches now needs a driver that starts.
+- The conditions that decide "nothing pending" are kept exactly, and they are wider than "finished". With `E` the one open entry, or with a finished user-review ledger under a `task` run, the launch answers `2` and `classify_run_exit` records `paused` / `unfinished`, where an engine session used to run. Each resume repeats that.
+- **Evidence downgrade:** the single-file run of `watcher-planning-driver.test.mjs` passed the tool's 600 s limit and was moved to the background, so it is not reported as a pass. The output it had returned by then held no `not ok` line. The suite runs again in the Run gates phase.
