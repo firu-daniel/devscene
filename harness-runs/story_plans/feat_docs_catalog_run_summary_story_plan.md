@@ -46,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_run_summar
 16. [x] **Task 16** — Bring the docs command and the flow document in line _(layer: plugin)_ _(points: 8)_
 17. [x] **Task 17** — Show the docs catalog section in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
 18. [x] **Task 18** — Document the section in the watcher document _(layer: general)_ _(points: 15)_
-19. [ ] **Task 19** — Document the section's comments and status view for GitHub runs _(layer: general)_ _(points: 10)_
+19. [x] **Task 19** — Document the section's comments and status view for GitHub runs _(layer: general)_ _(points: 10)_
 20. [ ] **Task 20** — Record the decision and update the maintainer documents _(layer: general)_ _(points: 15)_
 21. [ ] **Task 21** — Update the configuration reference and the schema _(layer: general)_ _(points: 8)_
 
