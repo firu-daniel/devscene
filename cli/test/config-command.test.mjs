@@ -19,8 +19,8 @@
  * 2. **The unknown-key case uses a plausible typo of a real key**, because that is the case the
  *    refusal exists for: an adopter mistyping `commands.test` gets an error rather than a new setting
  *    that is silently ignored and never read by anything.
- * 3. **Nothing here asserts against a key table.** The command has none — every refusal comes from
- *    the structural check run over the result of the edit — so these tests exercise the same route an
+ * 3. **Nothing here asserts against a key table.** The command has none — every refused edit here is
+ *    refused by the structural check run over its result — so these tests exercise the same route an
  *    adopter's own mistake takes rather than a list that would have to be kept in step with it.
  *
  * **`execution.target` takes exactly `local` or `github-actions`, `execution.progressComments` and

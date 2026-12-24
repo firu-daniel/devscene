@@ -26,3 +26,5 @@ It returns the removed setting that writing `value` at the key path `segments` w
 
 - `npm test --workspace cli -- test/config-set-removed-setting.test.mjs` passes.
 - `git grep -n "scriptDrivenPlanning" -- cli/src/commands` prints nothing.
+
+**Deviations from plan:** `cli/test/config-command.test.mjs`, not among the targets, had a header comment saying every refusal of the command comes from the structural check. This task made that false, so the comment now speaks of that suite's own refused edits. No case changed.
