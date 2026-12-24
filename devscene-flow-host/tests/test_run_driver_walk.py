@@ -13,10 +13,10 @@ narrates the lines the retired `PlanningHooks` narrated, its skips included, und
 byte for byte as the planning driver did. The setup row commits `ledger` and then
 `ledger-flip --entry P0`, neither carrying `--push`, before the planning row's first
 `push-branch.sh --hold-workflows`. A first drive records and commits the graph hash before the
-setup row, and the driver's own lines — the record, the resolved row, the hand-off of the next open
-entry — are the only `[run-drive] ` lines. A held session's `Launch` is paired with its usage
-record, so the log carries no `no usage record for <node> (total-run timeout)` line. A hand-off
-logs the `tasks_count` the writer's return object carries. This is the rule the retired
+setup row, and the driver's own lines — the record, each resolved row, the hand-off — are the only
+`[run-drive] ` lines. A held session's `Launch` is paired with its usage record,
+so the log carries no `no usage record for <node> (total-run timeout)` line. A hand-off logs
+the `tasks_count` the writer's return object carries. This is the rule the retired
 `cli/test/planning-driver-walk.test.mjs` held for `pd_drive`, re-said against the Python driver.
 
 Each case runs `main --engine task` end to end over `cli/templates/scripts/flows` and a plugin
@@ -32,16 +32,13 @@ carries the setup, planning, implementation, parity-review, architecture-review,
 skeptic-review, Run gates, docs-survey, branch-statistics, improvement-observations,
 clarification-digest and run-complete graphs' `- graph-hash:` line
 (`drive_scripts.py` → `run_digest`); the repository is on the run branch and carries the task
-prompt, so the setup row passes. The ledger's `A` is `[x]`, its `A1.5g`, `A1.5f` and
-`Dd` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries and `G` `[x]`,
-each of the three ticked reviews has a clean index in the seed commit
+prompt, so the setup row passes. The ledger's `A` is `[x]`, its `A1.5g`, `A1.5f`, `E` and
+`Dd` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries, `G`, `Ds`, `Do`,
+`Dc` and `D` `[x]`, each of the three ticked reviews has a clean index in the seed commit
 (`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper
 writes a finished story index on its `task-plan` call (`drive_scripts.py` →
-`finished_index_on_task_plan`), so after planning the implementation, both
-review rows, the branch-review row, the skeptic-review row, the Run gates row
-(`[gates-drive] `) and the docs-survey row are resolved and a converging walk hands off
-`E`, which precedes the statistics row's open `Ds`, the observations row's open `Do` and the
-clarification-digest row's open `Dc`. Every
+`finished_index_on_task_plan`), so every row after planning is resolved and a converging walk hands
+off `done`. Every
 expected literal — a wrapper call, a prompt's first line, a `held:`
 section, a log line — is written here, never read from the graph or the code under test.
 
@@ -117,7 +114,7 @@ _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "devscene/task_prompts/feat_x_task_prompt.md"
 _STORY_INDEX: Final = "devscene/story_plans/feat_x_story_plan.md"
-_HANDED_OFF: Final = "consumed:\nnext: E\n"
+_HANDED_OFF: Final = "consumed:\nnext: done\n"
 _QUESTION: Final = "devscene/clarifications/feat_x/question_1.md"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -126,7 +123,7 @@ _LEDGER_TEMPLATE: Final = (
     "Source: devscene/task_prompts/feat_x_task_prompt.md → `### Run mode`\n"
     "- skipped: none\n"
     "- phases: parity=true, qa={qa}, docs=false\n"
-    "- remote-skipped: none\n"
+    "- remote-skipped: {remote_skipped}\n"
     "{hash_line}"
     "\n"
     "## Planning\n"
@@ -148,17 +145,17 @@ _LEDGER_TEMPLATE: Final = (
     "- [x] C2g.    Skeptic review resolved\n"
     "- [x] C2m.    Skeptic meta-review PASS\n"
     "- [x] C2f.    Skeptic findings fixed\n"
-    "- [ ] E.      QA passed\n"
+    "- [-] E.      QA passed\n"
     "- [x] G.      Run gates passed\n"
     "- [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the "
     "cause logged)\n"
-    "- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
+    "- [x] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
     "cause logged)\n"
-    "- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or "
+    "- [x] Do.     Improvement observations resolved (committed & pushed, none to write, or "
     "failed with the cause logged)\n"
-    "- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
+    "- [x] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
     "failed with the cause logged)\n"
-    "- [ ] D.      Run complete (completion check passed; the Done summary follows)\n"
+    "- [x] D.      Run complete (completion check passed; the Done summary follows)\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -197,7 +194,10 @@ def _git(repo: Path, *args: str) -> None:
 def _ledger_text(*, qa: bool, recorded: bool) -> str:
     hash_line = f"- graph-hash: {run_digest(_FLOWS, _RUN_FLOWS)}\n" if recorded else ""
     return _LEDGER_TEMPLATE.format(
-        qa="true" if qa else "false", hash_line=hash_line, p2=" " if qa else "-"
+        qa="true" if qa else "false",
+        remote_skipped="qa" if qa else "none",
+        hash_line=hash_line,
+        p2=" " if qa else "-",
     )
 
 
@@ -459,7 +459,11 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         "[run-drive] phase task_skeptic_review: resolved",
         "[run-drive] phase task_run_gates: resolved",
         "[run-drive] phase task_docs_survey: resolved",
-        "[run-drive] hand-off: next E",
+        "[run-drive] phase task_branch_statistics: resolved",
+        "[run-drive] phase task_improvement_observations: resolved",
+        "[run-drive] phase task_clarification_digest: resolved",
+        "[run-drive] phase task_run_complete: resolved",
+        "[run-drive] hand-off: next done",
     ], _show(drive)
 
 

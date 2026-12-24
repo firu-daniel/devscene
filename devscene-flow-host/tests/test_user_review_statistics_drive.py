@@ -5,9 +5,9 @@ whatever the writer does.
 
 - With `R5d` `[-]`, one drive passes the gates, dispatches `statistics-plan-writer` once and
   commits the statistics with `R5s` ticked from a call carrying `--push`. With `R5d` open the docs
-  row hands off at `R5d`, because the planted configuration has `phases.docs` off: it logs that
-  cause and starts no `docs-writer`, and no statistics writer runs. Once `R5d` is ticked, the next
-  drive writes and commits the statistics.
+  row parks first, because the planted configuration has `phases.docs` off: it logs that cause and
+  starts no `docs-writer`, and no statistics writer runs. Once the park is answered, the next drive
+  marks `R5d` `[-]`, then writes and commits the statistics.
 - A writer that returns `not_written`, fails its schema on every attempt, or leaves the file as
   `HEAD` holds it, and a refused statistics commit, each leave their cause in the log, no commit of
   the statistics, `R5s` ticked in a commit of its own and no question.
@@ -23,8 +23,7 @@ from the output of the code under test.
 Deliberately not covered:
 - A real launcher round: the launcher is `fake_launcher.py`'s.
 - A real model session: what the writer puts in the file is its own contract's.
-- The engine session's own tick of `R5d`: it is instruction prose, so it is planted here as a
-  commit.
+- The docs park's text and its answer with the phase on: `tests/test_user_review_docs_drive.py`.
 - Stops, pauses, kills and resumes: `tests/test_user_review_statistics_interruptions.py`.
 """
 
@@ -45,7 +44,8 @@ from review_statistics_drive_run import (
 from round_fixtures import git
 
 _NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
-_NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
+_CONSUMED_DONE: Final = (0, "consumed: 1\nnext: done\n", "")
+_PARKED: Final = (3, "stopped: park\n", "")
 _UPDATE: Final = "chore: Update branch statistics for feat_x"
 _R5S_TICK: Final = "chore: Flow progress R5s for feat_x"
 _RG_TICK: Final = "chore: Flow progress RG for feat_x"
@@ -60,9 +60,10 @@ _PROMPT: Final = (
 _UPDATED: Final = "# Branch statistics\n\nstatus: post-user-review\n"
 _HEARTBEAT: Final = "[roundstats-drive] [D · statistics · iter 0] → statistics-plan-writer"
 _DOCS_PREFIX: Final = "[rounddocs-drive] "
-_DOCS_OFF: Final = (
-    "[rounddocs-drive] D: no docs survey: phases.docs is off; the docs entry stays open"
-)
+_DOCS_PARKED: Final = [
+    "[rounddocs-drive] D: no docs survey: phases.docs is off",
+    "[rounddocs-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/",
+]
 _NOT_COMMITTED: Final = "[roundstats-drive] D: the branch statistics were not committed: "
 _SCHEMA_LINE: Final = (
     "[roundstats-drive] D: the statistics writer failed: the return fails its schema: (root): "
@@ -120,15 +121,15 @@ def test_with_r5d_skipped_one_drive_passes_the_gates_and_commits_the_statistics_
     assert run.questions() == []
 
 
-def test_with_r5d_open_the_drive_hands_off_there_and_commits_the_statistics_once_it_is_ticked(
+def test_with_r5d_open_the_docs_park_comes_first_and_its_answer_lets_the_statistics_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewStatisticsRun(tmp_path, monkeypatch, docs_mark=" ")
 
     first = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert first.drive.answer == _NEXT_R5D
-    assert [line for line in first.log if line.startswith(_DOCS_PREFIX)] == [_DOCS_OFF]
+    assert first.drive.answer == _PARKED
+    assert [line for line in first.log if line.startswith(_DOCS_PREFIX)] == _DOCS_PARKED
     assert first.drive.prompts("docs-writer") == []
     assert _writer_sessions(first) == []
     assert _statistics_calls(first) == []
@@ -136,19 +137,23 @@ def test_with_r5d_open_the_drive_hands_off_there_and_commits_the_statistics_once
     assert _RG_TICK in first.drive.subjects()
     assert _step_lines(first) == []
     assert git(run.copy, "show", f"HEAD:{STATISTICS}") == TASK_STATISTICS
+    assert run.questions() == ["question_1.md"]
+    assert "Raised by: user_review_docs_survey switched_off " in run.question(1)
 
-    run.tick("R5d")
+    run.answer(1, "Without them.\n")
     second = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert second.drive.answer == _NEXT_DONE
+    assert second.drive.answer == _CONSUMED_DONE
+    assert second.drive.prompts("docs-writer") == []
     assert second.drive.launches == ()
     assert _writer_sessions(second) == [_PROMPT]
     update = _only(second, _UPDATE)
     assert update.files == (STATISTICS, LEDGER)
     assert run.marks(update.sha)["R5s"] == "x"
+    assert run.marks(f"{update.sha}^")["R5d"] == "-"
     assert _statistics_calls(second) == [_UPDATE_CALL]
     assert git(run.copy, "show", f"HEAD:{STATISTICS}") == _UPDATED
-    assert run.questions() == []
+    assert run.questions() == ["question_1.md"]
 
 
 # --- The failing writer -------------------------------------------------------------------------

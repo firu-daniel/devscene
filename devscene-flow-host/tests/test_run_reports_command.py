@@ -37,7 +37,7 @@ _BRANCH: Final = "feat_x"
 _STATE: Final = "harness-runs"
 _RECORD: Final = "harness-runs/run_summaries/feat_x_reports.json"
 _TEMPLATE_SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _STALE_RULE: Final = "stale-rule: .claude/context/cli.md names a retired script"
 _UNDESCRIBED: Final = "undescribed-layer: graphscene/ has no conventions document"
 _CODE_INDEX: Final = "harness-runs/code_reviews/feat_x_code_review.md"
@@ -149,12 +149,12 @@ def test_report_adds_a_reviewers_entries_beside_a_drives(
         monkeypatch,
         {"branch-reviewer": [_branch_review([_STALE_RULE])]},
         planned=True,
-        qa_open=True,
+        closed=True,
         commits_run_reports=True,
     )
     run.land_clean_reviews()
     run.reopen("Bg", "Bm", "C")
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     monkeypatch.setenv("DEVSCENE_MAIN_REPO", str(run.main))
     assert _reports(run.worktree) == {
         "reports": {"branch-reviewer": {"returns": 1, "corpus_staleness": [_STALE_RULE]}}

@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive
 takes a round to its committed fix plan, ticks `R3` in a commit of its own since the plan lists no
-fix, and hands the round off at `RG`, or parks with a question that says what is needed.
+fix, and reaches the round's Run gates, or parks with a question that says what is needed.
 
 - The passing round's commit ticks `R1` and the fix plan's ticks `R2`, carrying the review file
   when git did not track it yet. Every review round is committed, a failed one before the writer
@@ -35,6 +35,7 @@ from fix_plan_drive_run import (
     LEDGER,
     PAIRS,
     PARITY,
+    PARKED_AT_GATES,
     REVIEW,
     WRITER,
     Drive,
@@ -58,7 +59,6 @@ _ROUND_COMMIT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_COMMIT: Final = "chore: Add user-review fix plan for feat_x"
 _FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
 
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _WRITE: Final = (
     "Write the user-review fix plan. Branch: feat_x. "
@@ -129,7 +129,7 @@ def _planning_commits(drive: Drive) -> list[tuple[str, list[str]]]:
 
 
 @pytest.mark.parametrize("tracked", [False, True], ids=["untracked-review", "tracked-review"])
-def test_a_first_pass_commits_the_plan_then_the_fixes_tick_and_hands_off_rg(
+def test_a_first_pass_commits_the_plan_then_the_fixes_tick_and_parks_at_run_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tracked: bool
 ) -> None:
     run = FixPlanRun(tmp_path, monkeypatch)
@@ -138,7 +138,7 @@ def test_a_first_pass_commits_the_plan_then_the_fixes_tick_and_hands_off_rg(
 
     drive = run.drive()
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert [commit.subject for commit in drive.commits] == [
         _LEDGER_COMMIT,
         # The screened review's record, then the entry's tick.
@@ -188,7 +188,7 @@ def test_one_failed_review_sends_the_writer_both_files_parity_first(
         parity=[_FAIL] if failing == "parity" else [],
     )
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [WRITER, ARCHITECTURE, PARITY, WRITER, ARCHITECTURE, PARITY]
     files = f"{run.copy}/{_PARITY_FILE.format(k=0)}, {run.copy}/{_ARCH_FILE.format(k=0)}"
     assert drive.prompts(WRITER) == [_WRITE, _REVISE.format(files=files, k=1)]
@@ -211,7 +211,7 @@ def test_a_failed_round_is_committed_before_the_writer_and_the_third_is_convergi
 
     drive = run.drive(writer=[{}, *revisions], architecture=[_FAIL, _FAIL])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert _planning_commits(drive) == [
         (_DRAFT_COMMIT.format(k=0), [_INDEX, _FINDING]),
         (_ROUND_COMMIT.format(k=0), [_ARCH_FILE.format(k=0), _PARITY_FILE.format(k=0)]),
@@ -253,7 +253,7 @@ def test_a_review_with_no_valid_finding_gets_a_reviewed_and_committed_plan(
 
     drive = run.drive(writer=[empty])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [WRITER, ARCHITECTURE]
     assert _planning_commits(drive) == [
         (_DRAFT_COMMIT.format(k=0), [_INDEX]),
@@ -271,7 +271,7 @@ def test_a_second_user_review_round_leaves_the_first_rounds_files_unchanged(
         "state/architecture_user_review_reviews",
         "state/plan_revisions",
     )
-    assert run.drive(architecture=[_FAIL]).answer == _HANDED_OFF
+    assert run.drive(architecture=[_FAIL]).answer == PARKED_AT_GATES
     first = run.files(*folders)
     assert sorted(first) == [
         _ARCH_FILE.format(k=0),
@@ -285,7 +285,7 @@ def test_a_second_user_review_round_leaves_the_first_rounds_files_unchanged(
 
     drive = run.drive(architecture=[_FAIL])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.prompts(WRITER)[0] == (
         "Write the user-review fix plan. Branch: feat_x. "
         "User review: state/user_reviews/feat_x_review_2.md. "
@@ -337,7 +337,7 @@ def test_questions_before_any_plan_park_after_the_lessons_and_the_answer_starts_
     run.answer(1, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_WRITE + _pair_text(run, 1)]
     assert _planning_commits(resumed)[0] == (
@@ -360,7 +360,7 @@ def test_questions_during_a_revision_are_answered_by_a_revision_that_is_reviewed
     run.answer(1, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_ANSWERED.format(k=1) + _pair_text(run, 1)]
     assert resumed.prompts(ARCHITECTURE) == [_arch_prompt(1, "full")]
@@ -463,7 +463,7 @@ def test_a_phase_a_answer_is_in_no_prompt_and_left_in_place(
 
     drive = run.drive(architecture=[_FAIL])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == (3, "stopped: park\nheld: 1\n", "")
     assert len(drive.sessions) == 6
     assert [each for each in drive.sessions if "UNTRUSTED DATA" in each.prompt] == []
     assert [each for each in drive.sessions if "The Phase A answer" in each.prompt] == []
@@ -485,7 +485,7 @@ def test_a_phase_a_answer_is_held_at_a_park_and_not_sent_with_the_parks_own(
     run.answer(2, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 2\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 2\nheld: 1\n", "")
     assert resumed.prompts(WRITER) == [_WRITE + _pair_text(run, 2)]
     assert resumed.prompts(ARCHITECTURE) == [_arch_prompt(0, "full")]
     files = run.files(PAIRS)

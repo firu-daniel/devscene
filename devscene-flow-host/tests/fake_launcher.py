@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: it stands in for the main checkout's
-`launch-sandboxed-gates.sh`, played one scripted step per invocation, and writes a gate lane's
-`.running` and `.verdict` exactly as `run-test-suite.sh`'s worker does — `.running` holding the
-writer's PID, `.verdict` renamed into place whole from `.verdict.tmp`, then `.running` removed.
+`launch-sandboxed-gates.sh`, and for the run copy's `run-test-suite.sh` run form, which the driver
+starts itself on `in-session`, each played one scripted step per invocation, and writes a gate
+lane's `.running` and `.verdict` exactly as `run-test-suite.sh`'s worker does — `.running` holding
+the writer's PID, `.verdict` renamed into place whole from `.verdict.tmp`, then `.running` removed.
 
 `plant_launcher` writes the main checkout's `devscene.config.json` and an executable
 `<scriptsDir>/launch-sandboxed-gates.sh` that runs this file under `sys.executable -I`, so
@@ -9,14 +10,20 @@ a received `PYTHONHOME` or `PYTHONPATH` is recorded rather than breaking the fak
 invocation appends its argument vector, space-joined, as one line of the record file
 `plant_launcher` returns, writes the environment it received, as one JSON object, to `environ.json`
 beside that file, and plays the next step. `received_environ` returns the last invocation's, given
-the record file. The steps:
+the record file. `plant_suite` does the same for `<worktree>/<SCRIPTS_DIR>/run-test-suite.sh`, with
+a record, environment and steps of its own, and writes no configuration. The steps:
 - `pending(line, after)`: `.running` now and `pending` with exit 3; with a `line`, `.verdict`
   holding it after `after` of `POLL_SLICE_SECONDS` slices — at once when `after` is 0, else from a
   detached writer. The fake cannot see the driver's reads, so a poll here is one slice.
 - `pending_dead()`: `pending` with exit 3 and no `.running`.
-- `in_session()`: `in-session` with exit 4.
-- `refuse(reason)`: nothing on stdout, `launch-sandboxed-gates.sh: <reason>` on stderr, exit 2.
+- `in_session()`, the launcher's: `in-session` with exit 4.
+- `reused()`, the suite's: the line of the `.verdict` already in the lane, left as it is, with exit
+  0 for `pass` and 1 for any other.
+- `refuse(reason)`: nothing on stdout, `<script name>: <reason>` on stderr, exit 2.
 With no step left it refuses with `NO_STEP_REASON`.
+
+`finish_once_joined` ends a live round only after the driver has read it as live, so a case can show
+a round joined without racing its verdict.
 """
 
 import json
@@ -27,16 +34,19 @@ import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Final, Literal
+from typing import TYPE_CHECKING, Final, Literal
 
-from devscene_flow_host.records.gate_lane import gate_lane_dir
+from devscene_flow_host.records.gate_lane import GateLane, gate_lane_dir, read_gate_lane
+
+if TYPE_CHECKING:
+    import pytest
 
 SCRIPTS_DIR: Final = "scripts"
 POLL_SLICE_SECONDS: Final = 0.05
 NO_STEP_REASON: Final = "fake_launcher: no step left"
 _DELIVER: Final = "--deliver"
 
-StepKind = Literal["pending", "pending_dead", "in_session", "refuse"]
+StepKind = Literal["pending", "pending_dead", "in_session", "reused", "refuse"]
 
 
 @dataclass(frozen=True)
@@ -59,6 +69,10 @@ def in_session() -> LauncherStep:
     return LauncherStep(kind="in_session")
 
 
+def reused() -> LauncherStep:
+    return LauncherStep(kind="reused")
+
+
 def refuse(reason: str) -> LauncherStep:
     return LauncherStep(kind="refuse", reason=reason)
 
@@ -75,17 +89,41 @@ def plant_launcher(
         json.dumps({"defaultBranch": "main", "stateDir": state_dir, "scriptsDir": SCRIPTS_DIR}),
         encoding="utf-8",
     )
-    scripts = main_repo / SCRIPTS_DIR
-    scripts.mkdir(parents=True, exist_ok=True)
-    play = scripts / ".fake_launcher"
-    play.mkdir(exist_ok=True)
+    lane = gate_lane_dir(worktree, state_dir, branch)
+    return _plant(launcher_of(main_repo), ".fake_launcher", lane, script)
+
+
+def plant_suite(
+    worktree: Path, state_dir: str, branch: str, script: Sequence[LauncherStep]
+) -> Path:
+    lane = gate_lane_dir(worktree, state_dir, branch)
+    return _plant(suite_of(worktree), ".fake_suite", lane, script)
+
+
+def finish_once_joined(monkeypatch: "pytest.MonkeyPatch", line: str) -> None:
+    """Writes verdict `line` right after each `pending` read the driver makes of a lane."""
+
+    def read(repo_root: Path, state_dir: str, branch: str, label: str, *, now: float) -> GateLane:
+        lane = read_gate_lane(repo_root, state_dir, branch, label, now=now)
+        if lane.kind == "pending":
+            verdict = gate_lane_dir(repo_root, state_dir, branch) / f"{label}.verdict"
+            _write_whole(verdict, f"{line}\n")
+        return lane
+
+    monkeypatch.setattr("devscene_flow_host.host.gate_round.read_gate_lane", read)
+
+
+def _plant(path: Path, play_directory: str, lane: Path, script: Sequence[LauncherStep]) -> Path:
+    play = path.parent / play_directory
+    play.mkdir(parents=True, exist_ok=True)
     record = play / "argv.log"
     record.write_text("", encoding="utf-8")
     spec = play / "spec.json"
     spec.write_text(
         json.dumps(
             {
-                "lane": str(gate_lane_dir(worktree, state_dir, branch)),
+                "name": path.name,
+                "lane": str(lane),
                 "record": str(record),
                 "counter": str(play / "next"),
                 "steps": [asdict(step) for step in script],
@@ -93,14 +131,13 @@ def plant_launcher(
         ),
         encoding="utf-8",
     )
-    launcher = launcher_of(main_repo)
-    launcher.write_text(
+    path.write_text(
         "#!/usr/bin/env bash\n"
         f"exec {_quote(sys.executable)} -I {_quote(str(Path(__file__).resolve()))} "
         f'{_quote(str(spec))} "$@"\n',
         encoding="utf-8",
     )
-    launcher.chmod(0o755)
+    path.chmod(0o755)
     return record
 
 
@@ -116,6 +153,10 @@ def _environ_file(record: Path) -> Path:
 
 def launcher_of(main_repo: Path) -> Path:
     return main_repo / SCRIPTS_DIR / "launch-sandboxed-gates.sh"
+
+
+def suite_of(worktree: Path) -> Path:
+    return worktree / SCRIPTS_DIR / "run-test-suite.sh"
 
 
 def _quote(text: str) -> str:
@@ -149,7 +190,7 @@ def _play(spec: dict[str, object], arguments: list[str]) -> int:
     steps = spec["steps"]
     assert isinstance(steps, list)
     if index >= len(steps):
-        print(f"launch-sandboxed-gates.sh: {NO_STEP_REASON}", file=sys.stderr)
+        print(f"{spec['name']}: {NO_STEP_REASON}", file=sys.stderr)
         return 2
     step: dict[str, object] = steps[index]
     kind = step["kind"]
@@ -183,7 +224,11 @@ def _play(spec: dict[str, object], arguments: list[str]) -> int:
     if kind == "in_session":
         print("in-session")
         return 4
-    print(f"launch-sandboxed-gates.sh: {step['reason']}", file=sys.stderr)
+    if kind == "reused":
+        kept = verdict.read_text(encoding="utf-8").rstrip("\n")
+        print(kept)
+        return 0 if kept == "pass" else 1
+    print(f"{spec['name']}: {step['reason']}", file=sys.stderr)
     return 2
 
 

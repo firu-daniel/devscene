@@ -1,10 +1,10 @@
 """The rule this file exists to enforce: the shipped `task_run_gates` graph, driven through
 `host/run_gates_run.py` → `run_gates_row` over a planted repository, takes every route
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` and
-`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; an in-session answer hands
-off at `G`, the one route that does; a complete round 1 launches round 2; a refusal parks until
-answered; PAUSE tries to end the round and a resumed drive launches it again; STOP tries to end the
-round and halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
+`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; a complete round 1
+launches round 2; a refusal parks until answered, and never reaches the run copy's own suite;
+PAUSE tries to end the round and a resumed drive launches it again; STOP tries to end the round and
+halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
 review the test fix plan` through `### G.3 Commit the test fix plan`, run by the driver: a `fail`
 below the cap writes, gates, commits and pushes the plan; a gate `FAIL` revises against its
 findings file; a gate `PASS`, with no finding or with none above Should Fix, commits its saved
@@ -24,8 +24,13 @@ by STOP or PAUSE after a finding's commit resumes at the next open finding; a fi
 parks once, naming the finding with its round, and its answer reaches that finding alone. A finding
 whose commit twice finds no work file parks the same way, and its answer reaches its next
 implementer. A `fail` at the round cap writes no plan and parks, naming the logs that exist; once
-answered, the round is launched again, and parks again on a `fail` or ticks `G` on a pass. The
-other suites test the parts; this one shows them composed.
+answered, the round is launched again, and parks again on a `fail` or ticks `G` on a pass.
+
+With every launch answering `in-session`, the run copy's own suite, planted through `plant_suite`,
+runs each round to the same ends: fail, plan, fix, next round and pass in one drive; the round-cap
+park; a park on the suite's refusal, whose answer starts the round again; and, after a STOP during
+the round, a live round joined or a finished one's verdict taken, neither started again. The other
+suites test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
 real `plugin/` core, both read only. The worktree is a `git init` repository under `tmp_path` with
@@ -113,7 +118,9 @@ _SUBJECT: Final = "chore: Flow progress G for feat_x"
 _FAIL: Final = "fail harness-runs/test_run_logs/feat_x/task_round_1.log"
 _FAIL_2: Final = "fail harness-runs/test_run_logs/feat_x/task_round_2.log"
 _FAIL_5: Final = "fail harness-runs/test_run_logs/feat_x/task_round_5.log"
-_HAND_OFF: Final = "G: the engine session runs Phase G from here"
+_UNSANDBOXED: Final = (
+    "G: the main checkout's profile has the sandbox off; the driver runs {label} unsandboxed"
+)
 _PARKED: Final = "PARKED: feat_x — 1 question(s) at harness-runs/clarifications/feat_x/"
 _TITLE_1: Final = "# Phase G round 1: nothing on the test fix plan is the branch's to fix"
 _REVIEWS_1: Final = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/"
@@ -378,7 +385,7 @@ def _plant_index(worktree: Path, text: str, index: str = _INDEX_1) -> None:
 def test_no_index_and_a_pass_commits_g_ticked_then_pushes(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _committed_ledger(worktree) == _TICKED
     assert _calls(main) == [
         f"commit --repo {worktree} --artifact ledger-flip --entry G",
@@ -411,7 +418,7 @@ def test_a_fail_is_planned_fixed_one_commit_per_finding_and_regated_in_one_drive
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_2"]
     assert _calls(main) == [
         f"commit --repo {worktree} {_PLAN_COMMIT}",
@@ -484,7 +491,7 @@ def test_a_gate_fail_revises_against_its_findings_file_and_regates_at_the_next_i
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     writer = _prompts(tmp_path, "test-fix-plan-writer")
     assert writer[1] == (
         f"Revise the test fix plan at {_INDEX_1} per architecture findings: "
@@ -536,7 +543,7 @@ def test_a_gate_pass_commits_its_saved_review_with_the_plan_and_the_findings_are
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert [call["agent"] for call in _agent_calls(tmp_path)] == [
         "test-fix-plan-writer",
         "architecture-reviewer",
@@ -571,7 +578,7 @@ def test_a_not_fixable_plan_is_committed_pushed_then_parked_and_stays_parked(
     main, worktree, _ = _not_fixable_park(tmp_path)
     command = _agents(tmp_path, {"test-fix-plan-writer": [_returned(0, _NOT_FIXABLE)]})
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _calls(main) == [
         f"commit --repo {worktree} {_PLAN_COMMIT}",
         f"push --hold-workflows {worktree}",
@@ -600,7 +607,7 @@ def test_a_not_fixable_plan_is_committed_pushed_then_parked_and_stays_parked(
     assert lines[-2:] == [_PLAN_COMMITTED, _PARKED]
 
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == ["PARKED: feat_x — the park at unfixable_push is still unanswered; no node ran"]
     assert len(_agent_calls(tmp_path)) == 1
     assert len(_calls(main)) == 2
@@ -623,7 +630,7 @@ def test_an_answered_not_fixable_park_is_written_in_answer_mode_then_round_two_r
     _write(worktree / _ANSWER_1, "The runner image was fixed.\n")
 
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     writer = _prompts(tmp_path, "test-fix-plan-writer")
     assert len(writer) == 2
     assert writer[1].endswith(f" Park answer: {_QUESTION_1} + {_ANSWER_1}.")
@@ -673,12 +680,12 @@ def test_an_answer_mode_plan_without_the_consumed_line_parks_again_on_round_one(
         },
     )
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _questions(worktree) == ["question_1.md"]
     _write(worktree / _ANSWER_1, "The runner image was fixed.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert outcome == RunGatesOutcome("park", (1,))
     assert len(_prompts(tmp_path, "test-fix-plan-writer")) == 2
     assert _argv(record) == [f"{worktree} task_round_1"]
     assert git(worktree, "show", f"HEAD:{_INDEX_1}") == unmarked
@@ -694,7 +701,7 @@ def test_an_answer_mode_plan_without_the_consumed_line_parks_again_on_round_one(
     _write(worktree / _ANSWER_2, "The runner image was fixed, again.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (1, 2), None)
+    assert outcome == RunGatesOutcome("handed_off", (1, 2))
     writer = _prompts(tmp_path, "test-fix-plan-writer")
     assert len(writer) == 3
     assert writer[2].endswith(
@@ -716,12 +723,12 @@ def test_a_not_fixable_plan_after_an_answered_error_park_parks_on_round_one(
     unwritten = {**_returned(1, _OPEN), "writes": {}}
     command = _agents(tmp_path, {"test-fix-plan-writer": [unwritten, _returned(0, _NOT_FIXABLE)]})
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _INDEX_1 in _question(worktree, 1)
     _write(worktree / _ANSWER_1, "Run it again.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert outcome == RunGatesOutcome("park", (1,))
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
     question = _question(worktree, 2)
     assert question.startswith(f"{_TITLE_1}\n")
@@ -745,7 +752,7 @@ def test_a_not_fixable_plan_on_round_two_parks_naming_round_two(tmp_path: Path) 
         tmp_path, {"test-fix-plan-writer": [_returned(0, _NOT_FIXABLE, index=_INDEX_2)]}
     )
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert git(worktree, "show", f"HEAD:{_INDEX_2}") == _NOT_FIXABLE
     assert _questions(worktree) == ["question_1.md"]
@@ -820,7 +827,7 @@ def test_a_writer_return_with_no_index_parks_quoting_the_failed_check(tmp_path: 
     unwritten = {**_returned(1, _OPEN), "writes": {}}
     command = _agents(tmp_path, {"test-fix-plan-writer": [unwritten]})
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert [call["agent"] for call in _agent_calls(tmp_path)] == ["test-fix-plan-writer"]
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
@@ -853,7 +860,7 @@ def test_a_second_failed_round_gets_its_own_plan_and_its_own_finding_file(tmp_pa
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [
         f"{worktree} task_round_1",
         f"{worktree} task_round_2",
@@ -907,7 +914,7 @@ def test_an_already_passing_finding_is_committed_without_work_and_the_next_round
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert _calls(main) == [
         f"push --hold-workflows {worktree}",
@@ -957,7 +964,7 @@ def _assert_resumes_at_finding_two(
 ) -> None:
     before = len(_calls(main))
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert _calls(main)[before:] == [
         f"push --hold-workflows {worktree}",
@@ -979,7 +986,7 @@ def _assert_resumes_at_finding_two(
 # node, so the halt falls before finding 1's push, which the next drive's opening publish makes.
 def test_stop_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Path) -> None:
     outcome, lines, main, worktree, record, command = _halting_drive(tmp_path, "STOP")
-    assert outcome == RunGatesOutcome("stop", (), None)
+    assert outcome == RunGatesOutcome("stop", ())
     assert _calls(main) == [
         f"push --hold-workflows {worktree}",
         f"restore {worktree}",
@@ -1000,7 +1007,7 @@ def test_stop_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Path
 # is made before the halt.
 def test_pause_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Path) -> None:
     outcome, lines, main, worktree, record, command = _halting_drive(tmp_path, "PAUSE")
-    assert outcome == RunGatesOutcome("pause", (), None)
+    assert outcome == RunGatesOutcome("pause", ())
     assert _calls(main) == [
         f"push --hold-workflows {worktree}",
         f"restore {worktree}",
@@ -1046,7 +1053,7 @@ def test_an_answered_blocker_reaches_round_ones_finding_and_not_round_twos(tmp_p
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates implement (script-driven planning)\n" in question
@@ -1058,7 +1065,7 @@ def test_an_answered_blocker_reaches_round_ones_finding_and_not_round_twos(tmp_p
     _write(worktree / _ANSWER_1, "The cli team owns it.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert _questions(worktree) == ["question_1.md"]
     prompts = _prompts(tmp_path, "layer-implementer")
     assert len(prompts) == 3
@@ -1090,7 +1097,7 @@ def test_a_finding_with_no_work_parks_and_its_answer_reaches_the_next_implemente
         tmp_path, {"layer-implementer": [no_work, no_work, _implemented("cli/a.txt")]}
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines[-1] == _PARKED
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
@@ -1102,7 +1109,7 @@ def test_a_finding_with_no_work_parks_and_its_answer_reaches_the_next_implemente
     _write(worktree / _ANSWER_1, "Write the file.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     prompts = _prompts(tmp_path, "layer-implementer")
     assert len(prompts) == 3
     assert "\nWrite the file.\n" in prompts[2]
@@ -1129,7 +1136,7 @@ def test_a_fail_at_the_round_cap_parks_and_stays_parked(tmp_path: Path) -> None:
     main, worktree, record, command = _round_cap(tmp_path, [fake_launcher.pending(_FAIL_5)])
     head = git(worktree, "rev-parse", "HEAD")
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == [
         "G: round 5 runs its gates",
         "[G · gates · round 5] → run-test-suite.sh",
@@ -1151,7 +1158,7 @@ def test_a_fail_at_the_round_cap_parks_and_stays_parked(tmp_path: Path) -> None:
     assert f"delete `{worktree}/{_LOGS}/task_round_5.commit`." in question
 
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == ["PARKED: feat_x — the park at gates is still unanswered; no node ran"]
     assert _argv(record) == [f"{worktree} task_round_5"]
     assert _questions(worktree) == ["question_1.md"]
@@ -1170,7 +1177,7 @@ def test_an_answered_round_cap_park_that_fails_again_parks_again(tmp_path: Path)
     _write(worktree / _ANSWER_1, "Run it again.\n")
 
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert outcome == RunGatesOutcome("park", (1,))
     assert _argv(record) == [f"{worktree} task_round_5", f"{worktree} task_round_5"]
     assert _questions(worktree) == ["question_1.md", "question_2.md"]
     question = _question(worktree, 2)
@@ -1191,25 +1198,132 @@ def test_an_answered_round_cap_park_that_passes_ticks_g(tmp_path: Path) -> None:
     _write(worktree / _ANSWER_1, "The runner image was fixed.\n")
 
     outcome, _ = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert _argv(record) == [f"{worktree} task_round_5", f"{worktree} task_round_5"]
     assert _agent_calls(tmp_path) == []
     assert _committed_ledger(worktree) == _TICKED
 
 
-# Route 3 — G.1 step 2 "`in-session` — issue the run form below".
-def test_an_in_session_answer_hands_off_at_g_launching_once(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()])
-    outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _argv(record) == [f"{worktree} task_round_1"]
-    assert _committed_ledger(worktree) == _LEDGER
+def _suite(worktree: Path, *steps: LauncherStep) -> Path:
+    return fake_launcher.plant_suite(worktree, _STATE, _BRANCH, steps)
+
+
+# Route 3 — G.1 step 2 "`in-session` — issue the run form below", over route 2's whole sequence.
+def test_unsandboxed_rounds_are_planned_fixed_and_regated_in_one_drive(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, fake_launcher.pending(_FAIL), fake_launcher.pending("pass"))
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(1, _OPEN)],
+            "layer-implementer": [_implemented("cli/a.txt")],
+        },
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", ())
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_2"]
+    assert _argv(suite) == ["task_round_1", "task_round_2"]
+    assert git(worktree, "log", "-3", "--format=%s").splitlines() == [
+        _SUBJECT,
+        "fix: Test fix 1",
+        _PLAN_SUBJECT,
+    ]
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE
+    assert _committed_ledger(worktree) == _TICKED
     assert lines == [
         "G: round 1 runs its gates",
         "[G · gates · round 1] → run-test-suite.sh",
-        "G: the launcher answered in-session, so the engine session runs this round",
-        _HAND_OFF,
+        _UNSANDBOXED.format(label="task_round_1"),
+        f"[G · gates · round 1] {_FAIL}",
+        _WRITE_BEAT,
+        _ARCH_BEAT,
+        _PLAN_COMMITTED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 1),
+        "G: round 2 runs its gates",
+        "[G · gates · round 2] → run-test-suite.sh",
+        _UNSANDBOXED.format(label="task_round_2"),
+        "[G · gates · round 2] pass",
+        f"G: ledger entry G ticked: {_SHA} {_SUBJECT}",
     ]
+
+
+# Route 3 at the cap: route 2e's park over an unsandboxed round 5.
+def test_an_unsandboxed_fail_at_the_round_cap_parks_naming_its_log(tmp_path: Path) -> None:
+    main, worktree, record, command = _round_cap(tmp_path, [fake_launcher.in_session()])
+    suite = _suite(worktree, fake_launcher.pending(_FAIL_5))
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", ())
+    assert _argv(record) == [f"{worktree} task_round_5"]
+    assert _argv(suite) == ["task_round_5"]
+    question = _question(worktree, 1)
+    assert question.startswith(f"{_CAP_TITLE}\n")
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert f"- `{_LOGS}/task_round_5.log`\n" in question
+    assert lines[-2:] == ["G: round 5 failed at the round cap of 5; the run parks", _PARKED]
+    assert _agent_calls(tmp_path) == []
+    assert _committed_ledger(worktree) == _LEDGER
+
+
+# Route 3 with route 7's refusal, made by the suite.
+def test_a_suite_refusal_parks_until_answered_then_starts_the_round_again(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, fake_launcher.refuse("no config"), fake_launcher.pending("pass"))
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("park", ())
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert "```text\nrun-test-suite.sh: no config\n```\n" in question
+    assert _committed_ledger(worktree) == _LEDGER
+
+    _write(worktree / _ANSWER_1, "Fixed.\n")
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+def _stopped_unsandboxed(tmp_path: Path, *steps: LauncherStep) -> tuple[Path, Path, Path]:
+    """A drive STOP halted during unsandboxed round 1, with STOP cleared."""
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()] * 2)
+    suite = _suite(worktree, *steps)
+    stop = worktree / _STATE / "STOP"
+    outcome, _ = _drive(tmp_path, main, worktree, on_heartbeat=stop)
+    assert outcome == RunGatesOutcome("stop", ())
+    assert _argv(suite) == ["task_round_1"]
+    assert _committed_ledger(worktree) == _LEDGER
+    stop.unlink()
+    return main, worktree, suite
+
+
+# Route 3 after route 9's halt: a live round is joined.
+def test_a_drive_stopped_during_an_unsandboxed_round_resumes_on_the_live_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, worktree, suite = _stopped_unsandboxed(tmp_path, fake_launcher.pending())
+    fake_launcher.finish_once_joined(monkeypatch, "pass")
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", ())
+    assert _argv(suite) == ["task_round_1"]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# The same halt over a finished round: the script is asked, and answers the verdict it kept.
+def test_a_drive_stopped_during_an_unsandboxed_round_takes_a_finished_rounds_verdict(
+    tmp_path: Path,
+) -> None:
+    main, worktree, suite = _stopped_unsandboxed(
+        tmp_path, fake_launcher.pending("pass"), fake_launcher.reused()
+    )
+    verdict = worktree / _LOGS / "task_round_1.verdict"
+    written = verdict.stat().st_mtime_ns
+    outcome, _ = _drive(tmp_path, main, worktree)
+    assert outcome == RunGatesOutcome("handed_off", ())
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+    assert verdict.stat().st_mtime_ns == written
+    assert _committed_ledger(worktree) == _TICKED
 
 
 # Route 4 — G.0 "**Tracked, with a `[ ]` entry** — … Resume at **G.4** on it; do not re-run the
@@ -1219,7 +1333,7 @@ def test_a_tracked_open_index_is_fixed_before_any_launch(tmp_path: Path) -> None
     _plant_index(worktree, _OPEN)
     command = _agents(tmp_path, {"layer-implementer": [_implemented("cli/a.txt")]})
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert [call["agent"] for call in _agent_calls(tmp_path)] == ["layer-implementer"]
     assert lines == [_PUBLISHED, _FIX_LINE, _ITEM_1_BEAT, _committed(1, 1), *_ROUND_2_PASSES]
@@ -1231,7 +1345,7 @@ def test_a_complete_round_one_launches_round_two(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
     _plant_index(worktree, _DONE)
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert _committed_ledger(worktree) == _TICKED
     assert lines == [
@@ -1248,8 +1362,9 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path, [fake_launcher.refuse("not a run copy"), fake_launcher.pending("pass")]
     )
+    suite = _suite(worktree, fake_launcher.pending("pass"))
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
     assert "```text\nlaunch-sandboxed-gates.sh: not a run copy\n```\n" in question
@@ -1260,15 +1375,16 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     ]
 
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == ["PARKED: feat_x — the park at gates is still unanswered; no node ran"]
     assert _argv(record) == [f"{worktree} task_round_1"]
     assert _questions(worktree) == ["question_1.md"]
 
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    assert _argv(suite) == []
     assert _committed_ledger(worktree) == _TICKED
 
 
@@ -1281,7 +1397,7 @@ def test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again(tmp_
     )
     pause = worktree / _STATE / "PAUSE"
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=pause)
-    assert outcome == RunGatesOutcome("pause", (), None)
+    assert outcome == RunGatesOutcome("pause", ())
     assert _argv(record) == [f"{worktree} task_round_1"]
     progress = (worktree / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
     assert "- phase: G\n- next step: call resolve\n" in progress
@@ -1295,7 +1411,7 @@ def test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again(tmp_
 
     pause.unlink()
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _argv(record) == [
         f"{worktree} task_round_1",
         f"{worktree} task_round_1",
@@ -1314,7 +1430,7 @@ def test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again(tmp_
 def test_stop_mid_wait_tries_to_end_the_round_and_halts(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "STOP")
-    assert outcome == RunGatesOutcome("stop", (), None)
+    assert outcome == RunGatesOutcome("stop", ())
     assert _argv(record) == [f"{worktree} task_round_1"]
     assert lines[-2:] == [
         "G: STOP during task_round_1: no round in flight to end",
@@ -1331,7 +1447,7 @@ def test_a_run_that_never_starts_is_relaunched_once_then_parks(tmp_path: Path) -
         tmp_path, [fake_launcher.pending_dead(), fake_launcher.pending_dead()]
     )
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates gates (script-driven planning)\n" in question

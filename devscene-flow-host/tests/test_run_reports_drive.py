@@ -37,7 +37,7 @@ from observed_run import (
 )
 
 _WRITER: Final = "task-plan-writer"
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _CODE_INDEX: Final = "harness-runs/code_reviews/feat_x_code_review.md"
 _STALE_RULE: Final = "stale-rule: .claude/context/cli.md names a retired script"
 _UNDESCRIBED: Final = "undescribed-layer: graphscene/ has no conventions document"
@@ -63,11 +63,11 @@ def test_a_planning_drives_two_entries_are_committed_under_the_plan_writer(
         tmp_path,
         monkeypatch,
         {_WRITER: [writes_plan(stale=[_STALE_RULE, path_entry])]},
-        qa_open=True,
+        closed=True,
         commits_run_reports=True,
     )
     run.land_clean_reviews()
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert _record(run) == {
         "reports": {
             "task-plan-writer": {
@@ -83,10 +83,10 @@ def test_a_writer_that_omits_the_field_is_committed_with_an_empty_list(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ObservedRun(
-        tmp_path, monkeypatch, {_WRITER: [writes_plan()]}, qa_open=True, commits_run_reports=True
+        tmp_path, monkeypatch, {_WRITER: [writes_plan()]}, closed=True, commits_run_reports=True
     )
     run.land_clean_reviews()
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert _record(run) == {"reports": {"task-plan-writer": {"corpus_staleness": [], "returns": 1}}}
     _assert_committed_once_before_the_observations(run)
 
@@ -134,12 +134,12 @@ def test_a_reviewers_entry_is_committed_and_its_row_routes_on_the_outcome_alone(
         monkeypatch,
         {agent: [entry]},
         planned=True,
-        qa_open=True,
+        closed=True,
         commits_run_reports=True,
     )
     run.land_clean_reviews()
     run.reopen(*reopened)
-    assert run.drive() == _HANDS_OFF_E, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.sessions()[0] == agent
     assert _record(run) == {"reports": {agent: {"corpus_staleness": [reported], "returns": 1}}}
     for entry_id in reopened:

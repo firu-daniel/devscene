@@ -1,6 +1,6 @@
 """`run_docs_row`: one drive of a docs row's walk, from the survey to the last document, through
-`host/single_row.py` → `run_single_row`, which tells the engine whether the docs entry is left open;
-and `run_docs_survey_row`, that drive for the `task_docs_survey` row.
+`host/single_row.py` → `run_single_row`; and `run_docs_survey_row`, that drive for the
+`task_docs_survey` row.
 
 The rule:
 - `run_docs_row` is given what differs between a task run and a user-review round: `run`, whose
@@ -18,8 +18,12 @@ The rule:
   nothing reads no plugin file. Its prompt builder and the executor around it are chosen by node:
   `host/docs_survey_dispatch.py`'s for `SURVEY_NODE`, `host/docs_documents_dispatch.py`'s for every
   other.
-- A `handed_off` outcome carries `next_entry=entry` when the ledger, read after the walk, has that
-  entry open, whatever left it so. A `RecordError` of that read propagates.
+- The outcome is `run_single_row`'s but for `consumed`: every pair raised at the row's
+  `switched_off` (`host/docs_phase_off.py` → `raised_at_switched_off`) is taken out, then
+  `DocsSurveyFunctions.used_phase_off_answers` is added, ascending and without duplicates. So a pair
+  raised there is consumed only by a drive in which `settle_docs_phase_off` acted on it, and a drive
+  that ends before that leaves it where the next one reads it. An error reading the pairs
+  propagates.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
@@ -44,6 +48,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     DocsDocumentsPromptBuilder,
     DocsDocumentsState,
 )
+from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey_dispatch import (
     SURVEY_NODE,
@@ -56,13 +61,9 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.docs_targets import TASK_RUN
-from devscene_flow_host.records.ledger import (
-    DOCS_ENTRY,
-    OPEN_VALUE,
-    TASK_ENGINE,
-    read_ledger_entries,
-)
+from devscene_flow_host.records.ledger import DOCS_ENTRY, TASK_ENGINE
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 
@@ -185,23 +186,26 @@ async def run_docs_row(
     survey = DocsSurveyState()
     documents = DocsDocumentsState()
     progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
+    flow = request.graph.flow
+    functions = DocsSurveyFunctions(
+        repo_root=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=request.state_dir,
+        branch=request.branch,
+        home=request.environ.get("HOME"),
+        state=survey,
+        documents=documents,
+        progress=progress,
+        narrate=request.narrate,
+        observations=request.observations,
+        run=run,
+        entry=entry,
+        flow=flow,
+        leave_clean=leave_clean,
+    )
     outcome = await run_single_row(
         request,
-        functions=DocsSurveyFunctions(
-            repo_root=request.worktree,
-            main_repo=request.main_repo,
-            state_dir=request.state_dir,
-            branch=request.branch,
-            home=request.environ.get("HOME"),
-            state=survey,
-            documents=documents,
-            progress=progress,
-            narrate=request.narrate,
-            observations=request.observations,
-            run=run,
-            entry=entry,
-            leave_clean=leave_clean,
-        ),
+        functions=functions,
         executor=lambda sessions: _executor(
             request, survey, documents, progress, sessions, run=run
         ),
@@ -210,11 +214,7 @@ async def run_docs_row(
         reentry_command=reentry_command,
         worked_in_this_drive=worked_in_this_drive,
     )
-    if outcome.kind == "handed_off" and _entry_open(request, entry):
-        return replace(outcome, next_entry=entry)
-    return outcome
-
-
-def _entry_open(request: RowRequest, entry: str) -> bool:
-    entries = read_ledger_entries(request.worktree, request.state_dir, request.branch)
-    return any(held.id == entry and held.mark == OPEN_VALUE for held in entries)
+    pairs = read_answered_pairs(request.worktree, request.state_dir, request.branch)
+    phase_off = {pair.index for pair in pairs if raised_at_switched_off(pair, flow)}
+    consumed = {*outcome.consumed} - phase_off | {*functions.used_phase_off_answers}
+    return replace(outcome, consumed=tuple(sorted(consumed)))

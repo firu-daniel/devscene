@@ -10,8 +10,9 @@ The rule:
   `LANDED_WRONG_TITLE` / `LANDED_WRONG_BODY`, quoting the `commit_sha:` reason from `detail`; a
   `Completed` `incomplete` is `host/run_complete_park.py` → `incomplete_park`'s text, quoting the
   completion check's `detail` and naming `entry`, the ledger entry the failed check leaves open,
-  `RUN_COMPLETE_ENTRY` when not given and used by no other text; any other result is
-  `FAILURE_TITLE` / `FAILURE_BODY`, quoting `Failed.reason`, else `Completed.detail`. A
+  `RUN_COMPLETE_ENTRY` when not given and used by no other text; a `Completed` `phase_off` is
+  `host/docs_phase_off_park.py` → `docs_phase_off_park`'s text, quoting `detail`; any other result
+  is `FAILURE_TITLE` / `FAILURE_BODY`, quoting `Failed.reason`, else `Completed.detail`. A
   quote with nothing to quote is `NOT_CAPTURED`. Every body names the node and ends with one
   `## Q1 — …` question whose answer re-runs the node.
 - `raised_by_node(raised_by)` is a question's origin node as a park writes it: the text before its
@@ -44,6 +45,8 @@ from typing import Final
 
 from graphscene import Completed, Failed, FlowGraph, FunctionNode, Interrupt, NodeResult
 
+from devscene_flow_host.host.docs_phase_off import PHASE_OFF_OUTCOME
+from devscene_flow_host.host.docs_phase_off_park import docs_phase_off_park
 from devscene_flow_host.host.phases import SETUP_FLOWS
 from devscene_flow_host.host.planning_functions import LANDED_WRONG_OUTCOME, PUSH_HELD_OUTCOME
 from devscene_flow_host.host.run_complete_park import INCOMPLETE_OUTCOME, incomplete_park
@@ -108,6 +111,9 @@ def function_failure_park(
     if isinstance(result, Completed) and result.outcome == INCOMPLETE_OUTCOME:
         incomplete_title, incomplete_body = incomplete_park(node.id, quoted, entry)
         return FunctionPark(raised_by=node.id, title=incomplete_title, body=incomplete_body)
+    if isinstance(result, Completed) and result.outcome == PHASE_OFF_OUTCOME:
+        off_title, off_body = docs_phase_off_park(node.id, quoted)
+        return FunctionPark(raised_by=node.id, title=off_title, body=off_body)
     title, body = FAILURE_TITLE, FAILURE_BODY
     if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:
         title, body = PUSH_HELD_TITLE, PUSH_HELD_BODY

@@ -3,8 +3,11 @@ the active user-review round's docs row over the real graph and starts again at 
 stopped drive left a saved call. A target is written, reviewed and committed in the round's own
 section, the task run's section unchanged, and `R5d` ticked. A saved call at any function node but
 `check`, with `R5d` open in `HEAD`, narrates `RECHECK_LINE` and checks again: no second survey, each
-document committed once, and a docs phase switched off or a committed list that became unreadable
-leaves `R5d` open and the list byte for byte. With `R5d` resolved in `HEAD` the saved walk goes on
+document committed once, the list byte for byte where the docs phase was switched off, which asks
+with `R5d` open, or where the committed list became unreadable, which ticks `R5d`. An answer raised
+at `switched_off` marks `R5d` `[-]` with the phase off and goes on to the documents with it on. A
+drive paused before it reads the answer does not consume it; the next one checks again, and
+consumes it only where the phase is off. With `R5d` resolved in `HEAD` the saved walk goes on
 where it is. A refused tick parks once, raised by `user_review_docs_survey tick`, and its answer
 re-runs the tick alone. A document left modified is put back before the tick. No active round is a
 `RecordError`; STOP names the user-review engine's command; a past deadline holds back the first
@@ -47,6 +50,7 @@ from devscene_flow_host.host.review_docs_run import run_review_docs_row
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
+from docs_drive_run import phase_off_question
 from drive_scripts import drive_record, return_block
 from round_fixtures import commit, git
 
@@ -61,8 +65,16 @@ _LEDGER_REL: Final = "harness-runs/flow_progress/feat_x_progress.md"
 _LIST_REL: Final = "harness-runs/docs_catalog/feat_x_doc_targets.md"
 _REVIEW_REL: Final = "harness-runs/user_reviews/feat_x_review.md"
 _CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
-_OPEN_LEDGER: Final = "# Flow progress\n\n- [x] RG.     Gates\n- [ ] R5d.    Docs\n"
-_TICKED_LEDGER: Final = "# Flow progress\n\n- [x] RG.     Gates\n- [x] R5d.    Docs\n"
+_RUN_MODE: Final = "# Flow progress\n\n## Run mode\n- phases: parity=false, qa=false, docs={docs}\n"
+_OPEN_LEDGER: Final = (
+    _RUN_MODE.format(docs="true") + "\n## Phases\n- [x] RG.     Gates\n- [ ] R5d.    Docs\n"
+)
+_TICKED_LEDGER: Final = (
+    _RUN_MODE.format(docs="true") + "\n## Phases\n- [x] RG.     Gates\n- [x] R5d.    Docs\n"
+)
+_SKIPPED_LEDGER: Final = (
+    _RUN_MODE.format(docs="false") + "\n## Phases\n- [x] RG.     Gates\n- [-] R5d.    Docs\n"
+)
 _OLD_REL: Final = "docs/old.md"
 _DOCUMENT_REL: Final = "docs/guide.md"
 _DOCUMENT: Final = "# Guide\n"
@@ -120,6 +132,7 @@ _TO_CLOSE: Final = (*_TO_NEXT, ("close", "next"))
 _TO_FINISH: Final = (*_TO_NEXT, ("done", "next"))
 _TO_TICK: Final = (*_TO_FINISH, ("finished", "finish"))
 _SAVED_CALLS: Final = {
+    "switched_off": (("phase_off", "check"),),
     "commit": _TO_COMMIT,
     "land": _TO_LAND,
     "next": _TO_NEXT,
@@ -287,9 +300,16 @@ class _Row:
         document = _write(self.worktree / _DOCUMENT_REL, _DOCUMENT)
         commit(self.worktree, [document], "docs: new Guide")
 
-    def switch_docs_off(self) -> None:
-        config = _write(self.worktree / "devscene.config.json", _config(docs=False))
-        commit(self.worktree, [config], "chore: Switch the docs phase off")
+    def switch_docs(self, on: bool) -> None:
+        config = _write(self.worktree / "devscene.config.json", _config(docs=on))
+        commit(self.worktree, [config], "chore: Switch the docs phase")
+
+    def answer(self, n: int) -> None:
+        _write(self.worktree / _CLARIFICATIONS / f"answer_{n}.md", "Fixed.\n")
+
+    def question(self, n: int) -> str:
+        path = self.worktree / _CLARIFICATIONS / f"question_{n}.md"
+        return path.read_text(encoding="utf-8")
 
     def pass_document(self) -> None:
         """The document on disk, reviewed and not committed."""
@@ -348,7 +368,7 @@ class _Row:
 def test_a_target_is_written_reviewed_and_committed_in_the_rounds_section(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
     surveyed = git(row.worktree, "rev-parse", "HEAD").strip()
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     assert row.at_head(_LIST_REL) == (
         f"{row.task_list}\n{_ROUND_HEADING}- surveyed: {surveyed}\n- result: targets\n"
@@ -366,7 +386,7 @@ def test_a_document_left_modified_is_put_back_before_the_tick(tmp_path: Path) ->
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     old = _write(row.worktree / _OLD_REL, "# Half of a rewrite\n")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert old.read_text(encoding="utf-8") == "# Old\n"
     assert row.commits() == [_TICK]
 
@@ -387,7 +407,7 @@ def test_a_saved_next_is_checked_again_with_no_second_survey(tmp_path: Path) -> 
     row = _Row(tmp_path, [_WRITTEN_ENTRY], [_PASS_ENTRY])
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.save_call("next")
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.lines.count(_RECHECK) == 1
     assert row.sessions() == ["docs-writer", "docs-reviewer"]
@@ -403,7 +423,7 @@ def test_a_saved_save_is_checked_again_and_commits_the_document_once(tmp_path: P
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.pass_document()
     row.save_call("save")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == [_COMMIT_DOCUMENT, _TICK]
@@ -417,7 +437,7 @@ def test_a_saved_tick_is_checked_again_and_commits_no_document_again(tmp_path: P
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     row.save_call("tick")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == [_TICK]
@@ -426,32 +446,38 @@ def test_a_saved_tick_is_checked_again_and_commits_no_document_again(tmp_path: P
 
 
 @pytest.mark.parametrize("node", list(_SAVED_CALLS))
-def test_a_docs_phase_switched_off_leaves_the_entry_and_the_list_as_they_are(
+def test_a_docs_phase_switched_off_asks_and_leaves_the_entry_and_the_list_as_they_are(
     tmp_path: Path, node: str
 ) -> None:
     row = _Row(tmp_path)
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.save_call(node)
-    row.switch_docs_off()
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "R5d")
+    row.switch_docs(False)
+    assert row.drive_without_plugin() == RowOutcome("park")
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == []
     assert row.target_list() == row.task_list + _OPEN_SECTION
     assert row.ledger() == _OPEN_LEDGER
+    assert row.questions() == ["question_1.md"]
+    question = row.question(1)
+    assert question == phase_off_question("user_review_docs_survey", "R5d", live="false")
+    assert str(tmp_path) not in question
 
 
-def test_a_committed_list_that_became_unreadable_leaves_the_entry_open(tmp_path: Path) -> None:
+def test_a_committed_list_that_became_unreadable_is_kept_and_the_entry_ticked(
+    tmp_path: Path,
+) -> None:
     row = _Row(tmp_path)
     row.save_call("next")
     unreadable = f"{row.task_list}\n{_ROUND_HEADING}- surveyed: {_SURVEYED}\n{_OPEN_ENTRY}"
     row.commit_list(unreadable)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "R5d")
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
-    assert row.commits() == []
+    assert row.commits() == [_TICK]
     assert row.target_list() == unreadable
-    assert row.ledger() == _OPEN_LEDGER
+    assert row.ledger() == _TICKED_LEDGER
 
 
 def test_a_saved_check_is_no_stopped_phase(tmp_path: Path) -> None:
@@ -459,7 +485,7 @@ def test_a_saved_check_is_no_stopped_phase(tmp_path: Path) -> None:
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     open_walker(row.worktree, _BRANCH, _GRAPH).start("check")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert _RECHECK not in row.lines
     assert row.commits() == [_TICK]
 
@@ -468,11 +494,84 @@ def test_a_saved_tick_with_r5d_resolved_in_head_goes_on_at_the_tick(tmp_path: Pa
     row = _Row(tmp_path, ledger=_TICKED_LEDGER)
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.save_call("tick")
-    # `check` would end the walk here with no commit.
-    row.switch_docs_off()
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    # `check` would ask here.
+    row.switch_docs(False)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert _RECHECK not in row.lines
     assert row.commits() == [_TICK]
+
+
+# --- the answered docs phase --------------------------------------------------------------------
+
+_answered = pytest.mark.parametrize("on", [True, False], ids=["with-documents", "without"])
+
+
+def _parked(tmp_path: Path, *, by_agent: bool = False) -> _Row:
+    """`by_agent` leaves `phases.docs` on, and the survey's agent reports it off."""
+    finds = (
+        [{"return": {"outcome": "phase_disabled", "reason": "phases.docs is false"}}]
+        if by_agent
+        else []
+    )
+    row = _Row(tmp_path, [*finds, _TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
+    if not by_agent:
+        row.switch_docs(False)
+    assert row.drive() == RowOutcome("park")
+    assert row.sessions() == ["docs-writer"] * len(finds)
+    live = "true" if by_agent else "false"
+    assert row.question(1) == phase_off_question("user_review_docs_survey", "R5d", live=live)
+    return row
+
+
+def _assert_carried_on(row: _Row, *, on: bool, before: int = 0) -> None:
+    """`before` is how many docs sessions ran before the answer."""
+    documents = ["docs-writer", "docs-writer", "docs-reviewer"] if on else []
+    assert row.sessions() == ["docs-writer"] * before + documents
+    assert row.commits() == ([_COMMIT, _COMMIT_DOCUMENT, _TICK] if on else [_TICK])
+    assert row.ledger() == (_TICKED_LEDGER if on else _SKIPPED_LEDGER)
+    assert row.questions() == ["question_1.md"]
+
+
+@_answered
+@pytest.mark.parametrize("by_agent", [False, True], ids=["found-by-the-check", "by-the-agent"])
+def test_an_answered_phase_is_acted_on_at_its_own_node(
+    tmp_path: Path, by_agent: bool, on: bool
+) -> None:
+    row = _parked(tmp_path, by_agent=by_agent)
+    if on != by_agent:
+        row.switch_docs(on)
+    row.answer(1)
+    assert row.drive() == RowOutcome("handed_off", (1,))
+    assert _RECHECK not in row.lines
+    _assert_carried_on(row, on=on, before=int(by_agent))
+
+
+def test_an_unanswered_park_runs_nothing(tmp_path: Path) -> None:
+    row = _parked(tmp_path)
+    assert row.drive_without_plugin() == RowOutcome("park")
+    assert row.lines == [
+        "PARKED: feat_x — the park at switched_off is still unanswered; no node ran"
+    ]
+    assert (row.questions(), row.commits()) == (["question_1.md"], [])
+
+
+@_answered
+def test_an_answer_a_pause_left_unread_is_read_after_the_next_check(
+    tmp_path: Path, on: bool
+) -> None:
+    row = _parked(tmp_path)
+    if on:
+        row.switch_docs(True)
+    row.answer(1)
+    pause = _write(row.worktree / _STATE / "PAUSE", "")
+    assert row.drive_without_plugin() == RowOutcome("pause")
+    assert row.saved_node() == "switched_off"
+    pause.unlink()
+
+    # With the phase on, the documents need no answer, so the pair is not consumed.
+    assert row.drive() == RowOutcome("handed_off", () if on else (1,))
+    assert row.lines[0] == _RECHECK
+    _assert_carried_on(row, on=on)
 
 
 # --- the park and the halts ---------------------------------------------------------------------
@@ -496,9 +595,9 @@ def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(tmp_pat
 
     _write(row.worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     row.refuse(False)
-    # `check` would end the walk here with no commit.
-    row.switch_docs_off()
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,), None)
+    # `check` would ask here.
+    row.switch_docs(False)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,))
     assert _RECHECK not in row.lines
     assert len(row.prompts()) == 3
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]

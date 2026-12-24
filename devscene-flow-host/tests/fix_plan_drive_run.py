@@ -7,7 +7,10 @@ subject, `unit-commit-lib.sh` → `ucl_artifact` gives each artifact kind.
 committed configuration and source file and an untracked first user review; and the main checkout
 `main`, carrying the commit wrapper below, `drive_scripts.py`'s push and restore fakes, a screen
 script that hands every call to the real `prompt-injection-screen.sh`, and `fake_launcher.py`'s
-launcher answering `in-session` to every gate round, so the round's Run gates row hands off at `RG`.
+launcher refusing every gate round, so the round's Run gates row parks there: a drive that gets past
+the round's earlier rows answers `PARKED_AT_GATES`, with its `consumed:` and `held:` lines when it
+has any. That park's question is the row's own, so `questions` and `files` leave it out. A run whose
+launcher is scripted otherwise keeps every question.
 - `drive` runs one drive and returns its `Drive`. Each of its arguments scripts one agent, as
   `fake_planning_agent.py`'s entries, for that drive alone; an agent with no entry left gives its
   default answer. `prompt-injection-reviewer` is `fake_claude.py`'s and finds every file safe. The
@@ -66,7 +69,9 @@ LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 REVIEW: Final = "state/user_reviews/feat_x_review.md"
 PAIRS: Final = "state/clarifications/feat_x"
 _KILLED_WITHIN_SECONDS: Final = 60.0
-# More `in-session` answers than any case has drives reaching the round's Run gates.
+PARKED_AT_GATES: Final = (3, "stopped: park\n", "")
+_GATES_REFUSAL: Final = "fix_plan_drive_run: no gate round runs here"
+# More refusals than any case has drives reaching the round's Run gates.
 _GATE_DRIVES: Final = 10
 
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`.
@@ -195,7 +200,11 @@ class FixPlanRun:
         )
         self.copy.mkdir()
         fake_launcher.plant_launcher(
-            self._main, self.copy, "state", "feat_x", [fake_launcher.in_session()] * _GATE_DRIVES
+            self._main,
+            self.copy,
+            "state",
+            "feat_x",
+            [fake_launcher.refuse(_GATES_REFUSAL)] * _GATE_DRIVES,
         )
         for root in (self.copy, self._main):
             (root / "devscene.config.json").write_text(config, encoding="utf-8")
@@ -238,18 +247,23 @@ class FixPlanRun:
         return self.read(f"{PAIRS}/question_{n}.md")
 
     def questions(self) -> list[str]:
-        return sorted(path.name for path in (self.copy / PAIRS).glob("question_*.md"))
+        return sorted(
+            path.name
+            for path in (self.copy / PAIRS).glob("question_*.md")
+            if not _is_gates_question(path)
+        )
 
     def answer(self, n: int, text: str) -> None:
         self.write(f"{PAIRS}/answer_{n}.md", text)
 
     def files(self, *folders: str) -> dict[str, bytes]:
-        """Every file under `folders`, by its path in the run copy."""
+        """Every file under `folders` but the Run gates park's question, by its path in the run
+        copy."""
         return {
             path.relative_to(self.copy).as_posix(): path.read_bytes()
             for folder in folders
             for path in (self.copy / folder).rglob("*")
-            if path.is_file()
+            if path.is_file() and not _is_gates_question(path)
         }
 
     def marks(self, revision: str) -> dict[str, str]:
@@ -411,6 +425,13 @@ class FixPlanRun:
                 Commit(sha, subject, tuple(sorted(files.splitlines())), int(questions[sha]))
             )
         return tuple(commits)
+
+
+def _is_gates_question(path: Path) -> bool:
+    if not (path.name.startswith("question_") and path.suffix == ".md"):
+        return False
+    text = path.read_text(encoding="utf-8")
+    return "\nRaised by: user_review_run_gates " in text and _GATES_REFUSAL in text
 
 
 def _sessions(calls_log: Path) -> tuple[Session, ...]:

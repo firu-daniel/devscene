@@ -9,6 +9,10 @@ its target. Each document is in one `docs-document` commit, no half-written text
 again only when its answer is neither committed nor on disk.
 - STOP, the kill switch, PAUSE and a kill at each point of the phase are resumed in the same run
   copy, after the stall watchdog's reset and in a fresh checkout.
+- The answer to the question a docs phase found off asks is consumed only by the launch that acts on
+  it. PAUSE or STOP before that leaves it to the next launch, and a kill once the entry is skipped
+  is followed by a launch that ends the round. None asks again. These cases hold to an end of their
+  own.
 - An overload and a session with no result on every attempt stop the drive with no target closed.
 - While `R5d` is open, a half-written document, a modified list and a modified register do not park
   the launch, and a modified source file does. Once `R5d` is resolved a modified document parks it.
@@ -36,6 +40,9 @@ from typing import Final, Literal, TypeAlias
 
 import pytest
 
+from devscene_flow_host.host import engine_run
+from devscene_flow_host.host.review_docs_run import run_review_docs_row
+from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from docs_drive_run import (
     GUIDE,
     GUIDE_TARGET,
@@ -452,6 +459,87 @@ def test_a_kill_inside_the_commit_that_ticks_r5d(
     _restart(run, restart, r5d="x" if landed else " ")
 
     _finish(run, ended, sessions=[])
+
+
+# --- the answered question about the docs phase --------------------------------------------------
+
+
+def _answered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, on: bool) -> ReviewDocsRun:
+    """The round parked on its docs phase off, and is answered with the phase as `on` says."""
+    run = _run(tmp_path, monkeypatch)
+    run.switch_docs(False)
+    parked = run.docs_drive()
+    assert parked.answer == _PARKED, parked.log
+    assert run.questions() == ["question_1.md"]
+    if on:
+        run.switch_docs(True)
+    run.answer(1, "Done.\n")
+    return run
+
+
+def _halted_at_the_docs_row(
+    run: ReviewDocsRun, monkeypatch: pytest.MonkeyPatch, signal: str
+) -> DocsDrive:
+    """`signal` is written once the setup row has passed, so it halts the docs row's first call."""
+
+    async def signalled(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+        run.write(signal, "")
+        return await run_review_docs_row(request, worked_in_this_drive=worked_in_this_drive)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(engine_run, "run_review_docs_row", signalled)
+        return run.docs_drive()
+
+
+def _finish_answered(run: ReviewDocsRun, *, on: bool, consumed: str) -> None:
+    drive = run.docs_drive(
+        writer=[_SURVEYS, _WRITE_GUIDE, _WRITE_SETUP] if on else [],
+        reviewer=[reviews("guide"), reviews("setup")] if on else [],
+    )
+
+    assert drive.answer == (0, f"{consumed}\nnext: done\n", ""), drive.log
+    documents = [DOCS_WRITER, *_ONE_DOCUMENT * 2] if on else []
+    assert drive.agents() == [*documents, STATISTICS_WRITER]
+    assert run.questions() == ["question_1.md"]
+    assert run.modified() == []
+    assert run.marks("HEAD")["R5d"] == ("x" if on else "-")
+    assert git(run.copy, "log", "--format=%s").splitlines().count(_TICKED) == 1
+    if on:
+        assert run.committed("docs/guide.md") == _GUIDE_TEXT
+    else:
+        assert run.committed(LIST) == run.planted_list
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["with-documents", "without"])
+@pytest.mark.parametrize(("signal", "stopped"), [(_PAUSE, "pause"), (STOP, "stop")])
+def test_a_halt_before_the_answer_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signal: str, stopped: str, on: bool
+) -> None:
+    run = _answered(tmp_path, monkeypatch, on=on)
+
+    halted = _halted_at_the_docs_row(run, monkeypatch, signal)
+
+    # No `consumed:` line: the pair stays for the next launch.
+    assert halted.answer == (3, f"stopped: {stopped}\n", ""), halted.log
+    assert halted.agents() == []
+    assert run.marks("HEAD")["R5d"] == " "
+    run.remove(signal)
+
+    # With the phase on, the documents need no answer, so the pair is not consumed.
+    _finish_answered(run, on=on, consumed="consumed:" if on else "consumed: 1")
+
+
+def test_a_kill_right_after_the_commit_that_skips_r5d(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _answered(tmp_path, monkeypatch, on=False)
+
+    ended = run.killed_docs_drive(Kill("ledger-flip R5d", landed=True))
+
+    assert ended.agents() == []
+    assert run.marks("HEAD")["R5d"] == "-"
+
+    _finish_answered(run, on=False, consumed="consumed: 1")
 
 
 # --- an answer that is never delivered ----------------------------------------------------------

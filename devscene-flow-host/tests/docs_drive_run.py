@@ -6,10 +6,11 @@ planted run, whose commits are real git commits of only the paths `commit-on-bra
 a `main` that holds `docs/setup.md` and `docs/usage.md`, and `docs/INDEX.md` with `index`; and the
 main checkout `main`, carrying `fake_launcher.py`'s launcher, whose one round passes, a push stub
 and the commit wrapper below. The table is the Run gates, docs and statistics rows over the real
-graphs and the real `plugin/`, all read only. The agents are `fake_planning_agent.py`'s: `writer` is
-the `docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer`
-the `docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result`
-the two sessions that read as `undelivered`.
+graphs and the real `plugin/`, all read only; `ledger` plants the entries that table does not own,
+`Do`, `Dc` and `D` among them, resolved. The agents are `fake_planning_agent.py`'s: `writer` is the
+`docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer` the
+`docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result` the
+two sessions that read as `undelivered`.
 - `drive` runs `run_engine` in this process. `drive_killed` runs it as a process of its own, this
   file's `main`, and asserts that it died of `SIGKILL`.
 - The wrapper skips a record that does not exist, refuses a document that is no regular file, and
@@ -22,10 +23,17 @@ the two sessions that read as `undelivered`.
 - `section_list` is a list of several runs' sections, each a `survey_section`; `moved` is an earlier
   section's entry once this run took its target over. `since_commands` and `whole_branch_commands`
   are the two command pairs a docs prompt may carry.
+- `phase_off_question` is the whole question of a docs row that found its phase off.
+- `after`, given to `drive`, is written in the run copy when the drive logs its Run gates row
+  resolved, which is before the docs row runs: a signal file planted there halts the docs row.
 - `reset_copy` is the stall watchdog's reset, `harness-run-lib.sh` → `hr_run_reset_var`: a tracked
   file goes back to `HEAD`'s, an untracked one stays. `fresh_checkout` leaves the run copy as a new
   checkout of its branch: every untracked and ignored file is gone too, the saved walk and the
   progress record included.
+
+`DocsClosingRun` is `observed_run.py`'s run, driven by the command itself with every row and the
+end-of-run checks, its docs entry `Dd` open and its ledger recording `docs=true`; its wrapper takes
+the two docs artifact kinds too. `docs` is `phases.docs` in the run copy.
 
 Deliberately not covered:
 - The real wrapper's refusals, its cut of a long subject and its push: the `cli` suite's.
@@ -55,6 +63,7 @@ from devscene_flow_host.host.phases import (
     table_graph_files,
 )
 from drive_scripts import run_digest
+from observed_run import WRITES_STATISTICS, ObservedRun, PlantedCheck
 from round_fixtures import commit, git
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
@@ -66,6 +75,8 @@ _DEADLINE_SECONDS: Final = 60.0
 _COMMAND_FILE: Final = "command.json"
 STATE: Final = "harness-runs"
 STOP: Final = "harness-runs/STOP"
+PAUSE: Final = "harness-runs/PAUSE"
+CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
 LIST: Final = "harness-runs/docs_catalog/feat_x_doc_targets.md"
 STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
@@ -142,12 +153,16 @@ DOCS_RESOLVED: Final = "[run-drive] phase task_docs_survey: resolved"
 HEARTBEAT: Final = "[docs-drive] [D · docs survey · iter 0] → docs-writer"
 LIST_COMMITTED: Final = f"[docs-drive] D: docs target list committed: {SHA} {LIST_SUBJECT}"
 DD_TICKED: Final = f"[docs-drive] D: ledger entry Dd ticked: {SHA} {DD_SUBJECT}"
-HANDS_OFF_DD: Final = "[run-drive] hand-off: next Dd"
+PHASE_OFF_LINE: Final = "[docs-drive] D: no docs survey: phases.docs is off"
+DD_SKIPPED: Final = f"[docs-drive] D: ledger entry Dd skipped: {SHA} {DD_SUBJECT}"
+PARKED_LINE: Final = (
+    "[docs-drive] PARKED: feat_x — 1 question(s) at harness-runs/clarifications/feat_x/"
+)
 ALL_RESOLVED: Final = [
     GATES_RESOLVED,
     DOCS_RESOLVED,
     "[run-drive] phase task_branch_statistics: resolved",
-    "[run-drive] hand-off: next Do",
+    "[run-drive] hand-off: next done",
 ]
 STATISTICS_LINES: Final = [
     GATES_RESOLVED,
@@ -334,19 +349,53 @@ def whole_branch_commands(end: str) -> tuple[str, str]:
     return f"git diff --name-only --no-renames {commits}", f"git diff {commits}"
 
 
-def ledger(*, g: str = "x", dd: str, ds: str) -> str:
+def phase_off_question(flow: str, entry: str, *, live: str, recorded: str = "true") -> str:
+    return (
+        "# The docs phase was found off at switched_off\n"
+        "\n"
+        f"Raised by: {flow} switched_off (script-driven planning)\n"
+        "\n"
+        "The docs phase was found off at `switched_off`, and the run's docs entry is still open:\n"
+        "\n"
+        "```text\n"
+        f"{entry}: the run recorded phases.docs as {recorded};"
+        f" devscene.config.json now has {live}\n"
+        "```\n"
+        "\n"
+        "The run goes on by the value of `phases.docs` in the run copy's `devscene.config.json`,"
+        " never by the words of your answer. Pick one:\n"
+        "\n"
+        "- **With the documents:** set `phases.docs` to `true` in that file, commit the change to"
+        " the branch, then answer.\n"
+        "- **Without them:** leave `phases.docs` at `false`, then answer. The run records the phase"
+        " as off, marks the docs entry as skipped and finishes without documents.\n"
+        "\n"
+        "A value that is neither `true` nor `false` must be set to one of the two, and the change"
+        " committed, before you answer; otherwise the run asks again. Commit in the run's working"
+        " copy for a local run, or push the commit to the branch for a GitHub job.\n"
+        "\n"
+        "## Q1 — Is `phases.docs` set to what this run should do?\n"
+        "\n"
+        "Answering re-runs `switched_off`, which reads the value again: `true` writes the"
+        " documents, `false` finishes the run without them."
+    )
+
+
+def ledger(*, g: str = "x", dd: str, ds: str, docs: str = "true") -> str:
+    """`docs` is what the run recorded of `phases.docs`."""
     flows = ("task_run_gates", "task_docs_survey", "task_branch_statistics")
     return (
         "# Flow progress\n\n## Run mode\n- skipped: none\n"
+        f"- phases: parity=false, qa=false, docs={docs}\n"
         f"- graph-hash: {run_digest(_FLOWS, flows)}\n\n"
         "## Phases\n"
         "- [x] C.      Code review\n"
         f"- [{g}] G.      Run gates passed\n"
         f"- [{dd}] Dd.     Docs phase resolved\n"
         f"- [{ds}] Ds.     Branch statistics resolved\n"
-        "- [ ] Do.     Improvement observations resolved\n"
-        "- [ ] Dc.     Clarification digest resolved\n"
-        "- [ ] D.      Run complete\n"
+        "- [x] Do.     Improvement observations resolved\n"
+        "- [x] Dc.     Clarification digest resolved\n"
+        "- [x] D.      Run complete\n"
     )
 
 
@@ -405,9 +454,9 @@ def _config(*, docs: bool) -> str:
     )
 
 
-def _run_engine(tmp_path: Path, lines: list[str]) -> EngineOutcome:
+def _run_engine(tmp_path: Path, lines: list[str], after: Sequence[str] = ()) -> EngineOutcome:
     def narrator(prefix: str) -> "_Narrator":
-        return _Narrator(lines, prefix)
+        return _Narrator(lines, prefix, [tmp_path / "copy" / rel for rel in after])
 
     command = json.loads((tmp_path / _COMMAND_FILE).read_text(encoding="utf-8"))
     request = EngineRequest(
@@ -488,14 +537,18 @@ class DocsDriveRun:
         )
         _write(tmp_path / _COMMAND_FILE, json.dumps(command))
         self.lines: list[str] = []
+        self.consumed: tuple[int, ...] = ()
+        self.held: tuple[int, ...] = ()
 
     # --- driving --------------------------------------------------------------------------------
 
-    def drive(self) -> tuple[str, str | None]:
-        """The outcome's kind and next entry; `self.lines` holds this drive's lines."""
+    def drive(self, *, after: Sequence[str] = ()) -> str:
+        """The outcome's kind; `self.lines` holds this drive's lines, `self.consumed` and
+        `self.held` its pairs."""
         self.lines = []
-        outcome = _run_engine(self._tmp_path, self.lines)
-        return outcome.kind, outcome.next_entry
+        outcome = _run_engine(self._tmp_path, self.lines, after)
+        self.consumed, self.held = outcome.consumed, outcome.held
+        return outcome.kind
 
     def drive_killed(self) -> None:
         result = subprocess.run(
@@ -514,7 +567,13 @@ class DocsDriveRun:
         _write(self._scripts / f"on-{kind}-{nth}", action)
 
     def clear_stop(self) -> None:
-        (self.worktree / STOP).unlink()
+        self.clear(STOP)
+
+    def clear(self, relative: str) -> None:
+        (self.worktree / relative).unlink()
+
+    def answer(self, n: int) -> None:
+        self.leave({f"{CLARIFICATIONS}/answer_{n}.md": "Done.\n"})
 
     def reset_copy(self) -> None:
         git(self.worktree, "read-tree", "--reset", "-u", "HEAD")
@@ -539,8 +598,12 @@ class DocsDriveRun:
         git(self.worktree, "checkout", "-q", _BRANCH)
         git(self.worktree, "merge", "-q", "--no-ff", "--no-edit", "main")
 
-    def turn_docs_on(self) -> None:
-        commit(self.worktree, [_write(self._config, _config(docs=True))], "turn docs on")
+    def switch_docs(self, on: bool) -> None:
+        commit(
+            self.worktree,
+            [_write(self._config, _config(docs=on))],
+            f"turn docs {'on' if on else 'off'}",
+        )
 
     # --- reading --------------------------------------------------------------------------------
 
@@ -610,14 +673,78 @@ class DocsDriveRun:
         directory = self.worktree / STATE / "clarifications"
         return sorted(path.name for path in directory.rglob("question_*.md"))
 
+    def question(self, n: int) -> str:
+        return (self.worktree / CLARIFICATIONS / f"question_{n}.md").read_text(encoding="utf-8")
+
 
 class _Narrator:
-    def __init__(self, lines: list[str], prefix: str) -> None:
+    def __init__(self, lines: list[str], prefix: str, after: Sequence[Path]) -> None:
         self._lines = lines
         self._prefix = prefix
+        self._after = after
 
     def __call__(self, line: str) -> None:
         self._lines.append(self._prefix + line)
+        if self._prefix + line == GATES_RESOLVED:
+            for path in self._after:
+                path.touch()
+
+
+_UNKNOWN_KIND: Final = '  *) echo "error: unexpected artifact $kind"; exit 1 ;;\n'
+_DOCS_KINDS: Final = (
+    f"  docs-targets) subject='{LIST_SUBJECT}'; paths=({LIST}) ;;\n"
+    "  docs-document)\n"
+    '    subject="docs: new $(sed -n \'s/^# //p\' "${given[0]}" | head -n 1)"\n'
+    f'    paths=("${{given[@]}}" {LIST}) ;;\n'
+)
+
+
+class DocsClosingRun(ObservedRun):
+    def __init__(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        writer: Sequence[Mapping[str, object]] = (),
+        reviewer: Sequence[Mapping[str, object]] = (),
+        docs: bool,
+        checks: Sequence[PlantedCheck] = (),
+    ) -> None:
+        super().__init__(
+            tmp_path,
+            monkeypatch,
+            {
+                "docs-writer": writer,
+                "docs-reviewer": reviewer,
+                "statistics-plan-writer": [WRITES_STATISTICS],
+            },
+            planned=True,
+            complete_open=True,
+            checks=checks,
+        )
+        wrapper = self.main / "bin" / "commit-on-branch.sh"
+        text = wrapper.read_text(encoding="utf-8")
+        assert text.count(_UNKNOWN_KIND) == 1
+        wrapper.write_text(text.replace(_UNKNOWN_KIND, _DOCS_KINDS + _UNKNOWN_KIND), "utf-8")
+        self.land_fixed_reviews()
+        recorded = self.committed(LEDGER).replace(", docs=false ", ", docs=true ")
+        assert ", docs=true " in recorded
+        self.land({LEDGER: recorded}, "record docs as on")
+        self.reopen("Dd")
+        self.switch_docs(docs)
+
+    def switch_docs(self, on: bool) -> None:
+        config = json.loads(self.committed("devscene.config.json"))
+        config["phases"]["docs"] = on
+        config["docs"] = {"root": "docs"}
+        self.land(
+            {"devscene.config.json": json.dumps(config)}, f"turn docs {'on' if on else 'off'}"
+        )
+
+    def question(self) -> str:
+        """The run's one question."""
+        assert self.questions() == ["question_1.md"], self.log()
+        return (self.worktree / CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
 
 
 def main(arguments: list[str]) -> int:

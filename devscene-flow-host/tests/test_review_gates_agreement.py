@@ -1,8 +1,7 @@
 """The rule this file exists to enforce: the user-review round's Run gates graph,
 `cli/templates/scripts/flows/user_review_run_gates.graph.json`, passes
 `core_agreement_violations`, and stays equal to the documents and the graph it duplicates:
-1. Check 22 `round-hand-off` holds each of its clauses: `resolve`'s `fix` routes to `pick`, and
-   `gates`'s `in_session` ends the walk at the terminal node.
+1. Check 22 `round-hand-off` holds: `resolve`'s `fix` routes to `pick`.
 2. `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` step 2 table's
    `<gate_key>` value cell, `review_<n>` with `<n>` substituted, is
    `records/test_fix_plans.py` → `review_gate_key` for the same value.
@@ -241,20 +240,6 @@ def test_a_fix_arm_sent_to_the_end_is_found(tmp_path: Path) -> None:
         Violation(
             "nodes.resolve.outcomes.fix",
             "round-hand-off: node 'resolve' routes 'fix' to 'gates_end', not to 'pick'",
-        )
-    ]
-
-
-def test_a_missing_in_session_edge_is_found(tmp_path: Path) -> None:
-    graph = _graph_json()
-    del graph["nodes"]["gates"]["outcomes"]["in_session"]
-
-    planted = load_graph_file(_planted_graph(tmp_path, graph))
-
-    assert core_agreement_violations(planted, _REPO_ROOT) == [
-        Violation(
-            "nodes.gates.outcomes",
-            "round-hand-off: function node 'gates' declares no 'in_session' outcome",
         )
     ]
 

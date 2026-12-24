@@ -35,7 +35,7 @@ from typing import Final
 import pytest
 
 from fix_item_drive_run import IMPLEMENTER, LAYER_REVIEWER, Fix
-from fix_plan_drive_run import LEDGER, Cut, Drive
+from fix_plan_drive_run import LEDGER, PARKED_AT_GATES, Cut, Drive
 from round_fixtures import git
 from ui_test_plan_drive_run import UI_TESTS_WRITER, UiTestPlanRun, returned
 
@@ -50,7 +50,6 @@ _PLAN: Final = {_INDEX: "one test\n", _TEST_1: "the first test\n"}
 _UPDATE: Final = "chore: Add UI-test plan for feat_x"
 _TICK: Final = "chore: Flow progress RU for feat_x"
 _TREE_TITLE: Final = "# The working copy has modified files"
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 
 _BUTTON: Final = Fix(1, "Centre the button")
@@ -169,7 +168,7 @@ def test_a_writer_cut_off_is_started_again_from_the_committed_plan(
 
     resumed = run.drive(ui_tests_writer=[{**returned(_NEW), "captures": captures}])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [UI_TESTS_WRITER]
     assert {path.name: path.read_text(encoding="utf-8") for path in seen.iterdir()} == {
         Path(path).name: text for path, text in committed.items()
@@ -221,7 +220,7 @@ def test_an_update_cut_off_before_its_commit_lands_once_with_its_tick(
 
     resumed = run.drive(ui_tests_writer=[returned(_NEW)] if discarded else [])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == ([UI_TESTS_WRITER] if discarded else [])
     assert _landed(run) == [_LANDED]
     assert _plan(run) == {**_PLAN, **_NEW}
@@ -240,7 +239,7 @@ def test_a_kill_between_the_lone_tick_and_its_commit_makes_the_commit_next(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == []
     assert _landed(run) == [(_TICK, (LEDGER,))]
     assert _plan(run) == _PLAN
@@ -264,7 +263,7 @@ def test_a_refused_commit_parks_and_its_answer_makes_it_with_no_writer(
     run.answer(1, "Try again\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == []
     assert _landed(run) == [_LANDED]
     assert _plan(run) == {**_PLAN, **_NEW}
@@ -297,7 +296,7 @@ def test_a_clone_holding_part_of_the_writers_files_runs_the_writer_again(
 
     resumed = run.drive(ui_tests_writer=[returned(_NEW)])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [UI_TESTS_WRITER]
     assert _landed(run) == [_LANDED]
     assert _plan(run) == {**_PLAN, **_NEW}
@@ -310,13 +309,13 @@ def test_a_landed_update_starts_no_writer_in_a_fresh_clone(
     run = _run(tmp_path, monkeypatch)
     run.publish_for_real()
     landed = run.drive(implementer=[_FIXED], ui_tests_writer=[returned(_NEW)])
-    assert landed.answer == _HANDED_OFF
+    assert landed.answer == PARKED_AT_GATES
     run.clone_afresh()
     assert not (run.copy / _WALKS).exists()
 
     again = run.drive()
 
-    assert again.answer == _HANDED_OFF
+    assert again.answer == PARKED_AT_GATES
     assert again.agents() == []
     assert _landed(run) == [_LANDED]
     assert _plan(run) == {**_PLAN, **_NEW}

@@ -3,13 +3,18 @@ main checkout's `launch-sandboxed-gates.sh`, waits on the round's lane, answers 
 switch before PAUSE and PAUSE before the lane, tries to end the round's process group itself on
 STOP, the kill switch and PAUSE, never through the launcher, and interrupts whether or not the
 attempt lands, relaunches once on a first `no_run` and raises on a second, and narrates G.1's
-heartbeat and verdict lines byte for byte.
+heartbeat and verdict lines byte for byte. It starts the run copy's `run-test-suite.sh` itself only
+when that launcher answers `in-session`, asked again on every start, joins a live round instead of
+starting one, and ends such a round by its worker's process group, never the driver's own.
 
-Every launcher is planted through `fake_launcher.plant_launcher` under `tmp_path`, with
-`PD_GATE_POLL_SECS=0`; every expected value is a literal written from the task plan's rules, never
-taken from the output of the code under test. A round-ending case injects its process table and
-its group signaller: no case starts a real supervisor, requires a process to be gone, or reads the
-host's process table.
+Every launcher is planted through `fake_launcher.plant_launcher` under `tmp_path`, and every suite
+but one through `plant_suite`, with `PD_GATE_POLL_SECS=0`; every expected value is a literal written
+from the task plan's rules, never taken from the output of the code under test. A round-ending case
+injects its process table and its group signaller: no case starts a real supervisor, requires a
+process to be gone, or reads the host's process table. One case runs the real
+`cli/templates/scripts/run-test-suite.sh`, copied with its library into a repository under
+`tmp_path`; its gate records its own process group, which is the worker's, since a script's
+background job stays in the script's group.
 
 Deliberately not covered:
 - A launcher that cannot be spawned at all (no `bash`): no portable way to plant one.
@@ -18,11 +23,16 @@ Deliberately not covered:
 """
 
 import asyncio
+import json
 import os
+import shlex
+import shutil
 import signal
+import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 
 import pytest
 
@@ -43,6 +53,7 @@ from devscene_flow_host.host.gate_round import (
 )
 from devscene_flow_host.records.gate_lane import gate_lane_dir
 from fake_launcher import LauncherStep
+from round_fixtures import commit, git
 
 _STATE = "harness-runs"
 _BRANCH = "feat/x"
@@ -50,6 +61,11 @@ _LABEL = "task_round_1"
 _HEARTBEAT = "[G · gates · round 1] → run-test-suite.sh"
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _LAUNCHER = "cli/templates/scripts/launch-sandboxed-gates.sh"
+_SUITE = "cli/templates/scripts/run-test-suite.sh"
+_SUITE_LIBRARY = "cli/templates/scripts/lib"
+_UNSANDBOXED = (
+    "G: the main checkout's profile has the sandbox off; the driver runs task_round_1 unsandboxed"
+)
 
 
 def _setup(tmp_path: Path, script: Sequence[LauncherStep]) -> tuple[Path, Path, Path]:
@@ -71,6 +87,7 @@ def _run(
     clock: Callable[[], float] | None = None,
     read_process_table: ProcessTableReader | None = None,
     signal_group: GroupSignaller | None = None,
+    extra_environ: Mapping[str, str] = MappingProxyType({}),
 ) -> tuple[GateRoundResult, list[str]]:
     lines: list[str] = []
     request = GateRoundRequest(
@@ -81,7 +98,7 @@ def _run(
         label=_LABEL,
         gate_round=1,
         narrate=lines.append,
-        environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
+        environ={**os.environ, "PD_GATE_POLL_SECS": "0", **extra_environ},
     )
     result = asyncio.run(
         run_gate_round(
@@ -168,16 +185,6 @@ def test_pending_then_fail_returns_the_fail_line(tmp_path: Path) -> None:
     result, lines = _run(main, worktree)
     assert result == GateRoundResult(kind="fail", line=fail)
     assert lines == [_HEARTBEAT, f"[G · gates · round 1] {fail}"]
-
-
-def test_in_session_returns_in_session(tmp_path: Path) -> None:
-    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
-    result, lines = _run(main, worktree)
-    assert result == GateRoundResult(kind="in_session", line=None)
-    assert lines == [
-        _HEARTBEAT,
-        "G: the launcher answered in-session, so the engine session runs this round",
-    ]
 
 
 def test_a_refusal_raises_with_the_exact_stderr_line(tmp_path: Path) -> None:
@@ -392,6 +399,14 @@ def test_the_supervisor_args_mirror_the_launcher() -> None:
     assert "--stop" not in text, message
 
 
+def test_the_worker_args_mirror_the_suite() -> None:
+    text = (_REPO_ROOT / _SUITE).read_text(encoding="utf-8")
+    assert 'exec bash "$script_dir/$(basename "${BASH_SOURCE[0]}")" "$label"\n' in text, (
+        f"{_SUITE} must detach its worker as the args "
+        "devscene-flow-host/src/devscene_flow_host/host/gate_round.py → _end_round looks for"
+    )
+
+
 def test_one_no_run_relaunches_once_and_reaches_pass(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path, [fake_launcher.pending_dead(), fake_launcher.pending("pass")]
@@ -436,6 +451,265 @@ def test_pending_is_narrated_once_each_sixty_seconds(tmp_path: Path) -> None:
         "[G · gates · round 1] pending",
         "[G · gates · round 1] pass",
     ]
+
+
+# --- an unsandboxed round -----------------------------------------------------------------------
+
+
+def _unsandboxed(
+    tmp_path: Path, suite_script: Sequence[LauncherStep], *, launches: int = 1
+) -> tuple[Path, Path, Path, Path]:
+    main, worktree, launcher = _setup(tmp_path, [fake_launcher.in_session()] * launches)
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, suite_script)
+    return main, worktree, launcher, suite
+
+
+def _worker_args(worktree: Path) -> str:
+    return f"bash {os.path.abspath(worktree)}/scripts/run-test-suite.sh task_round_1"
+
+
+def _lane_file(worktree: Path, suffix: str, text: str) -> Path:
+    lane = gate_lane_dir(worktree, _STATE, _BRANCH)
+    lane.mkdir(parents=True, exist_ok=True)
+    path = lane / f"task_round_1{suffix}"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_an_unsandboxed_pass_runs_the_run_copys_suite(tmp_path: Path) -> None:
+    main, worktree, launcher, suite = _unsandboxed(
+        tmp_path, [fake_launcher.pending("pass", after=2)]
+    )
+    result, lines = _run(main, worktree, extra_environ={"RUN_TEST_SUITE_WORKER": "task_round_1"})
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _UNSANDBOXED, "[G · gates · round 1] pass"]
+    assert _argv(launcher) == [f"{worktree} task_round_1"]
+    assert _argv(suite) == ["task_round_1"]
+    received = fake_launcher.received_environ(suite)
+    assert "RUN_TEST_SUITE_WORKER" not in received
+    assert received["PD_GATE_POLL_SECS"] == "0"
+    assert Path(received["PWD"]).resolve() == worktree.resolve()
+
+
+def test_an_unsandboxed_fail_returns_the_fail_line(tmp_path: Path) -> None:
+    fail = "fail harness-runs/test_run_logs/feat-x/task_round_1.log"
+    main, worktree, _, _ = _unsandboxed(tmp_path, [fake_launcher.pending(fail, after=2)])
+    result, lines = _run(main, worktree)
+    assert result == GateRoundResult(kind="fail", line=fail)
+    assert lines == [_HEARTBEAT, _UNSANDBOXED, f"[G · gates · round 1] {fail}"]
+
+
+def test_a_live_unsandboxed_round_is_joined_with_no_second_start(tmp_path: Path) -> None:
+    main, worktree, _, suite = _unsandboxed(tmp_path, [])
+    _lane_file(worktree, ".running", "4242\n")
+    calls: list[float] = []
+
+    def clock() -> float:
+        # The start's lane read, the wait's own start, then one call per poll.
+        calls.append(0.0)
+        if len(calls) == 4:
+            _lane_file(worktree, ".verdict", "pass\n")
+        return 0.0
+
+    result, lines = _run(main, worktree, clock=clock)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _UNSANDBOXED, "[G · gates · round 1] pass"]
+    assert _argv(suite) == []
+
+
+@pytest.mark.parametrize(
+    ("line", "kind"),
+    [
+        ("pass", "pass"),
+        ("fail harness-runs/test_run_logs/feat-x/task_round_1.log", "fail"),
+    ],
+)
+def test_a_verdict_the_suite_reuses_is_returned(tmp_path: Path, line: str, kind: str) -> None:
+    main, worktree, _, suite = _unsandboxed(tmp_path, [fake_launcher.reused()])
+    _lane_file(worktree, ".verdict", f"{line}\n")
+    result, lines = _run(main, worktree)
+    assert (result.kind, result.line) == (kind, line)
+    assert lines == [_HEARTBEAT, _UNSANDBOXED, f"[G · gates · round 1] {line}"]
+    assert _argv(suite) == ["task_round_1"]
+
+
+def test_an_unreadable_verdict_still_starts_the_suite(tmp_path: Path) -> None:
+    main, worktree, _, suite = _unsandboxed(tmp_path, [fake_launcher.pending("pass")])
+    _lane_file(worktree, ".verdict", "nonsense\n")
+    result, _ = _run(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert _argv(suite) == ["task_round_1"]
+
+
+def test_a_suite_refusal_raises_with_the_exact_stderr_line(tmp_path: Path) -> None:
+    main, worktree, _, _ = _unsandboxed(
+        tmp_path, [fake_launcher.refuse("no current branch (detached HEAD?)")]
+    )
+    message, lines = _raises(main, worktree)
+    assert message == "run-test-suite.sh: no current branch (detached HEAD?)"
+    assert lines == [_HEARTBEAT, _UNSANDBOXED]
+
+
+def test_a_missing_suite_raises_naming_its_exit(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+    message, _ = _raises(main, worktree)
+    assert message == "run-test-suite.sh exited 127 with stdout ''"
+
+
+def test_an_answer_the_suite_never_gives_raises_naming_it(tmp_path: Path) -> None:
+    main, worktree, _, _ = _unsandboxed(tmp_path, [fake_launcher.in_session()])
+    message, _ = _raises(main, worktree)
+    assert message == "run-test-suite.sh exited 4 with stdout 'in-session'"
+
+
+def test_a_launcher_refusal_never_starts_the_suite(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.refuse("not a run copy")])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
+    message, lines = _raises(main, worktree)
+    assert message == "launch-sandboxed-gates.sh: not a run copy"
+    assert lines == [_HEARTBEAT]
+    assert _argv(suite) == []
+
+
+def test_a_dead_unsandboxed_round_is_relaunched_through_the_launcher(tmp_path: Path) -> None:
+    main, worktree, launcher, suite = _unsandboxed(
+        tmp_path, [fake_launcher.pending_dead(), fake_launcher.pending("pass")], launches=2
+    )
+    result, lines = _run(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [
+        _HEARTBEAT,
+        _UNSANDBOXED,
+        "G: no run in flight for task_round_1; launching it once more",
+        _UNSANDBOXED,
+        "[G · gates · round 1] pass",
+    ]
+    assert _argv(launcher) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+
+
+def test_a_relaunch_the_launcher_refuses_starts_no_second_suite(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(
+        tmp_path, [fake_launcher.in_session(), fake_launcher.refuse("not a run copy")]
+    )
+    suite = fake_launcher.plant_suite(
+        worktree, _STATE, _BRANCH, [fake_launcher.pending_dead(), fake_launcher.pending("pass")]
+    )
+    message, _ = _raises(main, worktree)
+    assert message == "launch-sandboxed-gates.sh: not a run copy"
+    assert _argv(suite) == ["task_round_1"]
+
+
+def test_two_dead_unsandboxed_rounds_raise(tmp_path: Path) -> None:
+    main, worktree, _, suite = _unsandboxed(
+        tmp_path, [fake_launcher.pending_dead(), fake_launcher.pending_dead()], launches=2
+    )
+    message, _ = _raises(main, worktree)
+    assert message == "no run in flight for task_round_1"
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+
+
+@pytest.mark.parametrize(
+    ("root", "name"), [("copy", "STOP"), ("main", "AUTONOMOUS_STOP"), ("copy", "PAUSE")]
+)
+def test_each_halt_ends_the_workers_group(tmp_path: Path, root: str, name: str) -> None:
+    main, worktree, _, suite = _unsandboxed(tmp_path, [fake_launcher.pending()])
+    signal_file = tmp_path / root / _STATE / name
+    signal_file.parent.mkdir(parents=True, exist_ok=True)
+    signal_file.write_text("", encoding="utf-8")
+    signaller = _Signaller()
+    args = _worker_args(worktree)
+    # The worker and its gate's subshell, whose group leader has exited, among other processes.
+    table = (
+        f" 4243  4242 {args}\n 4250  4242 {args}\n"
+        f" 4300  4300 {args}0\n 4301  4301 {_supervisor_args(main, worktree)}\n"
+    )
+    result, lines = _run(main, worktree, read_process_table=_table(table), signal_group=signaller)
+    assert result == GateRoundResult(kind="interrupted", line=None)
+    assert lines == [
+        _HEARTBEAT,
+        _UNSANDBOXED,
+        f"G: {name} during task_round_1: ended the round's process group",
+    ]
+    assert signaller.calls == [(4242, signal.SIGTERM), (4242, 0)]
+    assert _argv(suite) == ["task_round_1"]
+
+
+def _paused_unsandboxed(
+    tmp_path: Path, table: Callable[[str], str]
+) -> tuple[list[str], _Signaller]:
+    main, worktree, _, _ = _unsandboxed(tmp_path, [fake_launcher.pending()])
+    (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
+    signaller = _Signaller()
+    result, lines = _run(
+        main,
+        worktree,
+        read_process_table=_table(table(_worker_args(worktree))),
+        signal_group=signaller,
+    )
+    assert result == GateRoundResult(kind="interrupted", line=None)
+    assert lines[:2] == [_HEARTBEAT, _UNSANDBOXED]
+    return lines[2:], signaller
+
+
+def test_no_unsandboxed_worker_is_narrated(tmp_path: Path) -> None:
+    lines, signaller = _paused_unsandboxed(tmp_path, lambda args: "")
+    assert lines == ["G: PAUSE during task_round_1: no round in flight to end"]
+    assert signaller.calls == []
+
+
+def test_two_groups_of_unsandboxed_workers_are_not_ended(tmp_path: Path) -> None:
+    lines, signaller = _paused_unsandboxed(
+        tmp_path, lambda args: f"4243 4242 {args}\n4343 4342 {args}\n"
+    )
+    assert lines == [
+        "G: PAUSE during task_round_1: the round was not ended: "
+        "more than one process group runs task_round_1"
+    ]
+    assert signaller.calls == []
+
+
+def test_the_drivers_own_group_is_never_signalled(tmp_path: Path) -> None:
+    lines, signaller = _paused_unsandboxed(tmp_path, lambda args: f"4243 {os.getpgrp()} {args}\n")
+    assert lines == [
+        "G: PAUSE during task_round_1: the round was not ended: "
+        "task_round_1 runs in the driver's own process group"
+    ]
+    assert signaller.calls == []
+
+
+def test_the_real_suite_reaches_a_verdict_in_a_group_of_its_own(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+    scripts = worktree / "scripts"
+    shutil.copytree(_REPO_ROOT / _SUITE_LIBRARY, scripts / "lib")
+    shutil.copy(_REPO_ROOT / _SUITE, scripts / "run-test-suite.sh")
+    gate = "import os; open('harness-runs/group.txt', 'w').write(str(os.getpgrp()))"
+    config = worktree / "devscene.config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "projectName": "planted",
+                "defaultBranch": "main",
+                "stateDir": _STATE,
+                "scriptsDir": "scripts",
+                "commands": {
+                    "typecheck": "<none>",
+                    "test": f"{shlex.quote(sys.executable)} -c {shlex.quote(gate)}",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    git(worktree, "init", "-q", "-b", _BRANCH)
+    commit(worktree, [config, scripts], "plant the run copy")
+
+    result, lines = _run(main, worktree)
+
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _UNSANDBOXED, "[G · gates · round 1] pass"]
+    group = int((worktree / _STATE / "group.txt").read_text(encoding="utf-8"))
+    assert group != os.getpgrp()
 
 
 @pytest.mark.parametrize(

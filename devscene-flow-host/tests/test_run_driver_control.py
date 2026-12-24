@@ -12,7 +12,8 @@ per item of its return object — the item's first line as the heading, only the
 the body — and the answer reaches the continued writer as untrusted data; a stop prints the
 answered pairs a writer was delivered on a second `consumed:` line, and only those. A
 resume after an escalation park re-dispatches a gate that passed in the escalated round only after
-a writer revision. A drive that hands off names the ledger's next open entry, `E`. This is the
+a writer revision. A drive that meets `E` open skips it in one commit, dispatches no `qa-tester`,
+starts no dev server and goes on to the Run gates. But for that last sentence, this is the
 rule the retired `cli/test/planning-driver-control.test.mjs` held for `pd_drive`, re-said against
 the Python driver.
 
@@ -30,17 +31,15 @@ skeptic-review, Run gates, docs-survey, branch-statistics, improvement-observati
 clarification-digest and run-complete graphs' `- graph-hash:` line
 (`drive_scripts.py` → `run_digest`), so no case here commits one; the repository is on the run
 branch and carries the task prompt, so every drive passes its branch check and its setup row. The
-ledger's `A` is `[x]`, its `A1.5g`, `A1.5f` and `Dd` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`,
-three skeptic-review entries and `G` `[x]`, each of the three ticked reviews has a clean index in
-the seed commit (`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper writes a
-finished story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`),
-so after planning the implementation, both review rows, the branch-review row, the skeptic-review
-row, the Run gates row (`[gates-drive] `) and the docs-survey row are resolved, and the open
-`E` precedes the statistics row's `Ds`, the observations row's `Do` and the
-clarification-digest row's `Dc`. Every
-expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
-written here, never read from the graph or the code under test. Ordering is read from the calls
-log's `start` and `end` only.
+ledger's `A` is `[x]`, its `A1.5g`, `A1.5f`, `E` and `Dd` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`,
+`C`, three skeptic-review entries, `G`, `Ds`, `Do`, `Dc` and `D` `[x]`, each of the three ticked
+reviews has a clean index in the seed commit (`drive_scripts.py` → `plant_clean_review_indexes`),
+and the fake wrapper writes a finished story index on its `task-plan` call
+(`drive_scripts.py` → `finished_index_on_task_plan`), so every row after planning is resolved and a
+drive past planning hands off `done`. The open-`E` case alone runs in `observed_run.py`'s run,
+whose commits are real, over this checkout's `plugin/`. Every expected literal — a wrapper call, a
+question file's lines, a pause entry, a log line — is written here, never read from the graph or the
+code under test. Ordering is read from the calls log's `start` and `end` only.
 
 Every case sets `PD_BACKOFF_SECS=0`, so the retried cases' retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -53,6 +52,8 @@ Deliberately not covered:
 - A refused round file, and a held gate's return that fails its schema:
   `tests/test_run_driver_walk.py`.
 - An escalation resume with no answered pair: `tests/test_planning_entry.py` decides that entry.
+- A call of the plugin's own dev-server scripts, which only an agent makes: the open-`E` case shows
+  that no agent ran.
 """
 
 import io
@@ -67,6 +68,7 @@ from typing import Final
 
 import pytest
 
+import fake_launcher
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import (
     finished_index_on_task_plan,
@@ -76,6 +78,8 @@ from drive_scripts import (
     run_digest,
 )
 from fake_planning_agent import plant, read_calls
+from observed_run import LEDGER, OBSERVATIONS_SUBJECT, Answer, ObservedRun
+from round_fixtures import git
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SOURCE_PLUGIN: Final = _CHECKOUT / "plugin"
@@ -150,17 +154,17 @@ _LEDGER_TEXT: Final = (
     "- [x] C2g.    Skeptic review resolved\n"
     "- [x] C2m.    Skeptic meta-review PASS\n"
     "- [x] C2f.    Skeptic findings fixed\n"
-    "- [ ] E.      QA passed\n"
+    "- [-] E.      QA passed\n"
     "- [x] G.      Run gates passed\n"
     "- [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the "
     "cause logged)\n"
-    "- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
+    "- [x] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
     "cause logged)\n"
-    "- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or "
+    "- [x] Do.     Improvement observations resolved (committed & pushed, none to write, or "
     "failed with the cause logged)\n"
-    "- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
+    "- [x] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
     "failed with the cause logged)\n"
-    "- [ ] D.      Run complete (completion check passed; the Done summary follows)\n"
+    "- [x] D.      Run complete (completion check passed; the Done summary follows)\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -481,7 +485,7 @@ def test_questions_park_one_section_per_item_and_the_answer_resumes_the_saved_wa
     answer = "Use the key `fixture.storage`.\n"
     _write(fixture, _ANSWER, answer)
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: E\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: done\n"), _show(second)
     assert "--artifact plan-round --round 3 --flip P1" in second.wrapper, _show(second)
     assert not [call for call in second.wrapper if call.startswith(_ROUND_0)], _show(second)
     writers = _of(second.calls, _WRITER)
@@ -579,7 +583,7 @@ def test_a_pause_raised_while_a_set_runs_lets_it_commit_then_the_next_drive_revi
     (fixture.repo / "devscene" / "PAUSE").unlink()
     (fixture.repo / "devscene" / "PAUSE_ACK").unlink()
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed:\nnext: E\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed:\nnext: done\n"), _show(second)
     added = second.calls[4:]
     assert added[0]["agent"] == _WRITER, _show(second)
     assert str(added[0]["prompt"]).startswith("Revise the task plan per findings at "), added[0]
@@ -609,7 +613,7 @@ def test_three_undelivered_sets_in_a_row_self_pause(tmp_path: Path) -> None:
 def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, steps={"task-plan-reviewer": [{"drop_result": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: E\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: done\n"), _show(drive)
     assert len(_of(drive.calls, "task-plan-reviewer")) == 2, _show(drive)
     assert "[plan-drive] undelivered: re-dispatching plan_review at once" in drive.log, _show(drive)
 
@@ -629,7 +633,7 @@ def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> Non
 def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, {"task-plan-reviewer": [{"is_error": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: E\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: done\n"), _show(drive)
     held = _of(drive.calls, "task-plan-reviewer")
     assert len(held) == 2, _show(drive)
     for sibling in ("business-parity-reviewer", "architecture-reviewer"):
@@ -690,13 +694,60 @@ def test_an_escalation_park_commits_its_partial_round_first_and_a_resume_revises
 
     _write(fixture, _ANSWER, "Carry on with the plan as written.\n")
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: E\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: done\n"), _show(second)
     added = second.calls[len(first.calls) :]
     assert added[0]["agent"] == _WRITER, _show(second)
     for gate in _GATES:
         calls = _of(added, gate)
         assert len(calls) == 1, gate
         assert _time(calls[0], "start") > _time(added[0], "end"), gate
+
+
+def test_an_open_interactive_test_entry_is_skipped_in_one_commit_and_the_gates_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
+    run = ObservedRun(tmp_path, monkeypatch, {}, planned=True, closed=True, qa_open=True)
+    run.land_clean_reviews()
+    config = json.loads(run.committed("devscene.config.json"))
+    config["phases"]["qa"] = True
+    ledger = run.committed(LEDGER)
+    assert ledger.count("qa=false") == 1
+    assert ledger.count("- remote-skipped: none ") == 1
+    run.land(
+        {
+            "devscene.config.json": json.dumps(config),
+            LEDGER: ledger.replace("qa=false", "qa=true"),
+        },
+        "fixture: switch the interactive tests on",
+    )
+    run.reopen("G")
+    launches = run.plant_gates(fake_launcher.pending("pass"))
+    served = tmp_path / "dev-server-calls.log"
+    dev_server = f'#!/usr/bin/env bash\necho "$0 $*" >>{shlex.quote(str(served))}\n'
+    run.plant_script("bin/start-dev-server.sh", dev_server)
+    run.land({"bin/start-dev-server.sh": dev_server}, "fixture: the dev-server script")
+    planted = git(run.worktree, "rev-parse", "HEAD").strip()
+
+    assert run.drive() == Answer(0, "consumed:\nnext: done\n", ""), run.log()
+
+    landed = git(run.worktree, "log", "--reverse", "--format=%s", f"{planted}..HEAD").splitlines()
+    assert landed == [
+        "chore: Add flow-progress ledger for feat_x",
+        "chore: Flow progress G for feat_x",
+        OBSERVATIONS_SUBJECT,
+    ]
+    assert run.files_of("HEAD~2") == [LEDGER]
+    skipped = git(run.worktree, "show", f"HEAD~2:{LEDGER}")
+    assert skipped == git(run.worktree, "show", f"{planted}:{LEDGER}").replace(
+        "- [ ] E.", "- [-] E."
+    ).replace("- remote-skipped: none ", "- remote-skipped: qa ")
+    assert run.committed_mark("E") == "-"
+    assert run.committed_mark("G") == "x"
+    assert launches.read_text(encoding="utf-8").splitlines() == [f"{run.worktree} task_round_1"]
+    assert run.sessions() == []
+    assert not served.exists()
+    assert run.questions() == []
 
 
 def test_the_kill_switch_in_the_main_checkout_halts_with_no_call(tmp_path: Path) -> None:

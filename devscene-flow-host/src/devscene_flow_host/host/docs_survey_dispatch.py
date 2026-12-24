@@ -17,8 +17,9 @@ without a second survey, and no return of the agent faults the run.
     and targets taken over are one `TAKEN_OVER_LINE` after it. Then each of the return's `notes` is
     one `SURVEY_NOTE_LINE`, and a note opening with `UNTRUSTED_REPORT_PREFIX` is also one
     `agent-contract` observation;
-  - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`
-    and one `silent-failure` observation;
+  - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`;
+    `blocker` is also one `silent-failure` observation, `phase_disabled` none, since the run parks
+    on it;
   - any other outcome, a value that is refused, and a return that lacks a field are
     `Failed("infra")`, so GraphScene retries the survey; an `OSError`, and a malformed earlier
     section, which another survey cannot repair, are `Failed("agent")`.
@@ -218,7 +219,7 @@ class DocsSurveyExecutor:
 
     def _answered(self, result: Completed, document: Mapping[str, object]) -> NodeResult:
         if result.outcome in CAUSE_FIELDS:
-            self._no_survey(document.get(CAUSE_FIELDS[result.outcome]))
+            self._no_survey(result.outcome, document.get(CAUSE_FIELDS[result.outcome]))
             return result
         try:
             taken_over = write_section(
@@ -259,9 +260,11 @@ class DocsSurveyExecutor:
                     "a person should read the quoted text in its source",
                 )
 
-    def _no_survey(self, reported: object) -> None:
+    def _no_survey(self, outcome: str, reported: object) -> None:
         cause = encodable_line(reported) if isinstance(reported, str) else _NOT_REPORTED
         self._narrate(NO_SURVEY_LINE.format(cause=cause))
+        if outcome == PHASE_DISABLED_OUTCOME:
+            return
         self._observations.add(
             "silent-failure",
             "The docs survey was not made",

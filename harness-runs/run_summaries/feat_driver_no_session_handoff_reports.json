@@ -1,0 +1,22 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Errors says of a function in a flow's function table \"Its commit wrapper, scripts and trusted paths come from the main checkout, never the run copy\". With the sandbox off, run_gate_round now starts the run copy's own run-test-suite.sh, only after the main checkout's launcher answers in-session (devscene-flow-host/src/devscene_flow_host/host/gate_round.py → _start_suite). Follow-up: restate the rule with that one exception, by a hand edit or a supervised /devscene:analyze devscene-flow-host."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, first bullet, \"Its commit wrapper, scripts and trusted paths come from the main checkout, never the run copy\". This branch falsifies it for one script: `host/gate_round.py` runs the run copy's `run-test-suite.sh`, only after the main checkout's launcher answered `in-session` for that same start. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit that states the exception."
+      ],
+      "returns": 3
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, first bullet, \"Its commit wrapper, scripts and trusted paths come from the main checkout, never the run copy\". Task 4 falsifies it for one script. The restatement needs the exception: `run_gate_round` starts the run copy's `run-test-suite.sh`, that script alone, and only after the main checkout's launcher answered `in-session` for that start, because the script takes its root from its own location; the launcher, the scripts directory's name and every other script still come from the main checkout. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

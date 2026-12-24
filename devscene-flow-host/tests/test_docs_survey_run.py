@@ -1,9 +1,11 @@
 """The rule this file exists to enforce: `host/docs_survey_run.py` → `run_docs_survey_row` drives
-the `task_docs_survey` row to one of its exits and, when it hands off, names `Dd` as the next entry
-exactly when the ledger still has it open. A target is written, reviewed and committed, and the row
-hands off with `Dd` ticked; so do an empty survey and a survey that fails on every attempt, and none
-of them asks anything. A committed list with an earlier section that does not parse, a docs phase
-that is off and an agent that answers `phase_disabled` change no ledger. A saved call at `commit` is
+the `task_docs_survey` row to one of its exits and never hands off with `Dd` open. A target is
+written, reviewed and committed, and the row hands off with `Dd` ticked; so do an empty survey, a
+survey that fails on every attempt and a committed list that cannot be read, which stays as it is,
+and none of them asks anything. A docs phase that is off and an agent that answers `phase_disabled`
+park with one question; its answer writes the documents with the phase on, and with it off marks
+`Dd` `[-]` with no session. `consumed` names a pair raised at `switched_off` exactly when the drive
+acted on it, and every other pair of the graph whenever a walk ran. A saved call at `commit` is
 continued with no second survey, and one at `save` with no session at all; a drive stopped at
 `survey` checks again before it surveys, and one paused at `review` reviews the document without
 writing it again. A drive
@@ -49,6 +51,7 @@ from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.walking import open_walker
+from docs_drive_run import phase_off_question
 from drive_scripts import drive_record, return_block
 from round_fixtures import commit, git
 
@@ -62,8 +65,16 @@ _BRANCH: Final = "feat_x"
 _LEDGER_REL: Final = "harness-runs/flow_progress/feat_x_progress.md"
 _LIST_REL: Final = "harness-runs/docs_catalog/feat_x_doc_targets.md"
 _CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
-_OPEN_LEDGER: Final = "# Flow progress\n\n- [x] G.      Gates\n- [ ] Dd.     Docs\n"
-_TICKED_LEDGER: Final = "# Flow progress\n\n- [x] G.      Gates\n- [x] Dd.     Docs\n"
+_RUN_MODE: Final = "# Flow progress\n\n## Run mode\n- phases: parity=false, qa=false, docs={docs}\n"
+_OPEN_LEDGER: Final = (
+    _RUN_MODE.format(docs="true") + "\n## Phases\n- [x] G.      Gates\n- [ ] Dd.     Docs\n"
+)
+_TICKED_LEDGER: Final = (
+    _RUN_MODE.format(docs="true") + "\n## Phases\n- [x] G.      Gates\n- [x] Dd.     Docs\n"
+)
+_SKIPPED_LEDGER: Final = (
+    _RUN_MODE.format(docs="false") + "\n## Phases\n- [x] G.      Gates\n- [-] Dd.     Docs\n"
+)
 _TARGETS_ENTRY: Final = {
     "return": {
         "outcome": "targets",
@@ -141,6 +152,18 @@ def _write(path: Path, text: str) -> Path:
     return path
 
 
+def _config(docs: object) -> str:
+    return json.dumps(
+        {
+            "defaultBranch": "dev",
+            "stateDir": _STATE,
+            "scriptsDir": "tools",
+            "phases": {"docs": docs},
+            "docs": {"root": "docs"},
+        }
+    )
+
+
 class _Row:
     def __init__(
         self,
@@ -160,15 +183,7 @@ class _Row:
         self.record = tmp_path / "record"
         self.record.mkdir()
         (tmp_path / "scratch").mkdir()
-        config = json.dumps(
-            {
-                "defaultBranch": "dev",
-                "stateDir": _STATE,
-                "scriptsDir": "tools",
-                "phases": {"docs": docs},
-                "docs": {"root": "docs"},
-            }
-        )
+        config = _config(docs)
         _write(self.main / "devscene.config.json", config)
         planted = _write(self.worktree / "devscene.config.json", config)
         git(self.worktree, "init", "-q", "-b", "dev")
@@ -227,6 +242,27 @@ class _Row:
         else:
             self._refuse.unlink()
 
+    def switch_docs(self, docs: object) -> None:
+        planted = _write(self.worktree / "devscene.config.json", _config(docs))
+        commit(self.worktree, [planted], "chore: Switch the docs phase")
+
+    def answer(self, n: int) -> None:
+        _write(self.worktree / _CLARIFICATIONS / f"answer_{n}.md", "Done.\n")
+
+    def plant_pair(self, n: int, raised_by: str) -> None:
+        _write(
+            self.worktree / _CLARIFICATIONS / f"question_{n}.md",
+            f"# Q\n\nRaised by: {raised_by} (script-driven planning)\n\n## Q1 — Go on?\n",
+        )
+        self.answer(n)
+
+    def question(self, n: int) -> str:
+        path = self.worktree / _CLARIFICATIONS / f"question_{n}.md"
+        return path.read_text(encoding="utf-8")
+
+    def signal(self, name: str) -> Path:
+        return _write(self.worktree / _STATE / name, "")
+
     def prompts(self) -> list[str]:
         return [str(call["prompt"]) for call in fake_planning_agent.read_calls(self._calls_log)]
 
@@ -258,7 +294,7 @@ class _Row:
 
 def test_a_target_is_written_reviewed_and_committed_and_the_entry_ticked(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     survey, write, review = row.prompts()
     assert survey.startswith("mode: survey\n")
@@ -277,7 +313,7 @@ def test_a_target_is_written_reviewed_and_committed_and_the_entry_ticked(tmp_pat
     assert row.lines[0] == _HEARTBEAT
 
 
-def test_a_list_after_a_section_that_does_not_parse_leaves_the_entry_open_with_no_session(
+def test_a_list_after_a_section_that_does_not_parse_is_kept_and_the_entry_ticked(
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path)
@@ -287,15 +323,20 @@ def test_a_list_after_a_section_that_does_not_parse_leaves_the_entry_open_with_n
         "- surveyed: 1234567\n" + _LIST.removeprefix("# Documentation targets — feat_x\n")
     )
     row.plant_list(planted)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "Dd")
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.target_list() == planted
-    assert row.commits() == []
-    assert row.ledger() == _OPEN_LEDGER
+    assert row.commits() == [_TICK]
+    assert row.ledger() == _TICKED_LEDGER
+    assert row.questions() == []
+    assert row.lines[0] == (
+        "D: the committed docs target list does not parse: "
+        f"{row.worktree / _LIST_REL}: no '- result:' line under '## Survey — user_review round 1'"
+    )
 
 
 def test_an_empty_survey_ticks_the_entry_with_the_list(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_NONE_ENTRY])
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert "- result: none\n- reason: only names changed\n" in row.target_list()
     assert row.commits() == [_COMMIT_FLIP]
     assert row.ledger() == _TICKED_LEDGER
@@ -312,29 +353,92 @@ def test_a_survey_failing_on_every_attempt_ticks_the_entry_and_asks_nothing(
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path, [{"return": {"outcome": "targets"}}] * 3)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert len(row.prompts()) == 3
     assert row.commits() == [_TICK]
     assert row.ledger() == _TICKED_LEDGER
     assert row.questions() == []
 
 
-def test_a_docs_phase_that_is_off_leaves_the_entry_open_with_no_session(tmp_path: Path) -> None:
-    row = _Row(tmp_path, docs=False)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "Dd")
-    assert row.prompts() == []
+# --- the docs phase found off -------------------------------------------------------------------
+
+_FINDS_OFF: Final = {"return": {"outcome": "phase_disabled", "reason": "phases.docs is false"}}
+_answered = pytest.mark.parametrize("on", [True, False], ids=["with-documents", "without"])
+
+
+def _parked(tmp_path: Path, *, by_agent: bool = False) -> _Row:
+    """`by_agent` leaves `phases.docs` on, and the survey's agent reports it off."""
+    finds = [_FINDS_OFF] if by_agent else []
+    row = _Row(tmp_path, [*finds, _TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY], docs=by_agent)
+    assert (row.drive() if by_agent else row.drive_without_plugin()) == RowOutcome("park")
+    assert row.sessions() == ["docs-writer"] * len(finds)
     assert row.commits() == []
     assert row.ledger() == _OPEN_LEDGER
+    assert row.questions() == ["question_1.md"]
+    live = "true" if by_agent else "false"
+    question = row.question(1)
+    assert question == phase_off_question("task_docs_survey", "Dd", live=live)
+    assert str(tmp_path) not in question
+    return row
 
 
-def test_an_agent_that_finds_the_phase_disabled_leaves_the_entry_open(tmp_path: Path) -> None:
-    row = _Row(
-        tmp_path, [{"return": {"outcome": "phase_disabled", "reason": "phases.docs is false"}}]
+def _assert_carried_on(row: _Row, *, on: bool, before: int = 0) -> None:
+    """`before` is how many docs sessions ran before the answer."""
+    documents = ["docs-writer", "docs-writer", "docs-reviewer"] if on else []
+    assert row.sessions() == ["docs-writer"] * before + documents
+    assert row.commits() == ([_COMMIT, _COMMIT_DOCUMENT, _TICK] if on else [_TICK])
+    assert row.ledger() == (_TICKED_LEDGER if on else _SKIPPED_LEDGER)
+    assert row.questions() == ["question_1.md"]
+
+
+@_answered
+def test_a_phase_that_is_off_asks_and_its_answer_is_acted_on(tmp_path: Path, on: bool) -> None:
+    row = _parked(tmp_path)
+    assert row.drive_without_plugin() == RowOutcome("park")
+    assert row.lines == [
+        "PARKED: feat_x — the park at switched_off is still unanswered; no node ran"
+    ]
+    assert (row.questions(), row.commits()) == (["question_1.md"], [])
+
+    if on:
+        row.switch_docs(True)
+    row.answer(1)
+    assert row.drive() == RowOutcome("handed_off", (1,))
+    _assert_carried_on(row, on=on)
+
+
+@_answered
+def test_an_agent_that_finds_the_phase_disabled_asks_the_same(tmp_path: Path, on: bool) -> None:
+    row = _parked(tmp_path, by_agent=True)
+    if not on:
+        row.switch_docs(False)
+    row.answer(1)
+    assert row.drive() == RowOutcome("handed_off", (1,))
+    _assert_carried_on(row, on=on, before=1)
+
+
+def test_an_answer_with_a_value_that_is_neither_is_used_and_asked_again(tmp_path: Path) -> None:
+    row = _parked(tmp_path)
+    row.switch_docs("yes")
+    row.answer(1)
+    assert row.drive_without_plugin() == RowOutcome("park", (1,))
+    assert row.questions() == ["question_1.md", "question_2.md"]
+    assert row.question(2) == phase_off_question(
+        "task_docs_survey", "Dd", live="a value that is neither true nor false"
     )
-    assert row.drive() == RowOutcome("handed_off", (), "Dd")
-    assert len(row.prompts()) == 1
-    assert row.commits() == []
     assert row.ledger() == _OPEN_LEDGER
+
+
+def test_an_unread_answer_is_not_consumed_while_another_nodes_pair_is(tmp_path: Path) -> None:
+    row = _parked(tmp_path)
+    row.plant_pair(2, "task_docs_survey tick")
+    row.plant_pair(3, "user_review_docs_survey switched_off")
+    row.answer(1)
+    pause = row.signal("PAUSE")
+    assert row.drive_without_plugin() == RowOutcome("pause", (2,))
+    pause.unlink()
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1, 2))
+    assert row.ledger() == _SKIPPED_LEDGER
 
 
 # --- the resumed drives -------------------------------------------------------------------------
@@ -349,7 +453,7 @@ def test_a_saved_commit_is_made_with_no_second_survey(tmp_path: Path) -> None:
     saved = walker.next("targets", "survey")
     assert isinstance(saved, Call)
     assert saved.node == "commit"
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-reviewer"]
     assert row.prompts()[0].startswith("mode: update\n")
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
@@ -381,7 +485,7 @@ def test_a_saved_save_is_continued_with_no_session(tmp_path: Path) -> None:
     saved = walker.next("save", "next")
     assert isinstance(saved, Call)
     assert saved.node == "save"
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.sessions() == []
     assert row.commits() == [_COMMIT_DOCUMENT, _TICK]
     assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
@@ -394,7 +498,7 @@ def test_a_drive_stopped_at_the_survey_checks_again_and_surveys(tmp_path: Path) 
     walker.start("check")
     saved = walker.next("survey", "check")
     assert isinstance(saved, Dispatch)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert [prompt.splitlines()[0] for prompt in row.prompts()] == [
         "mode: survey",
         "mode: update",
@@ -418,7 +522,7 @@ def test_a_drive_paused_at_the_review_reviews_without_writing_again(tmp_path: Pa
     assert "- phase: D\n- next step: call review\n" in progress
 
     (row.worktree / _STATE / "PAUSE").unlink(missing_ok=True)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
     assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
@@ -471,7 +575,7 @@ def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(
 
     _write(row.worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     row.refuse(False)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,))
     assert len(row.prompts()) == sessions
     assert row.commits() == [*commits, _TICK]
     assert row.ledger() == _TICKED_LEDGER

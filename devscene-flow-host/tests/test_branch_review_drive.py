@@ -5,10 +5,10 @@ holds a review-question pair still pending for the row's index.
 - A meta `PASS`, whether its saved file carries advisory findings or none: `branch-reviewer` is
   dispatched once, `commit_review` commits the index, its findings folder and the meta-reviewer's
   `review_0.md` as it wrote it, with `Bg` ticked, `meta_flip` ticks `Bm`, the index's one finding
-  lands in one `review_item` commit, `close` ticks `C`, and the drive hands off `C2g`.
+  lands in one `review_item` commit, `close` ticks `C`, and the drive hands off `done`.
 - A branch review that found nothing: `returned` over an index with no entry is still
   meta-reviewed, the index and the meta file are committed with `Bg` ticked, no implementer runs,
-  `Bm` and `C` tick, and the drive hands off `C2g`.
+  `Bm` and `C` tick, and the drive hands off `done`.
 - A meta `FAIL`: `revise` is dispatched naming the meta findings file repo-relative, the second
   meta-review writes `review_1.md`, and the drive reaches the same hand-off.
 - A question park: a return with questions commits the index with `Bg` still `[ ]`, pushes, and
@@ -99,7 +99,7 @@ _LEDGER_TEXT: Final = (
     "- [ ] Bg. Branch review generated & committed\n"
     "- [ ] Bm. Review-plan meta-review PASS (B.2)\n"
     "- [ ] C. Code-review findings fixed\n"
-    "- [ ] C2g. Skeptic review resolved\n"
+    "- [x] C2g. Skeptic review resolved\n"
 )
 _INDEX_TEXT: Final = (
     "# Code review\n"
@@ -148,7 +148,7 @@ _GENERATE_BLOCKER: Final[dict[str, object]] = {
 }
 _SUBJECT_TAIL: Final = ["chore: Add flow-progress ledger for feat_x", "fixture: run branch"]
 _RESOLVED: Final = "[run-drive] phase task_branch_review: resolved"
-_HANDOFF: Final = "[run-drive] hand-off: next C2g"
+_HANDOFF: Final = "[run-drive] hand-off: next done"
 _PARKED: Final = "[review-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
 _LOOP_PASSED: Final = "[review-drive] C: the code review passed with no findings; nothing to fix"
 _RESTORED: Final = (
@@ -398,7 +398,7 @@ def _assert_ticked(root: Path) -> None:
     assert "- [x] Bg. Branch review generated & committed" in ledger
     assert "- [x] Bm. Review-plan meta-review PASS (B.2)" in ledger
     assert "- [x] C. Code-review findings fixed" in ledger
-    assert "- [ ] C2g. Skeptic review resolved" in ledger
+    assert "- [x] C2g. Skeptic review resolved" in ledger
     index = (root / _INDEX).read_text(encoding="utf-8").split("\n")
     assert "1. [x] **Finding 1** — f1 _(layer: general)_" in index
 
@@ -428,9 +428,8 @@ def test_a_meta_pass_commits_its_file_beside_the_index_and_the_finding_is_fixed(
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "C2g",
         (),
         (),
     )
@@ -465,9 +464,8 @@ def test_a_branch_review_that_found_nothing_is_meta_reviewed_and_no_implementer_
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+    assert (outcome.kind, outcome.consumed, outcome.held) == (
         "handed_off",
-        "C2g",
         (),
         (),
     )
@@ -477,7 +475,7 @@ def test_a_branch_review_that_found_nothing_is_meta_reviewed_and_no_implementer_
     assert "- [x] Bg. Branch review generated & committed" in ledger
     assert "- [x] Bm. Review-plan meta-review PASS (B.2)" in ledger
     assert "- [x] C. Code-review findings fixed" in ledger
-    assert "- [ ] C2g. Skeptic review resolved" in ledger
+    assert "- [x] C2g. Skeptic review resolved" in ledger
     assert _wrapper_calls(root) == [
         *_setup_calls(root),
         f"--repo {root} --unit review_plan_file --plan {_INDEX} --extra {_META_DIR} --flip Bg",
@@ -511,7 +509,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_writes_re
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == [
         "branch-reviewer",
         "review-plan-reviewer",
@@ -537,7 +535,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_writes_re
 def _park_on_questions(tmp_path: Path, root: Path, command: tuple[str, ...]) -> EngineOutcome:
     log: list[str] = []
     first = _run(tmp_path, root, log, command)
-    assert (first.kind, first.next_entry, first.consumed, first.held) == ("park", None, (), ())
+    assert (first.kind, first.consumed, first.held) == ("park", (), ())
     assert log[-1] == _PARKED
     return first
 
@@ -575,9 +573,8 @@ def test_a_question_park_commits_the_index_unticked_and_its_answer_resumes_at_an
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "C2g",
         (1,),
         (),
     )
@@ -616,9 +613,8 @@ def test_a_park_after_the_answer_is_delivered_but_before_the_review_lands_holds_
 
     second = _run(tmp_path, root, [], command)
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "park",
-        None,
         (),
         (1,),
     )

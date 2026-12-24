@@ -3,23 +3,25 @@ GraphScene `FunctionHost`, `DocsSurveyFunctions`, with `DOCS_SURVEY_FUNCTIONS`, 
 step-mode outcomes.
 
 The rule: the docs phase is best-effort, so a survey not made, a target list not committed and a
-document not written are each logged, observed and walked past, never parked; only a ledger entry
-nobody could tick parks.
+document not written are each logged, observed and walked past, never parked; only a docs phase
+found off and a ledger entry that could not be committed park.
 - `run` names the run whose section is this run's, `TASK_RUN` or a user-review round's, and `entry`
-  is the ledger entry ticked and reported under, `DOCS_ENTRY` or `REVIEW_DOCS_ENTRY`.
+  is the ledger entry ticked and reported under, `DOCS_ENTRY` or `REVIEW_DOCS_ENTRY`. `flow` is the
+  walked graph's, which the answers `settle_docs_phase_off` reads are raised under.
 - `leave_clean`, for a round, returns to `HEAD` what the docs step left modified, by
   `host/open_docs_step.py` → `put_back_docs_step`: a round's next launch parks on a modified tracked
-  file once its docs entry is resolved. So it comes before the entry's tick: before `tick_entry`,
-  with nothing kept, and before the commit of an empty survey, which carries the tick, keeping the
-  list. Each path is one `LEFT_PUT_BACK_LINE`, each failure or raised error one
-  `LEFT_NOT_PUT_BACK_LINE`; none changes an outcome or parks. A task run gets no put-back.
+  file once its docs entry is resolved. So it comes before the entry is resolved: before
+  `tick_entry` and before `settle_docs_phase_off` skips it, with nothing kept, and before the commit
+  of an empty survey, which carries the tick, keeping the list. Each path is one
+  `LEFT_PUT_BACK_LINE`, each failure or raised error one `LEFT_NOT_PUT_BACK_LINE`; none changes an
+  outcome or parks. A task run gets no put-back.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
-  1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `PHASE_OFF_LINE`
-     and `LISTED_OUTCOME`, so `entry` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
+  1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `NO_SURVEY_LINE`
+     and `PHASE_OFF_OUTCOME`. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
   2. A list at `HEAD` that cannot be read, one that is not UTF-8 text included, and a section at
-     `HEAD` that does not parse, this run's or one before it, are each `UNREADABLE_LINE` and
-     `LISTED_OUTCOME`: the engine session continues the list. The sections before this run's are not
-     read when its own is an empty survey.
+     `HEAD` that does not parse, this run's or one before it, are each `UNREADABLE_LINE`, one
+     `silent-failure` observation and `UNREADABLE_OUTCOME`; the list is not edited. The sections
+     before this run's are not read when its own is an empty survey.
   3. `HEAD`'s list has this run's section: `NOTHING_OUTCOME` for an empty survey, `OPEN_OUTCOME` for
      targets. In 2 and 3 the file on disk is not touched, since an ended session may have left a
      tick in it.
@@ -50,6 +52,8 @@ nobody could tick parks.
   `NOT_COMMITTED_OUTCOME`.
 - The list is put back by `host/docs_files.py` → `put_back`. A failure is `NOT_PUT_BACK_LINE` and
   changes no outcome; one to unstage the list leaves it on disk.
+- `settle_docs_phase_off` is `host/docs_phase_off.py` → `DocsPhaseOff`, whose `used_answers` is
+  `used_phase_off_answers`.
 - `next_docs_target` is `host/docs_next_target.py` → `NextDocsTarget`; `commit_docs_document`,
   `close_docs_target` and `finish_docs_list` are `host/docs_document_commits.py` →
   `DocsDocumentCommits`' `save`, `close` and `finish`.
@@ -95,9 +99,15 @@ from devscene_flow_host.host.docs_documents_dispatch import (
 )
 from devscene_flow_host.host.docs_files import put_back
 from devscene_flow_host.host.docs_next_target import NextDocsTarget
+from devscene_flow_host.host.docs_phase_off import (
+    PHASE_OFF_OUTCOME,
+    SKIPPED_OUTCOME,
+    DocsPhaseOff,
+)
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey import needs_survey
 from devscene_flow_host.host.docs_survey_dispatch import (
+    NO_SURVEY_LINE,
     TAKEN_OVER_LINE,
     DocsSurveyState,
     write_section,
@@ -112,6 +122,7 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.open_docs_step import put_back_docs_step
+from devscene_flow_host.host.phases import DOCS_SURVEY_PHASE
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
@@ -133,6 +144,7 @@ from devscene_flow_host.records.survey_range import read_survey_range
 from devscene_flow_host.records.text import encodable_line, one_line
 
 CHECK_DOCS_SURVEY: Final = "check_docs_survey"
+SETTLE_DOCS_PHASE_OFF: Final = "settle_docs_phase_off"
 COMMIT_DOCS_TARGETS: Final = "commit_docs_targets"
 NEXT_DOCS_TARGET: Final = "next_docs_target"
 COMMIT_DOCS_DOCUMENT: Final = "commit_docs_document"
@@ -141,12 +153,13 @@ FINISH_DOCS_LIST: Final = "finish_docs_list"
 TICK_DOCS_SURVEY: Final = "tick_docs_survey"
 SURVEY_OUTCOME: Final = "survey"
 OPEN_OUTCOME: Final = "open"
-LISTED_OUTCOME: Final = "listed"
+UNREADABLE_OUTCOME: Final = "unreadable"
 NOTHING_OUTCOME: Final = "nothing"
 NOT_SURVEYED_OUTCOME: Final = "not_surveyed"
 DOCS_SURVEY_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         CHECK_DOCS_SURVEY: SURVEY_OUTCOME,
+        SETTLE_DOCS_PHASE_OFF: SKIPPED_OUTCOME,
         COMMIT_DOCS_TARGETS: COMMITTED_OUTCOME,
         # The graph names the outcome that leads to `write` as that node.
         NEXT_DOCS_TARGET: WRITE_NODE,
@@ -157,7 +170,6 @@ DOCS_SURVEY_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 NO_PRODUCT_CHANGES: Final = "no product-code changes"
-PHASE_OFF_LINE: Final = "D: no docs survey: {cause}; the docs entry stays open"
 SKIPPED_LINE: Final = f"docs phase: {NO_PRODUCT_CHANGES} — skipped"
 NOT_NEEDED_LINE: Final = f"docs phase: {NO_PRODUCT_CHANGES} since the last survey — not surveyed"
 UNREADABLE_LINE: Final = "D: the committed docs target list does not parse: {cause}"
@@ -168,6 +180,7 @@ NOT_PUT_BACK_LINE: Final = "D: the docs target list was not put back: {cause}"
 LEFT_PUT_BACK_LINE: Final = "D: left uncommitted by the docs step, put back or unstaged: {path}"
 LEFT_NOT_PUT_BACK_LINE: Final = "D: left uncommitted by the docs step, not put back: {cause}"
 _MISSING_COST: Final = "the driver records no documentation targets for the branch"
+_UNREADABLE_COST: Final = "the documents the list still names are not written"
 
 
 class DocsSurveyFunctions:
@@ -186,6 +199,7 @@ class DocsSurveyFunctions:
         observations: Observations,
         run: str = TASK_RUN,
         entry: str = DOCS_ENTRY,
+        flow: str = DOCS_SURVEY_PHASE.flow,
         leave_clean: bool = False,
     ) -> None:
         self._repo_root = repo_root
@@ -222,6 +236,21 @@ class DocsSurveyFunctions:
             run=run,
             entry=entry,
         )
+        self._settling = DocsPhaseOff(
+            repo_root=repo_root,
+            main_repo=main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            flow=flow,
+            entry=entry,
+            put_back=self._put_back_left,
+            narrate=narrate,
+            observations=observations,
+        )
+
+    @property
+    def used_phase_off_answers(self) -> tuple[int, ...]:
+        return self._settling.used_answers
 
     def provides(self, function: str) -> bool:
         return function in DOCS_SURVEY_FUNCTIONS
@@ -229,6 +258,8 @@ class DocsSurveyFunctions:
     async def run(self, call: Call) -> NodeResult:
         if call.function == CHECK_DOCS_SURVEY:
             return await self._check()
+        if call.function == SETTLE_DOCS_PHASE_OFF:
+            return await self._settling.settle()
         if call.function == COMMIT_DOCS_TARGETS:
             return await self._commit()
         if call.function == NEXT_DOCS_TARGET:
@@ -368,12 +399,19 @@ class DocsSurveyFunctions:
         await self._put_back()
 
     def _unreadable(self, cause: str) -> Completed:
-        self._narrate(UNREADABLE_LINE.format(cause=one_line(cause)))
-        return Completed(LISTED_OUTCOME)
+        cause = one_line(cause)
+        self._narrate(UNREADABLE_LINE.format(cause=cause))
+        self._observations.add(
+            "silent-failure",
+            "The committed docs target list cannot be read",
+            cause,
+            _UNREADABLE_COST,
+        )
+        return Completed(UNREADABLE_OUTCOME)
 
     def _phase_off(self, cause: str) -> Completed:
-        self._narrate(PHASE_OFF_LINE.format(cause=cause))
-        return Completed(LISTED_OUTCOME)
+        self._narrate(NO_SURVEY_LINE.format(cause=cause))
+        return Completed(PHASE_OFF_OUTCOME)
 
     def _not_surveyed(self, cause: str) -> Completed:
         cause = one_line(cause)

@@ -1,13 +1,16 @@
 """The rule this file exists to enforce: no failure of the docs survey or of its list's commit parks
-the run, only a tick that did not land. `check_docs_survey` sends targets `HEAD` already lists on to
-their documents, leaves the docs entry to the engine session when the docs phase is off or `HEAD`'s
-list cannot be read, takes up a valid list an ended drive left on disk, writes the empty survey when
-no changed path needs one, and otherwise hands the range to the survey. After other runs' sections
+the run, only a docs phase found off or a tick that did not land. `check_docs_survey` sends targets
+`HEAD` already lists on to their documents, answers `phase_off` when the docs phase is not on, logs
+and observes a list at `HEAD` that cannot be read and leaves it as it is, takes up a valid list an
+ended drive left on disk, writes the empty survey when no changed path needs one, and otherwise
+hands the range to the survey. After other runs' sections
 the range starts at the last of them, their open targets are taken over, and those sections are read
 from `HEAD` alone, so no edit left on disk loses a target or lists it open twice.
 `commit_docs_targets` makes one pushed `docs-targets` commit, with `--flip Dd` and the outcome
 `nothing` for an empty survey only, and leaves no refused list staged, nor on disk once unstaged.
 The four document functions reach the list, the progress record and the state they are handed.
+`settle_docs_phase_off` reads the answers raised under the flow it is told, by default the task
+run's, and the ones it used are `used_phase_off_answers`.
 `tick_docs_survey` makes the pushed `ledger-flip --entry Dd` commit, a refusal a `Failed`.
 `DOCS_SURVEY_FUNCTIONS` binds exactly the shipped graph's functions, each with an outcome its nodes
 have.
@@ -29,6 +32,7 @@ Deliberately not covered:
 - The dispatch and the list it writes: `tests/test_docs_survey_dispatch.py`.
 - Each answer of the four document functions: `tests/test_docs_next_target.py` and
   `tests/test_docs_document_commits.py`.
+- Each answer of `settle_docs_phase_off`: `tests/test_docs_phase_off.py`.
 - Which files the put-back covers, and when: `tests/test_open_docs_step.py`.
 - The walk over the graph and its exits: the row runner's suite's.
 """
@@ -136,6 +140,15 @@ def _not_surveyed_entry(cause: str) -> str:
     return _entry("The docs survey was not made", cause)
 
 
+def _unreadable_entry(cause: str) -> str:
+    return (
+        "## The committed docs target list cannot be read\n"
+        "- **category:** silent-failure\n"
+        f"- **evidence:** {_LIST_REL}: {cause}\n"
+        "- **cost this run:** the documents the list still names are not written\n\n"
+    )
+
+
 def _not_committed_entry(cause: str) -> str:
     return _entry("The docs target list was written but not committed", cause)
 
@@ -185,6 +198,7 @@ class _Run:
         ledger: str | None = _OPEN_LEDGER,
         run: str = "task",
         entry: str = "Dd",
+        flow: str = "task_docs_survey",
         leave_clean: bool = False,
     ) -> None:
         """`calls` is one `(exit code, stdout, action)` per wrapper call, in order; `config` is
@@ -255,6 +269,8 @@ class _Run:
             run=run,
             entry=entry,
             leave_clean=leave_clean,
+            # A task run's functions take their default flow.
+            **({} if flow == "task_docs_survey" else {"flow": flow}),
         )
 
     def change(self, rel: str) -> None:
@@ -325,6 +341,7 @@ class _Run:
 def test_the_table_binds_exactly_the_graphs_functions(tmp_path: Path) -> None:
     assert dict(DOCS_SURVEY_FUNCTIONS) == {
         "check_docs_survey": "survey",
+        "settle_docs_phase_off": "skipped",
         "commit_docs_targets": "committed",
         "next_docs_target": "write",
         "commit_docs_document": "committed",
@@ -358,14 +375,14 @@ def test_an_unknown_function_is_a_lookup_error(tmp_path: Path) -> None:
         ({"phases": {"docs": "yes"}, "docs": {"root": "docs"}}, "phases.docs is not a boolean"),
     ],
 )
-def test_a_docs_phase_not_on_is_listed_and_changes_nothing(
+def test_a_docs_phase_not_on_is_phase_off_and_changes_nothing(
     tmp_path: Path, config: dict[str, object], cause: str
 ) -> None:
     run = _Run(tmp_path, config=config)
     run.change("src/a.py")
     head = run.head
-    assert run.check() == Completed("listed")
-    assert run.lines == [f"D: no docs survey: {cause}; the docs entry stays open"]
+    assert run.check() == Completed("phase_off")
+    assert run.lines == [f"D: no docs survey: {cause}"]
     assert run.observed == ""
     assert run.ledger.read_text(encoding="utf-8") == _OPEN_LEDGER
     assert run.wrapper_calls == []
@@ -373,13 +390,11 @@ def test_a_docs_phase_not_on_is_listed_and_changes_nothing(
     assert not run.list.exists()
 
 
-def test_an_unreadable_configuration_is_listed_and_changes_nothing(tmp_path: Path) -> None:
+def test_an_unreadable_configuration_is_phase_off_and_changes_nothing(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.config.write_text("{", encoding="utf-8")
-    assert run.check() == Completed("listed")
-    assert run.lines == [
-        f"D: no docs survey: {run.config}: not valid JSON; the docs entry stays open"
-    ]
+    assert run.check() == Completed("phase_off")
+    assert run.lines == [f"D: no docs survey: {run.config}: not valid JSON"]
     assert run.observed == ""
     assert run.ledger.read_text(encoding="utf-8") == _OPEN_LEDGER
     assert run.wrapper_calls == []
@@ -415,15 +430,15 @@ def test_a_sessions_uncommitted_tick_is_left_untouched(tmp_path: Path) -> None:
     ("text", "cause"),
     [(_BROKEN, _BROKEN_CAUSE), (_NO_ENTRY, "no entry under '- result: targets'")],
 )
-def test_a_committed_section_that_does_not_parse_is_listed(
+def test_a_committed_section_that_does_not_parse_is_unreadable(
     tmp_path: Path, text: str, cause: str
 ) -> None:
     run = _Run(tmp_path)
     run.plant(text, committed=True)
     run.plant(_TARGETS)
-    assert run.check() == Completed("listed")
+    assert run.check() == Completed("unreadable")
     assert run.lines == [f"D: the committed docs target list does not parse: {run.list}: {cause}"]
-    assert run.observed == ""
+    assert run.observed == _unreadable_entry(cause)
     assert run.text == _TARGETS
 
 
@@ -441,32 +456,33 @@ def test_targets_after_another_runs_section_are_open_and_the_disk_is_untouched(
 
 
 @pytest.mark.parametrize("text", [_BROKEN_EARLIER, _BROKEN_EARLIER + _OWN_TARGETS])
-def test_an_earlier_section_that_does_not_parse_is_listed(tmp_path: Path, text: str) -> None:
+def test_an_earlier_section_that_does_not_parse_is_unreadable(tmp_path: Path, text: str) -> None:
     run = _Run(tmp_path)
     run.change("src/a.py")
     run.plant(text, committed=True)
     run.plant(_TARGETS)
-    assert run.check() == Completed("listed")
+    assert run.check() == Completed("unreadable")
     assert run.lines == [
         f"D: the committed docs target list does not parse: {run.list}: {_BROKEN_EARLIER_CAUSE}"
     ]
-    assert run.observed == ""
+    assert run.observed == _unreadable_entry(_BROKEN_EARLIER_CAUSE)
     assert run.text == _TARGETS
 
 
-def test_a_committed_list_that_is_not_utf_8_is_listed(tmp_path: Path) -> None:
+def test_a_committed_list_that_is_not_utf_8_is_unreadable(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.change("src/a.py")
     run.plant(_EARLIER_OPEN, committed=True)
     raw = _EARLIER_OPEN.encode("utf-8") + b"\xff\n"
     run.list.write_bytes(raw)
     commit(run.worktree, [run.list], "plant a list that is not UTF-8")
-    assert run.check() == Completed("listed")
+    assert run.check() == Completed("unreadable")
     assert run.lines == [
         f"D: the committed docs target list does not parse: {run.list}: not UTF-8 text"
     ]
-    assert run.observed == ""
+    assert run.observed == _unreadable_entry("not UTF-8 text")
     assert run.list.read_bytes() == raw
+    assert run.list_status == ""
 
 
 def test_an_empty_survey_after_a_section_that_does_not_parse_is_nothing(tmp_path: Path) -> None:
@@ -1001,6 +1017,35 @@ def test_the_finish_function_logs_the_lists_totals(tmp_path: Path) -> None:
     assert run.wrapper_calls == []
 
 
+# --- settle_docs_phase_off ----------------------------------------------------------------------
+
+
+def _answer_both_flows(run: _Run) -> None:
+    """Pair 1 answers a task run's `switched_off`, pair 2 a round's."""
+    folder = run.worktree / "state/clarifications/feat_x"
+    folder.mkdir(parents=True)
+    for n, flow in enumerate(["task_docs_survey", "user_review_docs_survey"], start=1):
+        question = (
+            "# The docs phase was found off at switched_off\n\n"
+            f"Raised by: {flow} switched_off (script-driven planning)\n"
+        )
+        (folder / f"question_{n}.md").write_text(question, encoding="utf-8")
+        (folder / f"answer_{n}.md").write_text("done\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("flow", "used"), [("task_docs_survey", (1,)), ("user_review_docs_survey", (2,))]
+)
+def test_an_answer_is_read_under_the_flow_told_and_given_as_used(
+    tmp_path: Path, flow: str, used: tuple[int, ...]
+) -> None:
+    run = _Run(tmp_path, flow=flow)
+    _answer_both_flows(run)
+    assert run.functions.used_phase_off_answers == ()
+    assert run.run("settle_docs_phase_off") == Completed("phase_on")
+    assert run.functions.used_phase_off_answers == used
+
+
 # --- tick_docs_survey ---------------------------------------------------------------------------
 
 
@@ -1078,6 +1123,7 @@ def _round(tmp_path: Path, calls: Sequence[_Returned] = (), *, leave_clean: bool
         ledger=_ROUND_LEDGER,
         run="user_review round 1",
         entry="R5d",
+        flow="user_review_docs_survey",
         leave_clean=leave_clean,
     )
     register = run.worktree / _REGISTER_REL
@@ -1174,12 +1220,17 @@ def test_a_rounds_committed_section_is_not_surveyed_again(
         ),
     ],
 )
-def test_a_malformed_section_is_listed_for_a_round(tmp_path: Path, text: str, cause: str) -> None:
+def test_a_malformed_section_is_unreadable_for_a_round(
+    tmp_path: Path, text: str, cause: str
+) -> None:
     run = _round(tmp_path)
     run.change("src/a.py")
     run.plant(text, committed=True)
-    assert run.check() == Completed("listed")
+    assert run.check() == Completed("unreadable")
     assert run.lines == [f"D: the committed docs target list does not parse: {run.list}: {cause}"]
+    assert run.observed == _unreadable_entry(cause)
+    assert run.text == text
+    assert run.list_status == ""
 
 
 def test_a_rounds_next_target_and_totals_are_its_own_sections(tmp_path: Path) -> None:
@@ -1245,6 +1296,25 @@ def test_what_a_round_left_modified_is_at_head_before_the_tick(tmp_path: Path) -
         f"{_PUT_BACK}{_LIST_REL}",
         f"{_PUT_BACK}{_REGISTER_REL}",
         "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+
+
+def test_what_a_round_left_modified_is_at_head_before_the_entry_is_skipped(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick(_SEE_STATUS)], leave_clean=True)
+    _answer_both_flows(run)
+    config = json.loads(run.config.read_text(encoding="utf-8"))
+    config["phases"] = {"docs": False}
+    run.config.write_text(json.dumps(config), encoding="utf-8")
+    commit(run.worktree, [run.config], "chore: Switch the docs phase off")
+    _leave_modified(run, _REGISTER_REL, "docs/a.md")
+    assert run.run("settle_docs_phase_off") == Completed("skipped")
+    assert run.wrapper_calls == [f"--repo {run.worktree} --artifact ledger-flip --entry R5d --push"]
+    assert _seen(tmp_path) == f" M {_LEDGER_REL}\n"
+    assert run.ledger.read_text(encoding="utf-8") == _ROUND_LEDGER.replace("[ ] R5d", "[-] R5d")
+    assert run.lines == [
+        f"{_PUT_BACK}docs/a.md",
+        f"{_PUT_BACK}{_REGISTER_REL}",
+        "D: ledger entry R5d skipped: 1234567 chore: Flow progress R5d for feat_x",
     ]
 
 

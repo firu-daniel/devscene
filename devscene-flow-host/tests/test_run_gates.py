@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `RunGatesFunctions` derives the gate round from the tree on
 every call; `resolve_gate_round` answers `run`, `answer` or `fix` with G's narrated line per
-arm; `run_gate_round` maps the gate round's four results to `passed` / `failed` / `in_session` /
-`interrupted`, a `fail` at the round cap to `round_cap`, a launcher refusal to `Failed("agent", …)`,
-and a non-`run` arm to `interrupted` without launching; `commit_test_fix_plan` makes G.3's one
+arm; `run_gate_round` maps the gate round's three results to `passed` / `failed` / `interrupted`, a
+`fail` at the round cap to `round_cap` however the round was started, a launcher or suite refusal to
+`Failed("agent", …)`, and a non-`run` arm to `interrupted` without launching;
+`commit_test_fix_plan` makes G.3's one
 `--unit review_plan_file` commit, answers `unfixable` for a landed index with no readiness entry and
 no `Park answer consumed:` line and `committed` otherwise, refuses a missing index before calling
 the wrapper, reads an already-landed commit as landed, and calls `on_plan_committed` once per
@@ -292,10 +293,30 @@ def test_a_fail_below_the_round_cap_is_failed(tmp_path: Path) -> None:
     assert _argv(record) == [f"{worktree} task_round_4"]
 
 
-def test_in_session_is_in_session(tmp_path: Path) -> None:
+def test_an_unsandboxed_pass_is_passed(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
     result, _ = _run(main, worktree, "gates", "run_gate_round")
-    assert result == Completed("in_session")
+    assert result == Completed("passed")
+    assert _argv(suite) == ["task_round_1"]
+
+
+def test_an_unsandboxed_fail_at_the_round_cap_is_round_cap(tmp_path: Path) -> None:
+    fail = "fail harness-runs/test_run_logs/feat_x/task_round_5.log"
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending(fail)])
+    _complete_rounds(worktree, 4)
+    result, lines = _run(main, worktree, "gates", "run_gate_round")
+    assert result == Completed("round_cap")
+    assert _argv(suite) == ["task_round_5"]
+    assert lines[-1] == "G: round 5 failed at the round cap of 5; the run parks"
+
+
+def test_a_suite_refusal_is_an_agent_failure(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+    fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.refuse("no config")])
+    result, _ = _run(main, worktree, "gates", "run_gate_round")
+    assert result == Failed("agent", "run-test-suite.sh: no config")
 
 
 def test_a_stop_is_interrupted(tmp_path: Path) -> None:

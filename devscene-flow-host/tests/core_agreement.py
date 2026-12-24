@@ -110,8 +110,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` or `CHECK_REVIEW_FILE` owes a
   `MISSING_OUTCOME` edge, and one whose `function` is that module's `CHECK_TREE` owes a
-  `MODIFIED_OUTCOME` edge, and one whose
-  `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
+  `MODIFIED_OUTCOME` edge, and one whose `function` is `host/docs_survey_step.py` →
+  `SETTLE_DOCS_PHASE_OFF` owes a `PHASE_OFF_OUTCOME` edge and a `LANDED_WRONG_OUTCOME` edge, and
+  one whose `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
   `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
@@ -127,7 +128,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/catalog_run.py` → `COMMIT_CATALOG_ENTRY`, because a refused commit leaves the entry open,
   nor that module's `COMMIT_CATALOG_SUMMARY`, because a refused commit is `not_committed`, which
   ends the walk;
-  the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
+  each owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
   to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead, one to `host/fix_plan_graph.py` →
@@ -170,10 +171,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `PLAN_CHANGED_REASON`, reported at `nodes.commit_update.outcomes.redo.onCap`. That counter's
   `cap` is 2, reported at `counters.redo.cap`, or at `counters` when the counter is missing.
 - 22 `round-hand-off`, for `user_review_run_gates` only: the `resolve` function node's
-  `host/run_gates.py` → `FIX_OUTCOME` edge routes to `host/entry_loop.py` → `PICK_NODE`, and the
-  `gates` function node's `IN_SESSION_OUTCOME` edge routes to a terminal node, each reported at
-  `nodes.<id>.outcomes.<outcome>` for a binding or a route to any other node, at
-  `nodes.<id>.outcomes` when the edge is missing, and at `nodes` when the function node is.
+  `host/run_gates.py` → `FIX_OUTCOME` edge routes to `host/entry_loop.py` → `PICK_NODE`, reported
+  at `nodes.resolve.outcomes.fix` for a binding or a route to any other node, at
+  `nodes.resolve.outcomes` when the edge is missing, and at `nodes` when the function node is.
 - 23 `missing-checklist-stops`, for `docs_catalog_setup` only: `check_checklist` is a function
   node, reported at `nodes` when it is not, whose `function` is `host/setup_functions.py` →
   `CHECK_DOCS_CHECKLIST`, reported at `nodes.check_checklist.function`; and its
@@ -225,7 +225,6 @@ from graphscene import (
     RoundNode,
     RouteEdge,
     StopBinding,
-    TerminalNode,
     Violation,
 )
 
@@ -236,7 +235,12 @@ from devscene_flow_host.host.clarification_digest_step import (
     CLARIFICATION_DIGEST_FUNCTIONS,
     TICK_CLARIFICATION_DIGEST,
 )
-from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, TICK_DOCS_SURVEY
+from devscene_flow_host.host.docs_phase_off import PHASE_OFF_OUTCOME
+from devscene_flow_host.host.docs_survey_step import (
+    DOCS_SURVEY_FUNCTIONS,
+    SETTLE_DOCS_PHASE_OFF,
+    TICK_DOCS_SURVEY,
+)
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     CHECK_REVIEW_LIMIT,
@@ -312,7 +316,6 @@ from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TI
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
     FIX_OUTCOME,
-    IN_SESSION_OUTCOME,
     ROUND_CAP_OUTCOME,
     RUN_GATES_FUNCTIONS,
 )
@@ -488,11 +491,6 @@ _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _GATES_NODE: Final = "gates"
 _RESOLVE_NODE: Final = "resolve"
-# The round's hand-offs: node, outcome, then the node it routes to, `None` for a terminal node.
-_HAND_OFFS: Final[tuple[tuple[str, str, str | None], ...]] = (
-    (_RESOLVE_NODE, FIX_OUTCOME, PICK_NODE),
-    (_GATES_NODE, IN_SESSION_OUTCOME, None),
-)
 _ROUND_CAP_REASON: Final = "round_cap"
 _SPENT_REASON: Final = "cap"
 _CHECKLIST_NODE: Final = "check_checklist"
@@ -502,35 +500,36 @@ _ITEM_FOLDER: Final = "item_<K>/"
 _ROWS_HEADING: Final = "## Substitution table"
 _FIX_ROW_START: Final = "| `UR-A` |"
 _PLUGIN_DIRECTORY: Final = "plugin"
-_OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
+_OWED_PARK: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
-        COMMIT_PLAN_ROUND: LANDED_WRONG_OUTCOME,
-        FLIP_LEDGER: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_PLAN: LANDED_WRONG_OUTCOME,
-        COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
-        PUSH_BRANCH: PUSH_HELD_OUTCOME,
-        CHECK_TASK_PROMPT: MISSING_OUTCOME,
-        CHECK_REVIEW_FILE: MISSING_OUTCOME,
-        CHECK_TREE: MODIFIED_OUTCOME,
-        COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
-        COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
-        FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
-        COMMIT_REVIEW: LANDED_WRONG_OUTCOME,
-        COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
-        FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
-        COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
-        TICK_DOCS_SURVEY: LANDED_WRONG_OUTCOME,
-        TICK_STATISTICS: LANDED_WRONG_OUTCOME,
-        TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
-        TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,
-        TICK_RUN_COMPLETE: LANDED_WRONG_OUTCOME,
-        COMMIT_LESSONS: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN_DRAFT: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN_ROUND: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_QUESTIONS: LANDED_WRONG_OUTCOME,
-        TICK_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
+        COMMIT_PLAN_ROUND: (LANDED_WRONG_OUTCOME,),
+        FLIP_LEDGER: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_PLAN: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TASK_PLAN: (LANDED_WRONG_OUTCOME,),
+        PUSH_BRANCH: (PUSH_HELD_OUTCOME,),
+        CHECK_TASK_PROMPT: (MISSING_OUTCOME,),
+        CHECK_REVIEW_FILE: (MISSING_OUTCOME,),
+        CHECK_TREE: (MODIFIED_OUTCOME,),
+        COMMIT_LEDGER: (LANDED_WRONG_OUTCOME,),
+        COMMIT_ENTRY: (LANDED_WRONG_OUTCOME,),
+        FLIP_ROW_ENTRY: (LANDED_WRONG_OUTCOME,),
+        COMMIT_REVIEW: (LANDED_WRONG_OUTCOME,),
+        COMMIT_QUESTIONS: (LANDED_WRONG_OUTCOME,),
+        FLIP_META_ENTRY: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TEST_FIX_PLAN: (LANDED_WRONG_OUTCOME,),
+        TICK_DOCS_SURVEY: (LANDED_WRONG_OUTCOME,),
+        SETTLE_DOCS_PHASE_OFF: (PHASE_OFF_OUTCOME, LANDED_WRONG_OUTCOME),
+        TICK_STATISTICS: (LANDED_WRONG_OUTCOME,),
+        TICK_OBSERVATIONS: (LANDED_WRONG_OUTCOME,),
+        TICK_CLARIFICATION_DIGEST: (LANDED_WRONG_OUTCOME,),
+        TICK_RUN_COMPLETE: (LANDED_WRONG_OUTCOME,),
+        COMMIT_LESSONS: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN_DRAFT: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN_ROUND: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_UPDATE: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_QUESTIONS: (LANDED_WRONG_OUTCOME,),
+        TICK_UI_TEST_UPDATE: (LANDED_WRONG_OUTCOME,),
     }
 )
 # The bindings whose park resumes at a fixed node rather than at the parked one.
@@ -1271,21 +1270,21 @@ def _function_park_violations(
     for node_id, node in graph.nodes.items():
         if not isinstance(node, FunctionNode):
             continue
-        owed = _OWED_PARK.get(node.function)
-        if owed is not None and owed not in node.outcomes:
-            found.append(
-                Violation(
-                    f"nodes.{node_id}.outcomes",
-                    f"function-park-resumes: function node '{node_id}' declares no '{owed}'"
-                    " outcome",
-                )
+        owed = _OWED_PARK.get(node.function, ())
+        found.extend(
+            Violation(
+                f"nodes.{node_id}.outcomes",
+                f"function-park-resumes: function node '{node_id}' declares no '{outcome}' outcome",
             )
+            for outcome in owed
+            if outcome not in node.outcomes
+        )
         for outcome, edge in node.outcomes.items():
             if outcome == FAILURE_OUTCOME:
                 continue
             at = f"nodes.{node_id}.outcomes.{outcome}"
             if not isinstance(edge, BindingEdge):
-                if outcome == owed:
+                if outcome in owed:
                     found.append(
                         Violation(
                             at,
@@ -1295,7 +1294,7 @@ def _function_park_violations(
                     )
                 continue
             if not isinstance(graph.vocabulary.bindings.get(edge.binding), InterruptBinding):
-                if outcome == owed:
+                if outcome in owed:
                     found.append(
                         Violation(
                             at,
@@ -1450,33 +1449,28 @@ def _missing_checklist_violations(graph: FlowGraph) -> list[Violation]:
 
 def _hand_off_violations(graph: FlowGraph) -> list[Violation]:
     check = "round-hand-off"
-    found: list[Violation] = []
-    for node_id, outcome, target in _HAND_OFFS:
-        node = graph.nodes.get(node_id)
-        if not isinstance(node, FunctionNode):
-            found.append(
-                Violation("nodes", f"{check}: flow '{graph.flow}' has no '{node_id}' function node")
+    node = graph.nodes.get(_RESOLVE_NODE)
+    if not isinstance(node, FunctionNode):
+        return [
+            Violation(
+                "nodes", f"{check}: flow '{graph.flow}' has no '{_RESOLVE_NODE}' function node"
             )
-            continue
-        edge = node.outcomes.get(outcome)
-        if edge is None:
-            found.append(_undeclared_outcome(check, node, outcome))
-            continue
-        wanted = "a terminal node" if target is None else f"'{target}'"
-        if isinstance(edge, BindingEdge):
-            problem = f"binds '{outcome}' to '{edge.binding}', not to {wanted}"
-        elif (
-            not isinstance(graph.nodes.get(edge.to), TerminalNode)
-            if target is None
-            else edge.to != target
-        ):
-            problem = f"routes '{outcome}' to '{edge.to}', not to {wanted}"
-        else:
-            continue
-        found.append(
-            Violation(f"nodes.{node_id}.outcomes.{outcome}", f"{check}: node '{node_id}' {problem}")
+        ]
+    edge = node.outcomes.get(FIX_OUTCOME)
+    if edge is None:
+        return [_undeclared_outcome(check, node, FIX_OUTCOME)]
+    if isinstance(edge, BindingEdge):
+        problem = f"binds '{FIX_OUTCOME}' to '{edge.binding}', not to '{PICK_NODE}'"
+    elif edge.to != PICK_NODE:
+        problem = f"routes '{FIX_OUTCOME}' to '{edge.to}', not to '{PICK_NODE}'"
+    else:
+        return []
+    return [
+        Violation(
+            f"nodes.{_RESOLVE_NODE}.outcomes.{FIX_OUTCOME}",
+            f"{check}: node '{_RESOLVE_NODE}' {problem}",
         )
-    return found
+    ]
 
 
 def _ways_into(graph: FlowGraph, target: str) -> list[tuple[str, str]]:

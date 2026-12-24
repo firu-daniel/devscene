@@ -7,8 +7,8 @@ them:
    it, and once answered is run again;
 3. a drive killed at the fix's commit is resumed with exactly one fix commit;
 4. the run copy's own check list and scripts are never used;
-5. a drive with nothing to fix makes the commits it makes with no check configured, and a drive
-   that hands off at another entry runs no check.
+5. a drive with nothing to fix makes the commits it makes with no check configured;
+6. a run whose one open entry is `E` has it marked skipped, then the check applied.
 
 Each case runs the command over the shipped graphs and `plugin/`, read only, in a run
 `observed_run.py` plants under `tmp_path`. The check greps the committable files for `$HOME` and the
@@ -63,6 +63,7 @@ def _run(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *checks: PlantedCheck,
+    closed: bool = False,
     qa_open: bool = False,
     complete_open: bool = False,
     commits_run_reports: bool = False,
@@ -73,6 +74,7 @@ def _run(
         monkeypatch,
         {"statistics-plan-writer": [WRITES_STATISTICS]},
         planned=True,
+        closed=closed,
         qa_open=qa_open,
         complete_open=complete_open,
         commits_run_reports=commits_run_reports,
@@ -171,14 +173,19 @@ def test_with_no_finding_the_commits_are_those_of_a_drive_with_no_check(
     assert subjects[0] == subjects[1]
 
 
-def test_a_drive_that_hands_off_at_another_entry_runs_no_check(
+def test_a_run_with_only_the_interactive_tests_open_skips_them_and_applies_the_check(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _run(tmp_path, monkeypatch, _HOME_PATHS, qa_open=True)
+    run = _run(tmp_path, monkeypatch, _HOME_PATHS, closed=True, qa_open=True)
     _land_home_path(run)
-    assert run.drive() == Answer(0, "consumed:\nnext: E\n", ""), run.log()
-    assert run.log(_NARRATION) == ""
-    assert run.committed(_SOURCE) == f'LOG = "{run.home}/app.log"\n'
+    assert run.committed_mark("E") == " "
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
+    assert run.committed_mark("E") == "-"
+    assert run.sessions() == []
+    assert run.committed(_SOURCE) == 'LOG = "~/app.log"\n'
+    assert run.subjects()[0] == END_OF_RUN_SUBJECT
+    assert run.files_of("HEAD") == [_SOURCE]
+    _assert_head_passes(run, tmp_path)
 
 
 # --- parks --------------------------------------------------------------------------------------

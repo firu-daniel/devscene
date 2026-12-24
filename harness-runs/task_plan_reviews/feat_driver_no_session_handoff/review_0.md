@@ -1,0 +1,28 @@
+# Task plan review — round 0
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **`task_12_plan.md` leaves out the docs-phase drive suites, which its fault breaks** — `task_12_plan.md`
+   `devscene-flow-host/tests/docs_drive_run.py` runs `run_engine` over the shortened table `_TABLE` (Run gates, docs, statistics), and its `ledger()` plants `Do`, `Dc` and `D` as `[ ]`. Every full drive therefore ends today as a hand-off at `Do` (`ALL_RESOLVED` holds `[run-drive] hand-off: next Do`). After this task that open, unowned entry is a `ValueError`. The suites asserting `("handed_off", "Do")` through this helper are `test_docs_survey_drive.py`, `test_docs_documents_drive.py`, `test_docs_documents_failures_drive.py`, `test_docs_since_survey_drive.py` and `test_docs_since_survey_resume_drive.py`. Task 12 names only three drive suites and `test_engine_run.py`. Its catch-all target, suites that build an outcome with a third argument, reaches none of these. No task targets the last four suites at all. Task 10 edits `docs_drive_run.py` and `test_docs_survey_drive.py`, but only for the `Dd` cases. Task 13's search for `next_entry` finds the helper's `drive()`, which returns that field, and not the suites that compare its value.
+   **Raised against:** "The three drive suites: plant the entries their shortened tables do not own as resolved, and expect `done`."
+   **Must hold:** Every suite whose shortened table leaves an unowned open entry is a target of a task that changes its planted ledger and expected stop, no later than the task that makes such an entry a fault; and every suite that compares the value returned from `next_entry` is a target of the task that removes the field.
+   **Class:** Wrong build
+   **Failure:** If the implementer does Task 12's "raise the fault from both places", then every completed drive in those five suites raises `ValueError` for `Do` instead of returning `("handed_off", "Do")`, and the round's Run gates fail on suites no task edits.
+   **Fix:** Add a single-layer `devscene-flow-host` task before Task 12, since Task 12 is already at 20 points and 5 bullets. Its targets are `docs_drive_run.py` and the five suites. It plants `Do`, `Dc` and `D` as `[x]` in `ledger()`, changes `ALL_RESOLVED` to `hand-off: next done`, and expects `done` in each suite. Renumber the readiness entries, files and `**Depends on:**` links to match. In Task 13, name `docs_drive_run.py` and the same five suites as targets for the change to what `drive()` returns.
+
+2. **`task_12_plan.md` leaves out the round's start suite, which drives an empty phase table** — `task_12_plan.md`
+   `devscene-flow-host/tests/test_user_review_setup_drive.py` patches `run_driver.PHASE_TABLES["user_review"]` to `()`, so every drive ends with `R1` open and unowned, and the suite asserts `next: R1` through `_HANDED_OFF` and four literal answers. After Task 12 each of those drives is a fault with exit `2` and empty stdout. No task lists this file. Task 12's closing grep (`hand-off: next [A-Z]|next_entry="[A-Z]`) does not match `next: R1`, and neither does Task 13's `next_entry` search, so nothing in the plan would reveal it. The suite's ledger is written by the drive itself, so the entries cannot be planted as resolved.
+   **Raised against:** "`git grep -nE 'hand-off: next [A-Z]|next_entry="[A-Z]' -- devscene-flow-host/tests` prints nothing."
+   **Must hold:** The suite that drives a round's start ends at a stop the driver still has once an unowned open entry is a fault, with its assertions about the ledger, the screen, the commits and the questions kept, and the task's verification grep would find a leftover hand-off at an entry in the command's stdout form.
+   **Class:** Wrong build
+   **Failure:** If the implementer does Task 12's "raise the fault from both places", then every case in `test_user_review_setup_drive.py` that expects `(0, "consumed:\nnext: R1\n", "")` gets exit `2` with empty stdout, and the round's Run gates fail on a suite no task edits.
+   **Fix:** Add `test_user_review_setup_drive.py` to the new task of finding 1, or to another task that lands no later than Task 12, and state its new stop. One that works with a ledger the drive writes: keep the setup row real and replace the `user_review` phase table, where `run_driver` reads it, with rows whose runner stops the drive at the first row. Replace every `next: R1` expectation and the module docstring's hand-off sentences. Extend Task 12's verification grep to the stdout form, for example `next: [A-Z]`.
+
+## Should Fix
+- `task_16_plan.md` — "The run summary says the list could not be read" is not true in every unreadable case. The check also answers `unreadable` when only an earlier run's section is malformed. The summary parses this run's section alone (`devscene_flow_host/records/docs_targets.py` → `parse_docs_targets`), so it then says there is no target list for this run, or reports the documents that were committed. State the sentence for a list whose own section cannot be read, or say only that the documents are not reported as written.
+- `task_10_plan.md` — `test_user_review_docs_drive.py`'s module docstring says "answers `next: done`, never `next: R5d`". No bullet of Task 10 asks for that line to change, yet Task 11's verification grep for `next: (R5d|Dd)` matches it, in a file Task 11 does not target. Name the docstring in Task 10.
+
+## Nice to Have
+- `task_12_plan.md` — "the suites that build a `RunGatesOutcome` or `RowOutcome` with a third argument, where the type check names one" could name the known ones, such as `test_run_gates_drive.py`, whose passing cases build `RunGatesOutcome("handed_off", (), None)`.

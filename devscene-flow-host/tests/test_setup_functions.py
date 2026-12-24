@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `check_task_prompt` has no effect, and answers
 `Completed("present")` only for a regular file at `PROMPT_PATH_TEMPLATE`'s rendered path, and
 `Completed("missing", <that path relative to the repository root>)` otherwise; `write_ledger`
-answers `present` over an existing ledger without touching it or hashing, refuses an empty
+answers `present` over an existing ledger without hashing, touching only an open interactive-test
+entry, which it marks skipped for either engine, whatever remote-skipped ids it is given, on a
+ledger found or freshly written alike; it refuses an empty
 `graph_files` as `Failed("agent")`, and otherwise writes the ledger with the worktree's phases, the
 given remote-skipped ids and the graph files' digest, answering `written`; `commit_ledger` makes
 one `--artifact ledger` commit without `--push`, exit 3 being `committed`, a contradicting return
@@ -28,6 +30,7 @@ Deliberately not covered:
 - The park or fault a `missing` leads to: `tests/test_setup_run.py`.
 - Each screen function's outcomes: `tests/test_screen_functions.py`.
 - Every way a round's ledger is refused: `tests/test_ledger_creation.py`.
+- Each form of the run-mode lines a skip rewrites: `tests/test_ledger_skips.py`.
 - Which files count as modified: `tests/test_git_tracked.py`.
 """
 
@@ -225,11 +228,12 @@ def test_write_ledger_over_an_absent_ledger_writes_it(tmp_path: Path) -> None:
     assert result == Completed("written")
     lines = _ledger_lines(tmp_path)
     assert lines[0] == "# Flow progress — feat_x   (engine: task)"
-    assert lines[4].startswith("- remote-skipped: none   (")
+    assert lines[4].startswith("- remote-skipped: qa   (")
     assert lines[5] == f"- graph-hash: {run_digest(tmp_path / 'flows', _GRAPH_FLOWS)}"
     assert lines[3].startswith("- phases: parity=false, qa=true, docs=false   (")
     assert any(line.startswith("- [-] A1.5g.") for line in lines)
-    assert any(line.startswith("- [ ] E.") for line in lines)
+    assert any(line.startswith("- [-] E.") for line in lines)
+    assert any(line.startswith("- [ ] P2.") for line in lines)
 
 
 def test_write_ledger_over_a_present_ledger_is_present_and_untouched(tmp_path: Path) -> None:
@@ -243,6 +247,73 @@ def test_write_ledger_over_a_present_ledger_is_present_and_untouched(tmp_path: P
 
     assert result == Completed("present")
     assert ledger.read_bytes() == b"# Flow progress\n- [ ] P1. Task plan converged\n"
+
+
+_TASK_LEDGER = (
+    "# Flow progress — feat_x   (engine: task)\n\n## Run mode\n"
+    "- phases: parity=false, qa=true, docs=false   (from the configuration)\n"
+    "- remote-skipped: {skipped}   (`none` for a terminal session)\n\n"
+    "## Planning\n- [ ] P2. UI-test plan converged\n- [{mark}] E.      QA passed\n"
+)
+_ROUND_LEDGER = (
+    "# Flow progress — feat_x   (engine: user_review, round 1)\n\n## Run mode\n"
+    "- phases: parity=false, qa=true, docs=false   (from the configuration)\n"
+    "- remote-skipped: {skipped}   (`none` for a terminal session)\n\n"
+    "## Fixing\n- [ ] RU. UI-test plan updated\n- [{mark}] R4. QA passed\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("engine", "template"), [("task", _TASK_LEDGER), ("user_review", _ROUND_LEDGER)]
+)
+def test_an_open_interactive_test_entry_of_a_present_ledger_is_skipped_once(
+    tmp_path: Path, engine: str, template: str
+) -> None:
+    worktree = tmp_path / "worktree"
+    _plant_worktree(worktree, {"parity": False, "qa": True})
+    _plant(worktree, _REVIEW, "1. An observation\n")
+    ledger = _plant(worktree, _LEDGER, template.format(skipped="none", mark=" "))
+    host = _ledger_host(tmp_path, _plant_graphs(tmp_path / "flows"), engine=engine)
+    expected = template.format(skipped="qa", mark="-")
+
+    assert _run(host, "write_ledger") == Completed("present")
+    assert ledger.read_text(encoding="utf-8") == expected
+    written = ledger.stat()
+
+    assert _run(host, "write_ledger") == Completed("present")
+    assert ledger.read_text(encoding="utf-8") == expected
+    assert (ledger.stat().st_ino, ledger.stat().st_mtime_ns) == (
+        written.st_ino,
+        written.st_mtime_ns,
+    )
+
+
+@pytest.mark.parametrize("mark", ["x", "-"])
+@pytest.mark.parametrize(
+    ("engine", "template"), [("task", _TASK_LEDGER), ("user_review", _ROUND_LEDGER)]
+)
+def test_a_resolved_interactive_test_entry_leaves_the_ledger_byte_identical(
+    tmp_path: Path, engine: str, template: str, mark: str
+) -> None:
+    worktree = tmp_path / "worktree"
+    _plant_worktree(worktree, {"parity": False, "qa": True})
+    _plant(worktree, _REVIEW, "1. An observation\n")
+    text = template.format(skipped="none", mark=mark)
+    ledger = _plant(worktree, _LEDGER, text)
+    host = _ledger_host(tmp_path, _plant_graphs(tmp_path / "flows"), engine=engine)
+
+    assert _run(host, "write_ledger") == Completed("present")
+    assert ledger.read_bytes() == text.encode("utf-8")
+
+
+def test_a_present_ledger_that_is_not_utf_8_is_an_agent_failure(tmp_path: Path) -> None:
+    ledger = tmp_path / "worktree" / _LEDGER
+    ledger.parent.mkdir(parents=True)
+    ledger.write_bytes(b"- [ ] E. \xff\n")
+
+    assert _run(_ledger_host(tmp_path, ()), "write_ledger") == Failed(
+        "agent", f"{ledger}: not UTF-8 text"
+    )
 
 
 def test_write_ledger_with_no_graph_files_is_an_agent_failure(tmp_path: Path) -> None:
@@ -384,6 +455,16 @@ def test_a_rounds_absent_ledger_is_written(tmp_path: Path) -> None:
     assert lines[3].startswith("- phases: parity=false, qa=true, docs=false   (")
     assert lines[4].startswith("- remote-skipped: qa   (")
     assert lines[5] == f"- graph-hash: {run_digest(tmp_path / 'flows', _GRAPH_FLOWS)}"
+
+
+def test_a_freshly_written_rounds_open_r4_is_skipped_and_ru_stays_open(tmp_path: Path) -> None:
+    _plant(tmp_path / "worktree", _REVIEW, "1. An observation\n")
+
+    assert _write_round_ledger(tmp_path) == Completed("written")
+    lines = _ledger_lines(tmp_path)
+    assert lines[4].startswith("- remote-skipped: qa   (")
+    assert any(line.startswith("- [-] R4.") for line in lines)
+    assert any(line.startswith("- [ ] RU.") for line in lines)
 
 
 def test_a_round_replaces_a_task_ledger_keeping_its_screened_line(tmp_path: Path) -> None:

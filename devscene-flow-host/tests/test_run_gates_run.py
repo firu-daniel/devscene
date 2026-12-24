@@ -1,12 +1,13 @@
 """The rule this file exists to enforce: `host/run_gates_run.py` → `run_gates_row` drives the
 `task_run_gates` row to one of its exits and acts on it — a pass ticks `G` and hands off with no
-entry; an in-session answer hands off at `G` with the ledger untouched; a launcher refusal
-parks once, raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one
-re-runs the launcher and is consumed; PAUSE mid-wait tries to end the round and writes the `G`
-pause record; STOP and the kill switch mid-wait try to end the round and halt; a push's
-`branch_gone` parks. An open `task_run_gates <node>` question parks with nothing run; a writer's
-`questions` stop parks once, naming the index only under the `Park answer:` clause; a round-1
-not-fixable stop parks naming round 1's index, which its answer then makes round 1's `answer` arm;
+entry, whether the launcher or, on its `in-session`, the run copy's own suite ran the round; a
+launcher refusal parks once, raised by `task_run_gates gates`, and starts no suite; a saved
+unanswered park runs nothing; an answered one re-runs the launcher and is consumed; PAUSE mid-wait
+tries to end the round and writes the `G` pause record; STOP and the kill switch mid-wait try to end
+the round and halt; a push's `branch_gone` parks. An open `task_run_gates <node>` question parks
+with nothing run; a writer's `questions` stop parks once, naming the index only under the
+`Park answer:` clause; a round-1 not-fixable stop parks naming round 1's index, which its
+answer then makes round 1's `answer` arm;
 an answered pair raised by a graph node off the `answer` arm is consumed; a pending answer pair is
 consumed only once G.3's commit lands; the launcher receives none of the flow host's Python
 variables nor its `<venv>/bin` `PATH` entry, and the rest of the environment unchanged.
@@ -283,7 +284,7 @@ def _pause_progress(worktree: Path) -> str:
 def test_a_pass_ticks_g_and_hands_off_with_no_entry(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     assert _ledger(worktree) == _TICKED
     assert _argv(record) == [f"{worktree} task_round_1"]
     assert lines == [
@@ -309,7 +310,7 @@ def test_the_launcher_receives_none_of_the_flow_hosts_python_environment(tmp_pat
         "GATES_UNRELATED": "kept as given",
     }
     outcome, _ = _drive(tmp_path, main, worktree, environ=environ, venv=venv)
-    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert outcome == RunGatesOutcome("handed_off", ())
     received = fake_launcher.received_environ(record)
     flow_host_variables = {
         "VIRTUAL_ENV",
@@ -323,12 +324,21 @@ def test_the_launcher_receives_none_of_the_flow_hosts_python_environment(tmp_pat
     assert received["GATES_UNRELATED"] == "kept as given"
 
 
-def test_in_session_hands_off_at_g_with_the_ledger_untouched(tmp_path: Path) -> None:
-    main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
+def test_an_unsandboxed_pass_ticks_g_and_hands_off_with_no_entry(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.in_session()])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _ledger(worktree) == _LEDGER
-    assert lines[-1] == "G: the engine session runs Phase G from here"
+    assert outcome == RunGatesOutcome("handed_off", ())
+    assert _ledger(worktree) == _TICKED
+    assert (_argv(record), _argv(suite)) == ([f"{worktree} task_round_1"], ["task_round_1"])
+    assert lines == [
+        "G: round 1 runs its gates",
+        _HEARTBEAT,
+        "G: the main checkout's profile has the sandbox off; the driver runs task_round_1 "
+        "unsandboxed",
+        "[G · gates · round 1] pass",
+        f"G: ledger entry G ticked: {_SHA} chore: Flow progress G for feat_x",
+    ]
 
 
 # --- parks --------------------------------------------------------------------------------------
@@ -336,8 +346,10 @@ def test_in_session_hands_off_at_g_with_the_ledger_untouched(tmp_path: Path) -> 
 
 def test_a_launcher_refusal_parks_raised_by_the_gates_node(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.refuse("not a run copy")])
+    suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, [fake_launcher.pending("pass")])
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
+    assert _argv(suite) == []
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
     assert "launch-sandboxed-gates.sh: not a run copy" in question
@@ -349,7 +361,7 @@ def test_an_unanswered_saved_park_runs_nothing(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.refuse("not a run copy")])
     _drive(tmp_path, main, worktree)
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == ["PARKED: feat_x — the park at gates is still unanswered; no node ran"]
     assert _argv(record) == [f"{worktree} task_round_1"]
     assert _questions(worktree) == ["question_1.md"]
@@ -362,7 +374,7 @@ def test_an_answered_park_reissues_the_launcher_and_is_consumed(tmp_path: Path) 
     _drive(tmp_path, main, worktree)
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
     assert _ledger(worktree) == _TICKED
 
@@ -378,7 +390,7 @@ def test_an_engine_session_phase_g_pair_is_never_consumed(tmp_path: Path) -> Non
 def test_a_push_branch_gone_parks(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.pending("pass")], push_line=_GONE)
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     question = _question(worktree, 1)
     assert question.startswith("# Planning escalated at push (branch_gone)\n")
     assert "Raised by: push (script-driven planning)\n" in question
@@ -405,7 +417,7 @@ def test_an_open_dispatch_node_question_parks_with_nothing_run(tmp_path: Path) -
         "# Asked\n\nRaised by: task_run_gates write (script-driven planning)\n\n## Q1 — Why?\n",
     )
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == ["PARKED: feat_x — the park at write is still unanswered; no node ran"]
     assert _argv(record) == []
     assert _questions(worktree) == ["question_1.md"]
@@ -418,7 +430,7 @@ def test_a_writer_questions_stop_with_no_index_parks_without_the_index_line(
     main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
     _agent(tmp_path, _WRITER, _QUESTIONS)
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
     assert question.startswith(
@@ -438,7 +450,7 @@ def test_a_writer_questions_stop_on_an_answer_tree_names_the_index_and_holds_the
     _plant_answer_tree(worktree)
     _agent(tmp_path, _WRITER, _QUESTIONS)
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _argv(record) == []
     question = _question(worktree, 2)
     assert question.startswith("# Phase G round 1: test-fix-plan-writer escalated (questions)\n")
@@ -449,7 +461,7 @@ def test_a_round_one_not_fixable_stop_parks_naming_round_one(tmp_path: Path) -> 
     main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
     _agent(tmp_path, _WRITER, _NOT_FIXABLE_RETURN, {_INDEX_1: _NOT_FIXABLE})
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
     assert question.startswith(
@@ -480,7 +492,7 @@ def test_an_answered_dispatch_node_pair_on_a_run_tree_is_consumed(tmp_path: Path
     )
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "Because.\n")
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
 
 
 def test_a_pending_answer_pair_is_consumed_once_g3_lands(tmp_path: Path) -> None:
@@ -491,7 +503,7 @@ def test_a_pending_answer_pair_is_consumed_once_g3_lands(tmp_path: Path) -> None
     )
     _agent(tmp_path, _WRITER, _NOT_FIXABLE_RETURN, {_INDEX_1: answered})
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert _argv(record) == [f"{worktree} task_round_2"]
     assert git(worktree, "show", f"HEAD:{_INDEX_1}") == answered
 
@@ -543,7 +555,7 @@ def _blocked_park(tmp_path: Path) -> tuple[Path, Path, RunGatesOutcome, list[str
 
 def test_an_implementer_blocker_parks_naming_the_finding_and_its_round(tmp_path: Path) -> None:
     main, worktree, outcome, lines = _blocked_park(tmp_path)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == [_PUBLISHED, _RESTORED, _FIX_LINE, _ITEM_1_BEAT, _PARKED]
     assert _calls(main) == [f"push --hold-workflows {worktree}", f"restore {worktree}"]
     assert _questions(worktree) == ["question_1.md"]
@@ -562,7 +574,7 @@ def test_an_answered_finding_park_reaches_the_implementer_and_is_consumed_on_its
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "The cli team owns it.\n")
     _agent(tmp_path, _IMPLEMENTER, {"outcome": "implemented"})
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     prompt = _prompt(tmp_path)
     assert "context_notes: answered escalation of Finding 1 of gate round 1 — " in prompt
     assert "\nThe cli team owns it.\n" in prompt
@@ -576,7 +588,7 @@ def test_an_answered_finding_park_is_kept_when_the_finding_blocks_again(tmp_path
     main, worktree, _, _ = _blocked_park(tmp_path)
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "The cli team owns it.\n")
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert "\nThe cli team owns it.\n" in _prompt(tmp_path)
     assert _questions(worktree) == ["question_1.md", "question_2.md"]
 
@@ -586,7 +598,7 @@ def test_an_answered_pair_naming_a_closed_finding_is_consumed_as_unread(tmp_path
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "The cli team owns it.\n")
     _plant_index(worktree, _SECOND_OPEN_PLAN)
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert outcome == RunGatesOutcome("park", (1,))
     assert "The cli team owns it." not in _prompt(tmp_path)
     assert "on Finding 2 of gate round 1.\n" in _question(worktree, 2)
 
@@ -604,7 +616,7 @@ def test_a_saved_loop_call_on_the_fix_arm_starts_again_at_resolve(tmp_path: Path
     assert saved.node == "commit"
     _agent(tmp_path, _IMPLEMENTER, _BLOCKED)
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert lines == [_PUBLISHED, _RESTORED, _FIX_LINE, _ITEM_1_BEAT, _PARKED]
     assert _calls(main) == [f"push --hold-workflows {worktree}", f"restore {worktree}"]
     assert _argv(record) == []
@@ -618,13 +630,13 @@ def test_an_answered_landed_wrong_commit_is_re_run_alone_with_nothing_restored(
     _agent(tmp_path, _IMPLEMENTER, {"outcome": "implemented"})
     _write(main / fake_launcher.SCRIPTS_DIR / "landed_wrong", "")
     outcome, _ = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     assert "Raised by: task_run_gates commit (script-driven planning)\n" in _question(worktree, 1)
     first = len(_calls(main))
 
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "Continue.\n")
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert outcome == RunGatesOutcome("handed_off", (1,))
     assert lines[:2] == [_PUBLISHED, "restore: kept for an answered function-node park"]
     assert lines[2].startswith("Item 1 committed: ")
     assert _ITEM_1_BEAT not in lines
@@ -645,7 +657,7 @@ def test_a_fail_at_the_round_cap_parks_naming_the_logs_that_exist(tmp_path: Path
     for j in (1, 5):
         _write(worktree / lane / f"task_round_{j}.log", "failed\n")
     outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("park", (), None)
+    assert outcome == RunGatesOutcome("park", ())
     question = _question(worktree, 1)
     assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
     assert f"- `{lane}/task_round_1.log`\n- `{lane}/task_round_5.log`\n" in question
@@ -661,7 +673,7 @@ def test_a_fail_at_the_round_cap_parks_naming_the_logs_that_exist(tmp_path: Path
 def test_pause_mid_wait_tries_to_end_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "PAUSE")
-    assert outcome == RunGatesOutcome("pause", (), None)
+    assert outcome == RunGatesOutcome("pause", ())
     assert _argv(record) == [f"{worktree} task_round_1"]
     progress = _pause_progress(worktree)
     assert "- phase: G\n- next step: call resolve\n" in progress
@@ -679,7 +691,7 @@ def _halted(
 
 def test_stop_mid_wait_is_stop(tmp_path: Path) -> None:
     outcome, lines, record = _halted(tmp_path, lambda _, worktree: worktree / _STATE / "STOP")
-    assert outcome == RunGatesOutcome("stop", (), None)
+    assert outcome == RunGatesOutcome("stop", ())
     assert lines[-2] == "G: STOP during task_round_1: no round in flight to end"
     assert lines[-1] == (
         "Halted by STOP file at harness-runs/STOP. Delete the file and re-run "
@@ -690,7 +702,7 @@ def test_stop_mid_wait_is_stop(tmp_path: Path) -> None:
 
 def test_the_kill_switch_mid_wait_is_kill_switch(tmp_path: Path) -> None:
     outcome, lines, record = _halted(tmp_path, lambda main, _: main / _STATE / "AUTONOMOUS_STOP")
-    assert outcome == RunGatesOutcome("kill_switch", (), None)
+    assert outcome == RunGatesOutcome("kill_switch", ())
     assert lines[-2] == "G: AUTONOMOUS_STOP during task_round_1: no round in flight to end"
     assert lines[-1] == (
         f"halted: the global kill switch {tmp_path / 'main' / _STATE / 'AUTONOMOUS_STOP'} "

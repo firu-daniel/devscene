@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `devscene-run-driver` answers the watcher by the story
-index's command-line contract — `0` with exactly `consumed:` and its indices then `next: <entry>`,
+index's command-line contract — `0` with exactly `consumed:` and its indices then `next: done`,
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
 drive consumed answered pairs and, on `park` only, a `held:` line after it with the indices the
 drive holds for a unit that has not committed, `2` with one `run-driver: <cause>` stderr line and
-empty stdout, a `graph_stop` answer included — refuses each malformed command line, an unknown
+empty stdout, a `graph_stop` answer and an open ledger entry no row runs included — refuses
+each malformed command line, an unknown
 `--engine` among them, with a cause naming the flag, reads the optional `--remote-skipped` as `()`
 when absent or `none` and as its known ids otherwise, an unknown id a usage fault, commits the
 first drive's
@@ -32,12 +33,9 @@ repository is a git repository on the run branch carrying the task prompt
 (`drive_scripts.py` → `plant_run_branch`), so a drive passes its branch check and its setup row,
 and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), `A1.5g`
 and `A1.5f` `[-]`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, the three skeptic-review entries and `G`
-`[x]` and `Dd` `[-]`, each of the three ticked reviews with a clean index on disk
-(`plant_clean_review_indexes`), so the implementation, both review rows, the branch-review row, the
-skeptic-review row, the Run gates row (`[gates-drive] `) and the docs-survey row (`[docs-drive] `)
-are resolved and the hand-off is the first open entry, `E`,
-which precedes the statistics row's open `Ds`, the observations row's open `Do` and the
-clarification-digest row's open `Dc`.
+`[x]`, `E` and `Dd` `[-]` and `Ds`, `Do`, `Dc` and `D` `[x]`, each of the three ticked reviews with
+a clean index on disk (`plant_clean_review_indexes`), so every row after planning is resolved and a
+drive past planning hands off `done`.
 
 Deliberately not covered:
 - Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
@@ -121,13 +119,13 @@ _LEDGER_TEMPLATE: Final = (
     "- [x] C2g. Skeptic review resolved\n"
     "- [x] C2m. Skeptic meta-review PASS\n"
     "- [x] C2f. Skeptic findings fixed\n"
-    "- [ ] E. QA passed\n"
+    "- [-] E. QA passed\n"
     "- [x] G. Run gates passed\n"
     "- [-] Dd. Docs phase resolved\n"
-    "- [ ] Ds. Branch statistics resolved\n"
-    "- [ ] Do. Improvement observations resolved\n"
-    "- [ ] Dc. Clarification digest resolved\n"
-    "- [ ] D. Run complete\n"
+    "- [x] Ds. Branch statistics resolved\n"
+    "- [x] Do. Improvement observations resolved\n"
+    "- [x] Dc. Clarification digest resolved\n"
+    "- [x] D. Run complete\n"
 )
 _CHANGE_QUESTION: Final = (
     "# The run's graphs changed since this run recorded them\n"
@@ -299,7 +297,7 @@ def test_the_remote_skipped_ids_are_read_off_the_optional_flag(
     assert parse([*_FULL_FLAGS, *flags, "--", "claude"]).remote_skipped == remote_skipped
 
 
-def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing(
+def test_a_fully_resolved_ledger_hands_off_done_consuming_nothing(
     tmp_path: Path,
 ) -> None:
     root = tmp_path / "repo"
@@ -308,7 +306,7 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
     argv = _argv(root, log)
     separator = argv.index("--")
     argv[separator:separator] = ["--plugin-dir-added"]
-    assert _main(argv) == (0, "consumed:\nnext: E\n", "")
+    assert _main(argv) == (0, "consumed:\nnext: done\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
@@ -319,7 +317,11 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
         "[run-drive] phase task_skeptic_review: resolved",
         "[run-drive] phase task_run_gates: resolved",
         "[run-drive] phase task_docs_survey: resolved",
-        "[run-drive] hand-off: next E",
+        "[run-drive] phase task_branch_statistics: resolved",
+        "[run-drive] phase task_improvement_observations: resolved",
+        "[run-drive] phase task_clarification_digest: resolved",
+        "[run-drive] phase task_run_complete: resolved",
+        "[run-drive] hand-off: next done",
     ]
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact ledger",
@@ -553,7 +555,7 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
     _plant_repo(root, p1="x", p2="-", p3="x", recorded=None)
     log = tmp_path / "run.log"
     digest = run_digest(_FLOWS, _RUN_FLOWS)
-    assert _main(_argv(root, log)) == (0, "consumed:\nnext: E\n", "")
+    assert _main(_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact graph-hash",
         "commit-on-branch.sh --artifact ledger",
@@ -573,7 +575,11 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
         "[run-drive] phase task_skeptic_review: resolved",
         "[run-drive] phase task_run_gates: resolved",
         "[run-drive] phase task_docs_survey: resolved",
-        "[run-drive] hand-off: next E",
+        "[run-drive] phase task_branch_statistics: resolved",
+        "[run-drive] phase task_improvement_observations: resolved",
+        "[run-drive] phase task_clarification_digest: resolved",
+        "[run-drive] phase task_run_complete: resolved",
+        "[run-drive] hand-off: next done",
     ]
 
 
@@ -623,6 +629,19 @@ def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
     assert (root / _OBSERVATIONS).is_file()
 
 
+def test_an_open_entry_no_row_runs_is_a_fault_naming_it(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x")
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [ ] Z9. An entry no row owns\n")
+    log = tmp_path / "run.log"
+    cause = "ledger entry 'Z9' is open, and no row of the 'task' engine runs it"
+    assert _main(_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert lines[-1] == "[run-drive] " + cause
+    assert not any("hand-off" in line for line in lines)
+
+
 def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _plant_repo(root)
@@ -637,29 +656,28 @@ def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path
 
 
 @pytest.mark.parametrize(
-    ("kind", "consumed", "next_entry", "expected"),
+    ("kind", "consumed", "expected"),
     [
-        ("handed_off", (), "A", (0, "consumed:\nnext: A\n")),
-        ("handed_off", (2, 5), "A", (0, "consumed: 2 5\nnext: A\n")),
-        ("handed_off", (1, 3), "done", (0, "consumed: 1 3\nnext: done\n")),
-        ("unfinished", (), None, (3, "stopped: unfinished\n")),
-        ("unfinished", (1,), None, (3, "stopped: unfinished\nconsumed: 1\n")),
-        ("park", (), None, (3, "stopped: park\n")),
-        ("pause", (), None, (3, "stopped: pause\n")),
-        ("undelivered", (), None, (3, "stopped: undelivered\n")),
-        ("stop", (), None, (3, "stopped: stop\n")),
-        ("kill_switch", (1,), None, (3, "stopped: kill-switch\nconsumed: 1\n")),
-        ("pause", (2,), None, (3, "stopped: pause\nconsumed: 2\n")),
-        ("park", (1, 3), None, (3, "stopped: park\nconsumed: 1 3\n")),
-        ("undelivered", (4,), None, (3, "stopped: undelivered\nconsumed: 4\n")),
-        ("budget", (), None, (3, "stopped: budget\n")),
-        ("budget", (2,), None, (3, "stopped: budget\nconsumed: 2\n")),
+        ("handed_off", (), (0, "consumed:\nnext: done\n")),
+        ("handed_off", (1, 3), (0, "consumed: 1 3\nnext: done\n")),
+        ("unfinished", (), (3, "stopped: unfinished\n")),
+        ("unfinished", (1,), (3, "stopped: unfinished\nconsumed: 1\n")),
+        ("park", (), (3, "stopped: park\n")),
+        ("pause", (), (3, "stopped: pause\n")),
+        ("undelivered", (), (3, "stopped: undelivered\n")),
+        ("stop", (), (3, "stopped: stop\n")),
+        ("kill_switch", (1,), (3, "stopped: kill-switch\nconsumed: 1\n")),
+        ("pause", (2,), (3, "stopped: pause\nconsumed: 2\n")),
+        ("park", (1, 3), (3, "stopped: park\nconsumed: 1 3\n")),
+        ("undelivered", (4,), (3, "stopped: undelivered\nconsumed: 4\n")),
+        ("budget", (), (3, "stopped: budget\n")),
+        ("budget", (2,), (3, "stopped: budget\nconsumed: 2\n")),
     ],
 )
 def test_each_outcome_answers_its_status_and_lines(
-    kind: StopKind, consumed: tuple[int, ...], next_entry: str | None, expected: tuple[int, str]
+    kind: StopKind, consumed: tuple[int, ...], expected: tuple[int, str]
 ) -> None:
-    assert answer(EngineOutcome(kind, consumed=consumed, next_entry=next_entry)) == expected
+    assert answer(EngineOutcome(kind, consumed=consumed)) == expected
 
 
 @pytest.mark.parametrize(
@@ -694,7 +712,7 @@ def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path)
     )
     assert (result.returncode, result.stdout, result.stderr) == (
         0,
-        "consumed:\nnext: E\n",
+        "consumed:\nnext: done\n",
         "",
     )
 

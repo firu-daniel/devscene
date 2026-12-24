@@ -16,8 +16,12 @@ wrote ends the drive as `park` before the ledger check; a passing one narrates
 setup row that passes without writing the ledger (a planted graph without the ledger nodes) is
 refused with `run_planning`'s exact message. Then it skips a resolved planning row with
 `[run-drive] phase task_plan_writing: resolved`, running neither the push nor the restore script,
-then hands off the ledger's first open entry, or `done` when none is open, narrating
-`[run-drive] hand-off: next <entry>`; runs the planning row when a saved unanswered function-node
+then hands off `done` when no entry is open, narrating `[run-drive] hand-off: next done`; an open
+entry no row of the table owns, met before an unresolved row or left after every row, is a
+`ValueError` worded `ledger entry '<entry>' is open, and no row of the '<engine>' engine runs it`,
+with no later row run, on the `task` and the `user_review` engine alike; and a row that ends with
+its own entry open is a `ValueError` worded `phase '<flow>' ended its walk with <entry> still
+open`, never run again. It runs the planning row when a saved unanswered function-node
 park keeps it unresolved, so `run_planning`'s `parked` outcome becomes `park`; and refuses a row
 flow with no runner. With row `A` in the table after the planning row: an open two-task story
 index runs both units through the fake implementer, ticks `A`, re-reads the table — narrating
@@ -41,24 +45,26 @@ reviewer; parity on runs the parity reviewer, its prompt carrying `diff_base: or
 parity index path, before the architecture row; a reviewer
 `blocker` parks `Raised by: task_architecture_review generate`, and once answered the next
 drive's reviewer prompt ends with its `context_notes:` block and the pair is consumed. Each review
-drive's ledger plants `Bg`, `Bm` and `C` `[x]`, so it hands off `C2g`. With the Run gates row
-after the planning row, over a ledger whose `E`, `G` and `D` follow `A`, its runner replaced by a
-fake that narrates under the row's prefix: a hand-off at `G` returns `next: G` at once, with no
-restart; a fake that ticks `G` restarts the table, the row reads resolved, and the drive hands off
-`D`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not hand
-off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row;
+drive's ledger plants `Bg`, `Bm`, `C` and `C2g` `[x]`, so it hands off `done`. With the Run gates
+row after the planning row, over a ledger whose `E`, `G` and `D` follow `A`, `D` `[x]`, its runner
+replaced by a fake that narrates under the row's prefix: one leaving `G` open is the row's own
+fault; a fake that ticks `G` restarts the table, the row reads resolved, and the drive hands off
+`done`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not
+hand off; `E` open before `G`, which the setup row skips, runs the row as `E` `[-]` does;
 the runner is handed the request's agent CLI, plugin and session fields; `G` `[x]` with an
 unfinished `Call` saved at `push` reads resolved. With the statistics, observations and
 clarification-digest rows after it, over a ledger whose `Dd`, `Ds`, `Do`, `Dc` and `D` follow `G`,
 their runners replaced by fakes likewise: `Dd` `[-]` or `[x]` runs the three rows in one drive, the
-fakes ticking `Ds`, `Do` then `Dc` leading to a hand-off at `D`, their consumed pairs being the
-outcome's; `Dd` open, owned by no row of that table, hands off at `Dd` and calls none of the three.
+fakes ticking `Ds`, `Do` then `Dc` leading to a hand-off, their consumed pairs being the
+outcome's; `Dd` open, owned by no row of that table, fails the drive and calls none of the three.
 With the docs-survey row between the Run gates and statistics rows, its runner replaced by a fake:
-`Dd` left open with `next_entry` `Dd` hands off at `Dd` at once, with no restart and no later row;
+one leaving `Dd` open is the row's own fault, with no later row run;
 a fake that ticks `Dd` leads to the statistics row in the same drive; `Dd` `[-]` narrates the row
 resolved and never calls its runner; `Dd` `[x]` with a walk saved at `tick`, as an unfinished `Call`
-or as its park, runs it; `E` open hands off at `E` and never calls it; its runner is handed the
-request's fields. Without that row: `Ds` `[x]` and `Do` open with
+or as its park, runs it; its runner is handed the request's fields; a drive that parks at the setup
+row holds an answered pair raised at
+`task_docs_survey switched_off` while `Dd` is open, and none it consumed. Without that row:
+`Ds` `[x]` and `Do` open with
 `Dc` `[x]` runs the observations row alone; `Do` `[x]` and `Dc` open runs the digest row alone; a
 row's entry `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the
 row, and with no saved walk does not; each runner is handed the request's fields. With the
@@ -66,8 +72,8 @@ clarification-digest row then the run-complete row, over the same ledger with `D
 and `D` open run the digest fake, then the run-complete fake, in one drive, their ticks handing
 off `done` with their consumed pairs; `Dc` and `D` `[x]` with no saved walk narrate both rows
 resolved and call neither runner; `D` `[x]` with a walk saved at `commit`, as an unfinished `Call`
-or as its park, runs the run-complete row; with the statistics row first, `Dd` open hands off at
-`Dd` and never calls the run-complete runner; the runner is handed the request's `branch`,
+or as its park, runs the run-complete row; with the statistics row first, `Dd` open fails the
+drive and never calls the run-complete runner; the runner is handed the request's `branch`,
 `worktree`, `main_repo` and `environ`; a run-complete fake returning `park` is `park`, `D` left
 open. With a
 `run_reports` target, `commit_row_reports` is called once per row run — the setup row's first,
@@ -86,15 +92,14 @@ row, the round's docs row, the round's statistics row, the round's observations 
 clarification-digest row then the round's completion row, a task run's ledger and an older
 round's, each with another graph hash, park on no graph question: the setup row, handed
 `restart`, replaces the ledger, the fix-planning row runs, then the fix row over the active round's
-`fix_item_row`, then the UI-test plan row, and the drive hands off the next open entry, `R4`; with
-`R4` `[-]` the round's Run gates row runs after the UI-test plan row, and with `RU` and `R4` `[-]`
-after the fix row; the fix row is told whether the fix-planning row ran in the same drive, and
+`fix_item_row`, then the UI-test plan row, then, `R4` open or `[-]`, the round's Run gates row;
+with `RU` and `R4` `[-]` that row runs after the fix row; the fix row is told whether
+the fix-planning row ran in the same drive, and
 the UI-test plan and round Run gates rows whether any row did. A round Run gates fake that ticks
-`RG` restarts the table and leads to the round docs row, told a row ran; one handing off at `RG`
-ends the drive with
-no restart, and is handed the request's fields; `RG` `[x]` with a saved `Interrupt` at `push`
-resuming at `push` runs the row, and with an unfinished `Call` there reads resolved. Round 1's
-gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
+`RG` restarts the table and leads to the round docs row, told a row ran; one leaving `RG` open is
+the row's own fault, and is handed the request's fields; `RG` `[x]` with a saved `Interrupt` at
+`push` resuming at `push` runs the row, and with an unfinished `Call` there reads resolved. Round
+1's gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
 round's paths, with `RG` resolved and `R5d` open the docs step's, with `R5d` resolved and `R5s`
 open the round's statistics file, with `R5o` resolved
@@ -114,7 +119,7 @@ to the round observations row, told a row ran, whose fake ticking `R5o` leads to
 clarification-digest row, told a row ran, whose fake ticking `R5c` leads to the round
 completion row, told a row ran, whose fake ticking `R5` hands off `done`; with
 `R5d` open the round docs row runs, told no row ran, and a fake ticking `R5d` leads to those four
-rows, each told a row ran, and `done`, while one handing off at `R5d` ends the drive there with no
+rows, each told a row ran, and `done`, while one leaving `R5d` open is the row's own fault with no
 later row run; with `R5d` `[x]` it runs on a walk saved at `tick`, as a call or as its park, and
 with none it is resolved and the round statistics row runs; its runner is handed the request's
 fields. With `R5s` `[x]` the round statistics row runs on a walk saved at `commit`, as a call or
@@ -129,7 +134,7 @@ completion row; with
 none; its runner is handed the request's fields. With `R5c` `[x]` and `R5` open the round
 completion row runs, told no row ran, and a fake ticking `R5` hands off `done`; with `R5` `[x]` it
 runs on a walk saved at `commit`, as a call or as its park, and is resolved with none; with `R5d`
-open and the docs fake handing off there, its runner is never called; its runner is handed the
+open the docs row runs and its runner is not called; its runner is handed the
 request's fields; and its park holds an answered pair the drive did not consume. With `RG` open in
 `HEAD`, round 1's test fix plan committed with an open entry and
 the open-fix record naming its finding, a modified source file does not park and the round Run
@@ -140,7 +145,7 @@ left modified does not park; the same file with no record of an update does, as 
 with or without one. The active round's own ledger with another hash parks before the setup row,
 with its own hash and `R1` and `R2` resolved it leads to the fix row with no planning agent, unless
 the fix-planning walk is saved at a call or at its park, and with `R3` resolved too it is left byte
-for byte, handing off its first open entry or `done` with no agent started. With a fix unfinished, a
+for byte, the drive going on at its first open row or handing off `done`. With a fix unfinished, a
 modified source file does not park and the fix row is told, a graph question answered `continue`
 included; with the fix landed it parks. An `R3` tick on disk alone is in no graph-hash commit. The
 kill switch and a STOP narrate under the fix-planning row's prefix, the STOP naming the
@@ -257,6 +262,8 @@ from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
     PHASE_TABLES,
     PLANNING_PHASE,
+    REVIEW_COMPLETE_PHASE,
+    REVIEW_DOCS_PHASE,
     RUN_COMPLETE_PHASE,
     SETUP_TABLES,
     Phase,
@@ -408,7 +415,7 @@ def _plant(
     p1: str = "x",
     p2: str = "x",
     p3: str = "x",
-    a: str = " ",
+    a: str = "x",
     recorded: str | None = None,
     branch: str = _BRANCH,
 ) -> Path:
@@ -535,6 +542,12 @@ def _run(request: EngineRequest) -> EngineOutcome:
     return asyncio.run(run_engine(request))
 
 
+def _fault(request: EngineRequest) -> str:
+    with pytest.raises(ValueError) as caught:
+        _run(request)
+    return str(caught.value)
+
+
 def test_the_kill_switch_is_acted_on_with_todays_narration_and_runs_nothing(
     tmp_path: Path,
 ) -> None:
@@ -647,9 +660,11 @@ def test_a_fresh_drive_writes_the_ledger_once_and_the_gate_finds_it_unchanged(
     root = _plant(tmp_path)
     (root / _LEDGER).unlink()
     log: list[str] = []
-    outcome = _run(_request(tmp_path, root, log, table=()))
-    assert outcome == EngineOutcome("handed_off", next_entry="P1")
-    assert log == [_SETUP_PASSED, "[run-drive] hand-off: next P1"]
+    # The new ledger's entries are open and the table is empty, so the drive ends on `P1`.
+    assert _fault(_request(tmp_path, root, log, table=())) == (
+        "ledger entry 'P1' is open, and no row of the 'task' engine runs it"
+    )
+    assert log == [_SETUP_PASSED]
     text = (root / _LEDGER).read_text(encoding="utf-8")
     assert text.split("\n")[0] == "# Flow progress — feat_x   (engine: task)"
     assert f"- graph-hash: {_digest()}" in text.split("\n")
@@ -719,17 +734,17 @@ def test_a_resume_with_no_recorded_line_records_it_then_runs_the_setup_row(
     root = _plant(tmp_path)
     ledger = root / _LEDGER
     ledger.write_text(
-        _LEDGER_TEMPLATE.format(hash_line="", p0="x", p1="x", p2="x", p3="x", a=" "),
+        _LEDGER_TEMPLATE.format(hash_line="", p0="x", p1="x", p2="x", p3="x", a="x"),
         encoding="utf-8",
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="A")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         f"[run-drive] graph: recorded {_digest()}",
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next A",
+        "[run-drive] hand-off: next done",
     ]
     assert f"- graph-hash: {_digest()}" in ledger.read_text(encoding="utf-8").split("\n")
     assert _wrapper_calls(root) == [
@@ -782,17 +797,17 @@ def test_a_stop_answer_is_graph_stop_with_its_detail_and_runs_no_row(tmp_path: P
     assert drive_record(_records(tmp_path)) == []
 
 
-def test_the_setup_row_then_a_resolved_row_run_nothing_and_hand_off_the_first_open_entry(
+def test_the_setup_row_then_a_resolved_row_run_nothing_and_hand_off_done(
     tmp_path: Path,
 ) -> None:
     root = _plant(tmp_path)
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="A")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next A",
+        "[run-drive] hand-off: next done",
     ]
     assert drive_record(_records(tmp_path)) == []
     assert _wrapper_calls(root) == [
@@ -801,16 +816,13 @@ def test_the_setup_row_then_a_resolved_row_run_nothing_and_hand_off_the_first_op
     ]
 
 
-def test_every_entry_resolved_hands_off_done(tmp_path: Path) -> None:
-    root = _plant(tmp_path, a="x")
+def test_an_unowned_open_entry_left_after_every_row_fails_the_drive(tmp_path: Path) -> None:
+    root = _plant(tmp_path, a=" ")
     log: list[str] = []
-    outcome = _run(_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
-    assert log == [
-        _SETUP_PASSED,
-        "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next done",
-    ]
+    assert _fault(_request(tmp_path, root, log)) == (
+        "ledger entry 'A' is open, and no row of the 'task' engine runs it"
+    )
+    assert log == [_SETUP_PASSED, "[run-drive] phase task_plan_writing: resolved"]
 
 
 def test_an_unanswered_function_park_after_p3_runs_the_row_to_its_parked_outcome(
@@ -913,7 +925,7 @@ def test_the_loop_row_runs_both_units_ticks_a_and_hands_off_done(tmp_path: Path)
     command = _agent(tmp_path, [_IMPLEMENTED, _IMPLEMENTED])
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", ())
+    assert (outcome.kind, outcome.consumed) == ("handed_off", ())
     assert _agents_called(tmp_path) == ["layer-implementer", "layer-implementer"]
     assert log[:2] == [_SETUP_PASSED, _PLANNING_RESOLVED]
     assert log[-4:] == [
@@ -956,7 +968,7 @@ def test_a_finished_index_with_a_ticked_resolves_the_loop_row_and_runs_no_sessio
     command = _agent(tmp_path, [])
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _IMPL_RESOLVED, _HANDOFF_DONE]
     assert _agents_called(tmp_path) == []
     assert drive_record(_records(tmp_path)) == []
@@ -967,7 +979,7 @@ def test_an_implementer_blocker_parks_the_loop_row(tmp_path: Path) -> None:
     command = _agent(tmp_path, [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}])
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("park", None, ())
+    assert (outcome.kind, outcome.consumed) == ("park", ())
     assert outcome.held == ()
     assert _agents_called(tmp_path) == ["layer-implementer"]
     assert _questions(root) == ["question_1.md"]
@@ -1015,9 +1027,8 @@ def test_a_park_holds_an_answered_escalation_and_the_next_drive_delivers_it(
     (pairs / "answer_2.md").write_text("Use the stub.\n", encoding="utf-8")
     second = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "done",
         (1, 2),
         (),
     )
@@ -1062,7 +1073,7 @@ def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -
     command = _agent(tmp_path, [_IMPLEMENTED])
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", (1,))
+    assert (outcome.kind, outcome.consumed) == ("handed_off", (1,))
     assert _agents_called(tmp_path) == ["layer-implementer"]
     assert log[-1] == _HANDOFF_DONE
 
@@ -1084,7 +1095,6 @@ _PARITY_INDEX: Final = "state/business_parity_branch_reviews/feat_x_parity_revie
 _PARITY_RESOLVED: Final = "[run-drive] phase task_parity_review: resolved"
 _ARCH_RESOLVED: Final = "[run-drive] phase task_architecture_review: resolved"
 _ARCH_HEARTBEAT: Final = "[arch-drive] [A2 · arch-review · iter 0] → architecture-reviewer"
-_HANDOFF_C2G: Final = "[run-drive] hand-off: next C2g"
 _PASS: Final[dict[str, object]] = {"return": {"outcome": "PASS"}}
 _REVIEW_LEDGER: Final = (
     "# Flow progress — feat_x\n"
@@ -1108,7 +1118,7 @@ _REVIEW_LEDGER: Final = (
     "- [x] Bg. Branch review generated & committed\n"
     "- [x] Bm. Review-plan meta-review PASS (B.2)\n"
     "- [x] C. Code-review findings fixed\n"
-    "- [ ] C2g. Skeptic review resolved\n"
+    "- [x] C2g. Skeptic review resolved\n"
 )
 _FAIL_INDEX: Final = (
     "# Architecture review\n"
@@ -1215,8 +1225,8 @@ def _plant_reviews(
     ag: str = " ",
     af: str = " ",
 ) -> Path:
-    """Planning and row `A` resolved, the review entries marked as given, `Bg`, `Bm` and `C`
-    resolved and `C2g` the next open entry past the table; `parity` is `phases.parity`."""
+    """Planning and row `A` resolved, the review entries marked as given, and every entry past the
+    table resolved; `parity` is `phases.parity`."""
     root = _plant_loop(tmp_path, {"1": "x"}, a="x", flows=_REVIEW_FLOWS)
     config_path = root / "devscene.config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -1281,7 +1291,7 @@ def _stopping_narrator(
 
 
 def _review_log_tail() -> list[str]:
-    return [_PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED, _ARCH_RESOLVED, _HANDOFF_C2G]
+    return [_PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED, _ARCH_RESOLVED, _HANDOFF_DONE]
 
 
 def test_parity_off_resolves_its_row_and_an_architecture_pass_ticks_both_entries(
@@ -1291,7 +1301,7 @@ def test_parity_off_resolves_its_row_and_an_architecture_pass_ticks_both_entries
     command = _agents(tmp_path, {"architecture-reviewer": [_PASS]})
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "C2g", ())
+    assert (outcome.kind, outcome.consumed) == ("handed_off", ())
     assert _agents_called(tmp_path) == ["architecture-reviewer"]
     assert log[:4] == [_SETUP_PASSED, _PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED]
     assert log.count(_ARCH_HEARTBEAT) == 1
@@ -1327,7 +1337,7 @@ def test_an_architecture_fail_commits_its_index_with_a2g_then_fixes_the_finding(
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == ["architecture-reviewer", "layer-implementer"]
     assert log[-5:] == _review_log_tail()
     assert _wrapper_calls(root)[-3:] == [
@@ -1367,7 +1377,7 @@ def test_a_fail_with_only_advisory_findings_fixes_each_then_ticks_the_fix_entry(
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "C2g", ())
+    assert (outcome.kind, outcome.consumed) == ("handed_off", ())
     assert _agents_called(tmp_path) == [review.agent, "layer-implementer", "layer-implementer"]
     assert log[-5:] == _review_log_tail()
     assert _questions(root) == []
@@ -1404,7 +1414,7 @@ def test_a_stop_after_the_clean_reviews_commit_resumes_with_no_session_and_ticks
 
     first = _run(replace(request, narrator=_stopping_narrator(stopped, root, line)))
 
-    assert (first.kind, first.next_entry) == ("stop", None)
+    assert first.kind == "stop"
     assert stopped[-2].startswith(line)
     assert _subjects(root) == ["chore: add code review for feat_x", *_TAIL_SUBJECTS]
     _assert_review_commit(root, "HEAD", _ARCH_CASE)
@@ -1413,7 +1423,7 @@ def test_a_stop_after_the_clean_reviews_commit_resumes_with_no_session_and_ticks
     log: list[str] = []
     second = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
 
-    assert (second.kind, second.next_entry) == ("handed_off", "C2g")
+    assert second.kind == "handed_off"
     assert _agents_called(tmp_path) == ["architecture-reviewer"]
     assert _ARCH_HEARTBEAT not in log
     assert log[-5:] == _review_log_tail()
@@ -1437,7 +1447,7 @@ def test_an_uncommitted_index_a_killed_drive_left_is_replaced_by_the_next_review
     command = _agents(tmp_path, {"architecture-reviewer": [clean]})
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == ["architecture-reviewer"]
     assert log[-5:] == _review_log_tail()
     assert _subjects(root) == [
@@ -1469,7 +1479,7 @@ def test_a_stop_after_the_first_findings_commit_resumes_at_the_second_with_no_re
 
     first = _run(replace(request, narrator=_stopping_narrator(stopped, root, line)))
 
-    assert (first.kind, first.next_entry) == ("stop", None)
+    assert first.kind == "stop"
     assert stopped[-2].startswith(line)
     assert _agents_called(tmp_path) == ["architecture-reviewer", "layer-implementer"]
     assert "- [ ] A2f. Architecture findings fixed" in _ledger_lines(root)
@@ -1478,7 +1488,7 @@ def test_a_stop_after_the_first_findings_commit_resumes_at_the_second_with_no_re
     log: list[str] = []
     second = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
 
-    assert (second.kind, second.next_entry) == ("handed_off", "C2g")
+    assert second.kind == "handed_off"
     calls = read_calls(tmp_path / "agent" / "calls.jsonl")
     assert [call["agent"] for call in calls[2:]] == ["layer-implementer"]
     assert str(calls[2]["prompt"]).split("\n")[0] == (
@@ -1502,7 +1512,7 @@ def test_parity_on_runs_the_parity_reviewer_then_the_architecture_row(tmp_path: 
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
+    assert outcome.kind == "handed_off"
     assert _agents_called(tmp_path) == ["business-parity-reviewer", "architecture-reviewer"]
     calls = read_calls(tmp_path / "agent" / "calls.jsonl")
     parity_prompt = str(calls[0]["prompt"]).split("\n")
@@ -1543,7 +1553,7 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
 
     first = _run(_request(tmp_path, root, [], table=_REVIEW_TABLE, command=command))
 
-    assert (first.kind, first.next_entry, first.consumed, first.held) == ("park", None, (), ())
+    assert (first.kind, first.consumed, first.held) == ("park", (), ())
     assert _questions(root) == ["question_1.md"]
     question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     lines = question.split("\n")
@@ -1556,9 +1566,8 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
     log: list[str] = []
     second = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
 
-    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+    assert (second.kind, second.consumed, second.held) == (
         "handed_off",
-        "C2g",
         (1,),
         (),
     )
@@ -1591,13 +1600,13 @@ _GATES_FLOW: Final = "task_run_gates"
 _GATES_PHASE: Final = Phase(_GATES_FLOW, ("G",), "[gates-drive] ")
 _GATES_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE)
 _GATES_TAIL: Final = (
-    "\n## QA and gates\n- [{e}] E. QA passed\n- [{g}] G. Run gates passed\n- [ ] D. Done\n"
+    "\n## QA and gates\n- [{e}] E. QA passed\n- [{g}] G. Run gates passed\n- [x] D. Done\n"
 )
 _GATES_NARRATED: Final = "[gates-drive] fake gates row ran"
 
 
 def _plant_gates(tmp_path: Path, *, e: str, g: str) -> Path:
-    """Planning and `A` resolved, then `E`, `G` and `D` in ledger order, `D` open."""
+    """Planning and `A` resolved, then `E`, `G` and `D` in ledger order, `D` resolved."""
     root = _plant(tmp_path, a="x")
     with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
         ledger.write(_GATES_TAIL.format(e=e, g=g))
@@ -1630,20 +1639,16 @@ def _fake_gates(
     return calls
 
 
-def test_a_gates_hand_off_at_g_returns_next_g_with_no_restart(
+def test_a_gates_row_ending_with_g_open_fails_the_drive_and_is_not_run_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gates(tmp_path, e="x", g=" ")
-    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"))
     log: list[str] = []
-    outcome = _run(_gates_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="G")
-    assert log == [
-        _SETUP_PASSED,
-        _PLANNING_RESOLVED,
-        _GATES_NARRATED,
-        "[run-drive] hand-off: next G",
-    ]
+    assert _fault(_gates_request(tmp_path, root, log)) == (
+        "phase 'task_run_gates' ended its walk with G still open"
+    )
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _GATES_NARRATED, _PLANNING_RESOLVED]
     assert len(calls) == 1
     assert (calls[0].state_dir, calls[0].graph.flow) == ("state", "task_run_gates")
     passed = calls[0]
@@ -1652,21 +1657,21 @@ def test_a_gates_hand_off_at_g_returns_next_g_with_no_restart(
     assert (passed.venv, passed.scratch) == (None, tmp_path / "scratch")
 
 
-def test_a_gates_tick_restarts_the_table_resolves_the_row_and_hands_off_d(
+def test_a_gates_tick_restarts_the_table_resolves_the_row_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gates(tmp_path, e="x", g=" ")
     calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_gates_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
         _GATES_NARRATED,
         _PLANNING_RESOLVED,
         "[run-drive] phase task_run_gates: resolved",
-        "[run-drive] hand-off: next D",
+        _HANDOFF_DONE,
     ]
     assert len(calls) == 1
 
@@ -1687,7 +1692,7 @@ def test_g_ticked_with_a_saved_park_at_push_runs_the_gates_row(
     assert outcome == EngineOutcome("park")
     assert len(calls) == 1
     assert "[run-drive] phase task_run_gates: resolved" not in log
-    assert "[run-drive] hand-off: next D" not in log
+    assert _HANDOFF_DONE not in log
     assert log[-1] == _GATES_NARRATED
 
 
@@ -1702,31 +1707,21 @@ def test_g_ticked_with_an_unfinished_call_at_push_resolves_the_gates_row(
     walker.next("committed", "flip")
     calls = _fake_gates(monkeypatch, RunGatesOutcome("park"))
     outcome = _run(_gates_request(tmp_path, root, []))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert calls == []
 
 
-def test_e_open_before_g_hands_off_at_e_and_never_runs_the_gates_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("e", [" ", "-"], ids=["e-open", "e-skipped"])
+def test_e_open_or_skipped_before_g_runs_the_gates_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e: str
 ) -> None:
-    root = _plant_gates(tmp_path, e=" ", g=" ")
-    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    root = _plant_gates(tmp_path, e=e, g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_gates_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="E")
-    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, "[run-drive] hand-off: next E"]
-    assert calls == []
-
-
-def test_e_skipped_before_g_runs_the_gates_row(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _plant_gates(tmp_path, e="-", g=" ")
-    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
-    log: list[str] = []
-    outcome = _run(_gates_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="G")
-    assert log[-2:] == [_GATES_NARRATED, "[run-drive] hand-off: next G"]
+    assert outcome == EngineOutcome("handed_off")
+    assert log[:3] == [_SETUP_PASSED, _PLANNING_RESOLVED, _GATES_NARRATED]
+    assert "- [-] E. QA passed" in _ledger_lines(root)
     assert len(calls) == 1
 
 
@@ -1859,7 +1854,7 @@ _DONE_TAIL: Final = (
     "- [{ds}] Ds. Branch statistics resolved\n"
     "- [{do}] Do. Improvement observations resolved\n"
     "- [{dc}] Dc. Clarification digest resolved\n"
-    "- [ ] D. Run complete\n"
+    "- [{d}] D. Run complete\n"
 )
 _GATES_RESOLVED: Final = "[run-drive] phase task_run_gates: resolved"
 _STATS_RESOLVED: Final = "[run-drive] phase task_branch_statistics: resolved"
@@ -1868,14 +1863,15 @@ _OBS_RESOLVED: Final = "[run-drive] phase task_improvement_observations: resolve
 _OBS_NARRATED: Final = "[obs-drive] fake Do row ran"
 _DIGEST_RESOLVED: Final = "[run-drive] phase task_clarification_digest: resolved"
 _DIGEST_NARRATED: Final = "[digest-drive] fake Dc row ran"
-_HANDOFF_D: Final = "[run-drive] hand-off: next D"
 
 
-def _plant_done(tmp_path: Path, *, dd: str, ds: str, do: str = " ", dc: str = " ") -> Path:
-    """Every entry through `G` resolved, then the five Phase D entries, `D` open."""
+def _plant_done(
+    tmp_path: Path, *, dd: str, ds: str, do: str = " ", dc: str = " ", d: str = "x"
+) -> Path:
+    """Every entry through `G` resolved, then the five Phase D entries."""
     root = _plant(tmp_path, a="x")
     with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
-        ledger.write(_DONE_TAIL.format(dd=dd, ds=ds, do=do, dc=dc))
+        ledger.write(_DONE_TAIL.format(dd=dd, ds=ds, do=do, dc=dc, d=d))
     return root
 
 
@@ -1937,7 +1933,7 @@ def _fake_digest(
 
 
 @pytest.mark.parametrize("dd", ["-", "x"])
-def test_a_resolved_docs_entry_runs_the_three_rows_in_one_drive_and_their_ticks_hand_off_d(
+def test_a_resolved_docs_entry_runs_the_three_rows_in_one_drive_and_their_ticks_hand_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str
 ) -> None:
     root = _plant_done(tmp_path, dd=dd, ds=" ")
@@ -1946,7 +1942,7 @@ def test_a_resolved_docs_entry_runs_the_three_rows_in_one_drive_and_their_ticks_
     digest = _fake_digest(monkeypatch, RowOutcome("handed_off", (5,)), tick=True)
     log: list[str] = []
     outcome = _run(_done_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(3, 4, 5), next_entry="D")
+    assert outcome == EngineOutcome("handed_off", consumed=(3, 4, 5))
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -1966,12 +1962,12 @@ def test_a_resolved_docs_entry_runs_the_three_rows_in_one_drive_and_their_ticks_
         _STATS_RESOLVED,
         _OBS_RESOLVED,
         _DIGEST_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert (len(statistics), len(observations), len(digest)) == (1, 1, 1)
 
 
-def test_dd_open_before_ds_hands_off_at_dd_and_runs_none_of_the_three_rows(
+def test_an_unowned_dd_open_before_ds_fails_the_drive_and_runs_none_of_the_three_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_done(tmp_path, dd=" ", ds=" ")
@@ -1979,14 +1975,10 @@ def test_dd_open_before_ds_hands_off_at_dd_and_runs_none_of_the_three_rows(
     observations = _fake_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
     digest = _fake_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
-    outcome = _run(_done_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="Dd")
-    assert log == [
-        _SETUP_PASSED,
-        _PLANNING_RESOLVED,
-        _GATES_RESOLVED,
-        "[run-drive] hand-off: next Dd",
-    ]
+    assert _fault(_done_request(tmp_path, root, log)) == (
+        "ledger entry 'Dd' is open, and no row of the 'task' engine runs it"
+    )
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _GATES_RESOLVED]
     assert (statistics, observations, digest) == ([], [], [])
 
 
@@ -2012,7 +2004,7 @@ def test_ds_ticked_with_a_walk_saved_at_commit_runs_the_statistics_row(
     assert len(calls) == 1
 
 
-def test_ds_ticked_with_no_saved_walk_runs_the_observations_row_alone_and_hands_off_d(
+def test_ds_ticked_with_no_saved_walk_runs_the_observations_row_alone_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_done(tmp_path, dd="-", ds="x", dc="x")
@@ -2021,7 +2013,7 @@ def test_ds_ticked_with_no_saved_walk_runs_the_observations_row_alone_and_hands_
     digest = _fake_digest(monkeypatch, RowOutcome("park"))
     log: list[str] = []
     outcome = _run(_done_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -2033,7 +2025,7 @@ def test_ds_ticked_with_no_saved_walk_runs_the_observations_row_alone_and_hands_
         _STATS_RESOLVED,
         _OBS_RESOLVED,
         _DIGEST_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert (len(statistics), len(observations), len(digest)) == (0, 1, 0)
 
@@ -2052,7 +2044,7 @@ def test_do_ticked_with_a_walk_saved_at_commit_runs_the_observations_row(
     assert len(calls) == 1
 
 
-def test_do_ticked_with_no_saved_walk_runs_the_digest_row_alone_and_hands_off_d(
+def test_do_ticked_with_no_saved_walk_runs_the_digest_row_alone_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_done(tmp_path, dd="-", ds="x", do="x")
@@ -2061,7 +2053,7 @@ def test_do_ticked_with_no_saved_walk_runs_the_digest_row_alone_and_hands_off_d(
     digest = _fake_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_done_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -2074,7 +2066,7 @@ def test_do_ticked_with_no_saved_walk_runs_the_digest_row_alone_and_hands_off_d(
         _STATS_RESOLVED,
         _OBS_RESOLVED,
         _DIGEST_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert (len(statistics), len(observations), len(digest)) == (0, 0, 1)
 
@@ -2100,8 +2092,8 @@ def test_dc_ticked_with_no_saved_walk_resolves_the_digest_row(
     calls = _fake_digest(monkeypatch, RowOutcome("park"))
     log: list[str] = []
     outcome = _run(_done_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
-    assert log[-3:] == [_OBS_RESOLVED, _DIGEST_RESOLVED, _HANDOFF_D]
+    assert outcome == EngineOutcome("handed_off")
+    assert log[-3:] == [_OBS_RESOLVED, _DIGEST_RESOLVED, _HANDOFF_DONE]
     assert calls == []
 
 
@@ -2167,21 +2159,23 @@ def _fake_docs_survey(
     return _fake_single_row(monkeypatch, "run_docs_survey_row", "Dd", outcome, tick)
 
 
-def test_a_docs_survey_leaving_dd_open_hands_off_at_dd_at_once(
+def test_a_docs_survey_ending_with_dd_open_fails_the_drive_and_runs_no_later_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_done(tmp_path, dd=" ", ds=" ")
-    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off", (2,), next_entry="Dd"))
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off", (2,)))
     statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
-    outcome = _run(_docs_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(2,), next_entry="Dd")
+    assert _fault(_docs_request(tmp_path, root, log)) == (
+        "phase 'task_docs_survey' ended its walk with Dd still open"
+    )
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
         _GATES_RESOLVED,
         _DOCS_NARRATED,
-        "[run-drive] hand-off: next Dd",
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
     ]
     assert (len(survey), len(statistics)) == (1, 0)
 
@@ -2194,7 +2188,7 @@ def test_a_docs_survey_ticking_dd_runs_the_statistics_row_in_the_same_drive(
     statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_docs_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -2208,7 +2202,7 @@ def test_a_docs_survey_ticking_dd_runs_the_statistics_row_in_the_same_drive(
         _GATES_RESOLVED,
         _DOCS_RESOLVED,
         _STATS_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert (len(survey), len(statistics)) == (1, 1)
 
@@ -2220,14 +2214,14 @@ def test_dd_skipped_resolves_the_docs_survey_row_and_never_calls_its_runner(
     survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
     log: list[str] = []
     outcome = _run(_docs_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
         _GATES_RESOLVED,
         _DOCS_RESOLVED,
         _STATS_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert survey == []
 
@@ -2250,24 +2244,42 @@ def test_dd_ticked_with_a_walk_saved_at_tick_runs_the_docs_survey_row(
     assert len(survey) == 1
 
 
-def test_e_open_before_dd_hands_off_at_e_and_never_runs_the_docs_survey_row(
+@pytest.mark.parametrize(("dd", "held"), [(" ", (1,)), ("-", ())], ids=["dd-open", "dd-skipped"])
+def test_a_park_before_the_docs_row_holds_its_unread_answer_while_dd_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str, held: tuple[int, ...]
+) -> None:
+    root = _plant_done(tmp_path, dd=dd, ds=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    for n, node in enumerate(("switched_off", "tick"), start=1):
+        (pairs / f"question_{n}.md").write_text(
+            f"# Q\n\nRaised by: task_docs_survey {node} (script-driven planning)\n\n## Q1 — Go?\n",
+            encoding="utf-8",
+        )
+        (pairs / f"answer_{n}.md").write_text("Done.\n", encoding="utf-8")
+
+    async def parks(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", parks)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    assert _run(_docs_request(tmp_path, root, [])) == EngineOutcome("park", held=held)
+    assert survey == []
+
+
+def test_a_docs_survey_park_does_not_hold_the_answer_it_consumed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_done(tmp_path, dd=" ", ds=" ")
-    ledger = root / _LEDGER
-    text = ledger.read_text(encoding="utf-8")
-    ledger.write_text(text.replace("- [-] E. ", "- [ ] E. "), encoding="utf-8")
-    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off"), tick=True)
-    log: list[str] = []
-    outcome = _run(_docs_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="E")
-    assert log == [
-        _SETUP_PASSED,
-        _PLANNING_RESOLVED,
-        _GATES_RESOLVED,
-        "[run-drive] hand-off: next E",
-    ]
-    assert survey == []
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        "# Q\n\nRaised by: task_docs_survey switched_off (script-driven planning)\n\n## Q1 — Go?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Done.\n", encoding="utf-8")
+    _fake_docs_survey(monkeypatch, RowOutcome("park", (1,)))
+    assert _run(_docs_request(tmp_path, root, [])) == EngineOutcome("park", consumed=(1,))
 
 
 def test_the_docs_survey_runner_is_handed_the_requests_fields(
@@ -2296,11 +2308,7 @@ _D_OPEN: Final = "- [ ] D. Run complete"
 
 def _plant_complete(tmp_path: Path, *, dc: str, d: str, dd: str = "-", ds: str = "x") -> Path:
     """`_plant_done` with `Do` `[x]` and `D`'s mark given."""
-    root = _plant_done(tmp_path, dd=dd, ds=ds, do="x", dc=dc)
-    ledger = root / _LEDGER
-    text = ledger.read_text(encoding="utf-8")
-    ledger.write_text(text.replace(_D_OPEN, f"- [{d}] D. Run complete"), encoding="utf-8")
-    return root
+    return _plant_done(tmp_path, dd=dd, ds=ds, do="x", dc=dc, d=d)
 
 
 def _complete_request(
@@ -2334,7 +2342,7 @@ def test_the_run_complete_row_runs_after_the_digest_row_and_its_tick_hands_off_d
     complete = _fake_run_complete(monkeypatch, RowOutcome("handed_off", (6,)), tick=True)
     log: list[str] = []
     outcome = _run(_complete_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(5, 6), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(5, 6))
     assert log == [
         _SETUP_PASSED,
         _DIGEST_NARRATED,
@@ -2355,7 +2363,7 @@ def test_dc_and_d_ticked_with_no_saved_walk_resolve_both_rows_and_run_no_runner(
     complete = _fake_run_complete(monkeypatch, RowOutcome("park"))
     log: list[str] = []
     outcome = _run(_complete_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [_SETUP_PASSED, _DIGEST_RESOLVED, _COMPLETE_RESOLVED, _HANDOFF_NEXT_DONE]
     assert (digest, complete) == ([], [])
 
@@ -2375,7 +2383,7 @@ def test_d_ticked_with_a_walk_saved_at_commit_runs_the_run_complete_row(
 
 
 @pytest.mark.parametrize("ds", [" ", "x"], ids=["ds-open", "ds-ticked"])
-def test_dd_open_hands_off_at_dd_and_never_runs_the_run_complete_row(
+def test_an_unowned_open_dd_fails_the_drive_and_never_runs_the_run_complete_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ds: str
 ) -> None:
     root = _plant_complete(tmp_path, dd=" ", ds=ds, dc="x", d=" ")
@@ -2383,10 +2391,11 @@ def test_dd_open_hands_off_at_dd_and_never_runs_the_run_complete_row(
     complete = _fake_run_complete(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     table = (_STATS_PHASE, *_COMPLETE_TABLE)
-    outcome = _run(_complete_request(tmp_path, root, log, table))
-    assert outcome == EngineOutcome("handed_off", next_entry="Dd")
+    assert _fault(_complete_request(tmp_path, root, log, table)) == (
+        "ledger entry 'Dd' is open, and no row of the 'task' engine runs it"
+    )
     resolved = [_STATS_RESOLVED, _DIGEST_RESOLVED] if ds == "x" else []
-    assert log == [_SETUP_PASSED, *resolved, "[run-drive] hand-off: next Dd"]
+    assert log == [_SETUP_PASSED, *resolved]
     assert (statistics, complete) == ([], [])
 
 
@@ -2466,7 +2475,7 @@ def test_each_row_run_commits_its_reports_after_it_and_a_returned_line_does_not_
     log: list[str] = []
     request = replace(_done_request(tmp_path, root, log), run_reports=_reports_target(root))
     outcome = _run(request)
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -2487,7 +2496,7 @@ def test_each_row_run_commits_its_reports_after_it_and_a_returned_line_does_not_
         _STATS_RESOLVED,
         _OBS_RESOLVED,
         _DIGEST_RESOLVED,
-        _HANDOFF_D,
+        _HANDOFF_DONE,
     ]
     assert commits.befores == [None, None, _STATS_BYTES, _STATS_BYTES]
     assert commits.wrappers == [root / "bin" / "commit-on-branch.sh"] * 4
@@ -2502,7 +2511,7 @@ def test_with_no_run_reports_target_no_row_commits_its_reports(
     _fake_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     commits = _fake_row_commits(monkeypatch)
     outcome = _run(_done_request(tmp_path, root, []))
-    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert outcome == EngineOutcome("handed_off")
     assert commits == _RowCommits([], [])
 
 
@@ -2546,12 +2555,9 @@ _UPDATE_RAN: Final = (
     _FIXES_RESOLVED,
     _UPDATE_RESOLVED,
 )
-_HANDOFF_R4: Final = "[run-drive] hand-off: next R4"
 _ROUND_GATES_FLOW: Final = "user_review_run_gates"
 _ROUND_GATES_RESOLVED: Final = "[run-drive] phase user_review_run_gates: resolved"
 _ROUND_GATES_NARRATED: Final = "[roundgates-drive] fake round gates ran"
-_HANDOFF_RG: Final = "[run-drive] hand-off: next RG"
-_HANDOFF_R5D: Final = "[run-drive] hand-off: next R5d"
 _ROUND_DOCS_FLOW: Final = "user_review_docs_survey"
 _ROUND_DOCS_RESOLVED: Final = "[run-drive] phase user_review_docs_survey: resolved"
 _ROUND_DOCS_NARRATED: Final = "[rounddocs-drive] fake R5d row ran"
@@ -2613,7 +2619,7 @@ _FIXES_RAN: Final = (
     _FIX_RESOLVED,
     _FIXES_RESOLVED,
     *_UPDATE_RAN,
-    _HANDOFF_R4,
+    _ROUND_GATES_NARRATED,
 )
 _UI_TEST_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
 _UI_TEST_FILE: Final = "state/ui_test_plans/feat_x/test_1.md"
@@ -2883,7 +2889,7 @@ def _edit_tracked(root: Path, relative: str) -> None:
     ],
     ids=["no-ledger", "task-ledger", "older-round"],
 )
-def test_a_new_round_replaces_the_ledger_and_runs_its_three_rows_with_no_graph_question(
+def test_a_new_round_replaces_the_ledger_and_runs_through_to_its_gates_with_no_graph_question(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     ledger: str | None,
@@ -2894,10 +2900,12 @@ def test_a_new_round_replaces_the_ledger_and_runs_its_three_rows_with_no_graph_q
     calls = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
     updates = _fake_update(monkeypatch)
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
     request = _round_request(tmp_path, root, log)
-    assert _run(request) == EngineOutcome("handed_off", next_entry="R4")
+    assert _run(request) == EngineOutcome("pause")
     assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
+    assert [worked for _, worked in round_gates] == [True]
     assert [(call.graph.flow, call.command, worked) for call, worked in updates] == [
         (_UPDATE_FLOW, ("false",), True)
     ]
@@ -3041,9 +3049,9 @@ def test_a_file_an_interrupted_drive_left_does_not_park(
     calls = _fake_fix_planning(monkeypatch)
     _fake_fixes(monkeypatch)
     _fake_update(monkeypatch)
+    _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R4")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
     assert len(calls) == 1
     assert _questions(root) == []
@@ -3142,8 +3150,9 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
     planning = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
     updates = _fake_update(monkeypatch)
+    _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
-    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="R4")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert log == [_SETUP_PASSED, _FIX_RESOLVED, *_FIXES_RAN]
     assert planning == []
     assert [worked for _, worked in updates] == [True]
@@ -3153,13 +3162,14 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
 
 
 @pytest.mark.parametrize(
-    ("resolved", "update", "gates", "next_entry"),
+    ("resolved", "update", "expected", "later", "gates_worked"),
     [
-        (4, "-", (), "R4"),
-        (5, "x", (), "R4"),
+        (4, "-", EngineOutcome("pause"), (_ROUND_GATES_NARRATED,), [False]),
+        (5, "x", EngineOutcome("pause"), (_ROUND_GATES_NARRATED,), [False]),
         (
             12,
             "x",
+            EngineOutcome("handed_off"),
             (
                 _ROUND_GATES_RESOLVED,
                 _ROUND_DOCS_RESOLVED,
@@ -3167,75 +3177,64 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
                 _ROUND_OBS_RESOLVED,
                 _ROUND_DIGEST_RESOLVED,
                 _ROUND_COMPLETE_RESOLVED,
+                _HANDOFF_DONE,
             ),
-            "done",
+            [],
         ),
     ],
     ids=["update-off", "updated", "finished"],
 )
-def test_an_updated_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_no_agent(
+def test_an_updated_round_keeps_its_ledger_and_goes_on_at_its_first_open_row(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     resolved: int,
     update: str,
-    gates: tuple[str, ...],
-    next_entry: str,
+    expected: EngineOutcome,
+    later: tuple[str, ...],
+    gates_worked: list[bool],
 ) -> None:
-    ledger = _round_ledger(1, _round_digest(), resolved=resolved).replace(
-        "- [ ] RU. ", f"- [{update}] RU. "
+    ledger = (
+        _round_ledger(1, _round_digest(), resolved=resolved)
+        .replace("- [ ] RU. ", f"- [{update}] RU. ")
+        .replace("- [ ] R4. ", "- [-] R4. ")
     )
     root = _plant_fixed_round(tmp_path, ledger)
     planning = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
     updates = _fake_update(monkeypatch)
-    round_gates = _fake_round_gates(monkeypatch)
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
     # Another launch setting, which the recorded `- remote-skipped: none` must outlive.
     request = replace(_round_request(tmp_path, root, log), remote_skipped=("qa",))
-    assert _run(request) == EngineOutcome("handed_off", next_entry=next_entry)
-    assert log == [
-        _SETUP_PASSED,
-        _FIX_RESOLVED,
-        _FIXES_RESOLVED,
-        _UPDATE_RESOLVED,
-        *gates,
-        f"[run-drive] hand-off: next {next_entry}",
-    ]
-    assert (planning, fixes, updates, round_gates) == ([], [], [], [])
+    assert _run(request) == expected
+    assert log == [_SETUP_PASSED, _FIX_RESOLVED, _FIXES_RESOLVED, _UPDATE_RESOLVED, *later]
+    assert (planning, fixes, updates) == ([], [], [])
+    assert [worked for _, worked in round_gates] == gates_worked
     assert (root / _LEDGER).read_text(encoding="utf-8") == ledger
 
 
-@pytest.mark.parametrize(
-    ("qa", "gates", "next_entry"),
-    [(" ", (), "R4"), ("-", (_ROUND_GATES_NARRATED,), "RG")],
-    ids=["r4-open", "r4-skipped"],
-)
+@pytest.mark.parametrize("qa", [" ", "-"], ids=["r4-open", "r4-skipped"])
 def test_a_fixed_round_starts_its_drive_with_the_update(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    qa: str,
-    gates: tuple[str, ...],
-    next_entry: str,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qa: str
 ) -> None:
     ledger = _round_ledger(1, _round_digest(), resolved=4).replace("- [ ] R4. ", f"- [{qa}] R4. ")
     root = _plant_fixed_round(tmp_path, ledger)
     fixes = _fake_fixes(monkeypatch)
     updates = _fake_update(monkeypatch)
-    round_gates = _fake_round_gates(monkeypatch, RowOutcome("handed_off", (), "RG"))
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry=next_entry)
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,
         _FIXES_RESOLVED,
         *_UPDATE_RAN,
-        *gates,
-        f"[run-drive] hand-off: next {next_entry}",
+        _ROUND_GATES_NARRATED,
     ]
+    assert "- [-] R4. Entry R4" in _ledger_lines(root)
     assert fixes == []
     assert [worked for _, worked in updates] == [False]
-    assert [worked for _, worked in round_gates] == [True] * len(gates)
+    assert [worked for _, worked in round_gates] == [True]
 
 
 def test_with_qa_off_the_round_gates_row_runs_after_the_fix_row(
@@ -3249,9 +3248,9 @@ def test_with_qa_off_the_round_gates_row_runs_after_the_fix_row(
     root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
     fixes = _fake_fixes(monkeypatch)
     updates = _fake_update(monkeypatch)
-    round_gates = _fake_round_gates(monkeypatch, RowOutcome("handed_off", (), "RG"))
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
-    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="RG")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,
@@ -3260,7 +3259,6 @@ def test_with_qa_off_the_round_gates_row_runs_after_the_fix_row(
         _FIXES_RESOLVED,
         _UPDATE_RESOLVED,
         _ROUND_GATES_NARRATED,
-        _HANDOFF_RG,
     ]
     assert len(fixes) == 1
     assert updates == []
@@ -3273,10 +3271,9 @@ def test_a_round_gates_pass_restarts_the_table_and_runs_the_round_docs_row(
     root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=6))
     round_gates = _fake_round_gates(monkeypatch)
     docs_worked: list[bool] = []
-    _fake_round_docs(monkeypatch, RowOutcome("handed_off", (), "R5d"), worked=docs_worked)
+    _fake_round_docs(monkeypatch, RowOutcome("pause"), worked=docs_worked)
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R5d")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,
@@ -3288,28 +3285,22 @@ def test_a_round_gates_pass_restarts_the_table_and_runs_the_round_docs_row(
         _UPDATE_RESOLVED,
         _ROUND_GATES_RESOLVED,
         _ROUND_DOCS_NARRATED,
-        _HANDOFF_R5D,
     ]
     assert [worked for _, worked in round_gates] == [False]
     assert docs_worked == [True]
 
 
-def test_a_round_gates_hand_off_at_rg_ends_the_drive_with_no_restart(
+def test_a_round_gates_row_ending_with_rg_open_fails_the_drive_and_is_not_run_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=6))
-    round_gates = _fake_round_gates(monkeypatch, RowOutcome("handed_off", (4,), "RG"))
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("handed_off", (4,)))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(4,), next_entry="RG")
-    assert log == [
-        _SETUP_PASSED,
-        _FIX_RESOLVED,
-        _FIXES_RESOLVED,
-        _UPDATE_RESOLVED,
-        _ROUND_GATES_NARRATED,
-        _HANDOFF_RG,
-    ]
+    assert _fault(_round_request(tmp_path, root, log)) == (
+        "phase 'user_review_run_gates' ended its walk with RG still open"
+    )
+    resolved = [_FIX_RESOLVED, _FIXES_RESOLVED, _UPDATE_RESOLVED]
+    assert log == [_SETUP_PASSED, *resolved, _ROUND_GATES_NARRATED, *resolved]
     assert len(round_gates) == 1
     passed, _ = round_gates[0]
     assert (passed.state_dir, passed.graph.flow) == ("state", _ROUND_GATES_FLOW)
@@ -3337,12 +3328,11 @@ def test_rg_ticked_with_an_unfinished_call_at_push_resolves_the_round_gates_row(
     root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=7))
     _save_round_gates_walk(root, parked=False)
     round_gates = _fake_round_gates(monkeypatch, RowOutcome("park"))
-    _fake_round_docs(monkeypatch, RowOutcome("handed_off", (), "R5d"))
+    _fake_round_docs(monkeypatch, RowOutcome("pause"))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R5d")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
     assert round_gates == []
-    assert log[-3:] == [_ROUND_GATES_RESOLVED, _ROUND_DOCS_NARRATED, _HANDOFF_R5D]
+    assert log[-2:] == [_ROUND_GATES_RESOLVED, _ROUND_DOCS_NARRATED]
 
 
 def _edit_open_gate_index(root: Path) -> None:
@@ -3567,7 +3557,7 @@ def test_the_four_closing_rows_run_in_one_drive_after_the_round_gates_and_hand_o
     )
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(3, 4, 5, 6), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(3, 4, 5, 6))
     # `RG` is resolved, so no row ran before the statistics row in this drive; one ran before each
     # later row.
     assert worked == [False]
@@ -3625,7 +3615,7 @@ def test_the_round_docs_row_runs_with_r5d_open_and_its_tick_leads_to_the_four_cl
         fake(monkeypatch, RowOutcome("handed_off", (index,)), tick=True, worked=worked[entry])
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(2, 3, 4, 5, 6), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(2, 3, 4, 5, 6))
     # `RG` is resolved, so no row ran before the docs row in this drive.
     assert worked == {"R5d": [False], "R5s": [True], "R5o": [True], "R5c": [True], "R5": [True]}
     assert log == [
@@ -3668,17 +3658,51 @@ def test_the_round_docs_row_runs_with_r5d_open_and_its_tick_leads_to_the_four_cl
     ]
 
 
-def test_a_round_docs_hand_off_at_r5d_ends_the_drive_with_no_later_row_run(
+def test_a_round_docs_row_ending_with_r5d_open_fails_the_drive_with_no_later_row_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gated_round(tmp_path, resolved=7)
-    docs = _fake_round_docs(monkeypatch, RowOutcome("handed_off", (2,), "R5d"))
+    docs = _fake_round_docs(monkeypatch, RowOutcome("handed_off", (2,)))
     statistics = _fake_round_statistics(monkeypatch, RowOutcome("park"))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(2,), next_entry="R5d")
-    assert log[-3:] == [_ROUND_GATES_RESOLVED, _ROUND_DOCS_NARRATED, _HANDOFF_R5D]
+    assert _fault(_round_request(tmp_path, root, log)) == (
+        "phase 'user_review_docs_survey' ended its walk with R5d still open"
+    )
+    assert log.count(_ROUND_DOCS_NARRATED) == 1
+    assert log[-1] == _ROUND_GATES_RESOLVED
     assert (len(docs), len(statistics)) == (1, 0)
+
+
+def _round_request_without(
+    tmp_path: Path, root: Path, log: list[str], phase: Phase
+) -> EngineRequest:
+    """`_round_request` whose table lacks `phase`, so no row owns that phase's entry."""
+    request = _round_request(tmp_path, root, log)
+    return replace(request, table=tuple(row for row in request.table if row != phase))
+
+
+def test_an_unowned_open_entry_before_a_rounds_row_fails_the_drive_and_runs_no_later_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=7)
+    statistics = _fake_round_statistics(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    assert _fault(_round_request_without(tmp_path, root, log, REVIEW_DOCS_PHASE)) == (
+        "ledger entry 'R5d' is open, and no row of the 'user_review' engine runs it"
+    )
+    assert log[-1] == _ROUND_GATES_RESOLVED
+    assert statistics == []
+
+
+def test_an_unowned_open_entry_left_after_every_row_of_a_round_fails_the_drive(
+    tmp_path: Path,
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=11)
+    log: list[str] = []
+    assert _fault(_round_request_without(tmp_path, root, log, REVIEW_COMPLETE_PHASE)) == (
+        "ledger entry 'R5' is open, and no row of the 'user_review' engine runs it"
+    )
+    assert log[-1] == _ROUND_DIGEST_RESOLVED
 
 
 @pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
@@ -3759,7 +3783,7 @@ def test_r5s_ticked_with_no_saved_walk_resolves_the_round_statistics_row(
     _fake_round_complete(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert log[-5:] == [
         _ROUND_STATS_RESOLVED,
         _ROUND_OBS_RESOLVED,
@@ -3807,7 +3831,7 @@ def test_the_round_observations_row_runs_after_the_round_statistics_and_leads_to
     _fake_round_complete(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(5,), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(5,))
     # `R5s` is resolved, so no row ran before the observations row in this drive.
     assert worked == [False]
     assert log == [
@@ -3863,7 +3887,7 @@ def test_r5o_ticked_with_no_saved_walk_resolves_the_round_observations_row(
     _fake_round_complete(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert log[-5:] == [
         _ROUND_STATS_RESOLVED,
         _ROUND_OBS_RESOLVED,
@@ -3912,7 +3936,7 @@ def test_the_round_digest_row_runs_after_the_round_observations_and_leads_to_the
     _fake_round_complete(monkeypatch, RowOutcome("handed_off"), tick=True, worked=complete_worked)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(6,), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(6,))
     # `R5o` is resolved, so no row ran before the digest row in this drive.
     assert worked == [False]
     assert complete_worked == [True]
@@ -3963,7 +3987,7 @@ def test_r5c_ticked_with_no_saved_walk_runs_the_round_completion_row_and_its_tic
     )
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(7,), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(7,))
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,
@@ -4013,7 +4037,7 @@ def test_r5_ticked_with_no_saved_walk_never_runs_the_round_completion_row(
     complete = _fake_round_complete(monkeypatch, RowOutcome("park"))
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert log[-2:] == [_ROUND_COMPLETE_RESOLVED, _HANDOFF_NEXT_DONE]
     assert complete == []
 
@@ -4031,17 +4055,16 @@ def test_r5_ticked_with_a_walk_saved_at_commit_runs_the_round_completion_row(
     assert len(complete) == 1
 
 
-def test_r5d_open_hands_off_at_r5d_and_never_runs_the_round_completion_row(
+def test_r5d_open_runs_the_round_docs_row_and_not_the_round_completion_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ledger = _round_ledger(1, _round_digest(), resolved=11).replace("- [x] R5d. ", "- [ ] R5d. ")
     root = _plant_fixed_round(tmp_path, ledger)
-    _fake_round_docs(monkeypatch, RowOutcome("handed_off", (), "R5d"))
+    _fake_round_docs(monkeypatch, RowOutcome("pause"))
     complete = _fake_round_complete(monkeypatch, RowOutcome("park"))
     log: list[str] = []
-    outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R5d")
-    assert log[-3:] == [_ROUND_GATES_RESOLVED, _ROUND_DOCS_NARRATED, _HANDOFF_R5D]
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("pause")
+    assert log[-2:] == [_ROUND_GATES_RESOLVED, _ROUND_DOCS_NARRATED]
     assert complete == []
 
 
@@ -4216,7 +4239,7 @@ def test_an_edit_in_a_finished_round_parks_only_once_the_end_of_run_record_is_go
 ) -> None:
     root, record = _plant_owed_end_of_run_fix(tmp_path)
     outcome = _run(_round_request(tmp_path, root, []))
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert _questions(root) == []
     record.clear()
     assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
@@ -4260,8 +4283,8 @@ def test_a_plan_file_an_unfinished_update_left_does_not_park(
     UiTestUpdateStore(root, "state", _BRANCH).write(1, None)
     _edit_tracked(root, relative)
     updates = _fake_update(monkeypatch)
-    outcome = _run(_round_request(tmp_path, root, []))
-    assert outcome == EngineOutcome("handed_off", next_entry="R4")
+    _fake_round_gates(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
     assert len(updates) == 1
     assert _questions(root) == []
 
@@ -4358,7 +4381,12 @@ def test_accepting_new_graphs_commits_no_tick_a_killed_drive_left(
     _fake_fixes(monkeypatch, "pause")
     assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause", consumed=(1,))
     committed = git(root, "show", f"HEAD:{_LEDGER}")
-    assert committed == _round_ledger(1, _round_digest(), resolved=3)
+    # The setup row skipped the open `R4`; `R3` is as `HEAD` had it.
+    assert committed == (
+        _round_ledger(1, _round_digest(), resolved=3)
+        .replace("- remote-skipped: none\n", "- remote-skipped: qa\n")
+        .replace("- [ ] R4. ", "- [-] R4. ")
+    )
 
 
 def test_a_rounds_kill_switch_is_narrated_under_the_fix_planning_row(tmp_path: Path) -> None:
@@ -4487,7 +4515,7 @@ def _answer_docs_park(root: Path, raised_by: str) -> None:
 @pytest.mark.parametrize(
     ("checklist", "expected", "last_line"),
     [
-        (_TICKED_CHECKLIST, EngineOutcome("handed_off", next_entry="done"), _HANDOFF_DONE),
+        (_TICKED_CHECKLIST, EngineOutcome("handed_off"), _HANDOFF_DONE),
         (
             _OPEN_CHECKLIST,
             EngineOutcome("unfinished"),
@@ -4535,7 +4563,7 @@ def test_another_engines_ledger_neither_parks_a_docs_run_nor_changes(tmp_path: P
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert ledger.read_bytes() == before
     assert _questions(root) == []
     assert _wrapper_calls(root) == []
@@ -4579,7 +4607,7 @@ def test_an_answered_docs_setup_park_is_consumed(tmp_path: Path) -> None:
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", consumed=(1,), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(1,))
 
 
 def test_a_docs_park_holds_nothing_and_every_launch_restarts_the_setup_row(
@@ -4633,7 +4661,7 @@ def test_a_docs_drive_undoes_a_tick_then_starts_then_discards_the_walk_then_runs
 
     outcome = _run(request)
 
-    assert outcome == EngineOutcome("handed_off", consumed=(1, 2), next_entry="done")
+    assert outcome == EngineOutcome("handed_off", consumed=(1, 2))
     assert order == [
         "setup, walk saved: True",
         "reports",
@@ -4697,7 +4725,7 @@ def test_a_box_line_an_interrupted_end_of_run_fix_rewrote_keeps_its_tick(
 
     outcome = _run(_docs_run_request(tmp_path, root, log))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert git(root, "show", f"HEAD:{_CHECKLIST}") == opened
     assert checklist.read_text(encoding="utf-8") == opened
     line = (
@@ -4725,7 +4753,7 @@ def test_a_docs_hand_off_leaves_the_dispatch_counter_as_the_row_left_it(
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
     assert (root / _COUNTER).read_text(encoding="utf-8") == "9\n"
 
 
@@ -4762,7 +4790,7 @@ def test_a_task_drive_calls_no_step_of_the_docs_engine(
 
     outcome = _run(_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="A")
+    assert outcome == EngineOutcome("handed_off")
 
 
 def test_a_round_calls_no_step_of_the_docs_engine(
@@ -4773,4 +4801,4 @@ def test_a_round_calls_no_step_of_the_docs_engine(
 
     outcome = _run(_round_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert outcome == EngineOutcome("handed_off")
