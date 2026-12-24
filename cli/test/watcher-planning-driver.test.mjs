@@ -8,7 +8,9 @@
  * cannot start, on any engine, fresh, resumed or in a job, is refused: no driver call, no engine
  * session, the record `failed` with the cause and its remedy in `launch_refused`, in one `failed`
  * notification and in one `not launching` line, and never retried by a job; a task run with nothing
- * left to do is `completed` with neither driver nor session, whether or not the driver could start; when ready, a task launch is one `uv run … devscene-run-driver --engine task`
+ * left to do is `completed` with neither driver nor session, whether or not the driver could start;
+ * a new task launch over a ledger with no open entry, and any task launch over a user-review ledger,
+ * is `failed` with neither, naming a new branch name as the remedy, with `launch_refused` empty; when ready, a task launch is one `uv run … devscene-run-driver --engine task`
  * call, then — only on the driver's hand-off to a ledger entry — one engine session, in local and
  * job mode alike, and no session carries the retired `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH`
  * clause; a launch with `phases.qa` `true`, local or job, passes the driver `--remote-skipped qa`;
@@ -2364,4 +2366,53 @@ test('on a placeholder host a launch records the plugin directory .mcp.json in t
   assert.ok(existsSync(manifest), `no manifest at ${manifest}:\n${show(f)}`);
   const lines = readFileSync(manifest, 'utf8').split('\n');
   assert.ok(lines.includes(`${f.plugin}/.mcp.json`), `${lines.join('\n')}\n${show(f)}`);
+});
+
+/** Asserts a task launch refused over a ledger it cannot use: nothing ran, and no resume is offered. */
+function assertLedgerRefused(f, what, detail = show(f)) {
+  const reason = `'${f.dir}/${LEDGER}' is ${what}: drop the task prompt again under a branch name no earlier run used`;
+  assert.deepEqual(f.calls(), [], detail);
+  assert.equal(f.record().status, 'failed', detail);
+  assert.equal(f.record().launch_refused, '', detail);
+  const failed = f.notifications().filter((n) => n.event === 'failed' && n.branch === BRANCH);
+  assert.deepEqual(failed.map((n) => n.detail), [`not launched: ${reason}`], detail);
+  assert.deepEqual(completedNotices(f), [], detail);
+}
+
+const EARLIER_LEDGER = "an earlier run's ledger with no open entry";
+const ROUND_LEDGER = "a user-review round's ledger, which a task run cannot continue";
+
+for (const [name, ledger, what] of [
+  ['a finished task ledger', ALL_DONE_LEDGER, EARLIER_LEDGER],
+  ['a finished task ledger from before Dd, Ds, Do and Dc', ALL_DONE_LEDGER.replace(/^- \[x\] D[dsoc]\..*\n/gm, ''), EARLIER_LEDGER],
+  ['a finished user-review ledger', roundLedger(), ROUND_LEDGER],
+]) {
+  test(`a new task launch over ${name}: refused, never completed`, async (t) => {
+    const f = await finishedLedgerFixture(t);
+    if (f === null) return;
+    await writeFile(join(f.dir, LEDGER), ledger, 'utf8');
+    await f.sourced(['launch_run "$branch" "$dir" "$log" "$engine"']);
+    assertLedgerRefused(f, what);
+  });
+}
+
+test('a task run resumed over a user-review ledger: refused', async (t) => {
+  const f = await finishedLedgerFixture(t);
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.armPauseResume();
+  await f.pass();
+  assertLedgerRefused(f, ROUND_LEDGER);
+});
+
+test('a new task job over a finished task ledger: refused, stopped as failed and never relaunched', async (t) => {
+  const f = await jobPilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), ALL_DONE_LEDGER, 'utf8');
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
+  assertLedgerRefused(f, EARLIER_LEDGER, detail);
+  assert.equal(f.watcherLog().includes('auto-resume'), false, detail);
 });

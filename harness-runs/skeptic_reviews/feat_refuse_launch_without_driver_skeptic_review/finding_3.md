@@ -133,3 +133,8 @@ Not run: the merge, the sweep and the second drop, the job route, the test cases
    The existing cases that resume over a finished ledger must stay `completed`.
 
 Leave `scripts/autonomous-watcher.sh`, the self-adopted copy, as it is: the story plan re-renders it after the merge. The fix edits `cli/test/watcher-planning-driver.test.mjs`, so run that file alone with the single-file command. A run the tool layer moves to the background counts as not run.
+
+**Deviations from plan:**
+
+- Step 4 (`docs/watcher.md`) is not done by the `cli` dispatch: the file is outside `cli`, and the readiness entry names `general` as its second layer. The `general` dispatch owes it, and has since landed it as written.
+- Evidence downgrade: the claim that the five new cases of step 5 pass, and that the existing cases which resume over a finished ledger stay `completed`, was not executed to a result. `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` exceeded its 600 s foreground limit and the tool layer moved it to the background, so it counts as not run. The claim rests on reading the code and on the probe under **Proof.**; the Run gates phase's suite run verifies it.

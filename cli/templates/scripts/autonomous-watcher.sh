@@ -3494,7 +3494,7 @@ session_env_kept() {
 # "Where the engine is reached — assets and configuration", carry the rest of the
 # coupling surface.
 # -----------------------------------------------------------------------------
-# spawn_engine <branch> <worktree> <log_path> [resume_indexes] [pause_resume]
+# spawn_engine <branch> <worktree> <log_path> [resume_indexes] [pause_resume] [fresh]
 #
 # Spawn the headless engine in an ALREADY-PREPARED working copy. Shared by the
 # fresh inbox launch (launch_run), the parked-run resume (4th argument: the
@@ -3505,12 +3505,15 @@ session_env_kept() {
 # started_at: the caller owns the status transition, so the registry stays honest
 # about fresh versus resume.
 #
+# The 6th argument marks a new run; only launch_run and a job started with
+# resume `none` pass it.
+#
 # Returns 1, with nothing spawned, for a launch it refuses (spawn_refuse), one
 # whose run driver cannot start included: no engine session takes its place. A
 # task run with nothing left to do still gets its subshell, which only
 # classifies.
 spawn_engine() {
-  local branch="$1" worktree="$2" log_path="$3" resume_indexes="${4:-}" pause_resume="${5:-}"
+  local branch="$1" worktree="$2" log_path="$3" resume_indexes="${4:-}" pause_resume="${5:-}" fresh="${6:-}"
   SPAWN_REFUSAL=""
   SPAWN_REFUSED_DRIVER=""
 
@@ -3536,6 +3539,13 @@ spawn_engine() {
   local engine
   engine="$(registry_get "$branch" engine)"
   [ -n "$engine" ] || engine="task"
+
+  # Not a driver refusal: a resume would meet the same ledger.
+  if [ "$engine" = "task" ] && [ -n "$state_rel" ] &&
+    ! task_ledger_usable "$worktree/$state_rel/flow_progress/${branch}_progress.md" "$fresh"; then
+    spawn_refuse "$branch" "$TASK_LEDGER_REFUSAL"
+    return 1
+  fi
 
   # EVERY HEADLESS RUN TAKES THE RUN DRIVER, in the header. Asked ahead of
   # every other read of the configuration, so an unreadable one is refused with
@@ -4080,6 +4090,33 @@ engine_pipeline() {
   return "${PIPESTATUS[0]}"
 }
 
+# task_ledger_usable <ledger> <fresh>
+#
+# 1, with the reason and its remedy in TASK_LEDGER_REFUSAL, when a task run
+# cannot use the ledger its copy holds: a user-review round's, on any launch,
+# or, when <fresh> is not empty, one whose planning and Phase A are settled and
+# that has no open entry of PLANNING_DRIVER_REVIEW_ENTRIES. A new run's copy
+# is cut from the default branch, which carries the ledgers of merged runs.
+# Otherwise 0, an absent ledger and an unreadable one included:
+# planning_driver_ready refuses the second.
+TASK_LEDGER_REFUSAL=""
+task_ledger_usable() {
+  local ledger="$1" fresh="$2" phases remedy
+  TASK_LEDGER_REFUSAL=""
+  phases="$(hr_ledger_phases "$ledger")" || return 0
+  remedy="drop the task prompt again under a branch name no earlier run used"
+  set -- $phases
+  if [ "$1" != "task" ]; then
+    TASK_LEDGER_REFUSAL="'$ledger' is a user-review round's ledger, which a task run cannot continue: $remedy"
+    return 1
+  fi
+  if [ -n "$fresh" ] && [ "$3" = "done" ] && [ "$4" = "done" ] && ! planning_driver_review_pending "$ledger"; then
+    TASK_LEDGER_REFUSAL="'$ledger' is an earlier run's ledger with no open entry: $remedy"
+    return 1
+  fi
+  return 0
+}
+
 # planning_driver_ready <branch> <worktree> <state_rel> <engine_kind>
 #
 # READY, under EVERY HEADLESS RUN TAKES THE RUN DRIVER in the header. Returns:
@@ -4583,7 +4620,7 @@ launch_run() {
   log "launching headless run for '$branch' (engine=$engine_kind) in $worktree (log: $log_path)"
   notify launched "$branch" "$log_path" "engine=$engine_kind"
   open_log_terminal "$branch" "$log_path"
-  if ! spawn_engine "$branch" "$worktree" "$log_path"; then
+  if ! spawn_engine "$branch" "$worktree" "$log_path" "" "" 1; then
     spawn_refused "$branch" "$log_path"
     return 1
   fi
@@ -7409,7 +7446,7 @@ run_job() {
     *)
       # No `launched` notification: the local watcher sent it at dispatch.
       log "job: launching run for '$branch' (engine=$engine) in $worktree (log: $log_path)"
-      spawn_engine "$branch" "$worktree" "$log_path"
+      spawn_engine "$branch" "$worktree" "$log_path" "" "" 1
       ;;
   esac || spawn_refused "$branch" "$log_path"
 
