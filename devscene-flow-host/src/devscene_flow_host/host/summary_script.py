@@ -1,5 +1,5 @@
-"""The main checkout's `run-summary.sh write <branch>` or `run-summary.sh write-round <branch>`, run
-in the run copy and read into a value.
+"""The main checkout's `run-summary.sh write <branch>`, `run-summary.sh write-round <branch>` or
+`run-summary.sh write-docs <branch>`, run in the run copy and read into a value.
 
 The rule: the answer is read as `run-summary.sh`'s header states it (`cli/templates/scripts/
 run-summary.sh` → USAGE, EXIT CODES; `devscene-run-report/README.md` → `## The command line`):
@@ -7,19 +7,20 @@ run-summary.sh` → USAGE, EXIT CODES; `devscene-run-report/README.md` → `## T
   through `read_config`, never the run copy's.
 - `write_summary` runs `bash <script> <verb> <branch>` as one fixed argument vector with no shell,
   its working directory the run copy, its environment exactly `environ`, stdout and stderr both
-  captured. `verb` is `write` (`WRITE_VERB`, the default) for a task run or `write-round`
+  captured. `verb` is `write` (`WRITE_VERB`, the default) for a task run, `write-round`
   (`WRITE_ROUND_VERB`) for a user-review round, whose number the script takes from the branch's
-  ledger. On `asyncio.CancelledError` the child is killed and awaited, and the cancellation
-  re-raised. An `OSError` launching `bash` propagates.
+  ledger, or `write-docs` (`WRITE_DOCS_VERB`) for a docs catalog run. On `asyncio.CancelledError`
+  the child is killed and awaited, and the cancellation re-raised. An `OSError` launching `bash`
+  propagates.
 - Exit `0` whose first stdout line is `written: <path>` or `unchanged: <path>` is a
   `SummaryAnswer`: the path after the prefix, `written` for the first prefix, and every later
-  stdout line verbatim as the task run's or the round's section.
+  stdout line verbatim as that run's section.
 - Exit `0` with neither prefix on the first line, and any non-zero exit (`1` a refusal, `2` a
   fault, each one `run-summary: <cause>` line on stderr), is a one-line `SummaryScriptError`;
   a non-zero exit's message carries stderr's first non-empty line, else `no message`.
 
 Deliberately not covered:
-- Committing the written file: the run-complete step's.
+- Committing the written file: the run-complete step's, or `host/catalog_summary.py`'s.
 - What the summary says: `devscene-run-report`'s, which this package cannot import.
 """
 
@@ -35,6 +36,7 @@ from devscene_flow_host.records.config import read_config
 SUMMARY_SCRIPT: Final = "run-summary.sh"
 WRITE_VERB: Final = "write"
 WRITE_ROUND_VERB: Final = "write-round"
+WRITE_DOCS_VERB: Final = "write-docs"
 WRITTEN_PREFIX: Final = "written: "
 UNCHANGED_PREFIX: Final = "unchanged: "
 
