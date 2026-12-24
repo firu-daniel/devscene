@@ -12,7 +12,7 @@ The graphs ship first and the flow host follows, so the host's suites that load 
 
 Many existing suites used one of the removed hand-offs only as a convenient place to stop a drive. They move to another stop, in changes of their own, so that each behaviour change stays small enough to review.
 
-**Top risks:** The first is an unsandboxed gate run in a repository that did not ask for one, which Task 4 guards by acting only on the main checkout's launcher and asking it again on every start. The second is a park its answer cannot leave, which Task 10 guards by carrying both answers through to a finished run. The third is losing coverage while suites change where they stop, which Tasks 6, 8 and 11 guard by changing expected stops only.
+**Top risks:** The first is an unsandboxed gate run in a repository that did not ask for one, which Task 4 guards by acting only on the main checkout's launcher and asking it again on every start. The second is a park its answer cannot leave, which Task 10 guards by carrying both answers through to a finished run. The third is losing coverage while suites change where they stop, which Tasks 6, 8, 11 and 12 guard by changing expected stops only.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -31,13 +31,14 @@ Each entry resolves to `harness-runs/task_plans/feat_driver_no_session_handoff/t
 9. [ ] **Task 9** — Settle a docs phase found off, and close the entry on an unreadable list _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Park the docs rows on a phase found off, and carry the answered run on _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Move the round's gates, statistics and end-of-run suites off the `R5d` hand-off _(layer: devscene-flow-host)_ _(points: 10)_
-12. [ ] **Task 12** — Fail a run whose ledger has an open entry the driver does not run _(layer: devscene-flow-host)_ _(points: 20)_
-13. [ ] **Task 13** — Make `next: done` the driver command's only hand-off _(layer: devscene-flow-host)_ _(points: 15)_
-14. [ ] **Task 14** — Bring the flow host's README in line with the driver's endings _(layer: devscene-flow-host)_ _(points: 15)_
-15. [ ] **Task 15** — Copy the changed graphs into this repository's own `scripts/flows/` _(layer: general)_ _(points: 5)_
-16. [ ] **Task 16** — Rewrite the watcher guide's driver sequence _(layer: general)_ _(points: 15)_
-17. [ ] **Task 17** — Correct the remaining operator and maintainer documents _(layer: general)_ _(points: 15)_
-18. [ ] **Task 18** — Record the decisions in the walker's decision document _(layer: general)_ _(points: 10)_
+12. [ ] **Task 12** — Move the docs-phase and round-start suites off a hand-off at an unowned entry _(layer: devscene-flow-host)_ _(points: 15)_
+13. [ ] **Task 13** — Fail a run whose ledger has an open entry the driver does not run _(layer: devscene-flow-host)_ _(points: 20)_
+14. [ ] **Task 14** — Make `next: done` the driver command's only hand-off _(layer: devscene-flow-host)_ _(points: 20)_
+15. [ ] **Task 15** — Bring the flow host's README in line with the driver's endings _(layer: devscene-flow-host)_ _(points: 15)_
+16. [ ] **Task 16** — Copy the changed graphs into this repository's own `scripts/flows/` _(layer: general)_ _(points: 5)_
+17. [ ] **Task 17** — Rewrite the watcher guide's driver sequence _(layer: general)_ _(points: 15)_
+18. [ ] **Task 18** — Correct the remaining operator and maintainer documents _(layer: general)_ _(points: 15)_
+19. [ ] **Task 19** — Record the decisions in the walker's decision document _(layer: general)_ _(points: 10)_
 
 ## Scope register
 
@@ -57,8 +58,8 @@ The exclusions are dated records and captures: run artifacts under `harness-runs
 
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
-| 1 | `README.md` ("where it cannot start, or hands the run over") | — | hand-off entry | `change` | Task 17 |
-| 2 | `ROADMAP.md` → row *Script-driven autonomous flow* | — | hand-off entry | `change` | Task 17 |
+| 1 | `README.md` ("where it cannot start, or hands the run over") | — | hand-off entry | `change` | Task 18 |
+| 2 | `ROADMAP.md` → row *Script-driven autonomous flow* | — | hand-off entry | `change` | Task 18 |
 | 3 | `cli/templates/scripts/README.md` ("or handed the run over") | — | hand-off entry | `change` | Task 2 |
 | 4 | `cli/templates/state-dir/clarification_digests/README.md` ("handed the run over with the step still open") | — | hand-off entry | `change` | Task 2 |
 | 5 | `cli/templates/state-dir/docs_catalog/README.md` ("An engine session does this work instead when") | — | hand-off entry | `change` | Task 2 |
@@ -67,16 +68,16 @@ The exclusions are dated records and captures: run artifacts under `harness-runs
 | 8 | `cli/templates/state-dir/improvement_observations/README.md` ("An engine session that still runs the closing step") | — | hand-off entry | `no-change` | describes what a session writes when it runs the step, which a launch whose driver could not start still does |
 | 9 | `cli/templates/state-dir/run_summaries/README.md` ("called by the run driver or by the engine session") | — | hand-off entry | `no-change` | true of a launch whose driver could not start |
 | 10 | `cli/templates/state-dir/ui_test_plans/README.md` ("at QA.0 where the driver could not start") | — | hand-off entry | `no-change` | names only a driver that could not start |
-| 11 | `devscene-flow-host/README.md` | — | hand-off entry | `change` | Task 14 |
+| 11 | `devscene-flow-host/README.md` | — | hand-off entry | `change` | Task 15 |
 | 12 | `plugin/docs/AUTONOMOUS_FLOW.md` | — | hand-off entry | `change` | Task 3 |
 | 13 | `plugin/instructions/improvement_observations_instructions.md` ("This binds the engine session") | — | hand-off entry | `no-change` | says which writer the rule binds; it names no hand-off |
-| 14 | `docs/watcher.md` | — | hand-off entry | `change` | Task 16 |
-| 15 | `docs/config.md` → `endOfRunChecks`, `sandbox.optOut` | — | hand-off entry | `change` | Task 17 |
-| 16 | `docs/cli.md` §6 ("never runs its gates unsandboxed") | — | unsandboxed entry | `change` | Task 17 |
-| 17 | `docs/sandbox-record.md` → "All four entries are written on every host", residual 13 | — | both entries | `change` | Task 17 |
-| 18 | `docs/remote-execution.md` → **5. The run.**, the paragraph on a job's driver | — | hand-off entry | `change` | Task 17 |
-| 19 | `docs/instruction-files.md` → the *"On a headless round, the run driver runs"* bullets | — | hand-off entry | `change` | Task 17 |
-| 20 | `docs/flow-graph-walker.md` | — | both entries | `change` | Task 18 |
+| 14 | `docs/watcher.md` | — | hand-off entry | `change` | Task 17 |
+| 15 | `docs/config.md` → `endOfRunChecks`, `sandbox.optOut` | — | hand-off entry | `change` | Task 18 |
+| 16 | `docs/cli.md` §6 ("never runs its gates unsandboxed") | — | unsandboxed entry | `change` | Task 18 |
+| 17 | `docs/sandbox-record.md` → "All four entries are written on every host", residual 13 | — | both entries | `change` | Task 18 |
+| 18 | `docs/remote-execution.md` → **5. The run.**, the paragraph on a job's driver | — | hand-off entry | `change` | Task 18 |
+| 19 | `docs/instruction-files.md` → the *"On a headless round, the run driver runs"* bullets | — | hand-off entry | `change` | Task 18 |
+| 20 | `docs/flow-graph-walker.md` | — | both entries | `change` | Task 19 |
 | 21 | `docs/converging-plan-reviews.md` ("Where an engine session plans a user-review round's fixes") | — | hand-off entry | `no-change` | true of a launch whose driver could not start, and of a supervised flow |
 | 22 | `docs/development.md` (Gate 12's launcher rows) | — | hand-off entry | `no-change` | records what the launcher answered on a host when a gate was measured; the launcher's answer does not change |
 | 23 | `docs/sandbox-verification.md` | — | both entries | `no-change` | dated measurements and the ruling behind them; an excluded command still never runs session-written code unsandboxed |

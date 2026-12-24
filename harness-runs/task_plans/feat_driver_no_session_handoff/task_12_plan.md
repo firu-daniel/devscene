@@ -1,35 +1,35 @@
-### Task 12 — Fail a run whose ledger has an open entry the driver does not run
+### Task 12 — Move the docs-phase and round-start suites off a hand-off at an unowned entry
 
-**Goal:** `run_engine` either finishes a table, stops, or fails naming the entry it cannot run. It never hands off at an entry.
+**Goal:** The suites that drive a shortened phase table over a ledger with later entries open end at a stop the driver still has once such an entry is a fault.
 
-**Depends on:** Task 5 and Task 10, after which no row sets `next_entry`, and Task 7, after which the setup row has already skipped an open `E` or `R4`.
+**Depends on:** Task 10, which edits `docs_drive_run.py` and `test_docs_survey_drive.py` for the docs phase found off and the unreadable list. After it, no case in either ends at `Dd`, and the constant `HANDS_OFF_DD` is gone.
 
-**The behaviour.** An open entry that no table row owns, met before an unresolved row or left when every row is resolved, is a `ValueError`. The command already turns that into exit `2`, one `run-driver: <cause>` line on stderr and the same cause in the run log, which the watcher records as a failed run. The screen's entry (`P0`, `R0`) keeps its exemption before a row, since the setup row writes it.
+**Why these suites end where they do today.** `run_engine` hands off at an open entry no row of its table owns, whether it meets one before an unresolved row or is left with one after the last row. Task 13 makes that a `ValueError`. Two groups rely on it only to stop:
 
-**What this task does not do.** `EngineOutcome.next_entry` stays, always `NEXT_DONE` on `handed_off`; Task 13 removes it.
+- `docs_drive_run.py` runs the Run gates, docs and statistics rows over a ledger whose `Do`, `Dc` and `D` are open, so each completed drive returns `("handed_off", "Do")`.
+- `test_user_review_setup_drive.py` patches `run_driver.PHASE_TABLES["user_review"]` to `()`, so each drive that gets past the round's start answers `next: R1`. The drive writes that ledger itself, so its entries cannot be planted as resolved.
+
+**What this task does not do.** It changes no source module: every new stop already works before Task 13. `DocsDriveRun.drive()` still returns the outcome's kind and `next_entry`; Task 14 drops the second.
 
 ### Targets
 
-- `devscene-flow-host/src/devscene_flow_host/host/engine_run.py`
-- `devscene-flow-host/src/devscene_flow_host/host/run_gates_run.py`
-- `devscene-flow-host/src/devscene_flow_host/host/single_row.py`
-- `devscene-flow-host/src/devscene_flow_host/host/phases.py` (docstring)
-- `devscene-flow-host/tests/test_engine_run.py`
-- `devscene-flow-host/tests/test_branch_review_drive.py`
-- `devscene-flow-host/tests/test_skeptic_review_drive.py`
-- `devscene-flow-host/tests/test_statistics_drive.py`
-- the suites that build a `RunGatesOutcome` or `RowOutcome` with a third argument, where the type check names one
+- `devscene-flow-host/tests/docs_drive_run.py`
+- `devscene-flow-host/tests/test_docs_survey_drive.py`
+- `devscene-flow-host/tests/test_docs_documents_drive.py`
+- `devscene-flow-host/tests/test_docs_documents_failures_drive.py`
+- `devscene-flow-host/tests/test_docs_since_survey_drive.py`
+- `devscene-flow-host/tests/test_docs_since_survey_resume_drive.py`
+- `devscene-flow-host/tests/test_user_review_setup_drive.py`
 
 **Work:**
 
-- [ ] `engine_run.py`: raise the fault from both places through one message constant naming the entry and the engine. Keep `_ended_fault` for an entry a row owns. Remove `next_entry` from `_RowResult` and the early return that handed off at it, so a `handed_off` row always starts the table again.
-- [ ] Remove `next_entry` from `RunGatesOutcome` and `RowOutcome` and their docstrings.
-- [ ] Rewrite the module docstring's rules 6, 7 and 9, its opening line, the `held` and `EngineOutcome` texts that name the engine session, and `phases.py`'s *"which the engine session runs"*: the entries with no row are skipped by the setup row. Change nothing about which pairs are held.
-- [ ] `test_engine_run.py`: replace each hand-off at an entry. A case that used a shortened table plants the entries it does not own as resolved. Add, for the task and the user-review engine, an unowned open entry before a row and one after every row, each failing with the exact message and running no later row; and a row that ends with its own entry open, which is still the existing fault.
-- [ ] The three drive suites: plant the entries their shortened tables do not own as resolved, and expect `done`.
+- [ ] `docs_drive_run.py`: `ledger()` plants `Do`, `Dc` and `D` as `[x]`, and the last line of `ALL_RESOLVED` becomes `[run-drive] hand-off: next done`. State in the module docstring that the entries its table does not own are planted resolved.
+- [ ] The five docs suites: replace each expected `("handed_off", "Do")` with `("handed_off", "done")`. Leave every assertion about sessions, commits, lists, prompts and lines as it is.
+- [ ] `test_user_review_setup_drive.py`, the stop: the autouse fixture keeps the setup row real and patches `run_driver.PHASE_TABLES["user_review"]` to `(FIX_PLANNING_PHASE,)`, the row that owns `R1`, and `engine_run.run_fix_planning_row` to a fake that returns `RowOutcome("stop")`. A drive that gets past the start then answers exit `3` with `stopped: stop`, then its `consumed:` line where it consumed a pair; a park is still `stopped: park`, so the two cannot be confused.
+- [ ] The same suite, its expectations: replace `_HANDED_OFF` and the four literal `consumed: 1` / `next: R1` answers with the new stop, and rename the case and the parameter id that say *"hands off"*. The recorded graph digest now covers both flows, `run_digest(_FLOWS, ("user_review_setup", "user_review_fix_planning"))`, in both cases that compute it. Rewrite the docstring's sentences on handing off at `R1` and on the empty table. Keep every assertion about the ledger, the screened files, the commits and the questions.
 
 **Verification:**
 
-- The suites named above pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
-- One case drives the command's `main` over such a ledger and asserts exit `2`, empty stdout, and the entry's id in both stderr and the run log.
-- `git grep -nE 'hand-off: next [A-Z]|next_entry="[A-Z]' -- devscene-flow-host/tests` prints nothing.
+- The six suites pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
+- `git grep -nE '"handed_off", "Do"|next Do$|next: R1' -- devscene-flow-host/tests/docs_drive_run.py 'devscene-flow-host/tests/test_docs_*_drive.py' devscene-flow-host/tests/test_user_review_setup_drive.py` prints nothing.
+- `git diff` shows changed stops, planted marks, the digest's flows, names and docstrings only: no case and no assertion about sessions, commits or questions removed.

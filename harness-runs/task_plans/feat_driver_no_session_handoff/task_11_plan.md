@@ -24,5 +24,5 @@ These suites check the Run gates, the statistics and the end-of-run step, not th
 **Verification:**
 
 - The five suites pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
-- `git grep -nE 'next: (R5d|Dd)\b' -- devscene-flow-host/tests ':(exclude)devscene-flow-host/tests/test_engine_run.py' ':(exclude)devscene-flow-host/tests/test_statistics_drive.py'` prints nothing; the two excluded suites are Task 12's.
+- `git grep -nE 'next: (R5d|Dd)\b' -- devscene-flow-host/tests ':(exclude)devscene-flow-host/tests/test_engine_run.py' ':(exclude)devscene-flow-host/tests/test_statistics_drive.py'` prints nothing; the two excluded suites are Task 13's.
 - `git diff` shows no assertion about sessions, commits or prompts removed.

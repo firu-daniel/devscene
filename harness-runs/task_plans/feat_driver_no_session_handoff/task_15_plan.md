@@ -1,22 +1,27 @@
-### Task 15 — Copy the changed graphs into this repository's own `scripts/flows/`
+### Task 15 — Bring the flow host's README in line with the driver's endings
 
-**Goal:** The graphs this repository runs itself with are the ones it ships.
+**Goal:** `devscene-flow-host/README.md` describes the driver as the code now behaves, with no hand-off to an engine session.
 
-**Depends on:** Task 1, which changed the four graphs under `cli/templates/scripts/flows/`.
+**Depends on:** Tasks 4, 5, 7, 9, 10, 13 and 14, whose behaviour it documents. Read the module docstrings they changed, and write from those:
 
-This repository has adopted its own harness, so `scripts/flows/` holds byte-for-byte copies of the shipped graphs, and a branch that changes a graph changes both. The shell scripts under `scripts/` are re-rendered in a branch of their own after a merge, so the comment changes to `launch-sandboxed-gates.sh` and `run-test-suite.sh` are not copied here.
+- `host/gate_round.py`: on the launcher's `in-session`, the driver starts the run copy's `run-test-suite.sh` itself, unsandboxed, in a process group of its own, and ends it on STOP, the kill switch or PAUSE.
+- `host/ledger_skips.py` and `host/setup_functions.py`: the setup row marks an open `E` or `R4` `[-]` and records `qa` on the `- remote-skipped:` line.
+- `host/docs_phase_off.py` and `host/docs_phase_off_park.py`: a docs phase found off parks at `switched_off`; the answered run writes the documents or records the phase as off. An unreadable committed list ticks the entry with its cause logged and observed.
+- `host/engine_run.py` and `commands/run_driver.py`: an open entry no row owns is a fault, exit `2`, naming it; the only hand-off is `next: done`, after the end-of-run checks.
 
 ### Targets
 
-- `scripts/flows/task_run_gates.graph.json`
-- `scripts/flows/user_review_run_gates.graph.json`
-- `scripts/flows/task_docs_survey.graph.json`
-- `scripts/flows/user_review_docs_survey.graph.json`
+- `devscene-flow-host/README.md`
 
 **Work:**
 
-- [ ] Make each file byte-identical to the file of the same name under `cli/templates/scripts/flows/`.
+- [ ] **The run driver.** and **The phase table.**: the setup row's skip, the fault, and `done` as the only hand-off; drop the passages on handing off at an unowned or still-open entry.
+- [ ] **A user-review round's start.**, **… Run gates.** and **… docs phase**: drop *"An engine session takes over only at `R4`…"*, *"the drive hands off at `RG`"* and the paragraph **Where the engine session takes over.**; say what the driver does instead. Do the same for the task run's Run gates and docs rows.
+- [ ] **Check 22 for the round's Run gates.**: the check now holds `resolve`'s `fix` edge alone.
+- [ ] The `devscene-run-driver` section: its opening sentence, the exit-status rows `0`, `2` and `3`, and the paragraph on the watcher's launch.
 
 **Verification:**
 
-- `diff -rq cli/templates/scripts/flows scripts/flows` prints nothing.
+- `grep -nE 'hands off at|in_session|takes over only|leaves it open' devscene-flow-host/README.md` prints nothing.
+- Every remaining `engine session` sentence is about a launch whose driver could not start, a ledger or record such a session wrote, or `devscene-run-reports`.
+- Every module and symbol the changed paragraphs name exists.

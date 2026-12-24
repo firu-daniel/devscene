@@ -1,30 +1,33 @@
-### Task 18 — Record the decisions in the walker's decision document
+### Task 18 — Correct the remaining operator and maintainer documents
 
-**Goal:** `docs/flow-graph-walker.md` holds the decisions that ended the driver's hand-offs, and a reader of an older section learns that it is superseded.
+**Goal:** No other standing document says the driver hands a run over, or that gates never run unsandboxed where a repository has turned the sandbox off.
 
-**Depends on:** Task 13.
+**Depends on:** Task 14. The facts to write from:
 
-This document is a dated record: an older decision keeps its text, and a new section names what it supersedes, as `### The end-of-run checks — a step after the phase table` does.
-
-**The decisions, with their dates:**
-
-- 2026-12-19: the sandbox stays a setting, on by default, that a repository can turn off with `sandbox.optOut`. With it off, the driver runs the gates itself, unsandboxed; with it on, nothing a run wrote runs unsandboxed in a headless run. The driver acts only on the main checkout's launcher answering `in-session`, and asks it again on every start (`host/gate_round.py`).
-- 2026-12-24: a docs phase found off while the docs entry is open parks the run, since the run recorded the phase as on and the completion check would refuse to finish over that difference. The park is at a node of its own, `switched_off`, so its answer cannot be confused with another failure's, and the answered run records the phase as off or writes the documents (`host/docs_phase_off.py`).
-- 2026-12-24: a committed target list that cannot be read never parks the run; the entry is closed with the cause recorded, since the docs phase is best-effort (`host/docs_survey_step.py`).
-- 2026-12-24: a headless run skips the interactive tests also when its ledger has their entry open. The setup row does it, because it runs on every launch and already commits the ledger and parks on a refused commit (`host/ledger_skips.py`).
-- An open entry no row owns fails the run and is named; the only hand-off is `next: done` (`host/engine_run.py`).
-- No fallback or migration for a run under way, since the graphs are unreleased.
+- A run the driver starts ends with the driver. An engine session runs only a launch whose driver could not start, and that run gets no end-of-run checks.
+- With `sandbox.optOut` taken, the main checkout's profile has its sandbox off, the gate launcher answers `in-session`, and the run driver runs the gates itself, unsandboxed: the code the run wrote then runs with the environment the launcher was given and no sandbox. With the sandbox on, nothing a run wrote runs unsandboxed in a headless run, and a launcher that refuses parks the run.
+- A docs phase found off while its entry is open parks the run; a committed target list that cannot be read closes the entry; an open `E` or `R4` is skipped.
 
 ### Targets
 
-- `docs/flow-graph-walker.md`
+- `README.md`
+- `ROADMAP.md`
+- `docs/config.md`
+- `docs/cli.md`
+- `docs/sandbox-record.md`
+- `docs/remote-execution.md`
+- `docs/instruction-files.md`
 
 **Work:**
 
-- [ ] Add a section after `### A docs catalog run's section of the run summary`, in the document's form: the branch `feat_driver_no_session_handoff`, each decision with its reason, a list of what it supersedes by section and bullet, and a **Not yet run.** paragraph saying no real run has walked these paths and naming the suites that hold them.
-- [ ] Name among the superseded: **Who runs the gates.** (*"Gates never run unsandboxed"*), **Every route but `pass` hands off at `G`.** and **No row runs past an unowned open entry** in `### Phase G — the Run gates row`; the hand-off sentences of the Phase D sections; and the `R4`, `RG` and `R5d` hand-offs of the user-review sections. Add a one-line pointer to the new section at each of those bullets, leaving their text.
+- [ ] `README.md` (*"or hands the run over"*), `ROADMAP.md`'s row *Script-driven autonomous flow* (*"or hands over"*; the row stays Open), and `docs/remote-execution.md`: step **5. The run.** and the paragraph opening *"A job takes script-driven planning on the same terms as a local run"*, which name a driver that handed over or an engine session taking over at an open entry.
+- [ ] `docs/config.md`: the `sandbox.optOut` row says what the opt-out does to a headless run's gates; the `endOfRunChecks` row and **What an `endOfRunChecks` entry's scripts must do.** drop *"or handed over"*.
+- [ ] `docs/cli.md` §6: where it says a run under the generated profile never runs its gates unsandboxed, and that no such gate does, limit both to a profile with the sandbox on, and state what the driver does with it off.
+- [ ] `docs/sandbox-record.md`: in the paragraph opening *"All four entries are written on every host"*, say who acts on `in-session`; in residual 13, limit *"The gates never run unsandboxed there"* to a host with the sandbox on. State the cost of the opt-out in the document's own residual form.
+- [ ] `docs/instruction-files.md`: the three bullets opening *"On a headless round, the run driver runs"* that name the engine session starting at a later entry, at `RG` after `in-session`, or at `R5d`; keep each bullet's list of files a change must also edit, and add `host/docs_phase_off.py` and `host/ledger_skips.py` where the docs phase and the ledger's skip rules are named.
 
 **Verification:**
 
-- Every section `git grep -nE 'hands? off at|hand-off (is now|after|at)|in-session' -- docs/flow-graph-walker.md` reaches either is the new section, carries the pointer, or is named in its superseded list.
-- Every file and symbol the new section names exists.
+- `git grep -nE 'or (handed|hands) (the run )?over' -- README.md ROADMAP.md docs/config.md docs/remote-execution.md` prints nothing.
+- `git grep -nE 'never runs? (its gates )?unsandboxed' -- docs/cli.md docs/sandbox-record.md` shows only sentences limited to a sandbox that is on.
+- Each file's headings are unchanged.

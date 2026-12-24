@@ -4,7 +4,7 @@
 
 **Depends on:** Task 4. Its contract: `run_gate_round` (`host/gate_round.py`) returns `pass`, `fail` or `interrupted` only. On the launcher's `in-session` it runs the run copy's `run-test-suite.sh` itself and narrates `UNSANDBOXED_LINE`. `tests/fake_launcher.py` → `plant_suite` plants a scripted `run-test-suite.sh` in the run copy, and `in_session()` is still the launcher step that leads to it.
 
-**What this task does not do.** `RunGatesOutcome` and `RowOutcome` keep their `next_entry` field until Task 12 removes it; the two rows simply stop setting it. The suites that used an `in-session` answer only as a place to stop are Task 6's.
+**What this task does not do.** `RunGatesOutcome` and `RowOutcome` keep their `next_entry` field until Task 13 removes it; the two rows simply stop setting it. The suites that used an `in-session` answer only as a place to stop are Task 6's.
 
 ### Targets
 

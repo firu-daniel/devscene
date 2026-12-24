@@ -6,7 +6,7 @@
 
 **What readers expect.** `records/ledger.py` → `read_recorded_run_mode` reads the last `- remote-skipped:` line under `## Run mode`, its value ending at the first `(`. `devscene-run-report` renders *"skipped — this run was launched headless …"* when the entry is `[-]`, that line names `qa`, and the `- phases:` line has `qa=true`. The UI-test plan entries `P2` and `RU` are not skipped.
 
-**What this task does not do.** The same module gains the docs phase's helper here, called by Task 9. A ledger with another unowned open entry is Task 12's.
+**What this task does not do.** The same module gains the docs phase's helper here, called by Task 9. A ledger with another unowned open entry is Task 13's.
 
 ### Targets
 

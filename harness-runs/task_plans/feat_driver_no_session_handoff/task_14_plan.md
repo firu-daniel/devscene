@@ -1,27 +1,36 @@
-### Task 14 — Bring the flow host's README in line with the driver's endings
+### Task 14 — Make `next: done` the driver command's only hand-off
 
-**Goal:** `devscene-flow-host/README.md` describes the driver as the code now behaves, with no hand-off to an engine session.
+**Goal:** The command cannot print any hand-off but `next: done`, on any engine, and every hand-off is preceded by the configured end-of-run checks.
 
-**Depends on:** Tasks 4, 5, 7, 9, 10, 12 and 13, whose behaviour it documents. Read the module docstrings they changed, and write from those:
+**Depends on:** Task 13, after which `run_engine` returns `handed_off` only when every row is resolved, with `EngineOutcome.next_entry` always `NEXT_DONE`; and Task 12, after which `docs_drive_run.py` → `DocsDriveRun.drive()` returns the pair `(outcome.kind, outcome.next_entry)`, `("handed_off", "done")` for a completed drive.
 
-- `host/gate_round.py`: on the launcher's `in-session`, the driver starts the run copy's `run-test-suite.sh` itself, unsandboxed, in a process group of its own, and ends it on STOP, the kill switch or PAUSE.
-- `host/ledger_skips.py` and `host/setup_functions.py`: the setup row marks an open `E` or `R4` `[-]` and records `qa` on the `- remote-skipped:` line.
-- `host/docs_phase_off.py` and `host/docs_phase_off_park.py`: a docs phase found off parks at `switched_off`; the answered run writes the documents or records the phase as off. An unreadable committed list ticks the entry with its cause logged and observed.
-- `host/engine_run.py` and `commands/run_driver.py`: an open entry no row owns is a fault, exit `2`, naming it; the only hand-off is `next: done`, after the end-of-run checks.
+**The wire that stays.** Exit `0` still prints exactly two lines, `consumed:` with its indices and `next: done`. `cli/templates/scripts/autonomous-watcher.sh` parses them; it also still accepts a ledger id, and this branch does not change it.
 
 ### Targets
 
-- `devscene-flow-host/README.md`
+- `devscene-flow-host/src/devscene_flow_host/host/engine_run.py`
+- `devscene-flow-host/src/devscene_flow_host/commands/run_driver.py`
+- `devscene-flow-host/tests/test_engine_run.py`
+- `devscene-flow-host/tests/test_run_driver_command.py`
+- `devscene-flow-host/tests/docs_drive_run.py`, whose `drive()` returns the field
+- the five suites that compare what that `drive()` returns:
+  - `devscene-flow-host/tests/test_docs_survey_drive.py`
+  - `devscene-flow-host/tests/test_docs_documents_drive.py`
+  - `devscene-flow-host/tests/test_docs_documents_failures_drive.py`
+  - `devscene-flow-host/tests/test_docs_since_survey_drive.py`
+  - `devscene-flow-host/tests/test_docs_since_survey_resume_drive.py`
+- the other suites that read `EngineOutcome.next_entry`, found by `git grep -l 'next_entry' -- devscene-flow-host/tests`
 
 **Work:**
 
-- [ ] **The run driver.** and **The phase table.**: the setup row's skip, the fault, and `done` as the only hand-off; drop the passages on handing off at an unowned or still-open entry.
-- [ ] **A user-review round's start.**, **… Run gates.** and **… docs phase**: drop *"An engine session takes over only at `R4`…"*, *"the drive hands off at `RG`"* and the paragraph **Where the engine session takes over.**; say what the driver does instead. Do the same for the task run's Run gates and docs rows.
-- [ ] **Check 22 for the round's Run gates.**: the check now holds `resolve`'s `fix` edge alone.
-- [ ] The `devscene-run-driver` section: its opening sentence, the exit-status rows `0`, `2` and `3`, and the paragraph on the watcher's launch.
+- [ ] `engine_run.py`: remove `EngineOutcome.next_entry`. `_hand_off` takes the narrator and the consumed indices, and narrates `hand-off: next done` as today. Keep `NEXT_DONE` as the one spelling of the word.
+- [ ] `run_driver.py`: `answer` prints `next: done` for every `handed_off`, and `_drive` runs the end-of-run step for every `handed_off`. Remove the check for a missing entry.
+- [ ] `run_driver.py`'s docstring: exit `0` is `next: done` on every engine; drop *"a hand-off at an entry runs no check, since an engine session finishes that run"*.
+- [ ] `docs_drive_run.py`: `drive()` returns the outcome's kind alone, its docstring saying so. In the five suites, each comparison with a pair, a park's and a stop's included, becomes one with the kind.
+- [ ] The other tests: replace `outcome.next_entry` assertions with the outcome's kind, and drop the field from planted outcomes. Keep one case per engine asserting the two stdout lines exactly.
 
 **Verification:**
 
-- `grep -nE 'hands off at|in_session|takes over only|leaves it open' devscene-flow-host/README.md` prints nothing.
-- Every remaining `engine session` sentence is about a launch whose driver could not start, a ledger or record such a session wrote, or `devscene-run-reports`.
-- Every module and symbol the changed paragraphs name exists.
+- Every suite this task edits passes, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`, and the whole-tree type check reports nothing in this package.
+- `git grep -nw 'next_entry' -- devscene-flow-host/src devscene-flow-host/tests` prints nothing.
+- `git grep -nE 'drive\(\) == \(' -- 'devscene-flow-host/tests/test_docs_*_drive.py'` prints no comparison with `DocsDriveRun.drive()`'s old pair.
