@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headle
 15. [x] **Task 15** — Remove the setting from the configuration reference _(layer: general)_ _(points: 10)_
 16. [x] **Task 16** — Update the command reference for doctor and config _(layer: general)_ _(points: 8)_
 17. [x] **Task 17** — Describe the driver as standard for GitHub jobs _(layer: general)_ _(points: 8)_
-18. [ ] **Task 18** — Record the decision in the flow-graph document _(layer: general)_ _(points: 15)_
+18. [x] **Task 18** — Record the decision in the flow-graph document _(layer: general)_ _(points: 15)_
 19. [ ] **Task 19** — Update the maintainer notes on instruction files _(layer: general)_ _(points: 10)_
 20. [ ] **Task 20** — Update the architecture document and the roadmap _(layer: general)_ _(points: 8)_
 21. [ ] **Task 21** — Remove the setting from this repository and sweep the documents _(layer: general)_ _(points: 8)_
