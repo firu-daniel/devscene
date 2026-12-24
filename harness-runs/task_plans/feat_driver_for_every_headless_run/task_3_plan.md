@@ -27,3 +27,7 @@
 
 - Each edited suite passes through its own single-file command, `npm test --workspace cli -- test/<name>.test.mjs`.
 - `git grep -n "\['doctor'" -- cli/test` lists no other call whose case asserts exit 0 or an exact set of failures over an unplanted fixture. `config-sandbox`, `doctor-keep-awake`, `doctor-tree-guards`, `profile-local-protection`, `wrapper-root-placement`, `flow-host-protection` and `flows-protection` read one check's line, compare two runs, or expect exit 1, and need no edit.
+
+**Deviations from plan:**
+
+- **Evidence downgrade:** cases (b), (d), (e) and (f) of `cli/test/doctor-sandbox-prerequisites.test.mjs` skip on the macOS host this task ran on (`platform darwin is not a Linux/WSL2 host`). That they are unaffected rests on reading: each asserts only the `sandbox-prerequisites` line, never an exit status.
