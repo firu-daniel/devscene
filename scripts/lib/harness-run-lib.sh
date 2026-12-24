@@ -19,7 +19,8 @@
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
 # `hr_stream_has_credential`), which commits a push would send and which
-# workflow paths they change (`hr_send_surface_var`), whether an unattended push
+# workflow paths they change (`hr_send_surface_var`), which remote a push of the
+# branch goes to (`hr_push_remote`), whether an unattended push
 # of the branch would be held over such a path (`hr_push_held`), records a push
 # refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
@@ -527,8 +528,8 @@
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
 # `hr_run_main_set_var` clears, so a caller sets its main checkout first,
-# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` reads as
-# `hr_pinned_hooks_path` left it, so a caller calls that first, and
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` and `hr_push_remote` read
+# as `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -6373,10 +6374,20 @@ hr_send_surface_var() {
   return 0
 }
 
+# hr_push_remote <main_top> <branch> — print the remote a push of <branch>
+# goes to: `branch.<branch>.remote`, else `origin`. The caller refuses a name
+# starting `-`. Reads `HR_PINNED_HOOKS_PATH`, so a caller calls
+# `hr_pinned_hooks_path` first.
+hr_push_remote() {
+  local main_top="${1-}" branch="${2-}" remote
+  remote=$(git -C "$main_top" -c core.hooksPath="${HR_PINNED_HOOKS_PATH-}" config --get "branch.$branch.remote" 2>/dev/null) || remote=""
+  printf '%s\n' "${remote:-origin}"
+}
+
 # hr_push_held <main_top> <branch> — 0 when the commits a push of <branch>
 # would send change a workflow file, by the last known remote-tracking refs, so
 # `push-branch.sh` holds or refuses it; 1 otherwise, and 1 when that cannot be
-# judged. The remote is resolved as `push-branch.sh` resolves it. A <main_top>
+# judged. The remote is `hr_push_remote`'s. A <main_top>
 # with no ref at all under `refs/remotes/<remote>/` is 1: a repository that
 # never reached its remote owes it nothing. Reads only: it fetches nothing, so
 # a hand push made elsewhere still reads as held until a push refreshes the ref.
@@ -6385,8 +6396,7 @@ hr_push_held() {
   local main_top="${1-}" branch="${2-}" remote known
   [ -n "$main_top" ] && [ -n "$branch" ] || return 1
   hr_pinned_hooks_path "$main_top" || return 1
-  remote=$(git -C "$main_top" -c core.hooksPath="$HR_PINNED_HOOKS_PATH" config --get "branch.$branch.remote" 2>/dev/null) || remote=""
-  [ -n "$remote" ] || remote=origin
+  remote=$(hr_push_remote "$main_top" "$branch")
   case "$remote" in -*) return 1 ;; esac
   known=$(git -C "$main_top" -c core.hooksPath="$HR_PINNED_HOOKS_PATH" \
     for-each-ref --count=1 --format='%(refname)' "refs/remotes/$remote/" 2>/dev/null) || return 1

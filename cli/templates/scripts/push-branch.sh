@@ -588,8 +588,7 @@ fi
 # The remote: the branch's own `branch.<branch>.remote`, else `origin`. It must
 # be a name, not an option, and the main `.git/config` must name its URL
 # (A REMOTE WITH NO CONFIGURED URL IS REFUSED, header).
-remote="$(git -C "$main_top" -c core.hooksPath="$pinned" config --get "branch.$branch.remote" 2>/dev/null)"
-[ -n "$remote" ] || remote=origin
+remote="$(hr_push_remote "$main_top" "$branch")"
 case "$remote" in
   -*)
     echo "push-branch.sh: remote '$remote' starts with '-', which git would read as an option — refusing to push"

@@ -19,7 +19,7 @@ One path can still end a run as `failed` after a correct hand push (Finding 1). 
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Correct the watcher's comments and log line about the pairs a park holds _(layer: cli, general)_
-2. [ ] **Finding 2** — Resolve the push remote in one library function _(layer: cli, general)_
+2. [x] **Finding 2** — Resolve the push remote in one library function _(layer: cli, general)_
 3. [ ] **Finding 1** — Check the remote once after an answered held push, whatever the run copy's own ref says _(layer: devscene-flow-host)_
 
 ---
