@@ -13,7 +13,7 @@
 # 13i and 13j, and the run report package's legs 13k, 13l and 13m) reports a leg BLOCKED where `uv` or that
 # package's synced environment is missing, or that environment lacks what the leg needs, and its
 # container leg 13d SKIPPED unless HARNESS_GATES_CONTAINERS=1 is set on a machine with Docker.
-# Neither outcome is a pass or a failure. Leg 13j runs its suite on 4 `pytest-xdist` workers; gate
+# Neither outcome is a pass or a failure. Leg 13j runs its suite on 5 `pytest-xdist` workers; gate
 # 13's other test legs run one test at a time.
 # Gate 16 parses every tracked or untracked-unignored shell script with `bash -n` under `/bin/bash`,
 # the bash 3.2 floor on macOS: an unattended run refuses a free-standing `bash -n`, and this script
@@ -483,7 +483,7 @@ run_unit() {
     13g) gate_header 13 "Python packages"; python_gate "13g GraphScene tests" noskip bash scripts/python-service.sh --package graphscene test ;;
     13h) gate_header 13 "Python packages"; python_gate "13h devscene-flow-host lint" noskip bash scripts/python-service.sh --package devscene-flow-host lint ;;
     13i) gate_header 13 "Python packages"; python_gate "13i devscene-flow-host typecheck" noskip bash scripts/python-service.sh --package devscene-flow-host typecheck ;;
-    13j) gate_header 13 "Python packages"; python_gate "13j devscene-flow-host tests" noskip bash scripts/python-service.sh --package devscene-flow-host test --workers 4 ;;
+    13j) gate_header 13 "Python packages"; python_gate "13j devscene-flow-host tests" noskip bash scripts/python-service.sh --package devscene-flow-host test --workers 5 ;;
     13k) gate_header 13 "Python packages"; python_gate "13k devscene-run-report lint" noskip bash scripts/python-service.sh --package devscene-run-report lint ;;
     13l) gate_header 13 "Python packages"; python_gate "13l devscene-run-report typecheck" noskip bash scripts/python-service.sh --package devscene-run-report typecheck ;;
     13m) gate_header 13 "Python packages"; python_gate "13m devscene-run-report tests" noskip bash scripts/python-service.sh --package devscene-run-report test ;;
