@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headle
 8. [x] **Task 8** — Accept a leftover setting and report it as removed _(layer: cli)_ _(points: 20)_
 9. [x] **Task 9** — Refuse to write the removed setting with config set _(layer: cli)_ _(points: 10)_
 10. [x] **Task 10** — Describe the driver as standard in the CLI and script READMEs _(layer: cli)_ _(points: 5)_
-11. [ ] **Task 11** — Describe the driver as standard in the state directory templates _(layer: cli)_ _(points: 15)_
+11. [x] **Task 11** — Describe the driver as standard in the state directory templates _(layer: cli)_ _(points: 15)_
 12. [ ] **Task 12** — Describe the driver as standard in the plugin's flow document _(layer: plugin)_ _(points: 10)_
 13. [ ] **Task 13** — Drop the pilot wording from the flow host's README _(layer: devscene-flow-host)_ _(points: 5)_
 14. [ ] **Task 14** — Describe the driver as standard in the watcher document _(layer: general)_ _(points: 20)_
