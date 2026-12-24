@@ -1,0 +1,16 @@
+# Architecture review — round 0
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **The move of `WORKFLOWS_DIRECTORY` leaves its owner's mirror declaration naming the wrong file** — `task_5_plan.md`, and the `cli` task that takes the edit (`task_1_plan.md` fits best). Violates `.claude/context/cli.md` → `## How a module in this layer is written`, *"Every remote-execution name is imported from `cli/src/remote/githubActions.ts`, never retyped"*: a Python copy outside the compiler *"is permitted only where that module's header declares it as a mirror"*.
+   Task 5 moves the constant from `host/end_of_run_step.py` to `records/git_tracked.py`. The placement in `records` is right, since a `records` module may not import `host`. But the header of `cli/src/remote/githubActions.ts` declares the mirror by path: *"`devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py`, which mirrors `WORKFLOWS_DIR` as `WORKFLOWS_DIRECTORY`, for the end-of-run step's put-back of workflow files"*. No task's `### Targets` names `cli/src/remote/githubActions.ts`, and no plan file mentions it. After the branch, the header declares a file that no longer holds the copy, and the real copy in `git_tracked.py` is undeclared.
+   **Raised against:** "add `WORKFLOWS_DIRECTORY: Final = ".github/workflows"`, moved here from `end_of_run_step.py` with its mirror comment, which imports it from now on."
+   **Must hold:** the plan has a task, in the layer that owns the file, that makes the mirror list in `cli/src/remote/githubActions.ts`'s header name the module that holds `WORKFLOWS_DIRECTORY` after the branch, and what the copy is used for.
+   **Class:** Broken contract
+   **Failure:** If the implementer moves `WORKFLOWS_DIRECTORY` to `records/git_tracked.py` as Task 5 says, then the mirror list in `cli/src/remote/githubActions.ts` names `host/end_of_run_step.py`, which no longer defines the constant, and `git_tracked.py` holds a copy of `WORKFLOWS_DIR` that the owning header does not declare.
+   **Fix:** In `task_1_plan.md` (layer `cli`), add `cli/src/remote/githubActions.ts` — its header comment only — to `### Targets`, with a Work bullet: in the *"Shell, YAML and Python mirrors"* paragraph, replace the path `devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py` with `devscene-flow-host/src/devscene_flow_host/records/git_tracked.py`, and state its uses as the unpushed-workflow read and the end-of-run step's put-back. Say there that Task 5 makes the matching move. In `task_5_plan.md`, name that task as the owner of the header edit.
+
+## Should Fix
+1. **`hr_push_held` resolves the push remote a second time** — `task_3_plan.md`. The new library function is told to *"resolve the remote as `push-branch.sh` does (`branch.<branch>.remote`, else `origin`, a name starting `-` being 1)"*, which copies a rule `push-branch.sh` holds inline. `.claude/context/conventions.md` → `### Where a new responsibility goes` says a responsibility that already has a home does not get a second one. Put the resolution in one `harness-run-lib.sh` function that both call, or have each site's comment name the other as its mirror. `push-branch.sh` is Task 1's file, so the shared function would need that task to use it.
