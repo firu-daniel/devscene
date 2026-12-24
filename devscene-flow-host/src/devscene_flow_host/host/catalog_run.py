@@ -5,8 +5,9 @@ entry was left open; with `CatalogFunctions`, the graph's function nodes as one 
 
 The rule:
 - `next_catalog_entry` is `host/next_catalog_entry.py` → `NextCatalogEntry`; `commit_catalog_entry`
-  and `leave_catalog_entry` are `host/catalog_commits.py` → `CatalogCommits`' `save` and `leave`. An
-  unknown function raises `LookupError`.
+  and `leave_catalog_entry` are `host/catalog_commits.py` → `CatalogCommits`' `save` and `leave`;
+  `write_catalog_summary` and `commit_catalog_summary` are `host/catalog_summary.py` →
+  `CatalogSummary`'s `write` and `commit`. An unknown function raises `LookupError`.
 - One `CatalogState` and one `DocsProgressStore` per drive are shared by the functions, the prompt
   builder and the executor.
 - The executor is built at the first dispatch, so a drive that dispatches nothing reads no plugin
@@ -33,6 +34,7 @@ from graphscene import Call, Executor, NodeResult
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.catalog_commits import CATALOG_PHASE, CatalogCommits
 from devscene_flow_host.host.catalog_dispatch import CatalogPromptBuilder, CatalogState
+from devscene_flow_host.host.catalog_summary import CatalogSummary
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.docs_documents_dispatch import WRITE_NODE, DocsDocumentsExecutor
 from devscene_flow_host.host.docs_progress import DocsProgressStore
@@ -41,6 +43,7 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.run_complete_step import WRITTEN_OUTCOME
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
 from devscene_flow_host.records.config import read_config
@@ -51,12 +54,16 @@ from devscene_flow_host.records.plugin_contracts import read_plugin_name
 NEXT_CATALOG_ENTRY: Final = "next_catalog_entry"
 COMMIT_CATALOG_ENTRY: Final = "commit_catalog_entry"
 LEAVE_CATALOG_ENTRY: Final = "leave_catalog_entry"
+WRITE_CATALOG_SUMMARY: Final = "write_catalog_summary"
+COMMIT_CATALOG_SUMMARY: Final = "commit_catalog_summary"
 CATALOG_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         # The graph names the outcome that leads to `write` as that node.
         NEXT_CATALOG_ENTRY: WRITE_NODE,
         COMMIT_CATALOG_ENTRY: COMMITTED_OUTCOME,
         LEAVE_CATALOG_ENTRY: LEFT_OUTCOME,
+        WRITE_CATALOG_SUMMARY: WRITTEN_OUTCOME,
+        COMMIT_CATALOG_SUMMARY: COMMITTED_OUTCOME,
     }
 )
 DEFAULT_PARITY_NAME: Final = "reference implementation"
@@ -73,12 +80,13 @@ class CatalogFunctions:
         main_repo: Path,
         state_dir: str,
         branch: str,
-        home: str | None,
+        environ: Mapping[str, str],
         state: CatalogState,
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
     ) -> None:
+        home = environ.get("HOME")
         self._next = NextCatalogEntry(
             repo_root=repo_root,
             main_repo=main_repo,
@@ -100,6 +108,15 @@ class CatalogFunctions:
             narrate=narrate,
             observations=observations,
         )
+        self._summary = CatalogSummary(
+            repo_root=repo_root,
+            main_repo=main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            environ=environ,
+            narrate=narrate,
+            observations=observations,
+        )
 
     def provides(self, function: str) -> bool:
         return function in CATALOG_FUNCTIONS
@@ -111,6 +128,10 @@ class CatalogFunctions:
             return await self._commits.save()
         if call.function == LEAVE_CATALOG_ENTRY:
             return await self._commits.leave()
+        if call.function == WRITE_CATALOG_SUMMARY:
+            return await self._summary.write()
+        if call.function == COMMIT_CATALOG_SUMMARY:
+            return await self._summary.commit()
         raise LookupError(f"CatalogFunctions provides no function '{call.function}'")
 
 
@@ -181,7 +202,7 @@ async def run_catalog_row(request: RowRequest) -> RowOutcome:
             main_repo=request.main_repo,
             state_dir=request.state_dir,
             branch=request.branch,
-            home=request.environ.get("HOME"),
+            environ=request.environ,
             state=state,
             progress=progress,
             narrate=request.narrate,

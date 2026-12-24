@@ -5,10 +5,11 @@
  *
  * **The rule this suite enforces: a `completed` detail names `devscene/run_summaries/<branch>.md` —
  * alone, or after `; ` following the headless interactive-test detail — only when, at the run copy's
- * `HEAD`, a `task` run's file is committed, or a `user_review` run's file holds the whole line
- * `## User-review round <n>` for the round its committed ledger names. Every other detail is
- * unchanged: no file, a file or section left uncommitted, a file holding only the task run's section
- * or another round's, a round with no ledger, and a `docs` run.**
+ * `HEAD`, a `task` run's file is committed and holds more than a docs catalog run's section, a
+ * `user_review` run's file holds the whole line `## User-review round <n>` for the round its
+ * committed ledger names, or a `docs` run's file holds the whole line `## Docs catalog run`. Every
+ * other detail is unchanged: no file, a file or section left uncommitted, a file holding only other
+ * runs' sections, and a round with no ledger.**
  *
  * Deliberately not covered: job mode, whose `job_report` withholds the detail, and the GitHub
  * job's comment, which is `remote-run.sh deliver`'s. The stub stands in for the run-complete step;
@@ -181,7 +182,7 @@ test('a user_review launch on a branch whose summary is committed does not name 
 
 // A docs launch cuts its own working copy, so it cannot follow the task launch above in one
 // fixture; its stub commits the summary in that copy instead.
-test('a docs launch on a branch whose summary is committed does not name it', async (t) => {
+test("a docs launch on a branch whose summary holds only the task run's section does not name it", async (t) => {
   const f = await createSummaryFixture(t, false);
   if (f === null) return;
   await f.setStub(COMMIT_SUMMARY);
@@ -190,6 +191,92 @@ test('a docs launch on a branch whose summary is committed does not name it', as
   assert.equal(f.record().engine, 'docs');
   assert.ok(await f.summaryCommitted(), 'docs: the summary is not committed');
   assert.ok(!docs.includes('run summary'), `docs: completed detail is ${docs}`);
+});
+
+const DOCS_HEADING = '## Docs catalog run';
+
+/** Launch a docs run under `stub` and return its detail. */
+async function launchDocs(f, stub) {
+  await f.setStub(stub);
+  const detail = await f.launch(`${f.branch}_docs.md`, '# Docs catalog — feat_x\n');
+  assert.equal(f.record().engine, 'docs');
+  return detail;
+}
+
+for (const { name, headings } of [
+  { name: 'only its own section', headings: [DOCS_HEADING] },
+  { name: "its section after the task run's and a round's", headings: ['## Task run', '## User-review round 1', DOCS_HEADING] },
+]) {
+  test(`a docs launch whose committed summary holds ${name} names it`, async (t) => {
+    const f = await createSummaryFixture(t, false);
+    if (f === null) return;
+
+    const detail = await launchDocs(f, [writeSections(headings), commitPaths(SUMMARY)].join('\n'));
+    assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+    assert.equal(detail, SUMMARY_DETAIL);
+  });
+}
+
+test('a docs launch with no summary keeps the detail empty', async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  assert.equal(await f.launch(`${f.branch}_docs.md`, '# Docs catalog — feat_x\n'), '');
+  assert.equal(f.record().engine, 'docs');
+  assert.ok(!f.watcherLog().includes('run summary'), 'the watcher logged a line about the summary');
+});
+
+test('a docs launch whose section is written but not committed does not name the summary', async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  const stub = [writeSections(['## Task run']), commitPaths(SUMMARY), writeSections(['## Task run', DOCS_HEADING])].join('\n');
+  const detail = await launchDocs(f, stub);
+  assert.ok(await f.summaryCommitted(), "the stub did not commit the task run's section");
+  assert.equal(detail, '');
+});
+
+for (const { name, headings } of [
+  { name: "only a round's section", headings: ['## User-review round 1'] },
+  { name: 'only a longer heading that starts with its own', headings: [`${DOCS_HEADING} 2`] },
+]) {
+  test(`a docs launch whose committed summary holds ${name} does not name it`, async (t) => {
+    const f = await createSummaryFixture(t, false);
+    if (f === null) return;
+
+    const detail = await launchDocs(f, [writeSections(headings), commitPaths(SUMMARY)].join('\n'));
+    assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+    assert.equal(detail, '');
+  });
+}
+
+test("a task launch whose committed summary holds only a docs catalog run's section does not name it", async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+  await f.setStub([writeSections([DOCS_HEADING]), commitPaths(SUMMARY)].join('\n'));
+
+  const detail = await f.launch(`${f.branch}_task_prompt.md`, 'do the thing\n');
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, '');
+});
+
+test("a task launch whose summary also holds a docs catalog run's section names it as before", async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+  await f.setStub([writeSections([DOCS_HEADING, '## Task run']), commitPaths(SUMMARY)].join('\n'));
+
+  const detail = await f.launch(`${f.branch}_task_prompt.md`, 'do the thing\n');
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, SUMMARY_DETAIL);
+});
+
+test("a round whose summary also holds a docs catalog run's section names it as before", async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  const detail = await launchRound(f, commitRound(1, ['## Task run', DOCS_HEADING, '## User-review round 1']));
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, SUMMARY_DETAIL);
 });
 
 test('phases.qa true: a task launch that commits the summary joins it after the headless detail', async (t) => {

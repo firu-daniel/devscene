@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: `host/summary_script.py` runs the main checkout's
-`<scriptsDir>/run-summary.sh write <branch>`, or `write-round <branch>` when given that verb, in the
-run copy and reads its answer as the script's header states — `written: <path>` or
-`unchanged: <path>` first, then the task run's or the round's section verbatim, on exit `0`; any
+`<scriptsDir>/run-summary.sh write <branch>`, or `write-round <branch>` or `write-docs <branch>`
+when given that verb, in the run copy and reads its answer as the script's header states —
+`written: <path>` or `unchanged: <path>` first, then that run's section verbatim, on exit `0`; any
 non-zero exit, or exit `0` with neither prefix, is a one-line `SummaryScriptError` naming the verb.
 
 The main checkout is planted under `tmp_path` with a `devscene.config.json` naming `scriptsDir` and
@@ -22,6 +22,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.summary_script import (
+    WRITE_DOCS_VERB,
     WRITE_ROUND_VERB,
     SummaryAnswer,
     SummaryScriptError,
@@ -141,4 +142,28 @@ def test_a_round_answer_with_no_prefix_names_the_rounds_verb(tmp_path: Path) -> 
         _run_round(main, worktree)
     assert str(raised.value) == (
         "run-summary.sh write-round exited 0 with no written: or unchanged: line"
+    )
+
+
+def test_a_written_docs_summary_is_read_with_its_section(tmp_path: Path) -> None:
+    main, worktree = _plant(
+        tmp_path,
+        "written: s/run_summaries/feat_x.md\n## Docs catalog run\n- documents: 3\n",
+        "",
+        0,
+    )
+    answer = asyncio.run(write_summary(main, worktree, _BRANCH, os.environ, verb=WRITE_DOCS_VERB))
+    assert answer == SummaryAnswer(
+        "s/run_summaries/feat_x.md", True, ("## Docs catalog run", "- documents: 3")
+    )
+    record = (main / "tools" / _RECORD).read_text(encoding="utf-8").splitlines()
+    assert record == ["write-docs feat_x", str(worktree.resolve())]
+
+
+def test_a_docs_refusal_names_the_docs_verb(tmp_path: Path) -> None:
+    main, worktree = _plant(tmp_path, "", "run-summary: an entry is open\n", 2)
+    with pytest.raises(SummaryScriptError) as raised:
+        asyncio.run(write_summary(main, worktree, _BRANCH, os.environ, verb=WRITE_DOCS_VERB))
+    assert str(raised.value) == (
+        "run-summary.sh write-docs exited 2: run-summary: an entry is open"
     )

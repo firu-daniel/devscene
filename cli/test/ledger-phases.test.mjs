@@ -1,7 +1,8 @@
 /**
- * The flow-progress ledger's phases, the heading of a round's run summary section and the
- * progress-comment switch — `hr_ledger_phases`, `hr_round_summary_heading` and
- * `hr_progress_comments` in the generated run library.
+ * The flow-progress ledger's phases, the headings of a round's and a docs catalog run's run summary
+ * sections and the progress-comment switch — `hr_ledger_phases`, `hr_round_summary_heading`,
+ * `HR_DOCS_SUMMARY_HEADING`, `hr_summary_holds_docs_only` and `hr_progress_comments` in the
+ * generated run library.
  *
  * **The rule these tests exist to enforce: a phase is done only when every entry of its set is
  * `[x]` or `[-]`, and only a task or user-review ledger has phases.** Beside it,
@@ -9,7 +10,9 @@
  * unresolvable when it is not a boolean. And for `hr_run_ledger_state`: **a run is finished only
  * when its own ledger says so, and an absent ledger is reported as absent, never as finished or
  * unfinished.** And for `hr_round_summary_heading`: only a user-review header with an all-digit
- * round yields `## User-review round <n>`, `<n>` in plain decimal.
+ * round yields `## User-review round <n>`, `<n>` in plain decimal. And for
+ * `hr_summary_holds_docs_only`: a summary holds the docs catalog section alone only when that exact
+ * heading is its one `## ` line.
  *
  * Each `hr_run_ledger_state` case below was run red once against a scratch copy of the written
  * library, never by editing the tracked template, under the mutation it names:
@@ -234,6 +237,41 @@ test('hr_round_summary_heading', async (t) => {
     await t.test(`${name} is refused`, async () => {
       const r = await heading(text);
       assert.equal(r.status, 1);
+      assert.equal(r.stdout, '');
+      assert.equal(r.stderr, '');
+    });
+  }
+});
+
+test('HR_DOCS_SUMMARY_HEADING is the docs catalog section heading', async () => {
+  const r = await libCall('printf "%s\\n" "$HR_DOCS_SUMMARY_HEADING"');
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, '## Docs catalog run\n');
+});
+
+test('hr_summary_holds_docs_only answers through its status alone', async (t) => {
+  const title = '# Run summary — some_branch\n';
+  const docs = '\n## Docs catalog run\n\n**Outcome:** finished\n\n### Documents\n\n- one\n';
+  const task = '\n## Task run\n\n**Outcome:** finished\n';
+  const round = '\n## User-review round 1\n\n**Outcome:** finished\n';
+
+  for (const { name, text, status } of [
+    { name: 'the docs section alone', text: `${title}${docs}`, status: 0 },
+    { name: 'the heading as the whole text, with no newline', text: '## Docs catalog run', status: 0 },
+    { name: 'a task section before it', text: `${title}${task}${docs}`, status: 1 },
+    { name: 'a task section after it', text: `${title}${docs}${task}`, status: 1 },
+    { name: "a round's section before it", text: `${title}${round}${docs}`, status: 1 },
+    { name: "a round's section after it", text: `${title}${docs}${round}`, status: 1 },
+    { name: 'another section directly under the heading', text: '## Docs catalog run\n## Task run\n', status: 1 },
+    { name: 'a heading that only starts with it', text: `${title}\n## Docs catalog run 2\n`, status: 1 },
+    { name: 'the heading inside a longer line', text: `${title}\nsee ## Docs catalog run\n`, status: 1 },
+    { name: 'a task section alone', text: `${title}${task}`, status: 1 },
+    { name: 'no section at all', text: title, status: 1 },
+    { name: 'an empty text', text: '', status: 1 },
+  ]) {
+    await t.test(name, async () => {
+      const r = await libCall('hr_summary_holds_docs_only "$1"', [text]);
+      assert.equal(r.status, status, r.stderr);
       assert.equal(r.stdout, '');
       assert.equal(r.stderr, '');
     });

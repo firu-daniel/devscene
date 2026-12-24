@@ -11,9 +11,11 @@
 # (`hr_scratch_path_var`), answers whether the progress comment is on
 # (`hr_progress_comments`) and which main phases a flow-progress ledger records
 # as through (`hr_ledger_phases`), which heading a round's section carries in
-# the run summary (`hr_round_summary_heading`), answers whether the sandbox opt-out is taken
-# (`hr_sandbox_opted_out`), which environment names a session keeps
-# (`hr_session_pass_env`) and which a profile's credentials deny
+# the run summary (`hr_round_summary_heading`), which heading a docs catalog
+# run's section carries there (`HR_DOCS_SUMMARY_HEADING`) and whether a summary
+# holds that section alone (`hr_summary_holds_docs_only`), answers whether the
+# sandbox opt-out is taken (`hr_sandbox_opted_out`), which environment names a
+# session keeps (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
 # `hr_stream_has_credential`), which commits a push would send and which
@@ -274,6 +276,11 @@
 # → `REVIEW_ROUND_HEADING`, which owns the heading of a round's section in the
 # run summary; `hr_round_summary_heading` prints it, so a change there is an
 # edit here.
+#
+# MIRROR OF `devscene-flow-host/src/devscene_flow_host/records/run_reports.py`
+# → `DOCS_CATALOG_HEADING`, which owns the heading of a docs catalog run's
+# section in the run summary; `HR_DOCS_SUMMARY_HEADING` spells it, so a change
+# there is an edit here.
 #
 # MIRROR OF `plugin/instructions/docs_orchestration_instructions_autonomous.md`
 # → `## Checklist entry format (parse contract)`, which owns the docs
@@ -3013,6 +3020,29 @@ hr_round_summary_heading() {
   esac
   # Base 10 forced, so a zero-padded round is not read as octal.
   printf '## User-review round %s\n' "$((10#$round))"
+}
+
+# The heading of a docs catalog run's section; a mirror, see the header.
+HR_DOCS_SUMMARY_HEADING='## Docs catalog run'
+
+# hr_summary_holds_docs_only <summary_text>
+#
+# Return 0 when a line of the run summary given as text is exactly
+# `HR_DOCS_SUMMARY_HEADING` and no other line starts with `## `, else 1. Prints
+# nothing.
+hr_summary_holds_docs_only() {
+  local nl=$'\n' text before after
+  text="$nl${1-}$nl"
+  case "$text" in
+    *"$nl$HR_DOCS_SUMMARY_HEADING$nl"*) ;;
+    *) return 1 ;;
+  esac
+  before=${text%%"$nl$HR_DOCS_SUMMARY_HEADING$nl"*}
+  after=$nl${text#*"$nl$HR_DOCS_SUMMARY_HEADING$nl"}
+  case "$before$after" in
+    *"$nl## "*) return 1 ;;
+  esac
+  return 0
 }
 
 # hr_run_ledger_state <state_abs> <branch> <engine>

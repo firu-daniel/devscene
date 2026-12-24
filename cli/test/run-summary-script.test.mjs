@@ -111,10 +111,10 @@ test(`write reaches ${SUMMARY_SCRIPT} through the flow host's uv run, with every
   assert.equal(result.stdout, expectedStubOutput(f.py, SUMMARY_SCRIPT, ['write', 'feat_x']));
 });
 
-test(`write-round and put-back reach ${SUMMARY_SCRIPT} with both arguments untouched`, async (t) => {
+test(`write-round, write-docs and put-back reach ${SUMMARY_SCRIPT} with both arguments untouched`, async (t) => {
   const f = await routedFixture(t, [SUMMARY_SCRIPT, REPORTS_SCRIPT]);
 
-  for (const verb of ['write-round', 'put-back']) {
+  for (const verb of ['write-round', 'write-docs', 'put-back']) {
     const result = await f.run([verb, 'feat_x']);
 
     assert.equal(result.status, 0, `${verb}: ${result.stdout}\n${result.stderr}`);

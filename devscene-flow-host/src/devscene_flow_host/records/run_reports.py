@@ -13,7 +13,10 @@ key's `corpus_staleness` is empty, `Reported` otherwise; `reviewers` maps `branc
 `RecordError` naming the file and the cause: not UTF-8 JSON, not an object, no `reports` object, an
 unknown agent key, an agent that is not an object, a `returns` that is not an integer of at least 1,
 a `corpus_staleness` that is not an array, a non-string entry. It returns values and decides nothing
-with them.
+with them. `DOCS_CATALOG_HEADING` is the one spelling in Python of the heading of a docs catalog
+run's section in the run summary; its shell mirror is `cli/templates/scripts/lib/harness-run-lib.sh`
+→ `HR_DOCS_SUMMARY_HEADING`. `holds_section` is the one test of whether a summary's text holds a
+section: a line equal to the heading, never one that only starts with it.
 
 Deliberately not checked:
 - A key inside an agent's object other than `returns` and `corpus_staleness`: it is ignored.
@@ -46,6 +49,7 @@ REPORTS_KEY: Final = "reports"
 RETURNS_KEY: Final = "returns"
 CORPUS_STALENESS_KEY: Final = "corpus_staleness"
 OUTCOME_KEY: Final = "outcome"
+DOCS_CATALOG_HEADING: Final = "## Docs catalog run"
 
 
 def run_reports_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -54,6 +58,10 @@ def run_reports_path(repo_root: Path, state_dir: str, branch: str) -> Path:
 
 def run_summary_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     return repo_root / state_dir / RUN_SUMMARY_DIRECTORY / f"{branch}.md"
+
+
+def holds_section(text: str, heading: str) -> bool:
+    return heading in text.split("\n")
 
 
 @dataclass(frozen=True)

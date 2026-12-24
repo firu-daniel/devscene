@@ -115,7 +115,9 @@ On the `docs` engine the drive is steps 1 and 2, then, in this order:
 - the table rows' saved walks discarded, so a changed graph is never continued: each launch takes
   its next step from the files on disk;
 - each table row, by its runner in `_ROW_RUNNERS`. It has no resolved check, since it owns no
-  ledger entry. Any kind but `handed_off` is returned at once;
+  ledger entry. Any kind but `handed_off` is returned at once. Once no checklist entry is open, the
+  documents row ends by writing and committing the run's section of the run summary; a failed
+  write or commit is logged and the row still hands off;
 - a hand-off at `NEXT_DONE`, narrated as step 9 narrates, since the documents row hands off only
   when no checklist entry is open.
 Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate

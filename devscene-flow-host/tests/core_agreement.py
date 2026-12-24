@@ -124,7 +124,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   commit there is the outcome `not_committed`, which goes to the tick — and neither do
   `COMMIT_DOCS_DOCUMENT`, `CLOSE_DOCS_TARGET` and `FINISH_DOCS_LIST`, because a commit refused there
   skips the document or is logged: no such step's commit blocks the run; nor does
-  `host/catalog_run.py` → `COMMIT_CATALOG_ENTRY`, because a refused commit leaves the entry open;
+  `host/catalog_run.py` → `COMMIT_CATALOG_ENTRY`, because a refused commit leaves the entry open,
+  nor that module's `COMMIT_CATALOG_SUMMARY`, because a refused commit is `not_committed`, which
+  ends the walk;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one

@@ -15,7 +15,8 @@ configuration shut out, and the main checkout are planted under `tmp_path`. The 
 from the output of the code under test.
 
 Deliberately not covered:
-- Each function's own work: `tests/test_next_catalog_entry.py` and `tests/test_catalog_commits.py`.
+- Each function's own work: `tests/test_next_catalog_entry.py`, `tests/test_catalog_commits.py` and
+  `tests/test_catalog_summary.py`.
 - The prompts and the answers: `tests/test_catalog_dispatch.py` and
   `tests/test_docs_documents_dispatch.py`.
 - The entry rules and halts every row shares: `tests/test_single_row.py`.
@@ -30,7 +31,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Call, load_graph_file
+from graphscene import Call, Completed, load_graph_file
 
 import fake_planning_agent
 from devscene_flow_host.host.catalog_dispatch import CatalogState
@@ -362,25 +363,51 @@ def test_the_table_holds_each_functions_step_mode_outcome() -> None:
         "next_catalog_entry": "write",
         "commit_catalog_entry": "committed",
         "leave_catalog_entry": "left",
+        "write_catalog_summary": "written",
+        "commit_catalog_summary": "committed",
     }
 
 
-def test_an_unknown_function_is_refused(tmp_path: Path) -> None:
-    functions = CatalogFunctions(
-        repo_root=tmp_path,
-        main_repo=tmp_path,
+def _functions(worktree: Path, main: Path, lines: list[str]) -> CatalogFunctions:
+    return CatalogFunctions(
+        repo_root=worktree,
+        main_repo=main,
         state_dir="state",
         branch="feat_x",
-        home=None,
+        environ={"PATH": os.environ["PATH"]},
         state=CatalogState(),
-        progress=DocsProgressStore(tmp_path, "state", "feat_x"),
-        narrate=lambda _line: None,
+        progress=DocsProgressStore(worktree, "state", "feat_x"),
+        narrate=lines.append,
         observations=Observations(),
     )
+
+
+def _call(function: str) -> Call:
+    return Call(node="x", function=function, args={}, counters={}, closed_round=(), passed=())
+
+
+def test_the_summary_functions_reach_the_script_and_the_wrapper(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    script = row.main / "bin" / "run-summary.sh"
+    script.write_text(
+        '#!/usr/bin/env bash\necho "written: x"\necho "$*, home ${HOME:-unset}"\n',
+        encoding="utf-8",
+    )
+    lines: list[str] = []
+    functions = _functions(row.worktree, row.main, lines)
+    assert functions.provides("write_catalog_summary")
+    assert functions.provides("commit_catalog_summary")
+    assert asyncio.run(functions.run(_call("write_catalog_summary"))) == Completed("written")
+    # The environment is the one the functions were given, which holds no HOME.
+    assert lines == ["write-docs feat_x, home unset"]
+    result = asyncio.run(functions.run(_call("commit_catalog_summary")))
+    assert result == Completed("not_committed")
+    assert row.commits() == ["--artifact run-summary --push"] * 2
+
+
+def test_an_unknown_function_is_refused(tmp_path: Path) -> None:
+    functions = _functions(tmp_path, tmp_path, [])
     assert functions.provides("leave_catalog_entry")
     assert not functions.provides("tick_docs_survey")
-    call = Call(
-        node="x", function="tick_docs_survey", args={}, counters={}, closed_round=(), passed=()
-    )
     with pytest.raises(LookupError, match="provides no function 'tick_docs_survey'"):
-        asyncio.run(functions.run(call))
+        asyncio.run(functions.run(_call("tick_docs_survey")))

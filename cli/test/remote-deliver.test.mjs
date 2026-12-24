@@ -12,12 +12,13 @@
  * `HARNESS_PR_TOKEN` scoping the create and the flip alone, GitHub's Actions refusal (no retry, the setting named on the issue alone), any
  * other create failure (one retry without `--draft`, then the compare link on the issue alone), a bundle
  * that is not `completed` or is missing, the forge coupling off, and `phases.qa` naming the local
- * interactive-test step still owed. A task run's and a round's comments carry the outcome line of their own
- * section of the run summary and the file's link at origin's tip, and no other text of the file, on every
- * comment site, the create-failure arm's issue-only comment included; a section with no outcome line carries
- * the link alone. The round is the one origin's ledger names. With no summary on origin a task run's comments
- * are as without one and one line says so; a round with no user-review ledger, no summary or no section of its
- * own there has its comments as without one and prints no such line.
+ * interactive-test step still owed. A task run's, a docs run's and a round's comments carry the outcome line of
+ * their own section of the run summary and the file's link at origin's tip, and no other text of the file, on
+ * every comment site, the create-failure arm's issue-only comment included; a section with no outcome line
+ * carries the link alone. The round is the one origin's ledger names. With no summary on origin, or one holding
+ * only a docs run's section, a task run's comments are as without one and one line says so; a docs run or a
+ * round with no summary or no section of its own there, and a round with no user-review ledger, has its
+ * comments as without one and prints no such line.
  *
  * The fixture is `remote-report.test.mjs`'s — `feat_x` on origin with its provenance line for issue 7 and
  * its ledger — plus a bundle directory whose `status.json` (schema `1`) the test writes. `gh` is a stub
@@ -51,6 +52,11 @@ const ROUND_1_SECTION = `\n## User-review round 1\n\n${ROUND_1_OUTCOME}\n\n### P
 const ROUND_2_SECTION = `\n## User-review round 2\n\n${ROUND_2_OUTCOME}\n\n### Phases\n`;
 const ROUND_2_LEDGER = '# Flow progress — feat_x   (engine: user_review, round 2)\n\n- [x] R5\n';
 const TASK_LEDGER = '# Flow progress — feat_x   (engine: task)\n\n- [x] D\n';
+const DOCS_OUTCOME = '**Outcome:** ready for review — 9 commit(s) on feat_x ahead of origin/dev, 3 not on the remote';
+const DOCS_OWED = 'setup — two sources disagree';
+const DOCS_REST = `### Results\n\n- **Documents:** 4 of 6 checklist entries written\n\n### Owed before branch merge\n\n- **Documents that need a person's review:**\n  - ${DOCS_OWED}\n`;
+const DOCS_SECTION = `\n## Docs catalog run\n\n${DOCS_OUTCOME}\n\n${DOCS_REST}`;
+const DOCS_ONLY_SUMMARY = `# Run summary — feat_x\n${DOCS_SECTION}`;
 const NO_SUMMARY_LINE =
   'remote-run.sh: deliver: feat_x has no run summary at devscene/run_summaries/feat_x.md on origin; the completed comment carries none';
 
@@ -599,3 +605,114 @@ test('a task run\'s comments quote its own section when the file also holds a ro
     assert.ok(!body.includes(ROUND_1_OUTCOME), body);
   }
 });
+
+/** @param {string} body */
+function assertNoHeadingOrOwedItem(body) {
+  assert.doesNotMatch(body, /^#{1,6} /m);
+  assert.ok(!body.includes(DOCS_OWED), body);
+}
+
+test('a docs run\'s comments carry its own section\'s outcome line and the link, and nothing else of the file', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'docs',
+    ledger: null,
+    summary: `${SUMMARY}${DOCS_SECTION}${ROUND_1_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('has no run summary'), result.stdout);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of [commentsOn(calls, 12)[0], commentsOn(calls, 7)[0]]) {
+    assert.ok(body.includes(`\n\n${DOCS_OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.equal(body.split('**Outcome:**').length, 2, body);
+    assertNoHeadingOrOwedItem(body);
+    assert.ok(body.endsWith(MARKER), body);
+  }
+});
+
+test('with no pull request opened, a docs run\'s issue-only comment carries its outcome line and the link', async (t) => {
+  const f = await deliverFixture(t, { engine: 'docs', ledger: null, summary: DOCS_ONLY_SUMMARY });
+  const result = await f.deliver({ STUB_FAIL_ON: 'pr create', STUB_FAIL_TIMES: '5', STUB_FAIL_MESSAGE: 'boom' });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 1);
+  const [posted] = commentsOn(calls, 7);
+  assert.match(posted.body, /boom/);
+  assert.ok(posted.body.includes(`\n\n${DOCS_OUTCOME}\n${summaryLink(f.tip)}\n`), posted.body);
+  assertNoHeadingOrOwedItem(posted.body);
+  assert.ok(posted.body.endsWith(MARKER), posted.body);
+});
+
+test('a docs run\'s section with no outcome line gives the comments the link alone', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'docs',
+    ledger: null,
+    summary: `${SUMMARY}\n## Docs catalog run\n\n${DOCS_REST}${ROUND_1_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of allComments(calls)) {
+    assert.ok(body.includes(`requests changes starts another round.\n\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(!body.includes('**Outcome:**'), body);
+    assertNoHeadingOrOwedItem(body);
+  }
+});
+
+for (const [label, summary] of [
+  ['the file holds no docs section', `${SUMMARY}${ROUND_1_SECTION}`],
+  ['its heading is only the start of a longer line', `${SUMMARY}\n## Docs catalog run 2\n\n${DOCS_OUTCOME}\n`],
+  ['no summary is on origin', null],
+]) {
+  test(`a docs run's comments carry no summary and nothing is printed when ${label}`, async (t) => {
+    const f = await deliverFixture(t, { engine: 'docs', ledger: null, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /run summary/);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.ok(body.endsWith(`requests changes starts another round.\n\n${MARKER}`), body);
+    }
+  });
+}
+
+for (const [label, summary] of [
+  ['only a docs run\'s section', DOCS_ONLY_SUMMARY],
+  ['only a docs run\'s section, with CRLF line ends', DOCS_ONLY_SUMMARY.replaceAll('\n', '\r\n')],
+]) {
+  test(`a task run posts no link and prints the no-summary line when the file holds ${label}`, async (t) => {
+    const f = await deliverFixture(t, { ledger: TASK_LEDGER, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.split('\n').includes(NO_SUMMARY_LINE), result.stdout);
+    assert.deepEqual(warningsOf(result), []);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.doesNotMatch(body, /Run summary:|\*\*Outcome:\*\*/);
+      assertNoHeadingOrOwedItem(body);
+    }
+  });
+}
+
+for (const [label, engine, ledger, outcome] of [
+  ['a task run', 'task', TASK_LEDGER, OUTCOME],
+  ['a round', 'user_review', ROUND_2_LEDGER, ROUND_2_OUTCOME],
+]) {
+  test(`${label}'s comments quote its own section when the file also holds a docs run's`, async (t) => {
+    const summary = `${DOCS_ONLY_SUMMARY}\n## Task run\n\n${OUTCOME}\n${ROUND_2_SECTION}`;
+    const f = await deliverFixture(t, { engine, ledger, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.ok(body.includes(`\n\n${outcome}\n${summaryLink(f.tip)}\n`), body);
+      assert.equal(body.split('**Outcome:**').length, 2, body);
+      assertNoHeadingOrOwedItem(body);
+    }
+  });
+}

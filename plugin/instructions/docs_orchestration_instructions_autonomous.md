@@ -55,6 +55,8 @@ If the blob contains an `existing:` token (e.g. `existing: architecture/ARCHITEC
 
 Before doing anything, re-read the checklist and go to the first `[ ]` entry; skip every `[x]` entry. An entry whose box is `[ ]` runs again from its first step.
 
+With no `[ ]` entry left, go to `## The run's section of the run summary`.
+
 ---
 
 ## Per-entry loop (walk `[ ]` entries top-to-bottom)
@@ -63,10 +65,10 @@ Before doing anything, re-read the checklist and go to the first `[ ]` entry; sk
 
 For entry `E` (unless `E` is the INDEX — see below):
 
-1. **Write.** Dispatch `docs-writer` with the block under `### The write dispatch`. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `written` carries `` `docs-writer.doc_path` `` and the optional `` `docs-writer.unverified` ``, `` `docs-writer.parity_gaps` `` and `` `docs-writer.notes` ``; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check (`agent_return_contract.md` → `## A return that fails the check`) — the `error` route of this step, of step 3's re-dispatch and of `## Final entry — INDEX`'s writer dispatch → leave the entry's box `[ ]`, report `` `docs-writer.blocker` ``, `` `docs-writer.reason` `` or the check that failed, naming `<slug>`, and end the session. Whatever step 2 returns, a `docs-writer` return — this step's, step 3's, or `## Final entry — INDEX`'s — whose `` `docs-writer.notes` `` carries an item opening with `Untrusted instruction not followed — ` is appended, with the entry's `<slug>` (`index` for the INDEX), to `<state_dir>/docs_catalog/needs_review.md` (append; create if absent).
-2. **Review.** Dispatch `docs-reviewer` with the block under `### The review dispatch`. **Resolve `<i>` to the next free index.** List `<state_dir>/docs_catalog/reviews/<slug>/`: `<i>` is one past the highest `review_<n>.md`, or `0` when the directory is absent or empty. Never write to an index that exists. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `PASS` → step 4; an `outcome` of `FAIL` → step 3; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check — the `error` route of this step, of step 3's re-reviews and of the INDEX review → treat it as step 3's exhausted cap: record `<slug>` and `` `docs-reviewer.blocker` ``, `` `docs-reviewer.reason` `` or the check that failed in `<state_dir>/docs_catalog/needs_review.md` and proceed to commit the doc as-is.
-3. **Fix loop (cap 3).** On an `outcome` of `FAIL`, re-dispatch `docs-writer` with the block under `### The revision dispatch`, then re-review with the block under `### The review dispatch` at the next index (`i+1`, still next-free). Repeat at most **three times** — the cap counts fix attempts, not the index value. If the outcome is still `FAIL` after the cap: **do not stall** — record `<slug>` + the last `` `docs-reviewer.findings_file` `` in `<state_dir>/docs_catalog/needs_review.md` (append; create if absent) and proceed to commit the doc as-is.
-4. **Harvest parity gaps.** *Applies only when `phases.parity` is `true` in `devscene.config.json`; with that phase off the writer's return carries no `` `docs-writer.parity_gaps` `` and this step is a no-op.* If the writer's return carried `` `docs-writer.parity_gaps` ``, append its items under a `## <slug>` section in `<state_dir>/docs_catalog/parity_gaps.md` (create if absent).
+1. **Write.** Dispatch `docs-writer` with the block under `### The write dispatch`. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `written` carries `` `docs-writer.doc_path` `` and the optional `` `docs-writer.unverified` ``, `` `docs-writer.parity_gaps` `` and `` `docs-writer.notes` ``; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check (`agent_return_contract.md` → `## A return that fails the check`) — the `error` route of this step, of step 3's re-dispatch and of `## Final entry — INDEX`'s writer dispatch → leave the entry's box `[ ]`, report `` `docs-writer.blocker` ``, `` `docs-writer.reason` `` or the check that failed, naming `<slug>`, and end the session. Whatever step 2 returns, a `docs-writer` return — this step's, step 3's, or `## Final entry — INDEX`'s — whose `` `docs-writer.notes` `` carries an item opening with `Untrusted instruction not followed — ` adds one **needs-review line** (below) per such item, the item as its cause.
+2. **Review.** Dispatch `docs-reviewer` with the block under `### The review dispatch`. **Resolve `<i>` to the next free index.** List `<state_dir>/docs_catalog/reviews/<slug>/`: `<i>` is one past the highest `review_<n>.md`, or `0` when the directory is absent or empty. Never write to an index that exists. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `PASS` → step 4; an `outcome` of `FAIL` → step 3; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check — the `error` route of this step, of step 3's re-reviews and of the INDEX review → treat it as step 3's exhausted cap: add one **needs-review line** (below), its cause `` `docs-reviewer.blocker` ``, `` `docs-reviewer.reason` `` or the check that failed, and proceed to commit the doc as-is.
+3. **Fix loop (cap 3).** On an `outcome` of `FAIL`, re-dispatch `docs-writer` with the block under `### The revision dispatch`, then re-review with the block under `### The review dispatch` at the next index (`i+1`, still next-free). Repeat at most **three times** — the cap counts fix attempts, not the index value. If the outcome is still `FAIL` after the cap: **do not stall** — add one **needs-review line** (below), its cause saying the review still fails and naming the last `` `docs-reviewer.findings_file` ``, and proceed to commit the doc as-is.
+4. **Harvest parity gaps.** *Applies only when `phases.parity` is `true` in `devscene.config.json`; with that phase off the writer's return carries no `` `docs-writer.parity_gaps` `` and this step is a no-op.* If the writer's return carried `` `docs-writer.parity_gaps` ``, append its items under a `## <slug>` section in `<state_dir>/docs_catalog/parity_gaps.md` (create if absent), each gap as one line starting `- `, any line break in it replaced by a space.
 5. **Flip the box.** Edit the checklist: change this entry's `- [ ]` to `- [x]` (this exact entry only).
 6. **Commit + push.** Stage exactly the files that changed this entry and commit via the wrapper, then push (see **Commit mechanics**):
    - always: the new `output_path` + the checklist file;
@@ -74,6 +76,8 @@ For entry `E` (unless `E` is the INDEX — see below):
    - Subject: `docs: <doc_title>`.
 
 Move to the next `[ ]` entry.
+
+**The needs-review line.** Append it to `<state_dir>/docs_catalog/needs_review.md` (create if absent) as exactly one line, any line break in the cause replaced by a space: `` - `<slug>` on `<branch>` · <cause> ``. `<slug>` is `index` for the INDEX. Where there is a findings file, name it in the cause by its repo-relative path.
 
 **The tokens of the three blocks below:**
 
@@ -195,6 +199,20 @@ entry: <index_entry>
 
 ---
 
+## The run's section of the run summary
+
+Run this section once no checklist entry is `[ ]`: after the `INDEX` commit, or from `## Resume`. A session that ends with an entry still `[ ]` skips both this section and `## Hard boundary` → **Done summary**, and closes as the step that stopped it states.
+
+No exit of any call below stops the flow, asks a question or changes the run's outcome. Issue each call as the only command in its own foreground Bash call, from `<repo_root>`, every value spelled literally with no `$`.
+
+1. **Dispatch additions.** If any dispatch of this session owes a block under `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The entry format`, run that file's record step, its commit included. If it fails, log the failure and go on.
+2. **Write.** Run `bash <scripts_dir>/run-summary.sh write-docs <branch>`. On exit `0` it prints `written: <path>` or `unchanged: <path>`, then the section: go to step 3 in both cases. On any other exit it wrote nothing: log its `run-summary: <cause>` stderr line and go to step 5.
+3. **Commit and push.** Issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact run-summary --push`, and no separate push. Exit `0` or `3` (nothing to commit): go to step 5. Exit `4`: issue the same call once more.
+4. **Put back.** On any other exit of step 3's call, or a second exit `4`: log the `error:` line, then run `bash <scripts_dir>/run-summary.sh put-back <branch>`. If that fails, log its `run-summary: <cause>` line.
+5. **Close** with `## Hard boundary` → **Done summary**.
+
+---
+
 ## Honoring a PAUSE
 
 Immediately after the `<state_dir>/STOP` check, apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.2: if `<state_dir>/PAUSE` is present, pause at the next boundary **between entries**: append `<state_dir>/PAUSE_PROGRESS.md` (note the next `[ ]` slug), write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — docs, next <slug>`, and **end the session**. Do NOT delete `<state_dir>/PAUSE`. A resume re-reads the checklist and continues at the first `[ ]`.
@@ -250,7 +268,15 @@ The flow ends at **"branch ready for review"** and must **never**:
 
 Push only the run's own branch.
 
-**Done summary** (final message, no PR): docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included. If any dispatch above owes a block under that file's `## The entry format`, run that file's record step **once, before this summary** — never per entry — and commit it by **Commit mechanics (single source of truth)** above. If that step fails, log the failure and emit the summary unchanged. Stop there.
+**Done summary** (final message, no PR): the section `write-docs` printed after its `written:` / `unchanged:` line, verbatim, followed only by what this session alone saw, each where it happened:
+
+- a section commit that did not land, with its `error:` line;
+- a dispatch-additions step that failed, with the wrapper's exit code where it has one;
+- a push that failed.
+
+**When `write-docs` exited non-zero**, the final message is instead one line quoting its `run-summary: <cause>` line, then: docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, the failed dispatch-additions step or push where there was one, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included.
+
+Stop there.
 
 ---
 

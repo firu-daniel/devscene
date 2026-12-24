@@ -2,11 +2,11 @@
 one planted run, driven through `devscene-run-driver --engine docs` over the real graphs, the real
 `plugin/` and the real screen script. Its only sessions are the screen's reviewer and the
 `docs-writer` and `docs-reviewer` sessions the drive scripts, and its only commits a re-screened
-checklist edit, a document's and, in a run with a `check`, the end-of-run fixes: a drive that
-launches another agent, or one of those two more often than scripted, or asks for another commit,
-fails its case. So does a drive with a commit that ticks a box whose document is not in the same
-tree. `TICKED_CHECKLIST` has every box ticked, the `INDEX`'s included, so a run over it has nothing
-to write.
+checklist edit, a document's, in a run with a `check` the end-of-run fixes and, in a run with
+`summary_script`, the run summary's section: a drive that launches another agent, or one of those
+two more often than scripted, or asks for another commit, fails its case. So does a drive with a
+commit that ticks a box whose document is not in the same tree. `TICKED_CHECKLIST` has every box
+ticked, the `INDEX`'s included, so a run over it has nothing to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
 a committed configuration with `projectName` at `Acme`, `phases.docs` on, `docs.root` at `docs`,
@@ -45,10 +45,28 @@ call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and
 - For `end-of-run-fixes` the wrapper commits the `--path` values, at least one, alone, under
   `chore: Apply end-of-run fixes for feat_x`. `kill_at_fix_commit` makes the next such call end the
   driver instead, once, before anything is staged.
-- `left_open_lines` is every line of the drive log that says an entry stays open, and `check_lines`
-  every line of the end-of-run step, both over every drive.
+- `summary_script` plants a fake `run-summary.sh` in the main checkout and lets the wrapper commit
+  `run-summary`. Without it the main checkout has no such script, so a drive that ends with every
+  box ticked logs that the section was not written and goes on, and the wrapper refuses that commit
+  as it does any other artifact it does not know.
+- The fake takes `write-docs feat_x` alone and refuses any other call with exit 1. It appends
+  `DOCS_SECTION` to `SUMMARY` in its working directory, after `SUMMARY_TITLE` when there is no file,
+  unless the file holds the section's heading; then it prints `written: <path>` or
+  `unchanged: <path>` and `DOCS_SECTION`. `summary_script_calls` is every call's arguments.
+  `fail_summary_script` makes every later call exit 2 and change nothing, and
+  `leave_section_unfixed` ends the section every later call writes and prints with a line `UNFIXED`.
+- For `run-summary` the wrapper commits `SUMMARY` alone, under `chore: Add run summary for feat_x`.
+  `summary_commit_calls`, `refuse_summary_commits` and `kill_at_summary_commit` are to these calls
+  what `document_calls`, `refuse_document_commits` and `kill_at_document_commit` are to a
+  document's, counted apart from them.
+- `left_open_lines` is every line of the drive log that says an entry stays open, `check_lines`
+  every line of the end-of-run step, and `summary_lines` every line that says what became of the
+  section, all over every drive.
 
 Deliberately not covered:
+- The real `run-summary.sh`: what the section says, its refusal of an open entry, and on
+  `unchanged:` the section the file holds, where the fake prints `DOCS_SECTION`. The
+  `devscene-run-report` suite holds them.
 - The real wrapper's other refusals, its cut of a long subject and its push: the `cli` suite's.
 """
 
@@ -103,6 +121,12 @@ _KILL_BEFORE: Final = "kill-before"
 _KILL_AFTER: Final = "kill-after"
 _KILL_FIXES: Final = "end-of-run-fixes"
 _CHECKS_PREFIX: Final = "[checks-drive] "
+_SECTION_LINE: Final = "[catalog-drive] docs: "
+SUMMARY: Final = "state/run_summaries/feat_x.md"
+SUMMARY_TITLE: Final = "# Run summary — feat_x\n"
+DOCS_HEADING: Final = "## Docs catalog run"
+DOCS_SECTION: Final = f"{DOCS_HEADING}\n\n**Outcome:** every document written\n"
+_UNFIXED_LINE: Final = "UNFIXED\n"
 _IGNORED: Final = "state/.dispatch_counter\nstate/.flow_walker_state\nstate/clarifications/\n"
 TICKED_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
@@ -116,8 +140,9 @@ TICKED_CHECKLIST: Final = (
     "      entry: every document above\n"
 )
 
-# Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`. `$fixes` is the one kind only
-# a run with a check commits, empty in a run with none.
+# Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`. `$fixes` is the kind only a
+# run with a check commits and `$summary` the one only a run with `summary_script` does, each empty
+# in a run without.
 _WRAPPER: Final = (
     'repo="$2"; refusal=""\n'
     'given=(); previous=""\n'
@@ -153,6 +178,13 @@ _WRAPPER: Final = (
     f'      rm "$refusals/{_KILL_FIXES}"; refusal={_KILL_BEFORE}\n'
     "    fi\n"
     "    ;;\n"
+    '  "$summary")\n'
+    '    printf \'%s\\n\' "${*:3}" >>"$summary_calls"\n'
+    '    planned="$refusals/run-summary-$(grep -c . "$summary_calls")"\n'
+    '    if [ -f "$planned" ]; then refusal="$(cat "$planned")"; fi\n'
+    "    subject='chore: Add run summary for feat_x'\n"
+    f"    paths=({SUMMARY})\n"
+    "    ;;\n"
     "  *)\n"
     '    printf \'%s\\n\' "${*:3}" >>"$refused"\n'
     '    echo "error: unexpected artifact $4"; exit 1\n'
@@ -172,6 +204,26 @@ _WRAPPER: Final = (
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "$subject"\n'
     "printf 'files_committed: %s\\n' \"$files\"\n"
     "printf 'plan_flipped: none\\nledger_flipped: none\\npushed: yes\\n'\n"
+)
+_SUMMARY_SCRIPT: Final = (
+    'printf \'%s\\n\' "$*" >>"$calls"\n'
+    'if [ "$*" != "write-docs feat_x" ]; then\n'
+    '  echo "run-summary: unexpected call $*" >&2; exit 1\n'
+    "fi\n"
+    'if [ -e "$failing" ]; then echo "run-summary: planted failure" >&2; exit 2; fi\n'
+    f"file={SUMMARY}; section={shlex.quote(DOCS_SECTION)}\n"
+    f'if [ -e "$unfixed" ]; then section="$section"{shlex.quote(_UNFIXED_LINE)}; fi\n'
+    f'if grep -qxF -- {shlex.quote(DOCS_HEADING)} "$file" 2>/dev/null; then\n'
+    "  printf 'unchanged: %s\\n' \"$file\"\n"
+    "else\n"
+    '  if [ ! -e "$file" ]; then\n'
+    '    mkdir -p "$(dirname "$file")"\n'
+    f"    printf '%s' {shlex.quote(SUMMARY_TITLE)} >\"$file\"\n"
+    "  fi\n"
+    '  printf \'\\n%s\' "$section" >>"$file"\n'
+    "  printf 'written: %s\\n' \"$file\"\n"
+    "fi\n"
+    "printf '%s' \"$section\"\n"
 )
 # Appends the session's argv as one JSON line, then becomes the fake session.
 _RECORDER: Final = (
@@ -266,6 +318,7 @@ class DocsCatalogRun:
         parity: bool = False,
         reference_name: str | None = None,
         check: PlantedCheck | None = None,
+        summary_script: bool = False,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -281,6 +334,10 @@ class DocsCatalogRun:
         self._refused = tmp_path / "refused-commits.log"
         self._calls = tmp_path / "document-calls.log"
         self._refusals = tmp_path / "refusals"
+        self._summary_commits = tmp_path / "summary-commit-calls.log"
+        self._script_calls = tmp_path / "summary-script-calls.log"
+        self._script_fails = tmp_path / "summary-script-fails"
+        self._section_unfixed = tmp_path / "summary-section-unfixed"
         self._drives = 0
         self._parity = parity
         self._reference_name = reference_name
@@ -298,7 +355,19 @@ class DocsCatalogRun:
         calls = f"calls={shlex.quote(str(self._calls))}\n"
         refusals = f"refusals={shlex.quote(str(self._refusals))}\n"
         fixes = f"fixes={'' if check is None else 'end-of-run-fixes'}\n"
-        _script(bin_dir / "commit-on-branch.sh", refused + calls + refusals + fixes + _WRAPPER)
+        summary = (
+            f"summary={'run-summary' if summary_script else ''}\n"
+            f"summary_calls={shlex.quote(str(self._summary_commits))}\n"
+        )
+        settings = refused + calls + refusals + fixes + summary
+        _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
+        if summary_script:
+            _script(
+                bin_dir / "run-summary.sh",
+                f"calls={shlex.quote(str(self._script_calls))}\n"
+                f"failing={shlex.quote(str(self._script_fails))}\n"
+                f"unfixed={shlex.quote(str(self._section_unfixed))}\n" + _SUMMARY_SCRIPT,
+            )
         git(self.copy, "init", "-q", "-b", _BRANCH)
         texts = {_README: "# Docs catalog\n", **(documents or {})}
         if checklist is not None:
@@ -357,9 +426,7 @@ class DocsCatalogRun:
 
     def document_calls(self) -> list[str]:
         """What follows `--repo <copy>` in every document commit call, over every drive."""
-        if not self._calls.exists():
-            return []
-        return self._calls.read_text(encoding="utf-8").splitlines()
+        return _lines(self._calls)
 
     def refuse_document_commits(self, refusals: Mapping[int, str]) -> None:
         """Each call's number to `REFUSED` or `REF_LOCK`."""
@@ -372,6 +439,31 @@ class DocsCatalogRun:
 
     def kill_at_fix_commit(self) -> None:
         (self._refusals / _KILL_FIXES).touch()
+
+    def summary_script_calls(self) -> list[str]:
+        return _lines(self._script_calls)
+
+    def fail_summary_script(self) -> None:
+        self._script_fails.touch()
+
+    def leave_section_unfixed(self) -> None:
+        self._section_unfixed.touch()
+
+    def summary_commit_calls(self) -> list[str]:
+        """What follows `--repo <copy>` in every `run-summary` commit call, over every drive."""
+        return _lines(self._summary_commits)
+
+    def refuse_summary_commits(self, refusals: Mapping[int, str]) -> None:
+        """Each call's number to `REFUSED` or `REF_LOCK`."""
+        for call, kind in refusals.items():
+            (self._refusals / f"run-summary-{call}").write_text(kind, encoding="utf-8")
+
+    def kill_at_summary_commit(self, call: int, *, landed: bool) -> None:
+        self.refuse_summary_commits({call: _KILL_AFTER if landed else _KILL_BEFORE})
+
+    def summary_lines(self) -> list[str]:
+        lines = self._log.read_text(encoding="utf-8").splitlines()
+        return [line for line in lines if line.startswith(_SECTION_LINE) and "run summary" in line]
 
     def left_open_lines(self) -> list[str]:
         lines = self._log.read_text(encoding="utf-8").splitlines()
@@ -579,6 +671,10 @@ def _tree(repo: Path, revision: str) -> set[str]:
 def _script(path: Path, body: str) -> None:
     path.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
     path.chmod(0o755)
+
+
+def _lines(log: Path) -> list[str]:
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def _started(sessions: Path) -> bool:

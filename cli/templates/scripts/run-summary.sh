@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# run-summary.sh — adds a task run's or a user-review round's section to a
-# branch's run summary, puts back a summary that could not be committed, and
-# records a dispatched agent's report. This script is a hand-off, routed by its
-# first argument: `write`, `write-round` and `put-back` go to
-# `devscene-run-summary` (`devscene-run-report/pyproject.toml` →
+# run-summary.sh — adds a task run's, a user-review round's or a docs catalog
+# run's section to a branch's run summary, puts back a summary that could not be
+# committed, and records a dispatched agent's report. This script is a hand-off,
+# routed by its first argument: `write`, `write-round`, `write-docs` and
+# `put-back` go to `devscene-run-summary` (`devscene-run-report/pyproject.toml` →
 # `[project.scripts]`), `report` goes to `devscene-run-reports`
 # (`devscene-flow-host/pyproject.toml` → `[project.scripts]`), and any other
 # first argument goes to `devscene-run-summary`, which refuses it with its
@@ -14,6 +14,7 @@
 #
 #   bash <scripts_dir>/run-summary.sh write <branch>
 #   bash <scripts_dir>/run-summary.sh write-round <branch>
+#   bash <scripts_dir>/run-summary.sh write-docs <branch>
 #   bash <scripts_dir>/run-summary.sh put-back <branch>
 #   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
 #
@@ -21,16 +22,22 @@
 #   line, followed by the task-run section. `write-round`, called by the run
 #   driver's completion step for a user-review round, from the main checkout, or
 #   by the round's engine session, prints the same first line, followed by that
-#   round's section. `put-back`, called by that engine session when the summary
-#   could not be committed, prints one `put back: <path>` or
-#   `unchanged: <path>` line. `report` prints one `recorded: <agent> <n>` line.
+#   round's section. `write-docs`, called once no entry of a docs catalog run's
+#   checklist is open, by the run driver, from the main checkout, or by the
+#   run's engine session, prints the same first line, followed by that run's
+#   section. `put-back`, called by a round's or a docs catalog run's engine
+#   session when the summary could not be committed, prints one
+#   `put back: <path>` or `unchanged: <path>` line. `report` prints one
+#   `recorded: <agent> <n>` line.
 #
 # EXIT CODES — the command's, plus this script's own faults:
 #
 #   0  the section was written or found unchanged, the summary was put back or
 #      had nothing to put back, or the report was recorded
 #   1  refusal
-#   2  a fault. This script's own: lib/harness-run-lib.sh predates this script;
+#   2  a fault. `write-docs` answers it, with no file written, while an entry of
+#      the checklist is open or `phases.docs` is not `true`. This script's own:
+#      lib/harness-run-lib.sh predates this script;
 #      the flow host's workspace is incomplete (`hr_flow_host_missing` status
 #      2), answered `npx devscene init --upgrade`, which is what provisioning
 #      and `doctor`'s `flow-host` check name in that state; the flow host's
