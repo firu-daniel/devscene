@@ -20,3 +20,7 @@ Leave the other arms of the function as they are. Then make the same text change
 - `docs/watcher.md`, the table row "the same, in a job, where the two are one file". Its second cell becomes `` `phases.docs is not true in '<main>/devscene.config.json': set it to true on the default branch, which a new run's branch is cut from` ``.
 
 This fix edits `cli/test/watcher-planning-driver.test.mjs`, so run that file alone with the single-file command.
+
+**Deviations from plan:**
+
+- Evidence downgrade — "run that file alone": `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` passed the 600 s foreground limit and the tool layer moved it to the background, so it counts as not run, not as a pass. The claim rests on reading: the text `planning_driver_docs_on` sets in its job arm equals the case's `reason`, with `$main_file` the `${f.dir}/devscene.config.json` the case names. The Run gates phase's suite run verifies it.

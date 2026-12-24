@@ -2063,13 +2063,13 @@ test("phases.docs true in both files: ready, and the main checkout's configurati
   assert.equal(result.stdout.trimEnd(), `0||${f.dir}`, result.stderr);
 });
 
-test('a docs job with phases.docs off: refused, naming its one file once and the push', async (t) => {
+test('a docs job with phases.docs off: refused, naming its one file once and the default branch', async (t) => {
   const f = await jobPilotFixture(t, { ...DOCS, docs: false });
   if (f === null) return;
   const result = await f.job();
   const detail = `${result.stdout}\n${show(f)}`;
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
-  const reason = `phases.docs is not true in '${f.dir}/devscene.config.json': set it to true there, then commit the change and push it to the run's branch '${BRANCH}'`;
+  const reason = `phases.docs is not true in '${f.dir}/devscene.config.json': set it to true on the default branch, which a new run's branch is cut from`;
   assertRefused(f, reason, detail, '');
   assert.equal(remoteStatus(f).detail, `not launched: ${reason}`, detail);
 });

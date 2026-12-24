@@ -4184,7 +4184,7 @@ planning_driver_docs_on() {
   hr_phase_enabled "$MAIN_REPO" docs || main_off=1
   if [ "$worktree" = "$MAIN_REPO" ]; then
     [ -n "$main_off" ] || return 0
-    PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$main_file': set it to true there, then commit the change and push it to the run's branch '$branch'"
+    PLANNING_DRIVER_REFUSAL="phases.docs is not true in '$main_file': set it to true on the default branch, which a new run's branch is cut from"
     return 1
   fi
   (

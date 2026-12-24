@@ -343,7 +343,7 @@ Each reason ends with its remedy. `<main>` is the main checkout, `<copy>` the ru
 | a docs catalog run, `phases.docs` off in the main checkout only | `phases.docs is not true in '<main>/devscene.config.json': set it to true there` |
 | the same, off in the run copy only | `phases.docs is not true in '<copy>/devscene.config.json': set it to true there and commit the change on the run's branch '<branch>'` |
 | the same, off in both | `phases.docs is not true in '<main>/devscene.config.json' or in '<copy>/devscene.config.json': set it to true in both, and commit the second change on the run's branch '<branch>'` |
-| the same, in a job, where the two are one file | `phases.docs is not true in '<main>/devscene.config.json': set it to true there, then commit the change and push it to the run's branch '<branch>'` |
+| the same, in a job, where the two are one file | `phases.docs is not true in '<main>/devscene.config.json': set it to true on the default branch, which a new run's branch is cut from` |
 | a docs catalog run whose run copy's configuration cannot be read | `'<copy>/devscene.config.json' could not be read: repair that file and commit the change on the run's branch '<branch>'` |
 | the flow host's environment is not built, or cannot run the driver | `the flow host cannot run devscene-run-driver (<what is missing>): run bash <watcher dir>/flow-host-provision.sh outside the sandbox` |
 | `uv` is not on the watcher's PATH | `the flow host cannot run devscene-run-driver (uv is not on PATH): install uv first, then run bash <watcher dir>/flow-host-provision.sh outside the sandbox` |
