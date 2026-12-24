@@ -2,6 +2,8 @@
  * The written watcher on a bubblewrap host — `hr_placeholder_host_probe_var` answering `1` through
  * the `tick` helper's `placeholderHost: true` seam — driven by `tick` passes of the `init`-written
  * `autonomous-watcher.sh` against a fixture, and by `print_status` called in a shell that sourced it.
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), and the plugin directory
+ * it names is one of the session's roots.
  *
  * **The rule these tests exist to enforce: on a bubblewrap host the watcher launches no clone carrying
  * a planted trust file, records what was absent before each session, and runs, and reports, one run
@@ -102,7 +104,7 @@ function present(path) {
  * @param {import('node:test').TestContext} t
  */
 async function adoptedFixture(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -201,7 +203,7 @@ test('a planted .git/commondir in the clone refuses the resume', async (t) => {
 
   await f.drop();
   await f.tick({}, { placeholderHost: true });
-  assert.equal(f.prompts().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
 
   const registry = f.registry();
   const record = registry.runs[f.branch];
@@ -217,7 +219,8 @@ test('a planted .git/commondir in the clone refuses the resume', async (t) => {
 
   await f.tick({}, { placeholderHost: true });
 
-  assert.equal(f.prompts().length, 1, `the planted clone was launched:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, `the planted clone was launched:\n${f.watcherLog()}`);
+  assert.equal(f.prompts().length, 1, `a session was launched without the driver:\n${f.watcherLog()}`);
   assert.equal(f.record().status, 'failed');
   const refusal = `not launching '${f.branch}': the run copy failed its trust check before launch: `;
   const line = f.watcherLog().split('\n').find((l) => l.includes(refusal));
@@ -234,7 +237,7 @@ test('an empty 0644 .git/config.worktree in the clone passes the launch check, a
 
   await f.drop();
   await f.tick({}, { placeholderHost: true });
-  assert.equal(f.prompts().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
 
   const registry = f.registry();
   const record = registry.runs[f.branch];
@@ -250,7 +253,7 @@ test('an empty 0644 .git/config.worktree in the clone passes the launch check, a
 
   await f.tick({}, { placeholderHost: true });
 
-  assert.equal(f.prompts().length, 2, `the clone was not relaunched:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 2, `the clone was not relaunched:\n${f.watcherLog()}`);
   assert.ok(!f.watcherLog().includes('failed its trust check before launch'), f.watcherLog());
   assert.deepEqual(
     f.notifications().filter((n) => n.event === 'failed'),
@@ -312,14 +315,25 @@ test('after a launch the manifest lists exactly the absent denyWrite paths, glob
   const manifest = readFileSync(manifestPath, 'utf8').split('\n').filter((l) => l !== '');
 
   const profile = JSON.parse(readFileSync(settings, 'utf8'));
-  const candidates = [...profileDenyPaths(profile), `${f.clone}/.mcp.json`, `${f.dir}/${STATE_DIR}/.mcp.json`];
+  assert.equal(f.launches().length, 1, f.watcherLog());
+  const { argv } = f.launches()[0];
+  const plugin = join(f.dir, 'watcher-test', 'plugin');
+  assert.equal(argv[argv.indexOf('--plugin-dir') + 1], plugin);
+  const candidates = [
+    ...profileDenyPaths(profile),
+    `${f.clone}/.mcp.json`,
+    `${f.dir}/${STATE_DIR}/.mcp.json`,
+    `${plugin}/.mcp.json`,
+  ];
   assert.deepEqual([...manifest].sort(), candidates.filter((p) => !present(p)).sort());
   assert.ok(manifest.length > 0, 'the manifest is empty');
   const other = otherAsGlobbed(profile);
   for (const rel of ['.git/commondir', '.git/config.worktree', '.git/objects/info/http-alternates', '.mcp.json']) {
     assert.ok(manifest.includes(`${other}/${rel}`), `${other}/${rel} is not listed:\n${manifest.join('\n')}`);
   }
-  assert.ok(manifest.includes(`${f.dir}/${STATE_DIR}/.mcp.json`), manifest.join('\n'));
+  for (const root of [`${f.dir}/${STATE_DIR}`, plugin]) {
+    assert.ok(manifest.includes(`${root}/.mcp.json`), manifest.join('\n'));
+  }
   const existing = `${f.clone}/.git/config`;
   assert.ok(candidates.includes(existing) && present(existing), `${existing} is not an existing denyWrite path`);
   assert.ok(!manifest.includes(existing), `${existing} existed and is listed`);
@@ -368,6 +382,7 @@ test("a launch-recorded leftover at a sibling's .git/commondir is swept by the n
   await f.tick({}, { placeholderHost: true });
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, f.watcherLog());
   const path = `${otherAsGlobbed(JSON.parse(readFileSync(settings, 'utf8')))}/.git/commondir`;
   const manifest = readFileSync(await f.manifestFile(), 'utf8').split('\n');
   assert.ok(manifest.includes(path), `${path} is not in the manifest:\n${manifest.join('\n')}`);
@@ -388,7 +403,8 @@ test('a second queued run is deferred at cap 1, with the bubblewrap host line lo
   await f.drop(SECOND_BRANCH);
   await f.tick({ MAX_PARALLEL_RUNS: '5' }, { placeholderHost: true, timeoutMs: scaleBound(120_000) });
 
-  assert.equal(f.prompts().length, 1, `more than one run launched:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, `more than one run launched:\n${f.watcherLog()}`);
+  assert.equal(f.prompts().length, 1, `a session was launched without the driver:\n${f.watcherLog()}`);
   const log = f.watcherLog();
   assert.match(log, /at the cap \(1\/1 runs\) — deferring '(feat_x|feat_y)' \(leaving it in the inbox\)/);
   assert.equal(log.split('\n').filter((l) => l.includes(CLAMP_LINE)).length, 1, log);
@@ -415,7 +431,7 @@ test('with the seam off no manifest is written, two runs launch, and status prin
   await f.drop(SECOND_BRANCH);
   await f.tick({ MAX_PARALLEL_RUNS: '5' }, { timeoutMs: scaleBound(120_000) });
 
-  assert.equal(f.prompts().length, 2, `two runs did not launch:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 2, `two runs did not launch:\n${f.watcherLog()}`);
   assert.ok(!f.watcherLog().includes(CLAMP_LINE), f.watcherLog());
   for (const branch of [f.branch, SECOND_BRANCH]) {
     assert.ok(existsSync(await f.profileFile(branch)), `no per-run profile for ${branch}`);
@@ -504,7 +520,7 @@ test('(1) a recorded leftover <scriptsDir>/.git is swept at the pass start and t
   await plantedLaunch(f, 1);
 
   const log = f.watcherLog();
-  assert.equal(f.prompts().length, 1, `the drop did not launch:\n${log}`);
+  assert.equal(f.launches().length, 1, `the drop did not launch:\n${log}`);
   assert.equal(f.record().copy_kind, 'clone', log);
   assert.equal(f.record().worktree, f.clone, log);
   assert.equal(present(f.scriptsGit), false, `the leftover is still there:\n${log}`);
@@ -522,6 +538,7 @@ test('(2) a recorded leftover .git/commondir is kept while its run is live and s
 
   const log = f.watcherLog();
   assert.notEqual(resumed, null, `the session was not relaunched:\n${log}`);
+  assert.equal(f.launches().length, 2, log);
   assert.equal(resumed.status, 'running', log);
   assert.equal(resumed.stall_restarts, '1', log);
   assert.equal(present(path), false, log);
@@ -594,7 +611,7 @@ test('(5) a recorded .git/commondir with content is kept and the parked resume i
 
   await f.drop();
   await f.tick({}, { placeholderHost: true });
-  assert.equal(f.prompts().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, `the first launch did not run:\n${f.watcherLog()}`);
   const registry = f.registry();
   registry.runs[f.branch].status = 'parked';
   registry.runs[f.branch].pid = '';
@@ -611,7 +628,8 @@ test('(5) a recorded .git/commondir with content is kept and the parked resume i
   const log = f.watcherLog();
   assert.ok(log.includes(`placeholder sweep: kept ${path}: has content`), log);
   assert.equal(readFileSync(path, 'utf8'), '../../elsewhere/.git\n');
-  assert.equal(f.prompts().length, 1, `the planted clone was launched:\n${log}`);
+  assert.equal(f.launches().length, 1, `the planted clone was launched:\n${log}`);
+  assert.equal(f.prompts().length, 1, `a session was launched without the driver:\n${log}`);
   assert.equal(f.record().status, 'failed', log);
   assert.ok(log.includes(`not launching '${f.branch}': the run copy failed its trust check before launch: `), log);
 });
@@ -638,6 +656,7 @@ test("(6) with another run live the inbox pass's sweep is skipped, logged, and t
   const log = f.watcherLog();
   assert.ok(log.includes('placeholder sweep: skipped, 1 run(s) of this repository live'), log);
   assert.equal(present(f.scriptsGit), true, log);
+  assert.equal(f.launches().length, 0, log);
   assert.equal(f.prompts().length, 0, log);
 });
 
@@ -650,6 +669,7 @@ test('(7) with the seam off the recorded leftovers of cases 1 and 2 are left in 
 
     const log = f.watcherLog();
     assert.equal(present(f.scriptsGit), true, log);
+    assert.equal(f.launches().length, 0, log);
     assert.equal(f.prompts().length, 0, log);
     assert.ok(!log.includes('placeholder sweep'), log);
   });
@@ -665,6 +685,7 @@ test('(7) with the seam off the recorded leftovers of cases 1 and 2 are left in 
 
     const log = f.watcherLog();
     assert.equal(resumed, null, `the session was relaunched:\n${log}`);
+    assert.equal(f.launches().length, 1, log);
     assert.equal(present(path), true, log);
     assert.equal(f.record().status, 'failed', log);
     assert.ok(!log.includes('placeholder sweep'), log);
@@ -840,13 +861,13 @@ test('job: (1) a stall kill in a job sweeps its recorded leftovers before the re
       'the session was not relaunched:',
       `relaunched marker: ${existsSync(join(f.rec, 'relaunched')) ? 'present' : 'absent'}`,
       `registry copy stderr: ${existsSync(cpErr) ? JSON.stringify(readFileSync(cpErr, 'utf8')) : 'absent'}`,
-      `prompts: ${f.prompts().length}`,
+      `launches: ${f.launches().length}`,
       log,
     ].join('\n'),
   );
   assert.equal(resumed.stall_restarts, '1', log);
-  assert.equal(f.prompts().length, 2, log);
-  assert.match(f.prompts()[1], /This is a RESUME/, f.prompts()[1]);
+  assert.equal(f.launches().length, 2, log);
+  assert.match(f.notifications().find((n) => n.event === 'resumed')?.detail ?? '', /stall-watchdog restart #1/, log);
   assert.ok(!log.includes('the reset was refused'), log);
   assert.equal(existsSync(join(f.dir, 'home', '.local', 'state')), false, 'job mode wrote under XDG_STATE_HOME');
 });
@@ -861,6 +882,7 @@ test('job: (2) a stall the watchdog gives up on leaves no leftover, and the wrap
   });
 
   const log = f.watcherLog();
+  assert.equal(f.launches().length, 1, log);
   assert.equal(f.record().status, 'failed', log);
   for (const path of f.leftovers) assert.equal(present(path), false, `${path} is still there:\n${log}`);
   const anchor = await runBash(
@@ -881,7 +903,7 @@ test("job: (2b) a crashed session's leftovers are swept at the job's exit, ahead
   await f.job(1, { PLANT: f.leftovers.join(':') });
 
   const log = f.watcherLog();
-  assert.equal(f.prompts().length, 1, log);
+  assert.equal(f.launches().length, 1, log);
   assert.equal(f.record().status, 'failed', log);
   for (const path of f.leftovers) assert.equal(present(path), false, `${path} is still there:\n${log}`);
   assert.equal(log.split('\n').filter((l) => l.includes('placeholder sweep: removed ')).length, 2, log);
@@ -896,6 +918,7 @@ test('job: (3) a recorded <scriptsDir>/.git with content is kept and logged', as
 
   const log = f.watcherLog();
   const line = f.manifestLine(f.scriptsGit);
+  assert.equal(f.launches().length, 1, log);
   assert.ok(line, readFileSync(f.manifest, 'utf8'));
   assert.ok(log.includes(`placeholder sweep: kept ${line}: has content`), log);
   assert.equal(readFileSync(f.scriptsGit, 'utf8'), 'gitdir: /elsewhere\n');
@@ -909,7 +932,7 @@ test('job: (4) with the seam off no manifest is written under RUNNER_TEMP and th
   await f.job(0, { PLANT: f.leftovers.join(':') });
 
   const log = f.watcherLog();
-  assert.equal(f.prompts().length, 1, log);
+  assert.equal(f.launches().length, 1, log);
   assert.equal(existsSync(f.manifestDir), false, `a manifest directory was written:\n${log}`);
   for (const path of f.leftovers) assert.equal(present(path), true, `${path} was removed:\n${log}`);
   assert.ok(!log.includes('placeholder sweep'), log);
@@ -922,7 +945,7 @@ test('job: (5) with RUNNER_TEMP unset the job launches, logs that it has no mani
   await f.job(1, { RUNNER_TEMP: '' });
 
   const log = f.watcherLog();
-  assert.equal(f.prompts().length, 1, log);
+  assert.equal(f.launches().length, 1, log);
   assert.ok(log.includes(`placeholder manifest: no path for '${f.branch}' — the next sweep removes nothing for this session`), log);
   assert.equal(existsSync(f.manifestDir), false, log);
 });

@@ -25,3 +25,9 @@
 - The five suites pass, and every case that launches shows the expected entries in `launches()`.
 - After each suite, no `sleep`, stub or holder process of a case is left running.
 - No case was removed.
+
+**Deviations from plan:**
+
+- Evidence downgrade, *"After each suite, no `sleep`, stub or holder process of a case is left running"*: a process listing after the suites was refused (`pgrep: Cannot get process list`, `sysmon request failed`). What was executed instead: every keep-awake case that takes a hold asserts its holders gone; the host-sleep cases assert the stub gone; the hung-stub cases assert the stub was released before its bound. For the push-refusal stubs, and for the stub's and driver's processes elsewhere, the claim rests on reading: each pass script `wait`s and its pipes close only when the stub exits.
+- `watcher-stall-reset-payloads.test.mjs`: the header's RED ONCE records were not rerun on driver launches. By reading, those saying a mutated case ends `completed` look out of date independently of this task: the relaunched stub writes no ledger, and `classify_run_exit` now makes a ledger-less exit after a stall restart `paused` / `unfinished`. Left unchanged, because restating them needs the mutations rerun.
+- **Assumption:** fixtures shared with cases that launch nothing (`job-sweep`, `status`, start refusals) take `driver: true` too — reversible, test-only.

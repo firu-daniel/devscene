@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_refuse_launch_without_d
 1. [x] **Task 1** — Give the watcher test fixture a stand-in run driver, and move the session environment suites to it _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Move the park, ledger and running-count suites to launches that take the driver _(layer: cli)_ _(points: 20)_
 3. [x] **Task 3** — Move the inbox-drop and completion suites to launches that take the driver _(layer: cli)_ _(points: 20)_
-4. [ ] **Task 4** — Move the keep-awake, placeholder, stall and push-refusal suites to launches that take the driver _(layer: cli)_ _(points: 20)_
+4. [x] **Task 4** — Move the keep-awake, placeholder, stall and push-refusal suites to launches that take the driver _(layer: cli)_ _(points: 20)_
 5. [ ] **Task 5** — Move the job, run-profile and analytics suites to launches that take the driver _(layer: cli)_ _(points: 20)_
 6. [ ] **Task 6** — Refuse a launch whose driver cannot start, and complete a finished task run without a session _(layer: cli)_ _(points: 20)_
 7. [ ] **Task 7** — Resume a refused local launch, and protect it until then _(layer: cli)_ _(points: 20)_
