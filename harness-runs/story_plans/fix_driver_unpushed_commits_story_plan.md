@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 10. [x] **Task 10** — Drive a task run through a held push, its park and its resume _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Drive a user-review round and a docs catalog run through a held push _(layer: devscene-flow-host)_ _(points: 15)_
 12. [x] **Task 12** — Describe the held push in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-13. [ ] **Task 13** — Copy the changed wrappers, library and watcher into `scripts/` _(layer: general)_ _(points: 5)_
+13. [x] **Task 13** — Copy the changed wrappers, library and watcher into `scripts/` _(layer: general)_ _(points: 5)_
 14. [ ] **Task 14** — Document what a run does with a workflow change, locally and in a job _(layer: general)_ _(points: 20)_
 
 ## Scope register

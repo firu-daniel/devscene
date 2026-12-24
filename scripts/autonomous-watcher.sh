@@ -60,7 +60,9 @@
 # Before it, after every session, that subshell's `record_run_analytics` runs
 # run-analytics.sh over the run's stream and commits the per-session record it
 # writes under `<state_dir>/run_analytics/<branch>/` on the run's branch by
-# plumbing, then, outside a job, pushes the branch when it committed —
+# plumbing, then, outside a job, pushes the branch when it committed — with
+# `--hold-workflows` when the run driver stopped cleanly, so commits that change
+# a workflow file are held and leave no refusal record —
 # best-effort: a failure, a push that did not land on origin included, is one
 # watcher-log line and changes no classification, exit code or notification.
 # That subshell also appends when it works to `<log>.work-intervals.jsonl`,
@@ -280,7 +282,9 @@
 #     row, observations row, clarification-digest row and run-complete row,
 #     the last owning RUN_COMPLETE_ENTRY) is pending, or the MAIN checkout
 #     configures an end-of-run check (`hr_end_of_run_checks_configured`), which
-#     a finished ledger cannot show as still owed, or the branch's
+#     a finished ledger cannot show as still owed, or the branch's unpushed
+#     commits change a workflow file (`hr_push_held`), so the resume reaches
+#     the driver's own check and not an engine session, or the branch's
 #     clarifications directory holds an answered top-level pair the driver
 #     raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -607,6 +611,10 @@
 # branch with no `running` run is left in place until that branch's next
 # launch, which files it as handled with one log line (spawn_engine), so a
 # refusal from a supervised or by-hand push never fails a later session.
+# After a clean driver stop this script's own analytics push holds a workflow
+# change instead (`--hold-workflows`) and writes no record; a credential is
+# still refused and recorded, and a push after a hand-off, a driver fault or an
+# engine session is a plain one.
 #
 # THE REGISTRY IS A CONTRACT, NOT AN IMPLEMENTATION DETAIL.
 # `<state_dir>/autonomous_logs/registry.json` is a single JSON object shaped
@@ -2080,7 +2088,8 @@ job_report() {
 #                       flow-progress ledger, with engine and round matching;
 #                       docs: the checklist), a docs run's driver answered
 #                       `stopped: unfinished`, or a driver stopped with the
-#                       end-of-run checks, or a docs run's closing steps, owed,
+#                       end-of-run checks, a docs run's closing steps, or the
+#                       push of commits that change a workflow file, owed,
 #                       written by classify_run_exit in
 #                       both modes. In job mode it never replaces a pending
 #                       `user`, `usage` or `budget` pause; see JOB MODE. Locally
@@ -3978,7 +3987,9 @@ engine_pipeline() {
 # 0 when this launch takes the driver's sequence (READY, under EVERY HEADLESS
 # RUN TAKES THE RUN DRIVER in the header), with the derived runtime root in
 # PLANNING_DRIVER_PLUGIN_ROOT; otherwise 1, with the reason in
-# PLANNING_DRIVER_OFF_REASON. <engine_kind> is `task`, `user_review` or `docs`;
+# PLANNING_DRIVER_OFF_REASON. Over a finished task ledger with nothing else
+# pending, unpushed commits that change a workflow file (`hr_push_held`) make
+# the driver ready. <engine_kind> is `task`, `user_review` or `docs`;
 # `docs` also needs `phases.docs` `true`, read from the MAIN checkout.
 planning_driver_ready() {
   local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" missing_status=0 f ledger phases
@@ -4048,7 +4059,8 @@ planning_driver_ready() {
   if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
     ! planning_driver_review_pending "$ledger" &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
-    ! hr_end_of_run_checks_configured "$MAIN_REPO"; then
+    ! hr_end_of_run_checks_configured "$MAIN_REPO" &&
+    ! hr_push_held "$MAIN_REPO" "$branch"; then
     PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
     return 1
   fi
@@ -4194,9 +4206,11 @@ driver_index_line() {
 # but `park` over a finished ledger as end-of-run checks still owed when one is
 # configured, for `task` and `user_review`, and as closing steps still owed for
 # `docs`, whatever is configured, since the checklist cannot show that they are
-# owed. A docs run's `unfinished` is an unfinished
-# run whatever its checklist reads, with or without a check configured, since
-# the tick may be in no commit; a run an engine session finished owes none.
+# owed; where neither is owed it reads commits whose push is held as still owed.
+# record_run_analytics pushes with `--hold-workflows` on any kind.
+# A docs run's `unfinished` is an unfinished run whatever its checklist reads,
+# with or without a check configured, since the tick may be in no commit; a run
+# an engine session finished owes none.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
@@ -4559,6 +4573,10 @@ record_work_event() {
 # clone the commit has already moved the main checkout's ref with the clone's, so push-branch.sh's
 # sync-in is a no-op, the push runs from the main checkout, and
 # classify_run_exit's sync after it finds the two equal.
+# When the run driver stopped cleanly (PLANNING_DRIVER_STOP_KIND, `park`
+# included) the push takes `--hold-workflows`: a workflow change is then held
+# with no refusal record, so classify_run_exit reads the park, pause or ledger
+# the driver left instead of failing the run. The held push is the same WARNING.
 # In a job (JOB_MODE=1) it pushes nothing: the workflow's `Push the branch` step
 # runs under always() after the job's last session and pushes every commit the
 # job made, this one included, so a push here would only repeat it.
@@ -4567,7 +4585,7 @@ record_work_event() {
 # (see the header above spawn_engine); it is the same value.
 record_run_analytics() {
   local branch="$1" worktree="$2" log_path="$3"
-  local state_rel file commit_rc subject a_rc=0 committed=0
+  local state_rel file commit_rc subject a_rc=0 committed=0 push_flag=""
 
   # The watchdog owns this run's teardown, as in classify_run_exit's first test.
   if [ "$(registry_get "$branch" stall_killing)" = "1" ]; then
@@ -4608,7 +4626,8 @@ record_run_analytics() {
     esac
   done
   if [ "$committed" = 1 ] && [ "$JOB_MODE" != "1" ]; then
-    hr_push_landed "$PUSH_BRANCH" "$worktree" "$branch" >>"$log_path" 2>&1 ||
+    [ -z "${PLANNING_DRIVER_STOP_KIND:-}" ] || push_flag=--hold-workflows
+    hr_push_landed "$PUSH_BRANCH" "$worktree" "$branch" "$push_flag" >>"$log_path" 2>&1 ||
       log "WARNING: push-branch.sh did not bring origin/$branch to '$branch' after the run-analytics commit — continuing (see $log_path)"
   fi
   return 0
@@ -4652,7 +4671,10 @@ record_run_analytics() {
 # `docs` run's finished checklist is `unfinished` after any such stop, with or
 # without a check configured: its closing steps, its section of the run summary
 # and the end-of-run checks, come after the last box, so the checklist cannot
-# show that they are owed. The finished ledger of a run an engine session
+# show that they are owed. Where neither makes it `unfinished`, the same stop
+# still does when the branch's unpushed commits change a workflow file
+# (`hr_push_held`): nothing unattended can push them, so the run is not
+# complete until a person has. The finished ledger of a run an engine session
 # finished stands and owes none: no driver stop is recorded for it.
 # After the driver's `stopped: unfinished` that record has another cause, and
 # its own text: the driver ticks a box before its commit, so the tick may be in
@@ -4892,6 +4914,10 @@ classify_run_exit() {
         elif hr_end_of_run_checks_configured "$MAIN_REPO"; then
           ledger_state=unfinished
           ledger_detail="the end-of-run checks are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
+        elif hr_push_held "$MAIN_REPO" "$branch"; then
+          # Matched by /devscene:branch-status: a rename is an edit to both.
+          ledger_state=unfinished
+          ledger_detail="commits that change a workflow file are not pushed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
         fi
         ;;
     esac
