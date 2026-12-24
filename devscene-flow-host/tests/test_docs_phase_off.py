@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `DocsPhaseOff` asks while the docs phase is off and has no
 unused answer, and acts once on each answer raised at its own flow's `switched_off`: the phase on is
 `phase_on`; the phase off marks the entry `[-]`, records `docs=false` and commits, so the completion
-check passes; a value that is neither asks again. A refused commit is a `Failed` and the next call
+check passes, but only for an answer to the docs-phase question: an answer to a failed call's park
+asks it; a value that is neither asks again. A refused commit is a `Failed` and the next call
 commits without a new answer. `used_answers` names exactly the pairs a call acted on, and none after
 an unreadable record or beside another node's pair. What the docs step left is put back before the
 entry is marked.
@@ -36,6 +37,8 @@ _Returned = tuple[int, str]
 _REFUSED: Final[_Returned] = (1, "error: refused\n")
 _LOCKED: Final[_Returned] = (4, "error: a ref lock is held\n")
 _NO_CHANGE: Final[_Returned] = (3, "error: nothing to commit\n")
+_ASKED_TITLE: Final = "The docs phase was found off at switched_off"
+_FAILED_TITLE: Final = "A call failed at switched_off (settle_docs_phase_off)"
 
 
 @dataclass(frozen=True)
@@ -149,11 +152,11 @@ class _Run:
     def docs(self, value: object) -> None:
         self._write_config(self.copy, value)
 
-    def answer(self, index: int, origin: str | None = None) -> None:
+    def answer(self, index: int, origin: str | None = None, *, title: str = _ASKED_TITLE) -> None:
         folder = self.copy / "state/clarifications/feat_x"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"question_{index}.md").write_text(
-            f"# Q\n\nRaised by: {origin or self.engine.origin}\n\n## Q1 — Go on?\n",
+            f"# {title}\n\nRaised by: {origin or self.engine.origin}\n\n## Q1 — Go on?\n",
             encoding="utf-8",
         )
         (folder / f"answer_{index}.md").write_text("done\n", encoding="utf-8")
@@ -255,6 +258,19 @@ def test_an_answer_raised_elsewhere_is_no_answer(tmp_path: Path, engine: _Engine
     assert run.text == engine.ledger()
 
 
+@_both
+def test_an_answer_to_a_failed_call_does_not_skip_the_entry(
+    tmp_path: Path, engine: _Engine
+) -> None:
+    run = _Run(tmp_path, engine)
+    run.answer(1, title=_FAILED_TITLE)
+    assert run.settle() == run.asks("true", "false")
+    assert run.used() == (1,)
+    assert run.text == engine.ledger()
+    assert run.wrapper_calls == []
+    assert run.put_back_over == []
+
+
 # --- the phase on again -------------------------------------------------------------------------
 
 
@@ -275,6 +291,17 @@ def test_the_phase_on_uses_the_answer_once_a_drive(tmp_path: Path, engine: _Engi
     assert run.settle() == Completed("phase_on")
     assert run.used() == (3, 12, 13)
     assert run.wrapper_calls == []
+
+
+@_both
+def test_an_answer_to_a_failed_call_goes_on_with_the_phase_on(
+    tmp_path: Path, engine: _Engine
+) -> None:
+    run = _Run(tmp_path, engine, docs=True)
+    run.answer(1, title=_FAILED_TITLE)
+    assert run.settle() == Completed("phase_on")
+    assert run.used() == (1,)
+    assert run.text == engine.ledger()
 
 
 def test_a_used_answer_does_not_skip_the_entry_later_in_the_drive(tmp_path: Path) -> None:
@@ -305,6 +332,19 @@ def test_the_phase_off_skips_the_entry_and_the_run_can_complete(
     assert check_completion(run.copy, "state", "feat_x", engine=engine.name) == CompletionCheck(
         unresolved=(), disagreements=()
     )
+
+
+@_both
+def test_the_docs_phase_answer_skips_the_entry_beside_a_failed_calls_answer(
+    tmp_path: Path, engine: _Engine
+) -> None:
+    run = _Run(tmp_path, engine, [_landed(engine)])
+    run.answer(1, title=_FAILED_TITLE)
+    run.answer(2)
+    assert run.settle() == Completed("skipped")
+    assert run.used() == (1, 2)
+    assert run.text == engine.ledger("-", "docs=false")
+    assert run.wrapper_calls == [run.flip_call]
 
 
 @_both

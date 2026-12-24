@@ -5,17 +5,19 @@ The rule:
 - An answer is an answered pair on disk raised by exactly `<flow> <SWITCHED_OFF_NODE>` +
   `RAISED_BY_SUFFIX`, read at each call; `raised_at_switched_off` is the one test of that origin. It
   is unused until its index is in `used_answers`, so one answer settles the phase once per drive: an
-  agent that reports the phase off again asks again.
+  agent that reports the phase off again asks again. It answers the docs-phase question only when
+  its question's first line is `# ` + `PHASE_OFF_TITLE`; a pair answering another park of the node,
+  a failed call's or a wrong commit's, never skips the entry.
 - `settle` does the first of these that holds:
   1. The ledger has `entry` skipped: commit it, `SKIPPED_OUTCOME`.
   2. The run copy's configuration cannot be read: `commit_failure`'s result.
-  3. `phases.docs` is `True` or `False` and there is an unused answer. `True` is
-     `PHASE_ON_OUTCOME`. `False` marks the entry by `host/ledger_skips.py` → `skip_docs_phase` and
-     commits it, `SKIPPED_OUTCOME`.
+  3. `phases.docs` is `True` and there is an unused answer of the node: `PHASE_ON_OUTCOME`. Or it is
+     `False` and there is an unused answer to the docs-phase question: mark the entry by
+     `host/ledger_skips.py` → `skip_docs_phase` and commit it, `SKIPPED_OUTCOME`.
   4. Otherwise `PHASE_OFF_OUTCOME`, its detail `PHASE_OFF_DETAIL`.
 - `used_answers` takes every such pair on disk in 1, in 3 once the phase is on or the entry is
-  marked, whether or not the commit then lands, and in 4 when `phases.docs` is neither `true` nor
-  `false`. An error before the mark is written takes none.
+  marked, whether or not the commit then lands, and in 4 when `phases.docs` is `false` or neither
+  `true` nor `false`. An error before the mark is written takes none.
 - `put_back` runs before the entry is marked and before a commit made again.
 - The commit is one pushed `ledger-flip`, mapped as `host/entry_ticks.py` → `tick_entry` maps its
   own: a refusal is `commit_failure`'s result, a commit not as asked `LANDED_WRONG_OUTCOME`, a push
@@ -39,6 +41,7 @@ from devscene_flow_host.host.commit_points import (
     commit_wrapper_path,
     landed_wrong_reason,
 )
+from devscene_flow_host.host.docs_phase_off_park import PHASE_OFF_TITLE
 from devscene_flow_host.host.entry_ticks import log_landed, report_push
 from devscene_flow_host.host.ledger_skips import skip_docs_phase
 from devscene_flow_host.host.observations import Observations
@@ -48,7 +51,11 @@ from devscene_flow_host.host.planning_functions import (
     commit_outcome,
 )
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
-from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
+from devscene_flow_host.records.clarifications import (
+    AnsweredPair,
+    read_answered_pairs,
+    read_pair_text,
+)
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -109,7 +116,7 @@ class DocsPhaseOff:
             return commit_failure(error)
 
     async def _settle(self) -> Completed:
-        answers = await asyncio.to_thread(self._answers)
+        answers, decided = await asyncio.to_thread(self._answers)
         if await asyncio.to_thread(self._entry_skipped):
             self._used |= answers
             await self._put_back()
@@ -120,11 +127,15 @@ class DocsPhaseOff:
             asked = await self._ask(live)
             self._used |= answers
             return asked
-        if answers <= self._used:
-            return await self._ask(live)
         if live:
+            if answers <= self._used:
+                return await self._ask(live)
             self._used |= answers
             return Completed(PHASE_ON_OUTCOME)
+        if decided <= self._used:
+            asked = await self._ask(live)
+            self._used |= answers
+            return asked
         await self._put_back()
         await asyncio.to_thread(
             skip_docs_phase, self._repo_root, self._state_dir, self._branch, self._entry
@@ -132,9 +143,19 @@ class DocsPhaseOff:
         self._used |= answers
         return await self._commit()
 
-    def _answers(self) -> set[int]:
-        pairs = read_answered_pairs(self._repo_root, self._state_dir, self._branch)
-        return {pair.index for pair in pairs if raised_at_switched_off(pair, self._flow)}
+    def _answers(self) -> tuple[set[int], set[int]]:
+        """Every answered pair of the node, and those that answer the docs-phase question."""
+        title = f"# {PHASE_OFF_TITLE.format(node=SWITCHED_OFF_NODE)}"
+        answers: set[int] = set()
+        decided: set[int] = set()
+        for pair in read_answered_pairs(self._repo_root, self._state_dir, self._branch):
+            if not raised_at_switched_off(pair, self._flow):
+                continue
+            answers.add(pair.index)
+            first = read_pair_text(self._repo_root, pair.question).split("\n", 1)[0]
+            if first.removesuffix("\r") == title:
+                decided.add(pair.index)
+        return answers, decided
 
     def _entry_skipped(self) -> bool:
         entries = read_ledger_entries(self._repo_root, self._state_dir, self._branch)

@@ -27,7 +27,7 @@ Layers the diff touched that have no finding:
 
 1. [x] **Finding 3** — Correct the `run_gates.py` docstring on who reads `G`'s mark _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Say in the watcher guide what the run summary reports for an unreadable target list _(layer: general)_
-3. [ ] **Finding 1** — Skip the docs entry only on an answer to the docs-phase question _(layer: devscene-flow-host)_
+3. [x] **Finding 1** — Skip the docs entry only on an answer to the docs-phase question _(layer: devscene-flow-host)_
 
 ---
 
