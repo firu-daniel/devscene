@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headle
 11. [x] **Task 11** — Describe the driver as standard in the state directory templates _(layer: cli)_ _(points: 15)_
 12. [x] **Task 12** — Describe the driver as standard in the plugin's flow document _(layer: plugin)_ _(points: 10)_
 13. [x] **Task 13** — Drop the pilot wording from the flow host's README _(layer: devscene-flow-host)_ _(points: 5)_
-14. [ ] **Task 14** — Describe the driver as standard in the watcher document _(layer: general)_ _(points: 20)_
+14. [x] **Task 14** — Describe the driver as standard in the watcher document _(layer: general)_ _(points: 20)_
 15. [ ] **Task 15** — Remove the setting from the configuration reference _(layer: general)_ _(points: 10)_
 16. [ ] **Task 16** — Update the command reference for doctor and config _(layer: general)_ _(points: 8)_
 17. [ ] **Task 17** — Describe the driver as standard for GitHub jobs _(layer: general)_ _(points: 8)_
