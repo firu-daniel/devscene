@@ -111,8 +111,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` or `CHECK_REVIEW_FILE` owes a
   `MISSING_OUTCOME` edge, and one whose `function` is that module's `CHECK_TREE` owes a
   `MODIFIED_OUTCOME` edge, and one whose `function` is `host/docs_survey_step.py` →
-  `SETTLE_DOCS_PHASE_OFF` owes a `PHASE_OFF_OUTCOME` edge, and one whose
-  `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
+  `SETTLE_DOCS_PHASE_OFF` owes a `PHASE_OFF_OUTCOME` edge and a `LANDED_WRONG_OUTCOME` edge, and
+  one whose `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
   `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
@@ -128,7 +128,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/catalog_run.py` → `COMMIT_CATALOG_ENTRY`, because a refused commit leaves the entry open,
   nor that module's `COMMIT_CATALOG_SUMMARY`, because a refused commit is `not_committed`, which
   ends the walk;
-  the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
+  each owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
   to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead, one to `host/fix_plan_graph.py` →
@@ -500,36 +500,36 @@ _ITEM_FOLDER: Final = "item_<K>/"
 _ROWS_HEADING: Final = "## Substitution table"
 _FIX_ROW_START: Final = "| `UR-A` |"
 _PLUGIN_DIRECTORY: Final = "plugin"
-_OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
+_OWED_PARK: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
-        COMMIT_PLAN_ROUND: LANDED_WRONG_OUTCOME,
-        FLIP_LEDGER: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_PLAN: LANDED_WRONG_OUTCOME,
-        COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
-        PUSH_BRANCH: PUSH_HELD_OUTCOME,
-        CHECK_TASK_PROMPT: MISSING_OUTCOME,
-        CHECK_REVIEW_FILE: MISSING_OUTCOME,
-        CHECK_TREE: MODIFIED_OUTCOME,
-        COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
-        COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
-        FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
-        COMMIT_REVIEW: LANDED_WRONG_OUTCOME,
-        COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
-        FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
-        COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
-        TICK_DOCS_SURVEY: LANDED_WRONG_OUTCOME,
-        SETTLE_DOCS_PHASE_OFF: PHASE_OFF_OUTCOME,
-        TICK_STATISTICS: LANDED_WRONG_OUTCOME,
-        TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
-        TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,
-        TICK_RUN_COMPLETE: LANDED_WRONG_OUTCOME,
-        COMMIT_LESSONS: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN_DRAFT: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN_ROUND: LANDED_WRONG_OUTCOME,
-        COMMIT_FIX_PLAN: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
-        COMMIT_UI_TEST_QUESTIONS: LANDED_WRONG_OUTCOME,
-        TICK_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
+        COMMIT_PLAN_ROUND: (LANDED_WRONG_OUTCOME,),
+        FLIP_LEDGER: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_PLAN: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TASK_PLAN: (LANDED_WRONG_OUTCOME,),
+        PUSH_BRANCH: (PUSH_HELD_OUTCOME,),
+        CHECK_TASK_PROMPT: (MISSING_OUTCOME,),
+        CHECK_REVIEW_FILE: (MISSING_OUTCOME,),
+        CHECK_TREE: (MODIFIED_OUTCOME,),
+        COMMIT_LEDGER: (LANDED_WRONG_OUTCOME,),
+        COMMIT_ENTRY: (LANDED_WRONG_OUTCOME,),
+        FLIP_ROW_ENTRY: (LANDED_WRONG_OUTCOME,),
+        COMMIT_REVIEW: (LANDED_WRONG_OUTCOME,),
+        COMMIT_QUESTIONS: (LANDED_WRONG_OUTCOME,),
+        FLIP_META_ENTRY: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TEST_FIX_PLAN: (LANDED_WRONG_OUTCOME,),
+        TICK_DOCS_SURVEY: (LANDED_WRONG_OUTCOME,),
+        SETTLE_DOCS_PHASE_OFF: (PHASE_OFF_OUTCOME, LANDED_WRONG_OUTCOME),
+        TICK_STATISTICS: (LANDED_WRONG_OUTCOME,),
+        TICK_OBSERVATIONS: (LANDED_WRONG_OUTCOME,),
+        TICK_CLARIFICATION_DIGEST: (LANDED_WRONG_OUTCOME,),
+        TICK_RUN_COMPLETE: (LANDED_WRONG_OUTCOME,),
+        COMMIT_LESSONS: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN_DRAFT: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN_ROUND: (LANDED_WRONG_OUTCOME,),
+        COMMIT_FIX_PLAN: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_UPDATE: (LANDED_WRONG_OUTCOME,),
+        COMMIT_UI_TEST_QUESTIONS: (LANDED_WRONG_OUTCOME,),
+        TICK_UI_TEST_UPDATE: (LANDED_WRONG_OUTCOME,),
     }
 )
 # The bindings whose park resumes at a fixed node rather than at the parked one.
@@ -1270,21 +1270,21 @@ def _function_park_violations(
     for node_id, node in graph.nodes.items():
         if not isinstance(node, FunctionNode):
             continue
-        owed = _OWED_PARK.get(node.function)
-        if owed is not None and owed not in node.outcomes:
-            found.append(
-                Violation(
-                    f"nodes.{node_id}.outcomes",
-                    f"function-park-resumes: function node '{node_id}' declares no '{owed}'"
-                    " outcome",
-                )
+        owed = _OWED_PARK.get(node.function, ())
+        found.extend(
+            Violation(
+                f"nodes.{node_id}.outcomes",
+                f"function-park-resumes: function node '{node_id}' declares no '{outcome}' outcome",
             )
+            for outcome in owed
+            if outcome not in node.outcomes
+        )
         for outcome, edge in node.outcomes.items():
             if outcome == FAILURE_OUTCOME:
                 continue
             at = f"nodes.{node_id}.outcomes.{outcome}"
             if not isinstance(edge, BindingEdge):
-                if outcome == owed:
+                if outcome in owed:
                     found.append(
                         Violation(
                             at,
@@ -1294,7 +1294,7 @@ def _function_park_violations(
                     )
                 continue
             if not isinstance(graph.vocabulary.bindings.get(edge.binding), InterruptBinding):
-                if outcome == owed:
+                if outcome in owed:
                     found.append(
                         Violation(
                             at,

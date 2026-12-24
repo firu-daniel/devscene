@@ -7,7 +7,7 @@ Branch `feat_driver_no_session_handoff`, reviewed 2026-12-24 against `origin/dev
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Give the `switched_off` origin test one owner _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Hold `switched_off`'s `landed_wrong` park in check 14 _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Hold `switched_off`'s `landed_wrong` park in check 14 _(layer: devscene-flow-host)_
 
 ## Should Fix
 
