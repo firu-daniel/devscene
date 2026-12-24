@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_refuse_launch_without_d
 6. [x] **Task 6** — Refuse a launch whose driver cannot start, and complete a finished task run without a session _(layer: cli)_ _(points: 20)_
 7. [x] **Task 7** — Resume a refused local launch, and protect it until then _(layer: cli)_ _(points: 20)_
 8. [x] **Task 8** — Correct doctor's missing-environment message and the shipped READMEs _(layer: cli)_ _(points: 10)_
-9. [ ] **Task 9** — Let the resume, status and user-review commands know a refused launch _(layer: plugin)_ _(points: 15)_
+9. [x] **Task 9** — Let the resume, status and user-review commands know a refused launch _(layer: plugin)_ _(points: 15)_
 10. [ ] **Task 10** — Correct the flow host README _(layer: devscene-flow-host)_ _(points: 5)_
 11. [ ] **Task 11** — Document the refused launch and its recovery _(layer: general)_ _(points: 20)_
 
