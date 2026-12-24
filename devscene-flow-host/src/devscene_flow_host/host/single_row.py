@@ -42,7 +42,7 @@ The rule:
   `False`. A `RecordError` reading `HEAD`'s ledger propagates.
 
 Deliberately not covered:
-- Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
+- Whether the row runs, and how the drive ends: the engine's, `host/engine_run.py`.
 - The Run gates and setup rows, whose entry rules differ: `host/run_gates_run.py` and
   `host/setup_run.py`.
 """
@@ -137,12 +137,8 @@ class RowRequest:
 
 @dataclass(frozen=True)
 class RowOutcome:
-    """`next_entry` is the ledger entry a `handed_off` row leaves open for the engine session;
-    `run_single_row` never sets it."""
-
     kind: StopKind
     consumed: tuple[int, ...] = ()
-    next_entry: str | None = None
 
 
 class RefusingExecutor:

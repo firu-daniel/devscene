@@ -33,3 +33,10 @@
 - The suites named above pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - One case drives the command's `main` over such a ledger and asserts exit `2`, empty stdout, and the entry's id in both stderr and the run log.
 - `git grep -nE 'hand-off: next [A-Z]|next: [A-Z]|"handed_off", "[A-Z]|next_entry="[A-Z]' -- devscene-flow-host/tests` shows no drive that ends at an entry. The only hits allowed are the planted outcomes of `test_run_driver_command.py`'s `answer` cases, which Task 14 replaces, and a docstring saying such an answer is never given.
+
+**Deviations from plan:**
+
+- `tests/test_run_driver_command.py` is edited too: it holds the command-level case the Verification asks for, over an added entry `Z9`, since the full table owns every real entry the setup row does not skip.
+- `test_statistics_drive.py`: the case with `Dd` open keeps its two drives. The first now expects the fault rather than `done`, so the suite still shows that no statistics are written while `Dd` is open.
+- `test_engine_run.py`: the setup row skips an open `E` or `R4`, so the cases that ended there now go on to the next row. The case with `E` open before `Dd` is removed, as the one with `E` open before `G` covers the same skip.
+- `test_engine_run.py`: `test_accepting_new_graphs_commits_no_tick_a_killed_drive_left` already failed before this task, on Task 7's skip. It now expects the skipped `R4` in the committed ledger.

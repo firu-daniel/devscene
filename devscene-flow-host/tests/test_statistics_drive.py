@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: after the gates pass, one drive of `host/engine_run.py` →
-`run_engine` writes the branch statistics, commits them with `Ds` ticked and hands off at the first
-entry it does not own, and no writer or commit failure keeps it from that hand-off. With the docs
-phase open the drive hands off at `Dd` and writes nothing. A writer that returns `not_written`,
+`run_engine` writes the branch statistics, commits them with `Ds` ticked and hands off `done`,
+and no writer or commit failure keeps it from that hand-off. With `Dd` open, which no row of this
+table owns, the drive fails and writes no statistics. A writer that returns `not_written`,
 fails its schema on every attempt, or writes no file, and a refused statistics commit, each leave
 their cause in the log and `Ds` ticked in a commit of its own, with no question asked. A drive that
 died after the statistics commit, or halted between the writer and the commit, resumes with no
@@ -22,8 +22,8 @@ plan's rules, never taken from the output of the code under test.
 Deliberately not covered:
 - A real launcher round: the launcher is the fake; a real round is recorded by hand from a run.
 - A real model session: what the writer puts in the file is its own contract's.
-- The engine session's own ticks, `Dd`, `Do`, `Dc` and `D`: they are instruction prose, so the
-  `Dd` tick is planted here as a commit.
+- The rows that tick `Dd`, `Do`, `Dc` and `D`: this table does not hold them, so each is planted
+  resolved, or for `Dd` ticked by a planted commit.
 """
 
 import asyncio
@@ -83,10 +83,10 @@ _GATES_RESOLVED: Final = "[run-drive] phase task_run_gates: resolved"
 _HEARTBEAT: Final = "[stats-drive] [D · statistics · iter 0] → statistics-plan-writer"
 _COMMITTED: Final = f"[stats-drive] D: branch statistics committed: {_SHA} {_STATISTICS_SUBJECT}"
 _TICKED: Final = f"[stats-drive] D: ledger entry Ds ticked: {_SHA} {_DS_SUBJECT}"
-_HANDS_OFF_DO: Final = [
+_HANDS_OFF_DONE: Final = [
     _GATES_RESOLVED,
     "[run-drive] phase task_branch_statistics: resolved",
-    "[run-drive] hand-off: next Do",
+    "[run-drive] hand-off: next done",
 ]
 _SCHEMA_LINE: Final = (
     "[stats-drive] D: the statistics writer failed: the return fails its schema: (root): "
@@ -157,9 +157,9 @@ def _ledger(*, g: str, dd: str, ds: str) -> str:
         f"- [{g}] G.      Run gates passed\n"
         f"- [{dd}] Dd.     Docs phase resolved\n"
         f"- [{ds}] Ds.     Branch statistics resolved\n"
-        "- [ ] Do.     Improvement observations resolved\n"
-        "- [ ] Dc.     Clarification digest resolved\n"
-        "- [ ] D.      Run complete\n"
+        "- [x] Do.     Improvement observations resolved\n"
+        "- [x] Dc.     Clarification digest resolved\n"
+        "- [x] D.      Run complete\n"
     )
 
 
@@ -292,12 +292,12 @@ class _Narrator:
 # --- the promised drives ------------------------------------------------------------------------
 
 
-def test_with_docs_off_one_drive_passes_the_gates_commits_the_statistics_and_hands_off_do(
+def test_with_docs_off_one_drive_passes_the_gates_commits_the_statistics_and_hands_off(
     tmp_path: Path,
 ) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY])
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.launches() == 1
     assert run.calls() == ["commit --artifact ledger-flip --entry G", "push", _STATISTICS_CALL]
@@ -311,31 +311,32 @@ def test_with_docs_off_one_drive_passes_the_gates_commits_the_statistics_and_han
         _GATES_RESOLVED,
         _HEARTBEAT,
         _COMMITTED,
-        *_HANDS_OFF_DO,
+        *_HANDS_OFF_DONE,
     ]
 
 
-def test_with_docs_on_the_drive_hands_off_dd_and_writes_the_statistics_once_it_is_ticked(
+def test_with_dd_open_the_drive_fails_and_the_next_writes_the_statistics_once_it_is_ticked(
     tmp_path: Path,
 ) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY], docs=True, dd=" ")
-    outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Dd")
+    with pytest.raises(ValueError) as caught:
+        run.drive()
+    assert str(caught.value) == "ledger entry 'Dd' is open, and no row of the 'task' engine runs it"
     assert run.sessions() == []
     assert not (run.worktree / _FILE).exists()
     assert run.subjects() == [_G_SUBJECT, _PLANTED]
-    assert run.lines == [*_GATES_LINES, _GATES_RESOLVED, "[run-drive] hand-off: next Dd"]
+    assert run.lines == [*_GATES_LINES, _GATES_RESOLVED]
 
     ticked = _write(run.worktree / _LEDGER_REL, _ledger(g="x", dd="x", ds=" "))
     commit(run.worktree, [ticked], "tick Dd")
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.launches() == 1
     assert run.subjects() == [_STATISTICS_SUBJECT, "tick Dd", _G_SUBJECT, _PLANTED]
     assert run.committed_files("HEAD") == [_FILE, _LEDGER_REL]
     assert run.committed_ledger() == _ledger(g="x", dd="x", ds="x")
-    assert run.lines == [_GATES_RESOLVED, _HEARTBEAT, _COMMITTED, *_HANDS_OFF_DO]
+    assert run.lines == [_GATES_RESOLVED, _HEARTBEAT, _COMMITTED, *_HANDS_OFF_DONE]
 
 
 # --- the failing writer -------------------------------------------------------------------------
@@ -399,14 +400,14 @@ def test_a_failure_is_logged_and_ds_is_ticked_alone(
     if refused:
         run.refuse_statistics()
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"] * sessions
     assert run.lines == [
         *_GATES_LINES,
         _GATES_RESOLVED,
         *step_lines,
         _TICKED,
-        *_HANDS_OFF_DO,
+        *_HANDS_OFF_DONE,
     ]
     assert run.calls()[2:] == step_calls
     assert run.subjects() == [_DS_SUBJECT, _G_SUBJECT, _PLANTED]
@@ -419,7 +420,7 @@ def test_a_failure_is_logged_and_ds_is_ticked_alone(
 # --- the resumes --------------------------------------------------------------------------------
 
 
-def test_a_drive_that_died_after_the_statistics_commit_resumes_to_do_without_repeating_it(
+def test_a_drive_that_died_after_the_statistics_commit_resumes_to_done_without_repeating_it(
     tmp_path: Path,
 ) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY, _WRITTEN_ENTRY])
@@ -430,7 +431,7 @@ def test_a_drive_that_died_after_the_statistics_commit_resumes_to_do_without_rep
     assert run.subjects() == landed
 
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.subjects() == landed
     assert run.committed_ledger() == _ledger(g="x", dd="-", ds="x")
@@ -439,19 +440,19 @@ def test_a_drive_that_died_after_the_statistics_commit_resumes_to_do_without_rep
     assert run.lines == [
         _GATES_RESOLVED,
         "[stats-drive] D: branch statistics committed: not reported",
-        *_HANDS_OFF_DO,
+        *_HANDS_OFF_DONE,
     ]
 
 
-def test_ds_ticked_with_no_saved_walk_runs_no_row_and_hands_off_do(tmp_path: Path) -> None:
+def test_ds_ticked_with_no_saved_walk_runs_no_row_and_hands_off_done(tmp_path: Path) -> None:
     run = _Run(tmp_path, [_WRITTEN_ENTRY], g="x", ds="x")
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == []
     assert run.launches() == 0
     assert run.calls() == []
     assert run.subjects() == [_PLANTED]
-    assert run.lines == _HANDS_OFF_DO
+    assert run.lines == _HANDS_OFF_DONE
 
 
 def test_a_drive_stopped_after_the_writer_returned_commits_on_the_next_drive(
@@ -467,9 +468,9 @@ def test_a_drive_stopped_after_the_writer_returned_commits_on_the_next_drive(
 
     (run.worktree / _STATE / "STOP").unlink()
     outcome = run.drive()
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Do")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.subjects() == [_STATISTICS_SUBJECT, _G_SUBJECT, _PLANTED]
     assert run.committed_files("HEAD") == [_FILE, _LEDGER_REL]
     assert run.committed_ledger() == _ledger(g="x", dd="-", ds="x")
-    assert run.lines == [_GATES_RESOLVED, _COMMITTED, *_HANDS_OFF_DO]
+    assert run.lines == [_GATES_RESOLVED, _COMMITTED, *_HANDS_OFF_DONE]

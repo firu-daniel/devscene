@@ -3,7 +3,8 @@ index's command-line contract — `0` with exactly `consumed:` and its indices t
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
 drive consumed answered pairs and, on `park` only, a `held:` line after it with the indices the
 drive holds for a unit that has not committed, `2` with one `run-driver: <cause>` stderr line and
-empty stdout, a `graph_stop` answer included — refuses each malformed command line, an unknown
+empty stdout, a `graph_stop` answer and an open ledger entry no row runs included — refuses
+each malformed command line, an unknown
 `--engine` among them, with a cause naming the flag, reads the optional `--remote-skipped` as `()`
 when absent or `none` and as its known ids otherwise, an unknown id a usage fault, commits the
 first drive's
@@ -626,6 +627,19 @@ def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
     assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
     assert drive_record(_records(root)) == [_OBSERVATIONS_CALL]
     assert (root / _OBSERVATIONS).is_file()
+
+
+def test_an_open_entry_no_row_runs_is_a_fault_naming_it(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x")
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [ ] Z9. An entry no row owns\n")
+    log = tmp_path / "run.log"
+    cause = "ledger entry 'Z9' is open, and no row of the 'task' engine runs it"
+    assert _main(_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert lines[-1] == "[run-drive] " + cause
+    assert not any("hand-off" in line for line in lines)
 
 
 def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:

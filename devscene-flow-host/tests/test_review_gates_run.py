@@ -348,7 +348,7 @@ def test_an_earlier_rounds_open_park_and_a_task_runs_do_not_hold_this_round(
     row.question(1, _raiser("write"), _round_line(1))
     row.question(2, "task_run_gates write (script-driven planning)")
 
-    assert row.run() == RowOutcome("handed_off", (), None)
+    assert row.run() == RowOutcome("handed_off", ())
     assert row.launches() == _launched(row, "review_2_round_1")
     assert row.ledger() == _TICKED
     assert row.lines[0] == "G: round 1 runs its gates"
@@ -358,7 +358,7 @@ def test_an_unanswered_function_park_stays_parked_and_an_answered_one_continues_
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path, [fake_launcher.refuse("not a run copy"), fake_launcher.pending("pass")])
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.questions() == ["question_1.md"]
 
     assert row.run() == RowOutcome("park")
@@ -366,7 +366,7 @@ def test_an_unanswered_function_park_stays_parked_and_an_answered_one_continues_
     assert row.launches() == _launched(row, "review_1_round_1")
 
     row.answer(1)
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert "G: round 1 runs its gates" not in row.lines
     assert row.launches() == _launched(row, "review_1_round_1", "review_1_round_1")
     assert row.ledger() == _TICKED
@@ -378,14 +378,14 @@ def test_a_suite_refusal_parks_at_gates_and_the_answered_park_starts_the_round_a
     row = _Row(tmp_path, [fake_launcher.in_session()] * 2)
     steps = [fake_launcher.refuse("no config"), fake_launcher.pending("pass")]
     suite = fake_launcher.plant_suite(row.root, _STATE, _BRANCH, steps)
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     question = (row.root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert f"Raised by: {_raiser('gates')}\n" in question
     assert "\nrun-test-suite.sh: no config\n" in question
     assert row.ledger() == _LEDGER
 
     row.answer(1)
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert row.launches() == _launched(row, "review_1_round_1", "review_1_round_1")
     assert suite.read_text(encoding="utf-8").splitlines() == ["review_1_round_1"] * 2
     assert row.ledger() == _TICKED
@@ -400,7 +400,7 @@ def test_an_archived_answer_to_a_function_park_continues_at_its_node(tmp_path: P
     for name in ("question_1.md", "answer_1.md"):
         (row.root / _CLARIFICATIONS / name).rename(archive / name)
 
-    assert row.run() == RowOutcome("handed_off", (), None)
+    assert row.run() == RowOutcome("handed_off", ())
     assert row.launches() == _launched(row, "review_1_round_1", "review_1_round_1")
 
 
@@ -414,7 +414,7 @@ def test_a_saved_call_at_flip_continues_there(tmp_path: Path) -> None:
     assert isinstance(saved, Call)
     assert saved.node == "flip"
 
-    assert row.run() == RowOutcome("handed_off", (), None)
+    assert row.run() == RowOutcome("handed_off", ())
     assert row.launches() == []
     assert row.lines == [f"G: ledger entry RG ticked: {_SHA} chore: Flow progress RG for feat_x"]
     assert row.ledger() == _TICKED
@@ -423,7 +423,7 @@ def test_a_saved_call_at_flip_continues_there(tmp_path: Path) -> None:
 def test_a_drive_that_has_worked_halts_on_budget_before_resolve(tmp_path: Path) -> None:
     row = _Row(tmp_path, [fake_launcher.pending("pass")])
 
-    assert row.run(worked=True, deadline="1") == RowOutcome("budget", (), None)
+    assert row.run(worked=True, deadline="1") == RowOutcome("budget", ())
     assert row.launches() == []
     assert row.lines == ["PAUSED: feat_x — G"]
     progress = (row.root / "state/PAUSE_PROGRESS.md").read_text(encoding="utf-8")
@@ -446,7 +446,7 @@ def test_the_answer_arms_writer_prompt_carries_this_rounds_pair_alone(tmp_path: 
     _plant_answer_tree(row, 1, _INDEX_1, 2)
     row.agent(_WRITER, _QUESTIONS)
 
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.launches() == []
     prompt = row.prompt(_WRITER)
     assert (
@@ -466,7 +466,7 @@ def test_a_round_cap_answer_is_consumed_and_engine_and_task_run_pairs_are_not(
     for n in (1, 2, 3):
         row.answer(n)
 
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert row.ledger() == _TICKED
 
 
@@ -483,7 +483,7 @@ def test_the_answer_mode_pair_is_consumed_once_the_plans_commit_lands(tmp_path: 
     }
     row.agent(_WRITER, returned, {_INDEX_1: answered})
 
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert git(row.root, "show", f"HEAD:{_INDEX_1}") == answered
     assert row.launches() == _launched(row, "review_1_round_2")
     assert row.ledger() == _TICKED
@@ -494,7 +494,7 @@ def test_the_answer_mode_pair_is_kept_when_the_plan_does_not_land(tmp_path: Path
     _plant_answer_tree(row, 1, _INDEX_1, 1)
     row.agent(_WRITER, _QUESTIONS)
 
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.launches() == []
     assert row.questions() == ["question_1.md", "question_2.md"]
 
@@ -533,7 +533,7 @@ def test_the_fix_arm_makes_reviews_and_commits_the_fix_then_runs_the_next_round(
     row.fixer()
     row.reviewer(_ITEM_1, 0)
 
-    assert row.run() == RowOutcome("handed_off", (), None)
+    assert row.run() == RowOutcome("handed_off", ())
     assert _FIX_LINE in row.lines
     assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
     assert _head_files(row) == [_WORK, _INDEX_1, f"{_ITEM_1}review_0.md"]
@@ -555,7 +555,7 @@ def test_a_fixs_implementer_prompt_carries_this_rounds_answer_and_not_an_earlier
     row.fixer()
     row.reviewer(_ITEM_2, 0)
 
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     prompt = row.prompt(_IMPLEMENTER)
     assert f"{_CLARIFICATIONS}/question_1.md" in prompt
     assert "question_2.md" not in prompt
@@ -574,7 +574,7 @@ def test_a_task_run_pair_is_never_read_or_consumed(tmp_path: Path) -> None:
     row.fixer()
     row.reviewer(_ITEM_1, 0)
 
-    assert row.run() == RowOutcome("handed_off", (), None)
+    assert row.run() == RowOutcome("handed_off", ())
     assert "question_1.md" not in row.prompt(_IMPLEMENTER)
     assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
 
@@ -585,14 +585,14 @@ def test_an_answered_fix_park_is_kept_until_that_fixs_commit_lands(tmp_path: Pat
     row.plant_fix_round(_INDEX_1)
     row.fixer({"outcome": "blocker", "blocker": "the suite needs a fixture"})
 
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.questions() == ["question_1.md", "question_2.md"]
     assert git(row.root, "log", "-1", "--format=%s") == "plant the fix round\n"
 
     row.answer(2)
     row.fixer()
     row.reviewer(_ITEM_1, 0)
-    assert row.run() == RowOutcome("handed_off", (1, 2), None)
+    assert row.run() == RowOutcome("handed_off", (1, 2))
     assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
 
 
@@ -606,13 +606,13 @@ def test_an_answered_review_limit_park_restores_and_starts_again_from_resolve(
     row.fixer()
     row.reviewer(_ITEM_1, 5)
 
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.questions() == ["question_1.md"]
     assert not row.dispatched(_IMPLEMENTER)
     assert row.restores() == []
 
     row.answer(1)
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert row.restores() == [str(row.root)]
     assert _FIX_LINE in row.lines
     assert row.dispatched(_IMPLEMENTER)
@@ -626,13 +626,13 @@ def test_an_answered_commit_park_continues_at_commit(tmp_path: Path) -> None:
     row.reviewer(_ITEM_1, 0)
     _write(row.main / fake_launcher.SCRIPTS_DIR / "refuse_once", "")
 
-    assert row.run() == RowOutcome("park", (), None)
+    assert row.run() == RowOutcome("park", ())
     assert row.questions() == ["question_1.md"]
     assert git(row.root, "log", "-1", "--format=%s") == "plant the fix round\n"
 
     row.answer(1)
     row.forget_dispatches()
-    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.run() == RowOutcome("handed_off", (1,))
     assert _FIX_LINE not in row.lines
     assert not row.dispatched(_IMPLEMENTER)
     assert not row.dispatched(_REVIEWER)

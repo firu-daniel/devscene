@@ -257,7 +257,6 @@ class RunGatesRequest:
 class RunGatesOutcome:
     kind: StopKind
     consumed: tuple[int, ...] = ()
-    next_entry: str | None = None
 
 
 def _executor(

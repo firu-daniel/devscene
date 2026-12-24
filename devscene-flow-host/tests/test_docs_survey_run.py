@@ -294,7 +294,7 @@ class _Row:
 
 def test_a_target_is_written_reviewed_and_committed_and_the_entry_ticked(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     survey, write, review = row.prompts()
     assert survey.startswith("mode: survey\n")
@@ -323,7 +323,7 @@ def test_a_list_after_a_section_that_does_not_parse_is_kept_and_the_entry_ticked
         "- surveyed: 1234567\n" + _LIST.removeprefix("# Documentation targets — feat_x\n")
     )
     row.plant_list(planted)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.target_list() == planted
     assert row.commits() == [_TICK]
     assert row.ledger() == _TICKED_LEDGER
@@ -336,7 +336,7 @@ def test_a_list_after_a_section_that_does_not_parse_is_kept_and_the_entry_ticked
 
 def test_an_empty_survey_ticks_the_entry_with_the_list(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_NONE_ENTRY])
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert "- result: none\n- reason: only names changed\n" in row.target_list()
     assert row.commits() == [_COMMIT_FLIP]
     assert row.ledger() == _TICKED_LEDGER
@@ -353,7 +353,7 @@ def test_a_survey_failing_on_every_attempt_ticks_the_entry_and_asks_nothing(
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path, [{"return": {"outcome": "targets"}}] * 3)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert len(row.prompts()) == 3
     assert row.commits() == [_TICK]
     assert row.ledger() == _TICKED_LEDGER
@@ -403,7 +403,7 @@ def test_a_phase_that_is_off_asks_and_its_answer_is_acted_on(tmp_path: Path, on:
     if on:
         row.switch_docs(True)
     row.answer(1)
-    assert row.drive() == RowOutcome("handed_off", (1,), None)
+    assert row.drive() == RowOutcome("handed_off", (1,))
     _assert_carried_on(row, on=on)
 
 
@@ -413,7 +413,7 @@ def test_an_agent_that_finds_the_phase_disabled_asks_the_same(tmp_path: Path, on
     if not on:
         row.switch_docs(False)
     row.answer(1)
-    assert row.drive() == RowOutcome("handed_off", (1,), None)
+    assert row.drive() == RowOutcome("handed_off", (1,))
     _assert_carried_on(row, on=on, before=1)
 
 
@@ -437,7 +437,7 @@ def test_an_unread_answer_is_not_consumed_while_another_nodes_pair_is(tmp_path: 
     pause = row.signal("PAUSE")
     assert row.drive_without_plugin() == RowOutcome("pause", (2,))
     pause.unlink()
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (1, 2), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1, 2))
     assert row.ledger() == _SKIPPED_LEDGER
 
 
@@ -453,7 +453,7 @@ def test_a_saved_commit_is_made_with_no_second_survey(tmp_path: Path) -> None:
     saved = walker.next("targets", "survey")
     assert isinstance(saved, Call)
     assert saved.node == "commit"
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-reviewer"]
     assert row.prompts()[0].startswith("mode: update\n")
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
@@ -485,7 +485,7 @@ def test_a_saved_save_is_continued_with_no_session(tmp_path: Path) -> None:
     saved = walker.next("save", "next")
     assert isinstance(saved, Call)
     assert saved.node == "save"
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.sessions() == []
     assert row.commits() == [_COMMIT_DOCUMENT, _TICK]
     assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
@@ -498,7 +498,7 @@ def test_a_drive_stopped_at_the_survey_checks_again_and_surveys(tmp_path: Path) 
     walker.start("check")
     saved = walker.next("survey", "check")
     assert isinstance(saved, Dispatch)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert [prompt.splitlines()[0] for prompt in row.prompts()] == [
         "mode: survey",
         "mode: update",
@@ -522,7 +522,7 @@ def test_a_drive_paused_at_the_review_reviews_without_writing_again(tmp_path: Pa
     assert "- phase: D\n- next step: call review\n" in progress
 
     (row.worktree / _STATE / "PAUSE").unlink(missing_ok=True)
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
     assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
@@ -575,7 +575,7 @@ def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(
 
     _write(row.worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     row.refuse(False)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,))
     assert len(row.prompts()) == sessions
     assert row.commits() == [*commits, _TICK]
     assert row.ledger() == _TICKED_LEDGER

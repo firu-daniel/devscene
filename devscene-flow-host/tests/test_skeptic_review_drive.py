@@ -4,11 +4,11 @@
 - A clean review: `generate` returns a question-free `PASS` over an index listing no finding;
   `commit_review` commits that index with `C2g` ticked, no meta-review or implementer runs, `C2m`
   then `C2f` each tick in a ledger-flip commit of its own, the drive narrates that there is
-  nothing to fix, and hands off `E`. A second drive runs no session. A drive stopped once the
+  nothing to fix, and hands off `done`. A second drive runs no session. A drive stopped once the
   review's commit landed resumes at `C2m`, with no reviewer call.
 - A `FAIL`: `meta` passes, `commit_review` commits the index with `C2g` ticked and the
   meta-review folder as `--extra`, `meta_flip` ticks `C2m`, the one finding lands in one
-  `review_item` commit, `close` ticks `C2f`, and the drive hands off `E`. A `FAIL` with no Must
+  `review_item` commit, `close` ticks `C2f`, and the drive hands off `done`. A `FAIL` with no Must
   Fix and one Should Fix takes the same route. A meta `FAIL` dispatches `revise` with C2.2's
   revision sentence naming the meta findings file repo-relative, and the second meta-review is
   told `iteration: 1`.
@@ -92,8 +92,8 @@ _C2M_OPEN: Final = (
     "- [ ] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)"
 )
 _C2F_OPEN: Final = "- [ ] C2f.    Skeptic findings fixed (findings index all [x], or listing none)"
-_E_OPEN: Final = (
-    "- [ ] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)"
+_E_SKIPPED: Final = (
+    "- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)"
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x\n"
@@ -120,9 +120,9 @@ _LEDGER_TEXT: Final = (
     f"{_C2G_OPEN}\n"
     f"{_C2M_OPEN}\n"
     f"{_C2F_OPEN}\n"
-    f"{_E_OPEN}\n"
-    "- [ ] G.      Run gates passed\n"
-    "- [ ] D.      Branch statistics committed & pushed\n"
+    f"{_E_SKIPPED}\n"
+    "- [x] G.      Run gates passed\n"
+    "- [x] D.      Branch statistics committed & pushed\n"
 )
 _INDEX_TEXT: Final = (
     "# Skeptic review\n"
@@ -208,7 +208,7 @@ _META_FAIL: Final[dict[str, object]] = {"return": {"outcome": "FAIL", "must_fix_
 _IMPLEMENTED: Final[dict[str, object]] = {"return": {"outcome": "implemented"}}
 _SUBJECT_TAIL: Final = ["chore: Add flow-progress ledger for feat_x", "fixture: run branch"]
 _RESOLVED: Final = "[run-drive] phase task_skeptic_review: resolved"
-_HANDOFF: Final = "[run-drive] hand-off: next E"
+_HANDOFF: Final = "[run-drive] hand-off: next done"
 _PARKED: Final = "[skeptic-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
 _GENERATE_HEARTBEAT: Final = "[skeptic-drive] [C2 · skeptic-review · iter 0] → skeptic-reviewer"
 _ANSWER_HEARTBEAT: Final = (
@@ -525,7 +525,7 @@ def _assert_all_ticked(root: Path) -> None:
     ledger = _ledger_lines(root)
     for entry in ("C2g", "C2m", "C2f"):
         assert _ticked(entry) in ledger
-    assert _E_OPEN in ledger
+    assert _E_SKIPPED in ledger
 
 
 def _assert_review_commit(root: Path, ref: str, files: list[str]) -> None:
@@ -560,7 +560,7 @@ def _answer(root: Path) -> None:
     (root / _CLARIFICATIONS / "answer_1.md").write_text("Layer general.\n", encoding="utf-8")
 
 
-def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick_and_e_is_next(
+def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick(
     tmp_path: Path,
 ) -> None:
     root = _plant(tmp_path)
@@ -571,7 +571,7 @@ def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick_and_e_is_nex
 
     assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
         "handed_off",
-        "E",
+        "done",
         (),
         (),
     )
@@ -588,7 +588,7 @@ def test_a_clean_review_is_committed_with_c2g_then_c2m_and_c2f_tick_and_e_is_nex
     second_log: list[str] = []
     second = _run(tmp_path, root, second_log, command)
 
-    assert (second.kind, second.next_entry) == ("handed_off", "E")
+    assert (second.kind, second.next_entry) == ("handed_off", "done")
     assert _agents_called(tmp_path) == ["skeptic-reviewer"]
     assert second_log[-1] == _HANDOFF
     assert _wrapper_calls(root) == [*calls, *_setup_calls(root)]
@@ -617,7 +617,7 @@ def test_a_stop_after_the_clean_reviews_commit_resumes_at_c2m_with_no_reviewer(
     log: list[str] = []
     second = _run(tmp_path, root, log, command)
 
-    assert (second.kind, second.next_entry) == ("handed_off", "E")
+    assert (second.kind, second.next_entry) == ("handed_off", "done")
     assert _agents_called(tmp_path) == ["skeptic-reviewer"]
     assert log[-3:] == [_LOOP_PASSED, _RESOLVED, _HANDOFF]
     _assert_all_ticked(root)
@@ -648,7 +648,7 @@ def test_a_fail_meta_passes_commits_the_index_with_c2g_and_fixes_its_finding(
 
     assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
         "handed_off",
-        "E",
+        "done",
         (),
         (),
     )
@@ -687,7 +687,7 @@ def test_a_fail_with_only_a_should_fix_is_meta_reviewed_and_its_finding_fixed(
 
     assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
         "handed_off",
-        "E",
+        "done",
         (),
         (),
     )
@@ -722,7 +722,7 @@ def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_is_iterat
 
     outcome = _run(tmp_path, root, log, command)
 
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "E")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "done")
     assert _agents_called(tmp_path) == [
         "skeptic-reviewer",
         "review-plan-reviewer",
@@ -775,7 +775,7 @@ def test_a_fail_with_questions_commits_unticked_parks_and_its_answer_reaches_met
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "E",
+        "done",
         (1,),
         (),
     )
@@ -828,7 +828,7 @@ def test_a_clean_review_with_questions_is_committed_unticked_and_its_clean_answe
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "E",
+        "done",
         (1,),
         (),
     )
@@ -850,7 +850,7 @@ def test_a_clean_review_with_questions_is_committed_unticked_and_its_clean_answe
     third_log: list[str] = []
     third = _run(tmp_path, root, third_log, command)
 
-    assert (third.kind, third.next_entry) == ("handed_off", "E")
+    assert (third.kind, third.next_entry) == ("handed_off", "done")
     assert _agents_called(tmp_path) == ["skeptic-reviewer", "skeptic-reviewer"]
     assert third_log[-1] == _HANDOFF
     assert _wrapper_calls(root) == [*answered, *_setup_calls(root)]
@@ -876,7 +876,7 @@ def test_a_clean_review_with_questions_whose_answer_adds_a_finding_reaches_meta(
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "E",
+        "done",
         (1,),
         (),
     )
@@ -928,7 +928,7 @@ def test_a_killed_answer_drives_leftovers_are_restored_and_the_answer_dispatched
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "E",
+        "done",
         (1,),
         (),
     )
@@ -963,7 +963,7 @@ def test_a_pass_over_the_committed_index_is_meta_reviewed_and_its_commit_consume
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "E",
+        "done",
         (1,),
         (),
     )
@@ -996,7 +996,7 @@ def test_a_pass_over_the_committed_index_is_meta_reviewed_and_its_commit_consume
 
     third = _run(tmp_path, root, [], command)
 
-    assert (third.kind, third.next_entry) == ("handed_off", "E")
+    assert (third.kind, third.next_entry) == ("handed_off", "done")
     assert len(_agents_called(tmp_path)) == 4
     assert _pairs(root) == ["answer_1.md", "question_1.md"]
 

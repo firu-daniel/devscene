@@ -368,7 +368,7 @@ class _Row:
 def test_a_target_is_written_reviewed_and_committed_in_the_rounds_section(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
     surveyed = git(row.worktree, "rev-parse", "HEAD").strip()
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
     assert row.at_head(_LIST_REL) == (
         f"{row.task_list}\n{_ROUND_HEADING}- surveyed: {surveyed}\n- result: targets\n"
@@ -386,7 +386,7 @@ def test_a_document_left_modified_is_put_back_before_the_tick(tmp_path: Path) ->
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     old = _write(row.worktree / _OLD_REL, "# Half of a rewrite\n")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert old.read_text(encoding="utf-8") == "# Old\n"
     assert row.commits() == [_TICK]
 
@@ -407,7 +407,7 @@ def test_a_saved_next_is_checked_again_with_no_second_survey(tmp_path: Path) -> 
     row = _Row(tmp_path, [_WRITTEN_ENTRY], [_PASS_ENTRY])
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.save_call("next")
-    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.drive() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.lines.count(_RECHECK) == 1
     assert row.sessions() == ["docs-writer", "docs-reviewer"]
@@ -423,7 +423,7 @@ def test_a_saved_save_is_checked_again_and_commits_the_document_once(tmp_path: P
     row.commit_list(row.task_list + _OPEN_SECTION)
     row.pass_document()
     row.save_call("save")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == [_COMMIT_DOCUMENT, _TICK]
@@ -437,7 +437,7 @@ def test_a_saved_tick_is_checked_again_and_commits_no_document_again(tmp_path: P
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     row.save_call("tick")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == [_TICK]
@@ -472,7 +472,7 @@ def test_a_committed_list_that_became_unreadable_is_kept_and_the_entry_ticked(
     row.save_call("next")
     unreadable = f"{row.task_list}\n{_ROUND_HEADING}- surveyed: {_SURVEYED}\n{_OPEN_ENTRY}"
     row.commit_list(unreadable)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert row.lines[0] == _RECHECK
     assert row.sessions() == []
     assert row.commits() == [_TICK]
@@ -485,7 +485,7 @@ def test_a_saved_check_is_no_stopped_phase(tmp_path: Path) -> None:
     row.commit_document()
     row.commit_list(row.task_list + _DONE_SECTION)
     open_walker(row.worktree, _BRANCH, _GRAPH).start("check")
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert _RECHECK not in row.lines
     assert row.commits() == [_TICK]
 
@@ -496,7 +496,7 @@ def test_a_saved_tick_with_r5d_resolved_in_head_goes_on_at_the_tick(tmp_path: Pa
     row.save_call("tick")
     # `check` would ask here.
     row.switch_docs(False)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", ())
     assert _RECHECK not in row.lines
     assert row.commits() == [_TICK]
 
@@ -541,7 +541,7 @@ def test_an_answered_phase_is_acted_on_at_its_own_node(
     if on != by_agent:
         row.switch_docs(on)
     row.answer(1)
-    assert row.drive() == RowOutcome("handed_off", (1,), None)
+    assert row.drive() == RowOutcome("handed_off", (1,))
     assert _RECHECK not in row.lines
     _assert_carried_on(row, on=on, before=int(by_agent))
 
@@ -569,7 +569,7 @@ def test_an_answer_a_pause_left_unread_is_read_after_the_next_check(
     pause.unlink()
 
     # With the phase on, the documents need no answer, so the pair is not consumed.
-    assert row.drive() == RowOutcome("handed_off", () if on else (1,), None)
+    assert row.drive() == RowOutcome("handed_off", () if on else (1,))
     assert row.lines[0] == _RECHECK
     _assert_carried_on(row, on=on)
 
@@ -597,7 +597,7 @@ def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(tmp_pat
     row.refuse(False)
     # `check` would ask here.
     row.switch_docs(False)
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,), None)
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (1,))
     assert _RECHECK not in row.lines
     assert len(row.prompts()) == 3
     assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]

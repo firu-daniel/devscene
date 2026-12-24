@@ -1,5 +1,5 @@
 """`run_engine`: the run driver's one loop over an engine's phase table, from the drive's opening
-checks to the hand-off to the engine session.
+checks to a finished table, a stop or a fault.
 
 The rule: one drive, in this order —
 1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
@@ -87,23 +87,20 @@ The rule: one drive, in this order —
    clarification-digest, run-complete, fix-planning, UI-test plan, round Run gates, round docs,
    round statistics, round observations, round clarification-digest and round completion rows are
    handed the request's agent CLI, plugin and session fields as a loop row is. A `handed_off` row
-   carrying a `next_entry` — either Run gates row ending with its own `G` or `RG` still open,
-   which it does only on an `in-session` gate round, or the docs-survey or round docs row ending
-   with its own `Dd` or `R5d` still open, which it does only for a target list the engine session
-   must continue or a docs phase found off — is handed off at that entry at once, narrated as
-   step 9 narrates, and the table is not restarted; any
-   other `handed_off` row starts the table again from its first row, so the committed ledger is
-   re-read; any other kind is returned at once.
+   starts the table again from its first row, so the committed ledger is re-read; any other kind
+   is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
-   ledger order and that no table row owns — the engine's `host/screen_record.py` →
-   `SCREEN_ENTRIES` id, which the setup row writes, not counted — is handed off, the first such
-   entry, narrated as step 9 narrates, and the row is not run: neither the gates nor any row after
-   them runs before QA's `E`. A row whose first entry has no ledger line has nothing preceding it.
+   ledger order and that no table row owns is a `ValueError` worded `UNOWNED_OPEN_ENTRY`, naming
+   the first such entry, and the row is not run. The engine's `host/screen_record.py` →
+   `SCREEN_ENTRIES` id, which the setup row writes, is not counted; an open `E` or `R4` is never
+   met here, since the setup row has marked it skipped. A row whose first entry has no ledger line
+   has nothing preceding it.
 8. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
    `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
    failure, never a loop.
-9. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
-   id a row owns being the step-8 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
+9. With every row resolved, the ledger's first open entry is a fault: step 8's when a row owns it,
+   step 7's otherwise, the screen's entry included. With none open the drive hands off at
+   `NEXT_DONE`, narrated `hand-off: next done` with `DRIVE_NARRATION`.
 On the `docs` engine the drive is steps 1 and 2, then, in this order:
 - `host/catalog_ticks.py` → `reopen_uncommitted_ticks`, each box it opened narrated as
   `REOPENED_NARRATION` with `DRIVE_NARRATION`. It precedes the setup row, whose commit of an edited
@@ -151,8 +148,8 @@ On a `park` of the `user_review` engine, `held` is instead the index of every an
 `consumed`, less those the driver's own start raised: the screen's (`SCREEN_ORIGIN`), the
 graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The others are the
 fix plan's, the fixes', the UI-test plan update's, the round Run gates' and the round's completion
-check's that the drive did not use and the engine session's, and the watcher would archive a pair
-not held.
+check's that the drive did not use, and any whose origin names no flow, and the watcher would
+archive a pair not held.
 On a `park` of the `docs` engine, `held` is `()`, no ledger read: the only answers such a run can
 have are its start's and its documents row's, and the row's only lift a failed call's park.
 
@@ -307,6 +304,9 @@ REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its 
 NOT_REOPENED_NARRATION: Final = "checklist: uncommitted ticks not opened again: {reason}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
+UNOWNED_OPEN_ENTRY: Final = (
+    "ledger entry '{entry}' is open, and no row of the '{engine}' engine runs it"
+)
 _NO_OPEN_IDS: Final = "none"
 BRANCH_MISMATCH: Final = "the worktree is on branch '{current}', not '{branch}'"
 
@@ -353,14 +353,12 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineOutcome:
-    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, always `NEXT_DONE` on the
-    `docs` engine, else `None`; `detail` is the gate's on `graph_stop`. `held` is non-empty only on
-    `park`, and never on the `docs` engine: the answered escalations a loop
-    row keeps for a unit, the review-question pairs still pending for the index of a row whose
-    generating entry is still open, the Run gates row's answer-mode pairs, and its answered
-    parks naming a finding still open, less `consumed`, ascending; on the `user_review` engine, the
-    fix plan's, the fixes', the UI-test plan update's and the round's completion check's unused
-    answered pairs and the engine session's."""
+    """`next_entry` is `NEXT_DONE` on `handed_off`, else `None`; `detail` is the gate's on
+    `graph_stop`. `held` is non-empty only on `park`, and never on the `docs` engine: the answered
+    escalations a loop row keeps for a unit, the review-question pairs still pending for the index
+    of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
+    answered parks naming a finding still open, less `consumed`, ascending; on the `user_review`
+    engine, every unused answered pair the driver's own start did not raise."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -373,7 +371,6 @@ class EngineOutcome:
 class _RowResult:
     kind: StopKind
     consumed: tuple[int, ...]
-    next_entry: str | None = None
 
 
 _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResult]]
@@ -597,15 +594,13 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         entries = read_ledger_entries(worktree, state_dir, branch)
         unowned = _unowned_open_entry(request, phase, entries)
         if unowned is not None:
-            return _hand_off(drive, unowned, consumed)
+            raise _unowned_fault(request, unowned)
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
         result = await _committing_reports(request, runner(request, phase, state_dir))
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
-        if result.next_entry is not None:
-            return _hand_off(drive, result.next_entry, consumed)
         ended.add(phase.flow)
         request = replace(request, row_ran=True)
         if phase.flow == FIX_PLANNING_PHASE.flow:
@@ -618,7 +613,8 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         owner = owning_phase(request.table, entry)
         if owner is not None:
             raise _ended_fault(owner, entries)
-    return _hand_off(drive, NEXT_DONE if entry is None else entry, consumed)
+        raise _unowned_fault(request, entry)
+    return _hand_off(drive, NEXT_DONE, consumed)
 
 
 async def _run_docs_table(
@@ -869,7 +865,7 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             run_reports=request.run_reports,
         )
     )
-    return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed)
 
 
 def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) -> RowRequest:
@@ -896,7 +892,7 @@ def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) ->
 
 async def _run_docs_survey_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
     outcome = await run_docs_survey_row(_single_row_request(request, phase, state_dir))
-    return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed)
 
 
 async def _run_statistics_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
@@ -939,14 +935,14 @@ async def _run_review_gates_row(request: EngineRequest, phase: Phase, state_dir:
         worked_in_this_drive=request.row_ran,
         fix_unfinished=request.fix_unfinished,
     )
-    return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed)
 
 
 async def _run_review_docs_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
     outcome = await run_review_docs_row(
         _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
     )
-    return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed)
 
 
 async def _run_review_statistics_row(
@@ -1111,6 +1107,10 @@ def _extend(consumed: list[int], more: Sequence[int]) -> None:
     for index in more:
         if index not in consumed:
             consumed.append(index)
+
+
+def _unowned_fault(request: EngineRequest, entry: str) -> ValueError:
+    return ValueError(UNOWNED_OPEN_ENTRY.format(entry=entry, engine=request.engine))
 
 
 def _ended_fault(phase: Phase, entries: Sequence[LedgerEntry]) -> ValueError:
