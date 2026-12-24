@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 1. [ ] **Task 1** — Refresh a stale remote ref before judging a push, and name the workflow files in the refusal _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — Add `--hold-workflows` and `pushed: held` to the commit wrapper _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Keep a stopped driver's run from failing or completing over a held push in the watcher _(layer: cli)_ _(points: 20)_
-4. [ ] **Task 4** — Restate what the harness's push does with a workflow edit in the conventions writer _(layer: plugin)_ _(points: 5)_
+4. [ ] **Task 4** — Teach the conventions writer and `/devscene:branch-status` about a held workflow change _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Read unpushed workflow paths and hold a commit's push in a local run only _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Add the held-push check, its error and its park _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Stop the engine at a held push and park, pause or halt _(layer: devscene-flow-host)_ _(points: 20)_
@@ -37,13 +37,13 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 11. [ ] **Task 11** — Drive a user-review round and a docs catalog run through a held push _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Describe the held push in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Copy the changed wrappers, library and watcher into `scripts/` _(layer: general)_ _(points: 5)_
-14. [ ] **Task 14** — Document what a run does with a workflow change, locally and in a job _(layer: general)_ _(points: 15)_
+14. [ ] **Task 14** — Document what a run does with a workflow change, locally and in a job _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
 **Scope predicate**, quoted verbatim from the task prompt: *"The documentation says what a run does with such a change, locally and in a job."*
 
-**Derivation entry — corpus files (command).** Re-run verbatim from the checkout root: `git grep -nE "harness-push-refusals|supervised-only|push_held|hold-workflows|refused push|publish_landed|report_push|(changing|changes|change) a file under .\.github/workflows/|harness's push refuses" -- "*.md" ":!harness-runs/**" ":!docs/**research**" ":!examples/**"`
+**Derivation entry — corpus files (command).** Re-run verbatim from the checkout root: `git grep -nE "harness-push-refusals|supervised-only|push_held|hold-workflows|refused push|publish_landed|report_push|(changing|changes|change) a file under .\.github/workflows/|harness's push refuses|stopped: park|.held:. line|other than a park over a finished ledger|(closing steps|end-of-run checks) are still owed" -- "*.md" ":!harness-runs/**" ":!docs/**research**" ":!examples/**"`
 
 **Closure invariant:** every line the command reaches lies in a site that appears as a row below.
 
@@ -76,3 +76,20 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 | 25 | `docs/development.md` → roadmap item 35 | — | `supervised-only` | `no-change` | names a measurement still owed for a job, where the refusal stands |
 | 26 | `.claude/context/conventions.md` → `## Workflow files` | — | `harness's push refuses` | `no-change` | a conventions document; its sentence "and the run fails" is no longer true of a local run, recorded in `corpus_staleness` |
 | 27 | `devscene-flow-host/README.md` → `## Where a planning walk enters` step 2 | — | its list of origins that are not writer pairs, which Task 6 extends; the command does not reach it | `change` | Task 12 |
+| 28 | `plugin/commands/branch-status.md` → the bullet on `pause_reason` `unfinished` | — | `closing steps are still owed`, `end-of-run checks are still owed` | `change` | Task 4 |
+| 29 | `devscene-flow-host/README.md` → **How the run ends.** | — | `stopped: park` | `change` | Task 12 |
+| 30 | `devscene-flow-host/README.md` → **The meta-reviewed variant.** | — | `held:` line | `no-change` | states when a review row's own park holds its answers, which is unchanged |
+| 31 | `devscene-flow-host/README.md` → the paragraph opening *"`implement`'s `prohibited` goes to `advance`"* | — | `held:` line | `no-change` | a park still names each pair of an uncommitted unit |
+| 32 | `devscene-flow-host/README.md` → `## The command line`, the exit-status table's row `3` | — | `held:` line | `change` | Task 12 |
+| 33 | `devscene-flow-host/README.md` → `## The command line`, the paragraph opening *"The watcher launches it"* | — | `stopped: park`, `held:` line | `no-change` | the watcher maps the two lines as before, whatever raised the park |
+| 34 | `docs/watcher.md` → the status table's `completed` row | — | `end-of-run checks are still owed` | `change` | Task 14 |
+| 35 | `docs/watcher.md` → `### Script-driven planning`, **The sequence: the driver, then the engine session, in one launch subshell.** | — | `held:` line | `change` | Task 14 |
+| 36 | `docs/watcher.md` → `### Script-driven planning`, step 8 of the docs catalog run's sequence | — | `closing steps are still owed` | `no-change` | a docs run's stop over a finished checklist keeps this cause, held commits or not |
+| 37 | `docs/watcher.md` → `### Script-driven planning`, the exit table's row `3` | — | `stopped: park`, `held:` line | `change` | Task 14 |
+| 38 | `docs/watcher.md` → `## 4. Pausing, parking and the usage gate`, **Parking is the same shape, on a different file.** | — | `held:` line | `change` | Task 14 |
+| 39 | `docs/flow-graph-walker.md` → **The hand-off.** | — | `stopped: park`, `held:` line | `no-change` | a dated record, marked superseded |
+| 40 | `docs/flow-graph-walker.md` → `### A resume after an escalation park`, **Decision.** | — | `held:` line | `no-change` | about the walker's `held:` lines on a planning round, another output |
+| 41 | `docs/flow-graph-walker.md` → `### Phase A — the implementation row`, the bullet opening *"An answered escalation reaches its own unit's next implementer"* | — | `held:` line | `no-change` | a park before the unit's commit still names the pair |
+| 42 | `docs/flow-graph-walker.md` → `### The end-of-run checks — a step after the phase table`, the bullet opening *"A finished ledger relaunches the driver"* | — | `other than a park over a finished ledger` | `change` | Task 14 |
+| 43 | `plugin/instructions/task_plan_writing_instructions_core.md` → the **`action: binding`** bullet | — | `held:` line | `no-change` | about the walker's `held:` lines, which name plan gates |
+| 44 | `plugin/instructions/task_plan_writing_instructions_semi_autonomous.md` → the `<escalate>` row | — | `held:` line | `no-change` | about the walker's `held:` lines, which name plan gates |
