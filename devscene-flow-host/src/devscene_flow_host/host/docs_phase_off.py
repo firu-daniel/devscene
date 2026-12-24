@@ -25,7 +25,8 @@ The rule:
 
 Deliberately not covered:
 - The park's title and body, and which pairs the drive reports as consumed: the row's.
-- Finding the phase off: `host/docs_survey_step.py`'s and the survey agent's.
+- Finding the phase off: `host/docs_survey_step.py`'s, `host/docs_next_target.py`'s and the survey
+  agent's.
 """
 
 import asyncio

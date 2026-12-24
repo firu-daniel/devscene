@@ -20,7 +20,7 @@ No defect was found in the other endings. By reading: an unsandboxed round start
 **This section is the single source of truth for the per-item fix loop.** Only the committing role flips a marker. Each entry resolves to `harness-runs/skeptic_reviews/feat_driver_no_session_handoff_skeptic_review/finding_<K>.md`.
 
 1. [x] **Finding 2** — Plant the docs-phase question's title in the docs-survey step suite _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Ask about a docs phase found off at `next` too _(layer: cli, devscene-flow-host, general)_
+2. [x] **Finding 1** — Ask about a docs phase found off at `next` too _(layer: cli, devscene-flow-host, general)_
 
 ---
 

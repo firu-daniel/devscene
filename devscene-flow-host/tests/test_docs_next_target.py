@@ -2,8 +2,9 @@
 the list, `HEAD`, the documents and the progress record on disk, answers the same when asked again
 with nothing changed, puts back whatever an interrupted writer left before it asks for a document
 again, closes a target whose document keeps changing, gives each target the changes it is to be
-written from, and ends the phase, never the run, on an error. Told a user-review round, it reads and
-changes that round's section alone.
+written from, and ends the phase, never the run, on an error. A docs phase found off is answered as
+off, after a commit cut short and before any document is asked for, with the target kept open. Told
+a user-review round, it reads and changes that round's section alone.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
@@ -96,11 +97,7 @@ class _Run:
         self.root = tmp_path / "copy"
         self.root.mkdir()
         git(self.root, "init", "-q", "-b", "dev")
-        config = {"defaultBranch": "dev", "stateDir": "state", "docs": {"root": "docs"}}
-        planted = [
-            self.plant("devscene.config.json", json.dumps(config).encode()),
-            self.plant("docs/old.md", _OLD),
-        ]
+        planted = [self.configure(docs=True), self.plant("docs/old.md", _OLD)]
         if index:
             planted.append(self.plant("docs/INDEX.md", _INDEX))
         commit(self.root, planted, "chore: Plant")
@@ -124,6 +121,17 @@ class _Run:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         return path
+
+    def configure(self, *, docs: object, section: bool = True) -> Path:
+        """`docs` is `phases.docs`; `section` keeps the `docs` section."""
+        config: dict[str, object] = {
+            "defaultBranch": "dev",
+            "stateDir": "state",
+            "phases": {"docs": docs},
+        }
+        if section:
+            config["docs"] = {"root": "docs"}
+        return self.plant("devscene.config.json", json.dumps(config).encode())
 
     def list_text(self, entries: str) -> str:
         names = [f"user_review round {number}" for number in range(1, len(self.earlier) + 1)]
@@ -657,6 +665,60 @@ def test_a_tick_the_task_committed_does_not_stand_for_the_rounds(tmp_path: Path)
     assert run.target == "guide"
 
 
+# --- the docs phase off -------------------------------------------------------------------------
+
+
+_PHASE_OFF: Final = "D: the docs phase was found off before its next document"
+_off = pytest.mark.parametrize("docs", [False, "off"], ids=["false", "not-a-boolean"])
+
+
+@_off
+def test_a_phase_off_puts_the_open_document_back_and_keeps_it_open(
+    tmp_path: Path, docs: object
+) -> None:
+    run = _Run(tmp_path, _OLD_OPEN)
+    run.configure(docs=docs)
+    document = run.plant("docs/old.md", _TEXT)
+    run.progress.write(run.record("written", "old", "docs/old.md"))
+    assert run.answer() == "phase_off"
+    assert document.read_bytes() == _OLD
+    assert run.list.read_text(encoding="utf-8") == run.list_text(_OLD_OPEN)
+    assert run.progress.read() == run.record("open", "old", "docs/old.md")
+    assert run.lines == [_PHASE_OFF] * 2
+    assert run.observations.added == []
+
+
+@_off
+def test_a_phase_off_with_no_open_entry_adds_no_index(tmp_path: Path, docs: object) -> None:
+    run = _Run(tmp_path, _GUIDE_DONE, index=True)
+    run.configure(docs=docs)
+    assert run.answer() == "phase_off"
+    assert run.list.read_text(encoding="utf-8") == run.list_text(_GUIDE_DONE)
+
+
+@_off
+def test_a_save_cut_short_is_saved_before_the_phase_is_found_off(
+    tmp_path: Path, docs: object
+) -> None:
+    run = _Run(tmp_path, _GUIDE + _OLD_OPEN)
+    run.configure(docs=docs)
+    run.plant("docs/guide.md", _TEXT)
+    run.write_list(_GUIDE_DONE + _OLD_OPEN)
+    run.progress.write(run.record("passed"))
+    assert run.answer() == "save"
+    assert run.target == "guide"
+    assert run.quiet()
+
+
+def test_a_phase_off_with_no_docs_section_is_found_before_the_missing_root(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE)
+    run.configure(docs=False, section=False)
+    assert run.once() == "phase_off"
+    assert run.list.read_text(encoding="utf-8") == run.list_text(_GUIDE)
+    assert run.lines == [_PHASE_OFF]
+    assert run.observations.added == []
+
+
 # --- what cannot be read ------------------------------------------------------------------------
 
 
@@ -716,6 +778,13 @@ def test_an_error_ends_the_phase_with_its_cause_and_the_targets_open(tmp_path: P
     assert run.lines == [f"D: the docs phase stopped: {cause}"]
     assert run.observations.added == [_stopped(cause)]
     assert run.list.read_text(encoding="utf-8") == run.list_text(_GUIDE)
+
+
+def test_a_missing_docs_root_with_the_phase_on_ends_the_phase(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE)
+    run.configure(docs=True, section=False)
+    assert run.once() == "done"
+    assert run.lines == ["D: the docs phase stopped: docs.root is not set"]
 
 
 def test_a_list_head_does_not_hold_either_ends_the_phase(tmp_path: Path) -> None:

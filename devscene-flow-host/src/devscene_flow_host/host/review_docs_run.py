@@ -6,10 +6,9 @@ The rule:
   `RecordError` worded `NO_ROUND`, and nothing runs.
 - Before the run, the re-entry rule: while `uncommitted_call` holds with `REVIEW_DOCS_ENTRY` over
   any function node of the graph but `CHECK_NODE`, this flow's walk alone is discarded and
-  `RECHECK_LINE` narrated, so the walk starts again at `check`. Only `check` sees a docs phase
-  switched off or a committed list that cannot be read; a walk continued past it would close every
-  target, where the round must ask about the phase or tick the entry with its list unchanged. No
-  work is repeated: `next` goes on from the target's progress record.
+  `RECHECK_LINE` narrated, so the walk starts again at `check`. Only `check` ticks the entry
+  over a committed list that cannot be read, and it asks about a docs phase switched off before any
+  later node runs. No work is repeated: `next` goes on from the target's progress record.
 - `switched_off` is one of those nodes. With the phase off, `check` reaches it again and it reads
   its answer from disk; with the phase on, `check` goes on to the documents without the answer.
 - With the entry resolved in `HEAD` the saved walk continues where it is. A saved dispatch starts

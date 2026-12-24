@@ -9,28 +9,32 @@ answers the same.
   back to `HEAD`'s and read once more.
 - The state takes the target, the section's written documents and, for an open target, its range,
   which ends at the section's `surveyed` commit. A target taken over from an earlier section gets
-  the whole branch. Every other one, the index added in 4 included, gets what changed since the
+  the whole branch. Every other one, the index added in 6 included, gets what changed since the
   `surveyed` commit of the section just before the run's own, or the whole branch when there is no
   such section or its commit is not in the branch's history. When that range cannot be read, it is
   the whole branch up to `HEAD`.
 - The record counts only when it describes the target and, past `open`, `document_fits` holds. A
   `refused` record counts without that test.
 - The first of these that holds is the answer:
-  1. An entry `[x]` on disk and not at `HEAD`, a commit cut short: `CLOSE_OUTCOME` for a `refused`
+  1. No `docs.root` and a `phases.docs` that is not `True`: `PHASE_OFF_LINE` and
+     `PHASE_OFF_OUTCOME`, before the list is read, with nothing committed or put back.
+  2. An entry `[x]` on disk and not at `HEAD`, a commit cut short: `CLOSE_OUTCOME` for a `refused`
      record, else `SAVE_OUTCOME`. With no usable record the tick vouches for the document, so a
      `passed` one is written; with no document either, a `refused` one.
-  2. The first `[ ]` entry with a usable record past `open`: the step that record asks for. A failed
+  3. A `phases.docs` that is not `True`: `PHASE_OFF_LINE` and `PHASE_OFF_OUTCOME`, the first `[ ]`
+     entry's document put back and its record `open`.
+  4. The first `[ ]` entry with a usable record past `open`: the step that record asks for. A failed
      review is revised `MAX_FIXES` times at most, then saved as it is.
-  3. The first `[ ]` entry otherwise: its document is put back, since an interrupted writer may have
+  5. The first `[ ]` entry otherwise: its document is put back, since an interrupted writer may have
      left half of one, an `open` record is written and the document is asked for. A path outside
      `docs.root` and a document that cannot be put back are a `refused` record, `CLOSE_OUTCOME`.
      A document that no longer matches a record past `open` is written again `MAX_REWRITES` times
      at most, then it is a `refused` record with `CHANGED_CAUSE`, `CLOSE_OUTCOME`.
-  4. No `[ ]` entry, a written document and an index the section does not list: the index's entry is
-     added and taken as in 3, with `INDEX_NODE` in place of `WRITE_NODE`. An index entry taken over
+  6. No `[ ]` entry, a written document and an index the section does not list: the index's entry is
+     added and taken as in 5, with `INDEX_NODE` in place of `WRITE_NODE`. An index entry taken over
      is written and reviewed as any other document: its section may hold no written document, which
      the index dispatch needs.
-  5. `DONE_OUTCOME`, the record cleared.
+  7. `DONE_OUTCOME`, the record cleared.
 - A new record keeps the `missed`, `reports` and `gaps` of the one it replaces for the same target,
   still to be recorded, and its count of `rewrites`.
 - A cause in a record is free of this machine's paths, because it is committed in the list.
@@ -55,6 +59,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     DocsDocumentsState,
 )
 from devscene_flow_host.host.docs_files import in_docs_root, put_back
+from devscene_flow_host.host.docs_phase_off import PHASE_OFF_OUTCOME
 from devscene_flow_host.host.docs_progress import (
     FAILED_STEP,
     OPEN_STEP,
@@ -104,6 +109,7 @@ MAX_REWRITES: Final = 3
 LIST_PUT_BACK_LINE: Final = "D: the docs target list on disk is put back: {cause}"
 RANGE_LINE: Final = "D: the docs phase reads the branch up to HEAD: {cause}"
 STOPPED_LINE: Final = "D: the docs phase stopped: {cause}"
+PHASE_OFF_LINE: Final = "D: the docs phase was found off before its next document"
 NOT_ON_DISK_CAUSE: Final = "the list marks it written, but its document is not on disk"
 OUTSIDE_ROOT_CAUSE: Final = "its path is not under '{docs_root}'"
 CHANGED_CAUSE: Final = "its document kept changing after it was written"
@@ -150,7 +156,11 @@ class NextDocsTarget:
     def _next(self) -> str:
         config = read_config(self._repo_root)
         docs_root = config.docs_root
+        phase_off = config.phases["docs"] is not True
         if docs_root is None:
+            if phase_off:
+                self._narrate(PHASE_OFF_LINE)
+                return PHASE_OFF_OUTCOME
             raise RecordError("docs.root is not set")
         text, section, earlier = self._list()
         self._state.written = tuple(
@@ -161,6 +171,12 @@ class NextDocsTarget:
             if (ticked.slug, ticked.path) not in committed:
                 return self._cut_short(section.surveyed, ticked)
         target = _first_open(section)
+        if phase_off:
+            if target is not None:
+                carried = target.slug in taken_over_slugs(earlier, section, run=self._run)
+                self._start(section.surveyed, target, docs_root, carried)
+            self._narrate(PHASE_OFF_LINE)
+            return PHASE_OFF_OUTCOME
         if target is not None:
             carried = target.slug in taken_over_slugs(earlier, section, run=self._run)
             self._state.range = self._range(config, section.surveyed, earlier, carried)

@@ -8,12 +8,13 @@ committed section: with no second survey while the list is on disk, with one whe
 committed list whose earlier section does not parse, alone or before this run's, is left untouched,
 its cause logged and observed, and `Dd` ticked.
 
-A docs phase off with `Dd` open, found by the check or by the survey's agent, parks with one
-question, and an unanswered one runs nothing. Answered with the phase on, the documents are written;
-answered with it off, `Dd` is `[-]` with no docs session; either way the drive goes on to the
-statistics and, over the whole table, to `next: done` with the end-of-run check applied. The
-answered pair is consumed by the drive that acts on it: not by one PAUSE or STOP halts first, and
-again by the one after a kill that followed the commit. No case asks twice.
+A docs phase off with `Dd` open, found by the check, by the survey's agent or, once the list is
+committed, before the next document, parks with one question, and an unanswered one runs nothing.
+Answered with the phase on, the documents are written; answered with it off, `Dd` is `[-]` with no
+further docs session; either way the drive goes on to the statistics and, over the whole table, to
+`next: done` with the end-of-run check applied. The answered pair is consumed by the drive that acts
+on it: not by one PAUSE or STOP halts first, and again by the one after a kill that followed the
+commit. No case asks twice.
 
 The planted runs, their commit wrappers and their agents are `docs_drive_run.py`'s. Every expected
 value is a literal written from the task plan's rules, never taken from the output of the code under
@@ -538,6 +539,50 @@ def test_a_phase_found_off_asks_and_its_answer_goes_on_to_the_statistics(
     _assert_carried_on(run, on=on, before=int(by_agent))
     if on:
         _assert_one_survey_committed(run, surveyed)
+
+
+@_answered
+def test_a_phase_turned_off_after_the_list_was_committed_asks_and_its_answer_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, on: bool
+) -> None:
+    run = DocsDriveRun(tmp_path, monkeypatch, writer=[_SURVEYS, *_WRITES], reviewer=_REVIEWS)
+    run.on_commit("docs-targets", 1, "stop")
+    assert run.drive() == "stop"
+    run.clear_stop()
+    run.switch_docs(False)
+    surveyed = run.commit_of(G_SUBJECT)
+    open_list = target_list(surveyed, (" ", GUIDE), (" ", SETUP))
+
+    assert run.drive() == "park"
+    assert run.sessions() == ["docs-writer"]
+    assert run.calls() == [LIST_CALL]
+    assert run.committed(LEDGER) == ledger(dd=" ", ds=" ")
+    assert run.committed(LIST) == open_list
+    assert run.uncommitted_docs() == []
+    assert run.questions() == ["question_1.md"]
+    assert run.question(1) == phase_off_question(_FLOW, "Dd", live="false")
+    assert run.lines == [
+        GATES_RESOLVED,
+        "[docs-drive] D: the docs phase was found off before its next document",
+        PARKED_LINE,
+    ]
+
+    _answer(run, on=on, live=False)
+    assert run.drive() == "handed_off"
+    assert run.consumed == (1,)
+    assert run.questions() == ["question_1.md"]
+    if on:
+        assert run.sessions() == ["docs-writer", *_DOCUMENT_SESSIONS, "statistics-plan-writer"]
+        assert run.calls() == _CALLS
+        _assert_one_survey_committed(run, surveyed)
+        assert run.committed(LEDGER) == ledger(dd="x", ds="x")
+        assert run.lines == [GATES_RESOLVED, *_DOCUMENT_LINES, *STATISTICS_LINES]
+        return
+    assert run.sessions() == ["docs-writer", "statistics-plan-writer"]
+    assert run.calls() == [LIST_CALL, TICK_CALL, STATISTICS_CALL]
+    assert run.committed(LIST) == open_list
+    assert run.committed(LEDGER) == ledger(dd="-", ds="x", docs="false")
+    assert run.lines == [GATES_RESOLVED, DD_SKIPPED, *STATISTICS_LINES]
 
 
 def test_an_unanswered_park_runs_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
