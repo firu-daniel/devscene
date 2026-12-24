@@ -15,7 +15,12 @@ The rule: one drive, in this order —
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
    command bound before the drive, creates the branch's observations file, so it exists before
    the gate, the setup rows and every agent. A step 1 exit returns before it, and its observation
-   is held in memory until the command's `Observations.finish`.
+   is held in memory until the command's `Observations.finish`. Then, on every engine, the start's
+   held-push check: an open question raised by `HELD_PUSH_RAISER` is `park` at once, narrated by
+   `host/held_push.py` → `park_held_push`, with no push call and no row run; any other open
+   question skips the check, since the row that raised it answers still parked; with none open,
+   `answered_held_push` joins `consumed`, then a non-empty `held_push_paths` raises
+   `HeldPushError`. A run with nothing left to do meets this check too.
 3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file — on the
    `user_review` engine, only when it is the active round's own (`host/ledger_creation.py` →
    `holds_active_round`), since any other records a task run's or an older round's graphs — the
@@ -120,6 +125,13 @@ On the `docs` engine the drive is steps 1 and 2, then, in this order:
 Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate
 to compare and no entry to pick, and a ledger file on the branch is another engine's, neither read
 nor written.
+On every engine a non-empty `held_push_paths` raises `HeldPushError` after a setup row passes and
+after a table row ends `handed_off`; a row that stopped for another reason is returned as it is.
+`run_engine` catches that error alone, raised by a check or by a row, and stops the drive, in this
+order: the kill switch, then the worktree's STOP, each acted on as in step 1; PAUSE, which writes
+the pause files under `HELD_PUSH_PHASE` and `HELD_PUSH_NEXT_STEP` and is `pause`; else
+`park_held_push`, naming the error's paths, or `unpushed_workflow_paths` when it carries none, with
+one `HELD_PUSH_PROBLEM` observation, and is `park`.
 With a `run_reports` target, every setup row and every table row a drive runs is bracketed
 in the run reports record: `held_run_reports` before the row, then, once it returns and whatever
 the row's outcome, before any return, hand-off or table restart, `commit_row_reports` through the
@@ -127,8 +139,11 @@ main checkout's wrapper, its non-`None` line narrated with `DRIVE_NARRATION` and
 as the outcome says. A resolved row commits nothing, nor does step 1, step 3 or a row that raises.
 Nothing passes between phases in memory but the facts `run_engine` alone sets on `EngineRequest`:
 each row opens its own walker and re-reads the records.
-`consumed` follows the order the steps ran — the gate's and the setup rows' in whichever order
-steps 3–5 ran them, then each row's — without duplicates.
+`consumed` follows the order the steps ran — the start check's, then the gate's and the setup rows'
+in whichever order steps 3–5 ran them, then each row's — without duplicates.
+On a park at a held push, on every engine, `held` is the index of every answered pair not in
+`consumed` and not raised by `HELD_PUSH_RAISER`: a row the error stopped reports no answer it used,
+and the watcher would archive a pair not held. The three rules below are every other park's.
 On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
 keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
 index of a row whose generator has a `questions_origin` and whose `generator.review_entry` is
@@ -146,10 +161,10 @@ the review's, G.2's, the finding's or the docs row's re-run whichever step parke
 kind's `held` is `()`.
 On a `park` of the `user_review` engine, `held` is instead the index of every answered pair not in
 `consumed`, less those the driver's own start raised: the screen's (`SCREEN_ORIGIN`), the
-graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The others are the
-fix plan's, the fixes', the UI-test plan update's, the round Run gates' and the round's completion
-check's that the drive did not use, and any whose origin names no flow, and the watcher would
-archive a pair not held.
+graph-change gate's (`GRAPH_CHANGE_RAISER`), the held-push check's (`HELD_PUSH_RAISER`) and a setup
+node's (`setup_origin`). The others are the fix plan's, the fixes', the UI-test plan update's, the
+round Run gates' and the round's completion check's that the drive did not use, and any whose
+origin names no flow, and the watcher would archive a pair not held.
 On a `park` of the `docs` engine, `held` is `()`, no ledger read: the only answers such a run can
 have are its start's and its documents row's, and the row's only lift a failed call's park.
 
@@ -164,6 +179,7 @@ Deliberately not covered:
   A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
 """
 
+import asyncio
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -197,6 +213,11 @@ from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.fix_plan_run import NO_REVIEW, run_fix_planning_row
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, resolve_gate_round
 from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER, check_graphs, discard_walk
+from devscene_flow_host.host.held_push import (
+    answered_held_push,
+    held_push_paths,
+    park_held_push,
+)
 from devscene_flow_host.host.ledger_creation import holds_active_round
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
@@ -240,6 +261,7 @@ from devscene_flow_host.host.planning_run import (
     PlanningRequest,
     run_planning,
 )
+from devscene_flow_host.host.push_points import HELD_PUSH_RAISER, HeldPushError
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.review_complete_run import run_review_complete_row
 from devscene_flow_host.host.review_digest_run import (
@@ -254,9 +276,16 @@ from devscene_flow_host.host.review_statistics_run import (
     unfinished_statistics_paths,
 )
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
-from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
-from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, StopKind, act_on_exit
+from devscene_flow_host.host.run_control import PAUSE_FILE, FileRunSignals, kill_switch_present
+from devscene_flow_host.host.run_exits import (
+    FLOW_EFFICIENCY,
+    PAUSED_LINE,
+    REENTRY_COMMANDS,
+    StopKind,
+    act_on_exit,
+)
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
+from devscene_flow_host.host.run_records import write_pause
 from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
@@ -266,9 +295,14 @@ from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
+from devscene_flow_host.records.clarifications import (
+    AnsweredPair,
+    read_answered_pairs,
+    read_open_questions,
+)
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import unpushed_workflow_paths
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENGINE,
@@ -310,6 +344,10 @@ UNOWNED_OPEN_ENTRY: Final = (
 )
 _NO_OPEN_IDS: Final = "none"
 BRANCH_MISMATCH: Final = "the worktree is on branch '{current}', not '{branch}'"
+HELD_PUSH_PHASE: Final = "held push"
+HELD_PUSH_NEXT_STEP: Final = "push the commits that change a workflow file by hand"
+HELD_PUSH_PROBLEM: Final = "A held push parked the run"
+HELD_PUSH_COST: Final = "run parked"
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
 
@@ -354,12 +392,13 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineOutcome:
-    """`detail` is the gate's on `graph_stop`. `held` is non-empty only on `park`, and never on the
-    `docs` engine: the answered escalations a loop row keeps for a unit, the review-question pairs
-    still pending for the index of a row whose generating entry is still open, the Run gates row's
-    answer-mode pairs, and its answered parks naming a finding still open, less `consumed`,
-    ascending; on the `user_review` engine, every unused answered pair the driver's own start did
-    not raise."""
+    """`detail` is the gate's on `graph_stop`. `held` is non-empty only on `park`. On a park at a
+    held push it is, on every engine, every answered pair not in `consumed` that no held push
+    raised. On any other park it is empty on the `docs` engine; on the `user_review` engine, every
+    unused answered pair the driver's own start did not raise; on the `task` engine, the answered
+    escalations a loop row keeps for a unit, the review-question pairs still pending for the index
+    of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
+    answered parks naming a finding still open, less `consumed`, ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -377,10 +416,71 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
-    outcome = await _drive(request)
-    if outcome.kind == "park":
-        return replace(outcome, held=_held(request, outcome.consumed))
+    consumed: list[int] = []
+    try:
+        return await _drive(request, consumed)
+    except HeldPushError as error:
+        return await _stop_at_held_push(request, error.paths, consumed)
+
+
+async def _stop_at_held_push(
+    request: EngineRequest, paths: tuple[str, ...], consumed: Sequence[int]
+) -> EngineOutcome:
+    worktree, branch = request.worktree, request.branch
+    state_dir = read_config(worktree).state_dir
+    signal = _halting_signal(request, state_dir)
+    if signal is not None:
+        kind = await _act_before_rows(request, state_dir, signal)
+        return EngineOutcome(kind, consumed=tuple(consumed))
+    if (worktree / state_dir / PAUSE_FILE).exists():
+        write_pause(
+            worktree,
+            state_dir,
+            branch,
+            phase=HELD_PUSH_PHASE,
+            next_step=HELD_PUSH_NEXT_STEP,
+            now=datetime.now(UTC),
+        )
+        request.narrator(DRIVE_NARRATION)(PAUSED_LINE.format(branch=branch, phase=HELD_PUSH_PHASE))
+        return EngineOutcome("pause", consumed=tuple(consumed))
+    named = paths or await asyncio.to_thread(unpushed_workflow_paths, worktree)
+    outcome = _park_at_held_push(request, state_dir, named, consumed)
+    request.observations.add(FLOW_EFFICIENCY, HELD_PUSH_PROBLEM, ", ".join(named), HELD_PUSH_COST)
     return outcome
+
+
+def _halting_signal(request: EngineRequest, state_dir: str) -> PlanningKind | None:
+    if kill_switch_present(request.main_repo):
+        return "kill_switch"
+    if FileRunSignals(request.worktree, state_dir).stop_requested():
+        return "stop_file"
+    return None
+
+
+def _park_at_held_push(
+    request: EngineRequest, state_dir: str, paths: Sequence[str], consumed: Sequence[int]
+) -> EngineOutcome:
+    worktree, branch = request.worktree, request.branch
+    park_held_push(
+        repo_root=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        paths=paths,
+        narrate=request.narrator(DRIVE_NARRATION),
+    )
+    held = tuple(
+        pair.index
+        for pair in read_answered_pairs(worktree, state_dir, branch)
+        if pair.index not in consumed and raised_by_node(pair.raised_by) != HELD_PUSH_RAISER
+    )
+    return EngineOutcome("park", consumed=tuple(consumed), held=held)
+
+
+async def _raise_on_held_push(request: EngineRequest) -> None:
+    narrate = request.narrator(DRIVE_NARRATION)
+    paths = await held_push_paths(request.main_repo, request.worktree, narrate)
+    if paths:
+        raise HeldPushError(paths)
 
 
 def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
@@ -434,7 +534,7 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
 def _raised_by_the_start(pair: AnsweredPair) -> bool:
     return (
         (pair.raised_by or "").startswith(SCREEN_ORIGIN)
-        or raised_by_node(pair.raised_by) == GRAPH_CHANGE_RAISER
+        or raised_by_node(pair.raised_by) in (GRAPH_CHANGE_RAISER, HELD_PUSH_RAISER)
         or setup_origin(pair) is not None
     )
 
@@ -503,20 +603,34 @@ def _active_fix_row(worktree: Path, state_dir: str, branch: str) -> LoopRow:
     return fix_item_row(number)
 
 
-async def _drive(request: EngineRequest) -> EngineOutcome:
+async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
-    if kill_switch_present(request.main_repo):
-        return EngineOutcome(await _act_before_rows(request, state_dir, "kill_switch"))
-    if FileRunSignals(worktree, state_dir).stop_requested():
-        return EngineOutcome(await _act_before_rows(request, state_dir, "stop_file"))
+    signal = _halting_signal(request, state_dir)
+    if signal is not None:
+        return EngineOutcome(await _act_before_rows(request, state_dir, signal))
     current = read_current_branch(worktree)
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
     request.observations.start()
 
-    consumed: list[int] = []
+    questions = read_open_questions(worktree, state_dir, branch)
+    if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
+        return _park_at_held_push(request, state_dir, (), consumed)
+    if not questions:
+        _extend(consumed, answered_held_push(worktree, state_dir, branch))
+        await _raise_on_held_push(request)
+
+    outcome = await _run_rows(request, state_dir, consumed)
+    if outcome.kind == "park":
+        return replace(outcome, held=_held(request, outcome.consumed))
+    return outcome
+
+
+async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int]) -> EngineOutcome:
+    worktree = request.worktree
+    branch = request.branch
     drive = request.narrator(DRIVE_NARRATION)
     gated = _ledger_is_this_drives(request, state_dir)
     interrupted: tuple[str, ...] = ()
@@ -569,6 +683,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         _extend(consumed, setup.consumed)
         if setup.kind != "passed":
             return EngineOutcome(setup.kind, consumed=tuple(consumed))
+        await _raise_on_held_push(request)
     if request.engine == DOCS_ENGINE:
         return await _run_docs_table(request, state_dir, drive, consumed)
 
@@ -601,6 +716,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
+        await _raise_on_held_push(request)
         ended.add(phase.flow)
         request = replace(request, row_ran=True)
         if phase.flow == FIX_PLANNING_PHASE.flow:
@@ -631,6 +747,7 @@ async def _run_docs_table(
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
+        await _raise_on_held_push(request)
     return _hand_off(drive, consumed)
 
 
