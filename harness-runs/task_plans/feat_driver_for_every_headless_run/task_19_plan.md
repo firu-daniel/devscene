@@ -21,3 +21,7 @@
 
 - `git grep -n -i "scriptDrivenPlanning\|setting off\|setting on" -- docs/instruction-files.md` prints nothing.
 - `git diff --word-diff -- docs/instruction-files.md` shows only the conditions changed.
+
+**Deviations from plan:**
+
+- The sentence before the docs catalog loop's second list also carried a condition on the removed setting (*"have readers with the key on or off"*), which the plan does not list and its verification grep does not match. Changed to *"have readers either way"*, for the task's goal.
