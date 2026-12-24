@@ -1,0 +1,12 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/conventions.md` → `## Workflow files` says the harness's push refuses a workflow change in every unattended run, local or in a job, and the run fails. After this branch no unattended push sends one, but a local run parks for the owner to push the commits by hand and continues once answered; only a run in a GitHub job fails, its reason naming the files. Restate it through a supervised `/devscene:analyze` re-run on that document or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → `## Workflow files` says the harness's push refuses a workflow-file change in every unattended run, local or in a job, and the run fails. After this branch a local run parks for a person to push the commits by hand and continues once answered; only a run in a GitHub job is refused and fails. The restatement would say that. Route: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule — .claude/context/conventions.md → `## Workflow files`: \"The harness's push refuses one in every unattended run, local or in a job, and the run fails\" is no longer true of a local run. The restatement would say that the harness's push sends no such change in any unattended run, that a local run parks for the owner to push the commits by hand and continues once answered, and that in a job the run fails. Follow-up: a hand edit, or a supervised `/devscene:analyze` re-run on that document."
+      ],
+      "returns": 3
+    }
+  }
+}
