@@ -30,3 +30,8 @@
 
 - `git grep -nE 'handed the run over|handed over|could not run the gates sandboxed' -- cli/templates` prints nothing.
 - Every remaining `engine session` sentence in the five files names a driver that could not start, a run without the driver, or a writer both routes share.
+
+**Deviations from plan:**
+
+- `flow_progress/README.md` also defined `[-]` as *"a phase excluded before the run began"*. An answered docs park marks an entry `[-]` during the run, so it now reads *"a phase the run leaves out"*.
+- Two remaining `engine session` sentences fall outside the three kinds the last verification bullet lists: `docs_catalog/README.md` (*"ends the run there, with no engine session"*) and `flow_progress/README.md` (*"no engine session continues it"*). Both say that no session starts, so neither describes a hand-over.

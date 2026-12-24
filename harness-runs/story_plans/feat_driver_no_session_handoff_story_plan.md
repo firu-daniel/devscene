@@ -21,7 +21,7 @@ Many existing suites used one of the removed hand-offs only as a convenient plac
 Each entry resolves to `harness-runs/task_plans/feat_driver_no_session_handoff/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Remove the session hand-off routes from the Run gates and docs graphs _(layer: cli)_ _(points: 15)_
-2. [ ] **Task 2** — Update the shipped artifact READMEs for a driver that finishes its own runs _(layer: cli)_ _(points: 8)_
+2. [x] **Task 2** — Update the shipped artifact READMEs for a driver that finishes its own runs _(layer: cli)_ _(points: 8)_
 3. [ ] **Task 3** — Describe the driver's own endings in the plugin's flow document _(layer: plugin)_ _(points: 8)_
 4. [ ] **Task 4** — Run a gate round unsandboxed when the launcher answers `in-session` _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Carry both Run gates rows to their end with the sandbox off _(layer: devscene-flow-host)_ _(points: 20)_
