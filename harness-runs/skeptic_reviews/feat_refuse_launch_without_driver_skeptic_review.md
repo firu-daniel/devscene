@@ -16,7 +16,7 @@ De-duplicated against the committed code review (four findings, all fixed) and t
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Say what an unreadable main configuration really does, and the remedy for each case _(layer: general)_
+1. [x] **Finding 2** — Say what an unreadable main configuration really does, and the remedy for each case _(layer: general)_
 2. [ ] **Finding 1** — Skip the driver only over a ledger the classification reads as finished _(layer: cli, general)_
 3. [ ] **Finding 3** — Refuse a new task over an earlier run's ledger, and any task over a user-review ledger _(layer: cli, general)_
 

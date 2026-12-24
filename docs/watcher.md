@@ -337,7 +337,6 @@ Each reason ends with its remedy. `<main>` is the main checkout, `<copy>` the ru
 
 | What is wrong | The reason, as written |
 |---|---|
-| the main checkout's configuration cannot be read | `'<main>/devscene.config.json' could not be read: repair that file` |
 | a task run's ledger cannot be read | `'<copy>/<state_dir>/flow_progress/<branch>_progress.md' is not a readable task or user-review ledger: restore it from the last good commit of the branch '<branch>'` |
 | the engine is none of the three | `the engine is '<engine>', not 'task', 'user_review' or 'docs': correct the 'engine' of the branch '<branch>' in '<registry>'` |
 | a docs catalog run, `phases.docs` off in the main checkout only | `phases.docs is not true in '<main>/devscene.config.json': set it to true there` |
@@ -350,6 +349,15 @@ Each reason ends with its remedy. `<main>` is the main checkout, `<copy>` the ru
 | the workspace's root `pyproject.toml` or `uv.lock` is missing | `the flow host cannot run devscene-run-driver (no flow host workspace at <watcher dir>/python (no <file>)): run npx devscene init --upgrade` |
 | the plugin's runtime root does not resolve | `the plugin's runtime root could not be resolved from the agent runner's records: run claude plugin install devscene@devscene` |
 | a plugin file the engine needs cannot be read | `'<root>/<file>' is not readable: run claude plugin update devscene@devscene` |
+
+**An unreadable `devscene.config.json` in the main checkout is met earlier.** What you do after repairing the file depends on what met it:
+
+- **A watcher that was starting** refused to start. Start it again.
+- **A job that was starting** refused to start. Its main checkout is the job's own checkout, so commit the repair on the run's branch, push it, and dispatch the job again with the **Run workflow** form ([`remote-execution.md`](remote-execution.md) → `### Working a run from GitHub alone`).
+- **A drop** was rejected at intake: the file left the inbox, and one `failed` notification says why. Drop it again.
+- **A parked, paused or refused run** was left as it is, with its answer or its `RESUME` in place. Do nothing more: the next pass goes on. No notification is sent for it, and the only sign is one `watcher.log` line per pass, `… the state directory in '<copy>' is unresolvable — leaving it <status>`.
+
+Only a file that breaks while a launch is being made fails that launch, with the reason `'<main>/devscene.config.json' could not be read: repair that file`.
 
 For a local run, these are the commands those remedies name, each run from the main checkout in your own terminal. Run only the one your reason names. To build the flow host's environment, with `<scripts_dir>` your configured `scriptsDir`:
 
