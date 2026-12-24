@@ -111,7 +111,7 @@ The five commands are [`docs/cli.md`](docs/cli.md). The package's own recorded d
 
 **A drop becomes a pushed branch** with no queue server, webhook or scheduler in between. One file lands in `<state_dir>/autonomous_inbox/`, written by hand or by the conversational offer, and the next poll pass acts on it. With `execution.target` set to `github-actions`, the watcher dispatches that drop to a GitHub Actions job instead of launching it locally ([`docs/remote-execution.md`](docs/remote-execution.md)).
 
-The filename picks the engine command, the working-copy strategy and where the file lands. The watcher prepares the working copy, starts the run driver in it, records the exit in `registry.json` and sends one notification per lifecycle event. The driver runs each agent as its own headless `-p` session under the generated permission profile; where it cannot start, one engine session does the work instead ([`docs/watcher.md`](docs/watcher.md) §2).
+The filename picks the engine command, the working-copy strategy and where the file lands. The watcher prepares the working copy, starts the run driver in it, records the exit in `registry.json` and sends one notification per lifecycle event. The driver runs each agent as its own headless `-p` session under the generated permission profile. Where the driver cannot start, the launch fails with a notification that names the cause and the remedy, and a local run is started again with `/devscene:branch-resume` once that is fixed ([`docs/watcher.md`](docs/watcher.md) §2).
 
 Single-purpose agents plan, implement, review, test and report. The run commits and pushes after every unit, ends at a branch ready for review, and never touches a protected branch.
 

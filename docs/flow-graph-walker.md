@@ -292,7 +292,7 @@ The walker has two drivers: the orchestrating session, which reads the core and 
 - **2026-11-23:** the driver becomes the default for headless runs, the watcher's and GitHub's alike.
 - **2026-12-19:** this is done by removing the setting `execution.scriptDrivenPlanning`, not by changing its default. No setting sends a headless run back to an orchestrator session.
 - **2026-12-24:** the setting was released in 0.7.2, so a configuration that still holds it, with any value, keeps working. The value changes nothing, and the user is told that the key can be deleted (`docs/config.md` → **A removed setting.**).
-- **What stays.** A launch whose driver is not ready logs its `planning driver off for '<branch>': <reason>` line and goes to an engine session, and the driver's hand-offs to an engine session stay. A later branch removes both. When a launch is ready is `docs/watcher.md` → **When a launch takes it.** A flow started from a terminal keeps the orchestrator. **Superseded 2026-12-24**, as `### A run the driver starts ends on the driver`, below, says.
+- **What stays.** A launch whose driver is not ready logs its `planning driver off for '<branch>': <reason>` line and goes to an engine session, and the driver's hand-offs to an engine session stay. A later branch removes both. When a launch is ready is `docs/watcher.md` → **When a launch takes it.** A flow started from a terminal keeps the orchestrator. **Superseded 2026-12-24**, as `### A run the driver starts ends on the driver`, below, says. **Superseded 2026-12-24**, as `### A launch whose driver cannot start is refused`, below, says.
 - **How to read the other entries.** Dated entries in this document keep their text. Read *"With `execution.scriptDrivenPlanning` on"* as *on a headless run*, and the setting, the key or the pilot being *off* as a launch whose driver is not ready.
 
 ### The setup row runs first
@@ -1253,3 +1253,27 @@ This supersedes, above:
 - the skipped interactive tests: `test_run_driver_control.py`, `test_end_of_run_drive.py` and `test_user_review_end_of_run_drive.py` through whole drives, and `test_ledger_skips.py` and `test_setup_functions.py` part by part;
 - the open entry no row owns, and the one hand-off: `test_engine_run.py` and `test_run_driver_command.py`;
 - the graphs' agreement with the host and the plugin: `test_core_agreement.py` and `test_review_gates_agreement.py`.
+
+### A launch whose driver cannot start is refused
+
+**Decision 2026-12-24 (`feat_refuse_launch_without_driver`).** A headless launch or resume whose run driver cannot start fails, on every engine, locally and in a GitHub job. No agent session runs, the record goes to `failed`, and the log line and the one notification name the cause and its remedy (`cli/templates/scripts/autonomous-watcher.sh` → `planning_driver_ready`, `spawn_refused`; `docs/watcher.md` → **A launch whose driver cannot start is refused.**). Each decision, with its reason:
+
+- **No fallback to an engine session, and no setting that brings one back** (decided 2026-12-19). **Reason:** a run on the fallback got no end-of-run checks, and only one log line said that it had taken another path. A failed launch names the command that repairs the cause.
+- **A local refused launch can be resumed once its cause is fixed** (decided 2026-12-24). The registry field `launch_refused` holds the reason, and `/devscene:branch-resume` starts the run again as the launch that was refused, so an answer given before the refusal is still delivered. Until then a new drop for the branch is rejected and the cleanup sweep keeps the run copy. **Reason:** with no engine session to go on in, a run stopped half way would otherwise be lost over an environment that one command rebuilds. A run that failed for any other reason stays unresumable.
+- **A job does not retry the refusal.** It ends `job: failed stop`, with the reason in the bundle's `detail`. **Reason:** the cause does not change between two attempts in one job.
+- **A docs phase found off at the launch of a docs catalog run is a refusal too** (decided 2026-12-24), judged in the main checkout's configuration and in the run copy's, which is the one the driver reads. **Reason:** an engine session could do nothing useful with the phase off.
+- **A task ledger that cannot be read is a refusal too** (decided 2026-12-24). **Reason:** an engine session could do nothing useful with it either, because the ledger is what says where the run stands.
+- **The ledger is judged before the environment and the plugin.** A task run resumed over a finished ledger, with nothing else pending, is `completed` with neither driver nor session. **Reason:** a run with nothing left to do needs neither, so a missing environment must not fail it.
+
+This supersedes, above:
+
+- in `### Which runs when`: in the bullet **What stays.**, that a launch whose driver is not ready logs `planning driver off for '<branch>': <reason>` and goes to an engine session; in **Cost, held until 2026-12-24.** and the **Changed** entries after it, that such a launch, or a ledger with nothing pending, is *off* and takes the orchestrated path; and in **How to read the other entries.**, that the setting, the key or the pilot being *off* reads as a launch whose driver is not ready: no headless launch takes that path now;
+- in `### A run the driver starts ends on the driver`: that a launch whose driver is not ready still goes to an engine session;
+- in `### A docs catalog run's section of the run summary`: that a headless run's engine session writes the section. The session of a run started from a terminal still does;
+- every other sentence of this section by which an engine session does a headless run's work because the driver could not start.
+
+Where an entry above cites `docs/watcher.md` → **The sequence: the driver, then the engine session, in one launch subshell.**, read **The sequence for a task run.**
+
+**What stays.** The engine session's launch code and prompts, the watcher's reading of a ledger entry on the driver's `next:` line, and the plugin text only such a session reads. No launch reaches them, and a later branch removes them. A flow started from a terminal keeps the orchestrator.
+
+**Not yet run.** No real run has been refused this way, locally or in a GitHub job. The behaviour is held with the agent runner and the driver stubbed: the refusals and the finished ledger by `cli/test/watcher-planning-driver.test.mjs`, the resume, the rejected drop and the resume's deferrals by `cli/test/watcher-refused-launch.test.mjs`, and the cleanup sweep by `cli/test/cleanup-run-copies.test.mjs`.

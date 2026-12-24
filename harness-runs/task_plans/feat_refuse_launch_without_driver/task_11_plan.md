@@ -34,3 +34,10 @@
 - Re-run the register's derivation entries A and C: every file they list is a row of the register.
 - Each reason quoted in `docs/watcher.md` matches the watcher's text, and every command an adopter is meant to run stands in a fenced block, one per line.
 - No dated entry of `docs/flow-graph-walker.md` lost text.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` → **The sequence: the driver, then the engine session, in one launch subshell.** is renamed **The sequence for a task run.** Dated entries of `docs/flow-graph-walker.md` cite the old name and keep their text; the new dated entry says how to read the citation.
+- `docs/watcher.md` changed in two places the plan does not list: the per-run profile's live statuses, which now include a refused launch, and the graph-hash sentence that named an engine session of a launch without a driver.
+- `docs/sandbox-record.md`: no terminal session is named in place of the engine session, because `<gate_launcher>` is `none` for a flow started from a terminal, so the run driver is the launcher's only caller.
+- **Assumption:** the reasons the task prompt does not record (no fallback, no retry in a job, the ledger judged before the environment) are written in the dated entry from what the code does; reversible, they are prose in one entry.
