@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headle
 5. [x] **Task 5** — Keep the watcher suites away from the host's plugin records _(layer: cli)_ _(points: 10)_
 6. [x] **Task 6** — Have every headless launch take the run driver _(layer: cli)_ _(points: 20)_
 7. [x] **Task 7** — Remove the setting's reader from the run library _(layer: cli)_ _(points: 8)_
-8. [ ] **Task 8** — Accept a leftover setting and report it as removed _(layer: cli)_ _(points: 20)_
+8. [x] **Task 8** — Accept a leftover setting and report it as removed _(layer: cli)_ _(points: 20)_
 9. [ ] **Task 9** — Refuse to write the removed setting with config set _(layer: cli)_ _(points: 10)_
 10. [ ] **Task 10** — Describe the driver as standard in the CLI and script READMEs _(layer: cli)_ _(points: 5)_
 11. [ ] **Task 11** — Describe the driver as standard in the state directory templates _(layer: cli)_ _(points: 15)_
