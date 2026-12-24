@@ -18,8 +18,8 @@ The commits beside the round's own steps:
 - `_SCREENED`, one per file the setup row screens: round 1's review and the planted answer in the
   first drive that gets to it, then the held push's own answer.
 - `_OBSERVED` at the end of a drive that parked, or that screened a file after the round's
-  observations step was closed. After a park at that step's own commit, the resumed drive enters
-  the step again at its commit, which then carries the observation of the answer's screen.
+  observations step was closed. A park at that step's own commit leaves the step finished, so the
+  resumed drive goes on from the step after it.
 
 Deliberately not covered:
 - The real `push-branch.sh` and `commit-on-branch.sh`, and the watcher: the `cli` suite's.
@@ -208,7 +208,7 @@ _PARK_CASES: Final = [
             "observations",
             "statistics-update",
             [_SCREENED, _SCREENED, _STATISTICS, WORKFLOW_SUBJECT, _OBSERVED, _OBSERVED],
-            [_SCREENED, _OBSERVED, _DIGESTED, _COMPLETED],
+            [_SCREENED, _DIGESTED, _COMPLETED, _OBSERVED],
         ),
         id="observations",
     ),

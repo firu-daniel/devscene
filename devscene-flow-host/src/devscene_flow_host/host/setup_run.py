@@ -22,15 +22,17 @@ The rule:
     is `start_run` from the graph's start: the question was answered, and a launch that could not
     use the driver archived the pair, so no later launch would see it. Starting again is safe
     because every node checks before it acts;
-  - a saved `Call` is continued with `outcome=None`; on the `user_review` engine, at a node of
-    `AFTER_SCREEN_NODES`, it is `start_run` from the graph's start, for the same reason;
+  - a saved `Call` is continued with `outcome=None`; at a node of `AFTER_SCREEN_NODES` it is
+    `start_run` from the graph's start on every engine, for the same reason: a held push of
+    `commit_rescreened` stops the walk there until its question is answered;
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
 - `interrupted_paths` reaches `SetupFunctions` as given, for `check_tree` to leave out.
-- The run: `FileRunSignals`, a `FileDispatchCounter` never reset, but created at `0` when its
-  file is absent, since on a new run copy nothing creates it before `run_planning`'s reset (the
-  screen's dispatches are bounded by the files to screen), `planning_limits()`,
+- The run: `FileRunSignals` in `HeldPushSignals`, whose `HeldPushLatch` `SetupFunctions` shares, a
+  `FileDispatchCounter` never reset, but created at `0` when its file is absent, since on a new run
+  copy nothing creates it before `run_planning`'s reset (the screen's dispatches are bounded by the
+  files to screen), `planning_limits()`,
   `call_failures.FAILURE_OUTCOME`, one `ScreenState` shared by `SetupFunctions` and
   `ScreenPromptBuilder`, and a `NodeSessions` as `sink`, `stream_sink` and `call_sink`, wrapped
   in `ScreenReplySink` as the usage sink, closed in a `finally`. The executor is
@@ -39,6 +41,7 @@ The rule:
   `NODE_INACTIVITY_LIMIT_SECONDS`. It is built on every drive, so the reviewer's contract and
   prompt block are read even when nothing is screened.
 - Acting on the exit:
+  - `Halt("pause")` with the latch held is `HeldPushError`, raised before any pause file is written;
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
   - an `Interrupt` bound `SCREEN_PARK_BINDING` at a function node is `park`: the screen script
     wrote the park, so nothing is written and `run_exits.PARKED_LINE` is narrated;
@@ -117,7 +120,12 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
-from devscene_flow_host.host.row_walk import pending_node
+from devscene_flow_host.host.push_points import HeldPushLatch
+from devscene_flow_host.host.row_walk import (
+    HeldPushSignals,
+    pending_node,
+    raise_after_held_push,
+)
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
@@ -159,7 +167,7 @@ from devscene_flow_host.records.text import encodable_line
 
 ASK_BINDING: Final = "<ask>"
 SCREEN_PARK_BINDING: Final = "<screen_park>"
-# The user-review graph's nodes after the screen's last `plan` call.
+# The setup graphs' nodes after the screen's last `plan` call.
 AFTER_SCREEN_NODES: Final = frozenset({"mark_screened", "commit_marked", "check_tree"})
 SETUP_PASSED_NARRATION: Final = "setup: passed"
 ALREADY_PARKED_NARRATION: Final = (
@@ -287,7 +295,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         ):
             return _still_parked(request, saved)
     elif isinstance(saved, Call):
-        continuing = not _starts_over(request, saved.node)
+        continuing = saved.node not in AFTER_SCREEN_NODES
 
     limits = planning_limits()
     sessions = NodeSessions(
@@ -299,9 +307,10 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         undelivered_limit=UNDELIVERED_LIMIT,
         run_reports=request.run_reports,
     )
+    latch = HeldPushLatch()
     exit_: RunExit
     try:
-        signals = FileRunSignals(worktree, state_dir)
+        signals = HeldPushSignals(FileRunSignals(worktree, state_dir), latch)
         counter = FileDispatchCounter(worktree, state_dir)
         if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
             counter.reset()
@@ -311,6 +320,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             state_dir=state_dir,
             branch=branch,
             main_repo=request.main_repo,
+            latch=latch,
             engine=request.engine,
             screen_state=screen_state,
             graph_files=request.graph_files,
@@ -348,6 +358,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
     finally:
         sessions.close()
 
+    raise_after_held_push(exit_, latch)
     kind = await _act(request, walker, sessions, exit_)
     return SetupOutcome(kind, consumed)
 

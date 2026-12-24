@@ -43,6 +43,7 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_complete_step import WRITTEN_OUTCOME
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
@@ -85,6 +86,7 @@ class CatalogFunctions:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
     ) -> None:
         home = environ.get("HOME")
         self._next = NextCatalogEntry(
@@ -107,6 +109,7 @@ class CatalogFunctions:
             progress=progress,
             narrate=narrate,
             observations=observations,
+            latch=latch,
         )
         self._summary = CatalogSummary(
             repo_root=repo_root,
@@ -116,6 +119,7 @@ class CatalogFunctions:
             environ=environ,
             narrate=narrate,
             observations=observations,
+            latch=latch,
         )
 
     def provides(self, function: str) -> bool:
@@ -195,8 +199,10 @@ def _executor(
 async def run_catalog_row(request: RowRequest) -> RowOutcome:
     state = CatalogState()
     progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
+    latch = HeldPushLatch()
     outcome = await run_single_row(
         request,
+        latch=latch,
         functions=CatalogFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -207,6 +213,7 @@ async def run_catalog_row(request: RowRequest) -> RowOutcome:
             progress=progress,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
         ),
         executor=lambda sessions: _executor(request, state, progress, sessions),
         pause_phase=CATALOG_PHASE,

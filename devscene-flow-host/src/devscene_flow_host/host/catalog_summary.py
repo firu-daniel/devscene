@@ -2,8 +2,9 @@
 commits it.
 
 The rule: each method answers only `Completed`, whatever was refused, missing or unreadable, and
-each is safe to run again. A section that could not be written or committed never stops the run. The
-one raise is `HeldPushError`, from `report_push`, for a landed commit whose push was held.
+each is safe to run again. A section that could not be written or committed never stops the run. A
+landed commit whose push was held is noted on the row's `HeldPushLatch` by `report_push` and changes
+no answer.
 - `HEAD` decides whether the section exists: `records/run_reports.py` → `holds_section` over the
   summary `HEAD` holds. A section on disk alone is not committed yet.
 - `write` is `NOTHING_OUTCOME`, with no script call, when `phases.docs` is not `True` in the run
@@ -43,6 +44,7 @@ from devscene_flow_host.host.docs_files import unstage
 from devscene_flow_host.host.entry_ticks import NOT_COMMITTED_OUTCOME, log_landed, report_push
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.put_back import put_back_to_head
 from devscene_flow_host.host.run_complete_step import (
     NOT_WRITTEN_OUTCOME,
@@ -85,6 +87,7 @@ class CatalogSummary:
         environ: Mapping[str, str],
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -92,6 +95,7 @@ class CatalogSummary:
         self._environ = environ
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=environ.get("HOME")
         )
@@ -145,6 +149,7 @@ class CatalogSummary:
                 result,
                 self._narrate,
                 self._observations,
+                self._latch,
                 phase=CATALOG_PHASE,
             )
         return Completed(COMMITTED_OUTCOME)

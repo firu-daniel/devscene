@@ -21,7 +21,7 @@ The rule:
 - `put_back` runs before the entry is marked and before a commit made again.
 - The commit is one pushed `ledger-flip`, mapped as `host/entry_ticks.py` → `tick_entry` maps its
   own: a refusal is `commit_failure`'s result, a commit not as asked `LANDED_WRONG_OUTCOME`, a push
-  that did not land `report_push`'s.
+  that did not land `report_push`'s, a held one noted on `latch`.
 
 Deliberately not covered:
 - The park's title and body, and which pairs the drive reports as consumed: the row's.
@@ -51,6 +51,7 @@ from devscene_flow_host.host.planning_functions import (
     commit_failure,
     commit_outcome,
 )
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.records.clarifications import (
     AnsweredPair,
@@ -94,6 +95,7 @@ class DocsPhaseOff:
         put_back: Callable[[], Awaitable[None]],
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -104,6 +106,7 @@ class DocsPhaseOff:
         self._put_back = put_back
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._used: set[int] = set()
 
     @property
@@ -185,7 +188,7 @@ class DocsPhaseOff:
         if outcome.outcome == COMMITTED_OUTCOME:
             log_landed(ENTRY_SKIPPED_LINE, self._entry, result, self._narrate)
             outcome = Completed(SKIPPED_OUTCOME)
-        report_push(self._entry, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations, self._latch)
         return outcome
 
 

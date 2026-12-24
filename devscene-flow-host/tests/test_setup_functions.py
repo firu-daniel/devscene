@@ -45,6 +45,7 @@ from types import MappingProxyType
 import pytest
 from graphscene import Call, Completed, Failed, NodeResult
 
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.screen_functions import ScreenState, ScreenTarget
 from devscene_flow_host.host.setup_functions import SETUP_FUNCTIONS, WHOLE_TREE, SetupFunctions
 from drive_scripts import plant_screen_script, run_digest, screen_record
@@ -71,7 +72,13 @@ _SCREEN_FUNCTIONS = (
 
 
 def _host(root: Path) -> SetupFunctions:
-    return SetupFunctions(repo_root=root, main_repo=root, state_dir="state", branch="feat_x")
+    return SetupFunctions(
+        repo_root=root,
+        main_repo=root,
+        state_dir="state",
+        branch="feat_x",
+        latch=HeldPushLatch(),
+    )
 
 
 def _call(function: str) -> Call:
@@ -163,6 +170,7 @@ def test_the_given_main_repo_engine_and_screen_state_reach_the_screen(tmp_path: 
         state_dir="state",
         branch="feat_x",
         main_repo=main,
+        latch=HeldPushLatch(),
         engine="user_review",
         screen_state=state,
     )
@@ -205,6 +213,7 @@ def _ledger_host(
         main_repo=tmp_path / "main",
         state_dir="state",
         branch="feat_x",
+        latch=HeldPushLatch(),
         engine=engine,
         graph_files=graph_files,
         remote_skipped=remote_skipped,
@@ -576,6 +585,7 @@ def test_what_an_interrupted_drive_left_is_not_modified(
         main_repo=tmp_path,
         state_dir="state",
         branch="feat_x",
+        latch=HeldPushLatch(),
         interrupted_paths=("state/lessons.md", "state/plan/"),
     )
 
@@ -600,6 +610,7 @@ def test_the_whole_tree_leaves_out_every_path(
         main_repo=tmp_path,
         state_dir="state",
         branch="feat_x",
+        latch=HeldPushLatch(),
         interrupted_paths=(WHOLE_TREE,),
     )
 

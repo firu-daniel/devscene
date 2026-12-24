@@ -10,11 +10,10 @@ The rule:
   and `{subject}`, the sha `not reported` when the wrapper printed none.
 - `report_push` narrates `PUSH_LINE` for a `pushed:` value that is present and not `yes`; `failed`
   adds one `silent-failure` observation, its problem `PUSH_PROBLEMS`' for the entry. It then calls
-  `raise_held_push`; no other value changes an outcome.
-- `raise_held_push` raises `HeldPushError` for `held`, a nothing-to-commit result included, unless
-  the result has a `landed_wrong_reason`: that commit keeps its own outcome.
-- A caller settles its outcome before either call and makes it outside any clause that would catch
-  `HeldPushError`: the next drive runs the same call again and finds the commit landed.
+  `note_held_push`. No value changes an outcome.
+- `note_held_push` notes the row's `HeldPushLatch` for `held`, a nothing-to-commit result included,
+  unless the result has a `landed_wrong_reason`: that commit's own park comes first. The caller
+  returns the outcome it settled, and the row stops at its next set.
 - `phase` opens `TICKED_LINE` and `PUSH_LINE`, `DEFAULT_PHASE` unless the caller names its own.
 
 Deliberately not covered:
@@ -38,7 +37,7 @@ from devscene_flow_host.host.commit_points import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_outcome
-from devscene_flow_host.host.push_points import HeldPushError
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENTRY,
@@ -88,6 +87,7 @@ async def tick_entry(
     branch: str,
     narrate: Callable[[str], None],
     observations: Observations,
+    latch: HeldPushLatch,
     phase: str = DEFAULT_PHASE,
 ) -> Completed:
     await asyncio.to_thread(flip_ledger_entry, repo_root, state_dir, branch, entry)
@@ -97,7 +97,7 @@ async def tick_entry(
     outcome = commit_outcome(landed_wrong_reason(result, flip=None))
     if outcome.outcome == COMMITTED_OUTCOME:
         log_landed(TICKED_LINE, entry, result, narrate, phase=phase)
-    report_push(entry, result, narrate, observations, phase=phase)
+    report_push(entry, result, narrate, observations, latch, phase=phase)
     return outcome
 
 
@@ -123,6 +123,7 @@ def report_push(
     result: CommitResult,
     narrate: Callable[[str], None],
     observations: Observations,
+    latch: HeldPushLatch,
     *,
     phase: str = DEFAULT_PHASE,
 ) -> None:
@@ -137,9 +138,9 @@ def report_push(
             f"pushed: {value}",
             "the landed commit stays unpushed until the next push",
         )
-    raise_held_push(result)
+    note_held_push(result, latch)
 
 
-def raise_held_push(result: CommitResult) -> None:
+def note_held_push(result: CommitResult, latch: HeldPushLatch) -> None:
     if result.pushed == _PUSH_HELD and landed_wrong_reason(result, flip=None) is None:
-        raise HeldPushError()
+        latch.note()

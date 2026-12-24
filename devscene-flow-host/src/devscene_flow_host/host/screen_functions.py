@@ -28,8 +28,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 - `commit_rescreened` runs `run_plan`, and an `unsafe` summary or a `screen` line whose pair is not
   in `state.passed` answers `changed`; otherwise `modified_tracked_paths` over the paths of the
   `safe` lines and the passed `screen` lines, none answering `clean`; otherwise one
-  `rescreened-input` commit with a `--path` per modified path and `--push`, whose held push raises
-  `HeldPushError` through `raise_held_push`.
+  `rescreened-input` commit with a `--path` per modified path and `--push`, whose held push
+  `note_held_push` notes on `latch`, changing no answer.
 - `mark_screened` reads no `ScreenState`, so a drive resumed with a fresh one still marks: it calls
   `mark_screened_entry`, whose check-before-write makes a re-run a no-op, and answers `marked`
   whichever it returns. It commits nothing; an engine with no `SCREEN_ENTRIES` row writes nothing.
@@ -69,8 +69,9 @@ from devscene_flow_host.host.commit_points import (
     commit_wrapper_path,
     landed_wrong_reason,
 )
-from devscene_flow_host.host.entry_ticks import raise_held_push
+from devscene_flow_host.host.entry_ticks import note_held_push
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.screen_calls import (
     ScreenCallError,
     ScreenPlan,
@@ -144,6 +145,7 @@ class ScreenFunctions:
         branch: str,
         engine: str,
         state: ScreenState,
+        latch: HeldPushLatch,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -151,6 +153,7 @@ class ScreenFunctions:
         self._branch = branch
         self._engine = engine
         self._state = state
+        self._latch = latch
 
     def provides(self, function: str) -> bool:
         return function in SCREEN_FUNCTIONS
@@ -285,7 +288,7 @@ class ScreenFunctions:
             paths=modified,
             push=True,
         )
-        raise_held_push(result)
+        note_held_push(result, self._latch)
         return _commit_outcome(result)
 
     async def _mark_screened(self) -> NodeResult:

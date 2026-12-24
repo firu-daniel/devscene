@@ -31,6 +31,7 @@ from devscene_flow_host.host.observations_run import (
     OBSERVATIONS_PAUSE_PHASE,
 )
 from devscene_flow_host.host.observations_step import ObservationsFunctions
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import (
@@ -69,8 +70,10 @@ async def run_review_observations_row(
             [REVIEW_OBSERVATIONS_FLOW],
         )
         request.narrate(REWRITE_LINE)
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=ObservationsFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -78,6 +81,7 @@ async def run_review_observations_row(
             branch=request.branch,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
             entry=REVIEW_OBSERVATIONS_ENTRY,
             review_round=review_round,
         ),

@@ -3,8 +3,8 @@
 and the list's last commit.
 
 The rule: the docs phase is best-effort, so each method answers only `Completed`, whatever was
-refused, missing or unreadable, and each is safe to run again. The one raise is `HeldPushError`,
-from `report_push`, for a landed commit whose push was held.
+refused, missing or unreadable, and each is safe to run again. A landed commit whose push was held
+is noted on the row's `HeldPushLatch` by `report_push` and changes no answer.
 - The targets read, changed and counted are those of the section of `run` alone. A pushed commit is
   reported under `entry`.
 - Every commit goes through `host/commit_points.py` → `commit_artifact_twice`, which owns the second
@@ -22,8 +22,7 @@ from `report_push`, for a landed commit whose push was held.
   writes the entry `[-]` with the record's cause, in that order, so a stopped drive loses no
   report. Its commit never names the document; one refused twice waits for the next commit of the
   list. A list it cannot write is `STOPPED_OUTCOME`, since `next` would give the same target for
-  ever. It raises a held push last, after the skip is narrated and observed and the record cleared,
-  since a repeated `close` does none of that again.
+  ever.
 - `finish` commits what still differs from `HEAD` and logs the totals, always `FINISHED_OUTCOME`.
 - A missed slug's path is the one file under `docs.root` whose name equals `<slug>.md`, never a
   glob's match, because an agent chose the slug.
@@ -74,7 +73,7 @@ from devscene_flow_host.host.docs_target_edits import (
 from devscene_flow_host.host.entry_ticks import log_landed, report_push
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
-from devscene_flow_host.host.push_points import HeldPushError
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_NEEDS_REVIEW, DOCS_TARGETS
 from devscene_flow_host.records.config import read_config
@@ -129,6 +128,7 @@ class DocsDocumentCommits:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
         run: str = TASK_RUN,
         entry: str = DOCS_ENTRY,
     ) -> None:
@@ -139,6 +139,7 @@ class DocsDocumentCommits:
         self._progress = progress
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._run = run
         self._entry = entry
         self._take_out_paths = machine_path_cleaner(
@@ -207,11 +208,7 @@ class DocsDocumentCommits:
                 "the targets still open in the list are not documented",
             )
             return Completed(STOPPED_OUTCOME)
-        held_push: HeldPushError | None = None
-        try:
-            await self._commit_list([review_folder(self._state_dir, target.slug)])
-        except HeldPushError as error:
-            held_push = error
+        await self._commit_list([review_folder(self._state_dir, target.slug)])
         self._narrate(SKIPPED_LINE.format(slug=target.slug, cause=cause))
         self._observations.add(
             "silent-failure",
@@ -220,8 +217,6 @@ class DocsDocumentCommits:
             f"the branch's changes are not documented in {target.path}",
         )
         await self._attempt("the progress record was not cleared", self._progress.clear)
-        if held_push is not None:
-            raise held_push
         return Completed(CLOSED_OUTCOME)
 
     async def finish(self) -> Completed:
@@ -234,8 +229,6 @@ class DocsDocumentCommits:
             )
             if not await asyncio.to_thread(self._as_at_head, folders):
                 await self._commit_list(folders)
-        except HeldPushError:
-            raise
         except Exception as error:
             self._not_done("the target list was not finished", error)
             return Completed(FINISHED_OUTCOME)
@@ -353,7 +346,7 @@ class DocsDocumentCommits:
             self._narrate(LANDED_ANYWAY_LINE.format(kind=kind))
         else:
             log_landed(line, name, result, self._narrate)
-            report_push(self._entry, result, self._narrate, self._observations)
+            report_push(self._entry, result, self._narrate, self._observations, self._latch)
         return None
 
     def _ticked_at_head(self, record: TargetProgress) -> bool:

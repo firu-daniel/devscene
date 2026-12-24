@@ -2,8 +2,9 @@
 GraphScene's `start_run` / `continue_run` to its `RunExit`, and acted on.
 
 The rule:
-- The caller gives what is the row's own: its `functions`; `executor`, which builds its executor
-  over the drive's `NodeSessions`; `pause_phase`; `already_parked`, a template over `{node}`;
+- The caller gives what is the row's own: its `functions`; `latch`, the `HeldPushLatch` it built
+  those functions with; `executor`, which builds its executor over the drive's `NodeSessions`;
+  `pause_phase`; `already_parked`, a template over `{node}`;
   `reentry_command`, the command the STOP line names, `REENTRY_COMMANDS[TASK_ENGINE]` when not
   given; `worked_in_this_drive`, false when not given; and `terminal_entry`, the ledger entry a
   failed completion check's park names as open, `RUN_COMPLETE_ENTRY` when not given.
@@ -19,11 +20,14 @@ The rule:
   - anything else is `start_run` from the graph's start.
 - The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES)` as its boundary, a
   `TimeBudget` over `read_deadline(environ)` and `first_exempt=not worked_in_this_drive`, wrapped
-  in `KillSwitchSignals` over the main checkout; a `FileDispatchCounter` never reset, created at
+  in `KillSwitchSignals` over the main checkout, then in `HeldPushSignals` over `latch`, so a held
+  push stops the walk at its next set, one the graph runs with its predecessor left out; a
+  `FileDispatchCounter` never reset, created at
   `0` when its file is absent; `planning_limits()`; `call_failures.FAILURE_OUTCOME`; one
   `NodeSessions` as launch, call, usage and stream sink, closed in a `finally`; and `executor`
   called at the first dispatch, so a drive that dispatches nothing never builds one.
 - Acting on the exit:
+  - `Halt("pause")` with `latch` held is `HeldPushError`, raised before any pause file is written;
   - `End` is `handed_off`;
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
     `call_failures.function_failure_park`'s over the node's `launch_result` and
@@ -78,16 +82,19 @@ from devscene_flow_host.host.call_failures import (
 )
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.row_walk import (
     ASK_BINDING,
     NO_NODE,
     UNBOUND_EXIT,
     FirstDispatchExecutor,
+    HeldPushSignals,
     KillSwitchSignals,
     act_on_halt,
     open_park_nodes,
     park_once,
+    raise_after_held_push,
 )
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
@@ -165,6 +172,7 @@ async def run_single_row(
     request: RowRequest,
     *,
     functions: FunctionHost,
+    latch: HeldPushLatch,
     executor: Callable[[NodeSessions], Executor],
     pause_phase: str,
     already_parked: str,
@@ -224,6 +232,7 @@ async def run_single_row(
         ),
         request.main_repo,
     )
+    run_signals = HeldPushSignals(signals, latch)
     exit_: RunExit
     try:
         counter = FileDispatchCounter(worktree, state_dir)
@@ -234,7 +243,7 @@ async def run_single_row(
             exit_ = await continue_run(
                 walker,
                 first_dispatch,
-                signals=signals,
+                signals=run_signals,
                 counter=counter,
                 sink=sessions,
                 limits=limits,
@@ -248,7 +257,7 @@ async def run_single_row(
             exit_ = await start_run(
                 walker,
                 first_dispatch,
-                signals=signals,
+                signals=run_signals,
                 counter=counter,
                 sink=sessions,
                 limits=limits,
@@ -260,6 +269,7 @@ async def run_single_row(
     finally:
         sessions.close()
 
+    raise_after_held_push(exit_, latch)
     kind = await _act(
         request,
         walker,

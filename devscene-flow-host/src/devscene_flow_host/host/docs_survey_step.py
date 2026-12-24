@@ -60,7 +60,7 @@ found off and a ledger entry that could not be committed park.
 - `tick_docs_survey` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
-  which changes no outcome, except that a held push raises `HeldPushError`.
+  which changes no outcome, and notes a held push on `latch`.
 - Every quoted cause is flattened to one line. The commit wrapper comes from the main checkout. An
   unknown function raises `LookupError`.
 
@@ -124,6 +124,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.open_docs_step import put_back_docs_step
 from devscene_flow_host.host.phases import DOCS_SURVEY_PHASE
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.config import HarnessConfig, read_config
@@ -197,6 +198,7 @@ class DocsSurveyFunctions:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
         run: str = TASK_RUN,
         entry: str = DOCS_ENTRY,
         flow: str = DOCS_SURVEY_PHASE.flow,
@@ -209,6 +211,7 @@ class DocsSurveyFunctions:
         self._state = state
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._run = run
         self._entry = entry
         self._leave_clean = leave_clean
@@ -233,6 +236,7 @@ class DocsSurveyFunctions:
             progress=progress,
             narrate=narrate,
             observations=observations,
+            latch=latch,
             run=run,
             entry=entry,
         )
@@ -246,6 +250,7 @@ class DocsSurveyFunctions:
             put_back=self._put_back_left,
             narrate=narrate,
             observations=observations,
+            latch=latch,
         )
 
     @property
@@ -281,6 +286,7 @@ class DocsSurveyFunctions:
                     branch=self._branch,
                     narrate=self._narrate,
                     observations=self._observations,
+                    latch=self._latch,
                 )
             except (CommitPointError, RecordError) as error:
                 return commit_failure(error)
@@ -453,7 +459,7 @@ class DocsSurveyFunctions:
         else:
             log_landed(LIST_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME if flip is None else NOTHING_OUTCOME)
-        report_push(self._entry, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations, self._latch)
         return outcome
 
     async def _not_committed(self, cause: str) -> Completed:

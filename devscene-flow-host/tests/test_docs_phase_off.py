@@ -32,6 +32,7 @@ from graphscene import Completed, Failed, NodeResult
 from devscene_flow_host.host.completion_check import CompletionCheck, check_completion
 from devscene_flow_host.host.docs_phase_off import DocsPhaseOff
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 
 _Returned = tuple[int, str]
 _REFUSED: Final[_Returned] = (1, "error: refused\n")
@@ -135,6 +136,7 @@ class _Run:
             put_back=self._put_back,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
         )
 
     async def _put_back(self) -> None:

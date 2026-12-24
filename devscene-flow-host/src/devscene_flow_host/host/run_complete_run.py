@@ -18,6 +18,7 @@ Deliberately not covered:
 
 from typing import Final
 
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_complete_step import RunCompleteFunctions
 from devscene_flow_host.host.single_row import (
     RefusingExecutor,
@@ -31,8 +32,10 @@ ALREADY_PARKED_NARRATION: Final = "D: the park raised by {node} is still unanswe
 
 
 async def run_run_complete_row(request: RowRequest) -> RowOutcome:
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=RunCompleteFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -41,6 +44,7 @@ async def run_run_complete_row(request: RowRequest) -> RowOutcome:
             environ=request.environ,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
         ),
         executor=lambda _sessions: RefusingExecutor("run complete"),
         pause_phase=RUN_COMPLETE_PAUSE_PHASE,

@@ -3,8 +3,8 @@
 makes the pushed `ledger-flip` commit; and a failed push is one `silent-failure` observation, `A
 UI-test plan commit could not be pushed` for `RU`, `A docs-phase commit could not be pushed` for
 `R5d`, `A clarification-digest commit could not be pushed` for `R5c` and `A run-summary commit could
-not be pushed` for `R5`. A held push is narrated, then raises `HeldPushError` unless the commit
-landed wrong; no other push value raises.
+not be pushed` for `R5`. A held push is narrated, then sets the row's `HeldPushLatch` unless the
+commit landed wrong; no other push value sets it, and none raises or changes an outcome.
 
 The commit wrapper is a fake planted under `tmp_path`; every expected value is a literal written
 from the task plan's rules, never taken from the output of the code under test.
@@ -24,7 +24,7 @@ from graphscene import Completed
 from devscene_flow_host.host.commit_points import CommitResult
 from devscene_flow_host.host.entry_ticks import report_push, tick_entry
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.push_points import HeldPushError
+from devscene_flow_host.host.push_points import HeldPushLatch
 
 
 class _Observations(Observations):
@@ -79,6 +79,7 @@ def test_a_tick_opens_its_lines_with_d_by_default(tmp_path: Path) -> None:
             branch="feat_x",
             narrate=lines.append,
             observations=observations,
+            latch=HeldPushLatch(),
         )
     )
     assert outcome == Completed("committed")
@@ -105,6 +106,7 @@ def test_a_tick_opens_both_lines_with_the_phase_it_is_given(tmp_path: Path) -> N
             branch="feat_x",
             narrate=lines.append,
             observations=_Observations(),
+            latch=HeldPushLatch(),
             phase="QA.0",
         )
     )
@@ -144,13 +146,15 @@ def test_a_push_report_opens_with_d_or_the_given_phase(
 ) -> None:
     lines: list[str] = []
     observations = _Observations()
-    report_push("RU", _result(pushed), lines.append, observations)
+    latch = HeldPushLatch()
+    report_push("RU", _result(pushed), lines.append, observations, latch)
     assert lines == [line.replace("{phase}", "D") for line in expected_lines]
     assert observations.added == expected_added
 
     lines.clear()
-    report_push("RU", _result(pushed), lines.append, _Observations(), phase="QA.0")
+    report_push("RU", _result(pushed), lines.append, _Observations(), latch, phase="QA.0")
     assert lines == [line.replace("{phase}", "QA.0") for line in expected_lines]
+    assert latch.held is False
 
 
 @pytest.mark.parametrize(
@@ -161,38 +165,43 @@ def test_a_push_report_opens_with_d_or_the_given_phase(
     ],
     ids=["landed", "nothing-to-commit"],
 )
-def test_a_held_push_is_narrated_then_raised(result: CommitResult) -> None:
+def test_a_held_push_is_narrated_and_sets_the_latch(result: CommitResult) -> None:
     lines: list[str] = []
     observations = _Observations()
-    with pytest.raises(HeldPushError) as raised:
-        report_push("RU", result, lines.append, observations)
-    assert raised.value.paths == ()
+    latch = HeldPushLatch()
+    report_push("RU", result, lines.append, observations, latch)
+    assert latch.held is True
     assert lines == ["D: the push did not land: held"]
     assert observations.added == []
 
 
-def test_a_held_push_of_a_commit_that_landed_wrong_raises_nothing() -> None:
+def test_a_held_push_of_a_commit_that_landed_wrong_sets_no_latch() -> None:
     lines: list[str] = []
     result = replace(_result("held"), files_committed=0)
-    report_push("RU", result, lines.append, _Observations())
+    latch = HeldPushLatch()
+    report_push("RU", result, lines.append, _Observations(), latch)
+    assert latch.held is False
     assert lines == ["D: the push did not land: held"]
 
 
-def test_a_tick_whose_push_is_held_raises_with_the_entry_ticked(tmp_path: Path) -> None:
+def test_a_tick_whose_push_is_held_is_committed_and_sets_the_latch(tmp_path: Path) -> None:
     worktree, main, ledger = _plant(tmp_path, "held")
     lines: list[str] = []
-    with pytest.raises(HeldPushError):
-        asyncio.run(
-            tick_entry(
-                "RU",
-                repo_root=worktree,
-                main_repo=main,
-                state_dir="state",
-                branch="feat_x",
-                narrate=lines.append,
-                observations=_Observations(),
-            )
+    latch = HeldPushLatch()
+    outcome = asyncio.run(
+        tick_entry(
+            "RU",
+            repo_root=worktree,
+            main_repo=main,
+            state_dir="state",
+            branch="feat_x",
+            narrate=lines.append,
+            observations=_Observations(),
+            latch=latch,
         )
+    )
+    assert outcome == Completed("committed")
+    assert latch.held is True
     assert lines == [
         "D: ledger entry RU ticked: 1234567 chore: Flow progress RU for feat_x",
         "D: the push did not land: held",
@@ -202,7 +211,7 @@ def test_a_tick_whose_push_is_held_raises_with_the_entry_ticked(tmp_path: Path) 
 
 def test_a_failed_push_of_the_round_complete_entry_is_one_observation() -> None:
     observations = _Observations()
-    report_push("R5", _result("failed"), lambda _: None, observations)
+    report_push("R5", _result("failed"), lambda _: None, observations, HeldPushLatch())
     assert observations.added == [
         (
             "silent-failure",
@@ -215,7 +224,7 @@ def test_a_failed_push_of_the_round_complete_entry_is_one_observation() -> None:
 
 def test_a_failed_push_of_the_review_docs_entry_is_one_observation() -> None:
     observations = _Observations()
-    report_push("R5d", _result("failed"), lambda _: None, observations)
+    report_push("R5d", _result("failed"), lambda _: None, observations, HeldPushLatch())
     assert observations.added == [
         (
             "silent-failure",
@@ -228,7 +237,7 @@ def test_a_failed_push_of_the_review_docs_entry_is_one_observation() -> None:
 
 def test_a_failed_push_of_the_review_digest_entry_is_one_observation() -> None:
     observations = _Observations()
-    report_push("R5c", _result("failed"), lambda _: None, observations)
+    report_push("R5c", _result("failed"), lambda _: None, observations, HeldPushLatch())
     assert observations.added == [
         (
             "silent-failure",

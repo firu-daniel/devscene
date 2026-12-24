@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.host.graph_change import discard_walk
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import (
@@ -77,8 +78,10 @@ async def run_review_statistics_row(
             [REVIEW_STATISTICS_FLOW],
         )
         request.narrate(REWRITE_LINE)
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=StatisticsFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -86,6 +89,7 @@ async def run_review_statistics_row(
             branch=request.branch,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
             entry=REVIEW_STATISTICS_ENTRY,
             artifact=STATISTICS_UPDATE_ARTIFACT,
             require_change=True,

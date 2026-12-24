@@ -45,6 +45,7 @@ from devscene_flow_host.host.observations_step import (
     OBSERVATIONS_FUNCTIONS,
     ObservationsFunctions,
 )
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_control import BACKOFF_ENV
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git, plant_review
 
@@ -221,6 +222,7 @@ class _Run:
             branch=branch,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
             entry=entry,
             review_round=review_round,
         )

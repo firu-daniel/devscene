@@ -59,6 +59,7 @@ from devscene_flow_host.host.docs_survey_dispatch import (
 from devscene_flow_host.host.docs_survey_step import DocsSurveyFunctions
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
 from devscene_flow_host.records.clarifications import read_answered_pairs
@@ -187,6 +188,7 @@ async def run_docs_row(
     documents = DocsDocumentsState()
     progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
     flow = request.graph.flow
+    latch = HeldPushLatch()
     functions = DocsSurveyFunctions(
         repo_root=request.worktree,
         main_repo=request.main_repo,
@@ -198,6 +200,7 @@ async def run_docs_row(
         progress=progress,
         narrate=request.narrate,
         observations=request.observations,
+        latch=latch,
         run=run,
         entry=entry,
         flow=flow,
@@ -205,6 +208,7 @@ async def run_docs_row(
     )
     outcome = await run_single_row(
         request,
+        latch=latch,
         functions=functions,
         executor=lambda sessions: _executor(
             request, survey, documents, progress, sessions, run=run

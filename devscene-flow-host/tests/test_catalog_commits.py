@@ -34,6 +34,7 @@ from devscene_flow_host.host.catalog_commits import CatalogCommits
 from devscene_flow_host.host.catalog_dispatch import CatalogState, CatalogTarget
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushLatch
 from round_fixtures import commit, git
 
 _MODULE: Final = "devscene_flow_host.host.catalog_commits"
@@ -217,6 +218,7 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
         )
         result = asyncio.run({"save": commits.save, "leave": commits.leave}[node]())
         assert isinstance(result, Completed)

@@ -26,6 +26,7 @@ from devscene_flow_host.host.agent_prompts import CorePromptBuilder
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
 from devscene_flow_host.host.statistics_step import (
     STATISTICS_ARTIFACT,
@@ -82,8 +83,10 @@ def statistics_executor(request: StatisticsRequest, sessions: NodeSessions) -> E
 
 
 async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
+    latch = HeldPushLatch()
     return await run_single_row(
         request,
+        latch=latch,
         functions=StatisticsFunctions(
             repo_root=request.worktree,
             main_repo=request.main_repo,
@@ -91,6 +94,7 @@ async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
             branch=request.branch,
             narrate=request.narrate,
             observations=request.observations,
+            latch=latch,
             entry=STATISTICS_ENTRY,
             artifact=STATISTICS_ARTIFACT,
             require_change=False,

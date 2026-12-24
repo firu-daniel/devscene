@@ -31,6 +31,7 @@ from graphscene import Call, Completed, Failed, FunctionNode, NodeResult, load_g
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.open_ui_test_update import UiTestUpdate, UiTestUpdateStore
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.ui_test_plan_step import UI_TEST_PLAN_FUNCTIONS, UiTestPlanFunctions
 from round_fixtures import commit, init_repo
 
@@ -158,6 +159,7 @@ class _Run:
             review_round=2,
             narrate=self.lines.append,
             observations=self.observations,
+            latch=HeldPushLatch(),
         )
 
     def write(self, rel: str, text: str) -> Path:

@@ -13,8 +13,8 @@ pair as passed and any other as still to screen; `mark_screened` flips the engin
 to `[x]` with no `ScreenState` and answers `marked`. A commit contradicted by its return block is
 `landed_wrong`; exit 3 is `committed`; wrapper exit 4 is `Failed("infra")`; another wrapper
 failure, a screen script failure or an unreadable record is `Failed("agent", <message>)`, and
-nothing propagates out of `run` but `HeldPushError`, for a `commit_rescreened` commit that did not
-land wrong and whose push was held.
+nothing propagates out of `run`. A `commit_rescreened` commit that did not land wrong and whose push
+was held sets the row's `HeldPushLatch` and is `committed`.
 
 The screen script and the commit wrapper are the fakes `drive_scripts.py` plants under a fake main
 checkout in `tmp_path`, each recording its argv; the worktree and its ledger are planted under
@@ -38,7 +38,7 @@ from typing import Final
 import pytest
 from graphscene import Call, Completed, Failed, NodeResult
 
-from devscene_flow_host.host.push_points import HeldPushError
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.screen_functions import (
     SCREEN_FUNCTIONS,
     ScreenFunctions,
@@ -134,7 +134,13 @@ def _plant_wrapper(
     wrapper.chmod(0o755)
 
 
-def _functions(tmp_path: Path, state: ScreenState, *, engine: str = "task") -> ScreenFunctions:
+def _functions(
+    tmp_path: Path,
+    state: ScreenState,
+    *,
+    engine: str = "task",
+    latch: HeldPushLatch | None = None,
+) -> ScreenFunctions:
     return ScreenFunctions(
         repo_root=_worktree(tmp_path),
         main_repo=_main(tmp_path),
@@ -142,12 +148,20 @@ def _functions(tmp_path: Path, state: ScreenState, *, engine: str = "task") -> S
         branch=_BRANCH,
         engine=engine,
         state=state,
+        latch=latch or HeldPushLatch(),
     )
 
 
-def _run(tmp_path: Path, function: str, state: ScreenState, *, engine: str = "task") -> NodeResult:
+def _run(
+    tmp_path: Path,
+    function: str,
+    state: ScreenState,
+    *,
+    engine: str = "task",
+    latch: HeldPushLatch | None = None,
+) -> NodeResult:
     call = Call(function, function, MappingProxyType({}), {}, (), ())
-    return asyncio.run(_functions(tmp_path, state, engine=engine).run(call))
+    return asyncio.run(_functions(tmp_path, state, engine=engine, latch=latch).run(call))
 
 
 def _git_worktree(tmp_path: Path) -> None:
@@ -554,23 +568,31 @@ def test_commit_rescreened_contradicted_by_its_return_block_landed_wrong(tmp_pat
     )
 
 
-def test_commit_rescreened_whose_push_is_held_raises(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("pushed", "held"), [("held", True), ("yes", False)])
+def test_commit_rescreened_is_committed_and_sets_the_latch_for_a_held_push_alone(
+    tmp_path: Path, pushed: str, held: bool
+) -> None:
     _plant(tmp_path)
     _modified_prompt(tmp_path)
-    _plant_wrapper(tmp_path, pushed="held")
+    _plant_wrapper(tmp_path, pushed=pushed)
+    latch = HeldPushLatch()
 
-    with pytest.raises(HeldPushError):
-        _run(tmp_path, "commit_rescreened", ScreenState())
+    result = _run(tmp_path, "commit_rescreened", ScreenState(), latch=latch)
+
+    assert result == Completed("committed")
+    assert latch.held is held
 
 
 def test_a_held_commit_rescreened_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
     _plant(tmp_path)
     _modified_prompt(tmp_path)
     _plant_wrapper(tmp_path, files_committed=0, pushed="held")
+    latch = HeldPushLatch()
 
-    assert _run(tmp_path, "commit_rescreened", ScreenState()) == Completed(
+    assert _run(tmp_path, "commit_rescreened", ScreenState(), latch=latch) == Completed(
         "landed_wrong", f"commit_sha: {_COMMIT_SHA} — files_committed: 0"
     )
+    assert latch.held is False
 
 
 def test_a_screen_script_failure_is_an_agent_failure(tmp_path: Path) -> None:

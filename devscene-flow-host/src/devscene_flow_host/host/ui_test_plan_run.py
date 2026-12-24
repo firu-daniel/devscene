@@ -18,6 +18,10 @@ The rule: the graph is bound to the active user-review round (`records/review_ro
 - `UiTestPlanBoundary` answers `None` for a set of calls, so no pause or time stop falls between the
   writer and its commit. The writer needs `set_seconds` plus `FOLLOWING_CALLS` times `CALL_SECONDS`.
   The drive's first writer goes out whatever the time left, unless `worked_in_this_drive`.
+- One `HeldPushLatch` is shared by the functions and `HeldPushSignals`, around the row's signals. A
+  walk it paused is `HeldPushError`, raised before the exit is acted on. `commit_questions` ends in
+  the writer's park, which is written first: its questions live only in this drive, and the next
+  drive's start finds the held push.
 - The writer gets every pair of this round its own node raised, archived ones included: a stopped
   run's watcher archives an answer the update has not used.
 - `consumed` is, ascending, the pairs at the top level when the drive began that a function node
@@ -52,7 +56,13 @@ from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.fix_plan_run import NO_REVIEW
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import LOST_WALK_NARRATION, graph_contracts
-from devscene_flow_host.host.row_walk import FirstDispatchExecutor, KillSwitchSignals
+from devscene_flow_host.host.push_points import HeldPushLatch
+from devscene_flow_host.host.row_walk import (
+    FirstDispatchExecutor,
+    HeldPushSignals,
+    KillSwitchSignals,
+    raise_after_held_push,
+)
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
     MAX_CONCURRENT_DISPATCHES,
@@ -137,6 +147,8 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
         ),
         request.main_repo,
     )
+    latch = HeldPushLatch()
+    run_signals = HeldPushSignals(signals, latch)
     counter = FileDispatchCounter(worktree, state_dir)
     if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
         counter.reset()
@@ -148,6 +160,7 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
         review_round=number,
         narrate=request.narrate,
         observations=request.observations,
+        latch=latch,
     )
     limits = planning_limits()
     sessions = NodeSessions(
@@ -168,7 +181,7 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
             exit_ = await continue_run(
                 walker,
                 executor,
-                signals=signals,
+                signals=run_signals,
                 counter=counter,
                 sink=sessions,
                 limits=limits,
@@ -182,7 +195,7 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
             exit_ = await start_run(
                 walker,
                 executor,
-                signals=signals,
+                signals=run_signals,
                 counter=counter,
                 sink=sessions,
                 limits=limits,
@@ -194,6 +207,7 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
     finally:
         sessions.close()
 
+    raise_after_held_push(exit_, latch)
     kind = await act_on_ui_test_plan_exit(
         exit_,
         graph=graph,

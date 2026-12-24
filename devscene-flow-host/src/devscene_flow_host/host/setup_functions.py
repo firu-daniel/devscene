@@ -41,8 +41,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `Failed("infra", <message>)` and is caught first; any other `CommitPointError`, or a
   `RecordError`, is `Failed("agent", <message>)`.
 - Every `SCREEN_FUNCTIONS` name is delegated to one `ScreenFunctions` built over `repo_root`,
-  `main_repo`, the main checkout, `state_dir`, `branch`, `engine` and `screen_state` (a fresh
-  `ScreenState()` when `None`).
+  `main_repo`, the main checkout, `state_dir`, `branch`, `engine`, `latch` and `screen_state` (a
+  fresh `ScreenState()` when `None`).
 - The commit wrapper comes from the main checkout, never the run copy. An unknown function raises
   `LookupError`; any other exception propagates.
 
@@ -82,6 +82,7 @@ from devscene_flow_host.host.ledger_creation import create_ledger, write_round_l
 from devscene_flow_host.host.ledger_skips import skip_interactive_tests
 from devscene_flow_host.host.observations import observations_path
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.screen_functions import (
     SCREEN_FUNCTIONS,
     ScreenFunctions,
@@ -136,6 +137,7 @@ class SetupFunctions:
         main_repo: Path,
         state_dir: str,
         branch: str,
+        latch: HeldPushLatch,
         engine: str = TASK_ENGINE,
         screen_state: ScreenState | None = None,
         graph_files: Sequence[tuple[str, Path]] = (),
@@ -157,6 +159,7 @@ class SetupFunctions:
             branch=branch,
             engine=engine,
             state=ScreenState() if screen_state is None else screen_state,
+            latch=latch,
         )
 
     def provides(self, function: str) -> bool:

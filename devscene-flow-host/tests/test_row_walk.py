@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `host/row_walk.py` → `KillSwitchSignals` requests STOP for
-the main checkout's kill switch as well as the run copy's `STOP`; `open_park_nodes` finds an open
-question by its exact raiser, `<flow> <node> (script-driven planning)`, in question order and
-without duplicates; `park_once` writes one park per raiser and, while it is open, narrates the text
+the main checkout's kill switch as well as the run copy's `STOP`; `HeldPushSignals` requests a pause
+once a push is held, and `raise_after_held_push` raises for that pause alone;
+`open_park_nodes` finds an open question by its exact raiser,
+`<flow> <node> (script-driven planning)`, in question order and without duplicates;
+`park_once` writes one park per raiser and, while it is open, narrates the text
 it was given and writes nothing; `pending_node` is the saved call's or dispatch's node, else `none`;
 and `act_on_halt` records a PAUSE halt under the given phase and the pending node, and names the
 command it was given, the task engine's by default, in the STOP line.
@@ -24,15 +26,19 @@ from functools import partial
 from pathlib import Path
 from typing import Final
 
+import pytest
 from graphscene import Call, Dispatch, FlowGraph, Halt, RunSignals, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
 from devscene_flow_host.host.row_walk import (
+    HeldPushSignals,
     KillSwitchSignals,
     act_on_halt,
     open_park_nodes,
     park_once,
     pending_node,
+    raise_after_held_push,
 )
 from devscene_flow_host.host.run_control import FileRunSignals
 from devscene_flow_host.host.walking import open_walker
@@ -125,6 +131,41 @@ def test_a_pause_and_what_halted_it_pass_through(tmp_path: Path) -> None:
     assert signals.pause_requested([]) is True
     assert signals.halted_by == "pause"
     assert signals.time_stop is None
+
+
+# --- a held push --------------------------------------------------------------------------------
+
+
+def test_a_held_push_requests_a_pause_and_leaves_stop_as_it_is(tmp_path: Path) -> None:
+    copy = _checkout(tmp_path / "copy")
+    latch = HeldPushLatch()
+    signals: RunSignals = HeldPushSignals(FileRunSignals(copy, _STATE), latch)
+    assert (signals.stop_requested(), signals.pause_requested([])) == (False, False)
+
+    latch.note()
+    assert (signals.stop_requested(), signals.pause_requested([])) == (False, True)
+
+    (copy / _STATE / "STOP").write_text("", encoding="utf-8")
+    assert signals.stop_requested() is True
+
+
+def test_a_pause_file_still_pauses_with_no_held_push(tmp_path: Path) -> None:
+    copy = _checkout(tmp_path / "copy")
+    (copy / _STATE / "PAUSE").write_text("", encoding="utf-8")
+    signals = HeldPushSignals(FileRunSignals(copy, _STATE), HeldPushLatch())
+    assert signals.pause_requested([]) is True
+
+
+def test_only_a_pause_with_a_held_push_raises() -> None:
+    latch = HeldPushLatch()
+    raise_after_held_push(Halt("pause", ""), latch)
+
+    latch.note()
+    raise_after_held_push(Halt("stop", ""), latch)
+    raise_after_held_push(Halt("undelivered", ""), latch)
+    with pytest.raises(HeldPushError) as raised:
+        raise_after_held_push(Halt("pause", ""), latch)
+    assert raised.value.paths == ()
 
 
 # --- open_park_nodes ----------------------------------------------------------------------------

@@ -2,7 +2,8 @@
 from wherever an earlier drive left it to its end, a park or a pause. An unanswered park runs
 nothing; a walk at the update's commit or its tick goes on there; everything else starts the writer
 from the committed plan. No pause or time stop falls between the writer and its commit, and
-`consumed` is only the answers the update has used up.
+`consumed` is only the answers the update has used up. A held push loses neither the update nor the
+writer's questions.
 
 Every writer session is `fake_planning_agent.py`. The commit wrapper is a fake that logs its
 arguments, ticks the ledger and commits for real, since the row reads `HEAD`. Everything is planted
@@ -506,6 +507,36 @@ def test_a_pause_while_the_writer_runs_waits_for_its_commit(tmp_path: Path) -> N
     assert (row.root / "state/PAUSE").exists()
     assert row.head(_INDEX) == "updated\n"
     assert row.ticked()
+
+
+# --- The held push -------------------------------------------------------------------------------
+
+
+def _hold_pushes(row: _Row) -> None:
+    wrapper = row.root / "bin/commit-on-branch.sh"
+    text = wrapper.read_text(encoding="utf-8")
+    assert text.count("pushed: no") == 1
+    wrapper.write_text(text.replace("pushed: no", "pushed: held"), encoding="utf-8")
+
+
+def test_a_held_push_of_the_update_leaves_the_row_finished(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    _hold_pushes(row)
+
+    assert row.run(_PLAN) == RowOutcome("handed_off")
+    assert row.commits() == [_UPDATE_CALL]
+    assert UiTestUpdateStore(row.root, "state", "feat_x").read() is None
+
+
+def test_a_held_push_of_the_questions_commit_keeps_the_writers_questions(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    _hold_pushes(row)
+
+    assert row.run(_asks("Which screen?")) == RowOutcome("park")
+    assert row.commits() == [_QUESTIONS_CALL]
+    assert row.questions() == ["question_1.md"]
+    question = (row.root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert "Which screen?" in question
 
 
 # --- The plan edited under the update ------------------------------------------------------------

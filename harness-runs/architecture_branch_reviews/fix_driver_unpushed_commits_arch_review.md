@@ -10,7 +10,7 @@ Layer placement and dependency direction hold. The unpushed-path read is in `rec
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Return a held push from function nodes instead of raising it through GraphScene _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Return a held push from function nodes instead of raising it through GraphScene _(layer: devscene-flow-host)_
 
 ## Should Fix
 

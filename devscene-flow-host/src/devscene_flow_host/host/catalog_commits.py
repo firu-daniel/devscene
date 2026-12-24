@@ -3,8 +3,9 @@ docs catalog entry's document committed with its ticked box and its records, or 
 with its cause in the log.
 
 The rule: each method answers only `Completed`, whatever was refused, missing or unreadable, and
-each is safe to run again. The one raise is `HeldPushError`, from `report_push`, for a landed commit
-whose push was held. The box is ticked on disk only while its commit is being made.
+each is safe to run again. A landed commit whose push was held is noted on the row's `HeldPushLatch`
+by `report_push` and changes no answer. The box is ticked on disk only while its commit is being
+made.
 - `save` finds its entry from the progress record alone. It is `RECHECK_OUTCOME`, with nothing
   written, unless the record is at a step of `_SAVED_STEPS`, describes an open entry and
   `document_fits` holds. The final entry counts only when it is the `INDEX`, every other entry is
@@ -76,6 +77,7 @@ from devscene_flow_host.host.next_catalog_entry import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
+from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import (
     DOCS_CHECKLIST,
@@ -119,6 +121,7 @@ class CatalogCommits:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        latch: HeldPushLatch,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -128,6 +131,7 @@ class CatalogCommits:
         self._progress = progress
         self._narrate = narrate
         self._observations = observations
+        self._latch = latch
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
         )
@@ -271,7 +275,14 @@ class CatalogCommits:
             log_landed(
                 ENTRY_COMMITTED_LINE, self._clean(slug), result, self._narrate, phase=CATALOG_PHASE
             )
-            report_push(DOCS_ENTRY, result, self._narrate, self._observations, phase=CATALOG_PHASE)
+            report_push(
+                DOCS_ENTRY,
+                result,
+                self._narrate,
+                self._observations,
+                self._latch,
+                phase=CATALOG_PHASE,
+            )
         return None
 
     def _ticked_at_head(self, entry: ChecklistEntry) -> bool:

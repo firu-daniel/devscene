@@ -19,8 +19,12 @@ The rule:
   exit, is `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
   non-zero exit with no such line, `push-branch.sh exited <rc>`; for `pushed`, the last stdout
   line, or empty.
-- `HeldPushError` carries a held push out of a row, with the workflow files in `paths`. It is not a
-  `CommitPointError`, which the steps catch and turn into a failed call: it must pass through them.
+- `HeldPushError` carries a held push out of a row, with the workflow files in `paths`. No function
+  node raises it: an exception out of `FunctionHost.run` is a defect.
+- `HeldPushLatch` is how a function node reports a held push of its landed commit: it calls `note`
+  and returns its outcome. The row's runner creates one per drive of the row, hands it to its
+  function host and its signals (`host/row_walk.py` → `HeldPushSignals`), and raises the error
+  itself once the walk has paused. `held` never goes back to false.
 - `HELD_PUSH_RAISER` is here, not in `host/held_push.py`: that module imports `host/run_exits.py`,
   which imports `host/planning_entry.py`, a reader of the name.
 
@@ -70,6 +74,18 @@ class HeldPushError(Exception):
     def __init__(self, paths: tuple[str, ...] = ()) -> None:
         super().__init__(paths)
         self.paths = paths
+
+
+class HeldPushLatch:
+    def __init__(self) -> None:
+        self._held = False
+
+    @property
+    def held(self) -> bool:
+        return self._held
+
+    def note(self) -> None:
+        self._held = True
 
 
 @dataclass(frozen=True)
