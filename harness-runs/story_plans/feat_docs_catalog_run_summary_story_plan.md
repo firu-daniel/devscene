@@ -44,7 +44,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_run_summar
 14. [x] **Task 14** — Carry the section's outcome line and link in a docs run's GitHub comments _(layer: cli)_ _(points: 15)_
 15. [x] **Task 15** — Have the engine session write, commit and show the section _(layer: plugin)_ _(points: 20)_
 16. [x] **Task 16** — Bring the docs command and the flow document in line _(layer: plugin)_ _(points: 8)_
-17. [ ] **Task 17** — Show the docs catalog section in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
+17. [x] **Task 17** — Show the docs catalog section in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
 18. [ ] **Task 18** — Document the section in the watcher document _(layer: general)_ _(points: 15)_
 19. [ ] **Task 19** — Document the section's comments and status view for GitHub runs _(layer: general)_ _(points: 10)_
 20. [ ] **Task 20** — Record the decision and update the maintainer documents _(layer: general)_ _(points: 15)_
