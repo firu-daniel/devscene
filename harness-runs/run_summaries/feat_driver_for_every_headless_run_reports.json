@@ -1,0 +1,8 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [],
+      "returns": 1
+    }
+  }
+}
