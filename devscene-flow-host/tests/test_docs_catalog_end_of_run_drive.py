@@ -12,6 +12,9 @@ with, and after an answer or an interruption the next launch runs it again and s
   launch that asks nothing and leaves one fix commit, in the same copy and in a fresh clone.
 - A killed fix that changed the checklist, in an entry's text or in a box line's path, leaves every
   box ticked and no document written again.
+- The checks cover the run's section of the run summary: its commit comes first, and a fix that
+  corrects it is the fix commit after it. A killed fix of the section, and an answered park, add no
+  second section and make no second `run-summary` commit.
 
 Each case runs over the run `docs_catalog_drive_run.py` plants under `tmp_path`, which fails a drive
 that starts a docs agent the case did not script. The check greps the committable files for the word
@@ -22,6 +25,8 @@ Deliberately not covered:
 - The step's own cases, which `tests/test_end_of_run_step.py` holds: its rounds, its other parks, a
   refused commit and workflow files.
 - The real commit wrapper, its push and the watcher's reading of the answer: the `cli` suite's.
+- A drive that ends before its section is committed:
+  `tests/test_docs_catalog_summary_interruptions.py`.
 """
 
 import json
@@ -37,6 +42,7 @@ from docs_catalog_drive_run import (
     DOCS_REVIEWER,
     DOCS_WRITER,
     FLOWS,
+    SUMMARY,
     Commit,
     DocsCatalogRun,
     Drive,
@@ -64,6 +70,10 @@ _SEARCH_PATH: Final = "docs/features/search.md"
 _INDEX_PATH: Final = "docs/INDEX.md"
 _INDEX_TEXT: Final = "# Acme Docs Index\n\n- [Search](features/search.md)\n"
 _STOP: Final = "state/STOP"
+_SECTION_COMMIT: Final = Commit("chore: Add run summary for feat_x", (SUMMARY,))
+_SUMMARY_TEXT: Final = (
+    "# Run summary — feat_x\n\n## Docs catalog run\n\n**Outcome:** every document written\n"
+)
 _GRAPH: Final = "docs_catalog_documents.graph.json"
 
 _LIST: Final = "git ls-files -z --cached --others --exclude-standard"
@@ -104,13 +114,21 @@ def _run(
     *,
     checklist: str | None = None,
     source: str = _UNFIXED,
+    summary_script: bool = False,
 ) -> DocsCatalogRun:
     """Every document the checklist ticks is committed, and `source` at `_SOURCE`."""
     text = _checklist() if checklist is None else checklist
     documents = {_SOURCE: source, _SEARCH_PATH: "# Search\n\nWritten before.\n"}
     if "- [ ] `index`" not in text:
         documents[_INDEX_PATH] = _INDEX_TEXT
-    return DocsCatalogRun(tmp_path, monkeypatch, checklist=text, documents=documents, check=check)
+    return DocsCatalogRun(
+        tmp_path,
+        monkeypatch,
+        checklist=text,
+        documents=documents,
+        check=check,
+        summary_script=summary_script,
+    )
 
 
 def _fix_commits(run: DocsCatalogRun) -> int:
@@ -436,3 +454,88 @@ def test_a_checklist_changed_by_a_killed_fix_keeps_every_box_ticked(
         run, drive, tmp_path, commits=(Commit(subject, (CHECKLIST,)),), checklist=finished
     )
     assert drive.documents == ()
+
+
+# --- the section of the run summary --------------------------------------------------------------
+
+
+def _assert_one_section(run: DocsCatalogRun, text: str) -> None:
+    """`text` is the whole summary, whose section one script call and one commit made."""
+    committed = run.committed(SUMMARY)
+    assert committed == run.read(SUMMARY) == text
+    assert committed.split("\n").count("## Docs catalog run") == 1
+    assert run.summary_script_calls() == ["write-docs feat_x"]
+    assert run.summary_commit_calls() == ["--artifact run-summary --push"]
+    assert git(run.copy, "log", "--format=%s").splitlines().count(_SECTION_COMMIT.subject) == 1
+
+
+def test_a_word_in_the_section_is_corrected_in_the_fix_commit_after_the_sections(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _run(tmp_path, monkeypatch, summary_script=True)
+    run.leave_section_unfixed()
+
+    drive = run.drive()
+
+    _assert_finished(
+        run, drive, tmp_path, commits=(_SECTION_COMMIT, Commit(_FIXES, (_SOURCE, SUMMARY)))
+    )
+    assert drive.documents == ()
+    assert run.committed(SUMMARY, "HEAD~1") == f"{_SUMMARY_TEXT}UNFIXED\n"
+    _assert_one_section(run, f"{_SUMMARY_TEXT}FIXED\n")
+
+
+@_in_every_copy
+def test_a_killed_fix_of_the_section_is_followed_by_one_fix_commit_and_no_second_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fresh_clone: bool
+) -> None:
+    run = _run(tmp_path, monkeypatch, source=_FIXED, summary_script=True)
+    run.leave_section_unfixed()
+    run.kill_at_fix_commit()
+
+    ended = run.drive_until_killed()
+
+    assert (ended.documents, ended.commits) == ((), (_SECTION_COMMIT,))
+    assert run.committed(SUMMARY) == f"{_SUMMARY_TEXT}UNFIXED\n"
+    assert run.read(SUMMARY) == f"{_SUMMARY_TEXT}FIXED\n"
+    assert run.questions() == []
+    _assert_no_other_record(run)
+    if fresh_clone:
+        run.clone_afresh()
+
+    drive = run.drive()
+
+    _assert_finished(run, drive, tmp_path, commits=(Commit(_FIXES, (SUMMARY,)),))
+    assert drive.documents == ()
+    assert _fix_commits(run) == 1
+    _assert_one_section(run, f"{_SUMMARY_TEXT}FIXED\n")
+
+
+@pytest.mark.parametrize("committed", [True, False], ids=["committed", "left-uncommitted"])
+def test_an_answered_park_leaves_the_section_as_it_was(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, committed: bool
+) -> None:
+    run = _run(tmp_path, monkeypatch, _WORDS_NOT_FIXED, summary_script=True)
+
+    parked = run.drive()
+
+    assert parked.answer == _PARKED, run.check_lines()
+    assert (parked.documents, parked.commits) == ((), (_SECTION_COMMIT,))
+    assert run.questions() == ["question_1.md"]
+    _assert_still_fails(run, 1)
+    _assert_one_section(run, _SUMMARY_TEXT)
+    _assert_no_other_record(run)
+    commits = _correct(run, committed=committed)
+
+    drive = run.drive()
+
+    _assert_finished(
+        run,
+        drive,
+        tmp_path,
+        answer=_CONSUMED_DONE,
+        commits=commits,
+        questions=("question_1.md",),
+    )
+    assert drive.documents == ()
+    _assert_one_section(run, _SUMMARY_TEXT)
