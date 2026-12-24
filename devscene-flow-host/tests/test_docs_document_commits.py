@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `DocsDocumentCommits` commits a document with its tick and
 its records, closes a target that cannot be written or committed so that nothing of it lands later,
 and commits what the list still holds at the end, with two calls of the wrapper at most for each
-commit, the same answer when run again, and never a raise or a `Failed`. Told a user-review round,
-it changes that round's section alone; told an entry, it reports a failed push under it.
+commit, the same answer when run again, never a `Failed`, and no raise but `HeldPushError`, for a
+landed commit whose push was held. Told a user-review round, it changes that round's section alone;
+told an entry, it reports a failed push under it.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. The commit wrapper is a stub that really commits the list and its `--path`
@@ -29,6 +30,7 @@ from graphscene import Completed
 from devscene_flow_host.host.docs_document_commits import DocsDocumentCommits
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushError
 from devscene_flow_host.records.ledger import REVIEW_STATISTICS_ENTRY
 from round_fixtures import commit, git
 
@@ -417,6 +419,17 @@ def test_a_push_that_failed_changes_no_answer(tmp_path: Path) -> None:
     assert [added[0] for added in run.observations.added] == ["silent-failure"]
 
 
+def test_a_save_whose_push_is_held_raises_and_its_repeat_is_committed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, actions="held")
+    run.written()
+    with pytest.raises(HeldPushError):
+        run.answer("save")
+    assert run.holds(_GUIDE_DONE)
+    assert run.answer("save") == "committed"
+    assert run.commits == 1
+    assert run.progress.read() is None
+
+
 def test_a_register_that_cannot_be_written_refuses_the_document(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.written("failed")
@@ -581,6 +594,25 @@ def test_a_close_that_landed_behind_an_error_is_not_tried_again(tmp_path: Path) 
     assert run.commits == 1
 
 
+def test_a_close_whose_push_is_held_ends_its_work_before_it_raises(tmp_path: Path) -> None:
+    run = _Run(tmp_path, actions="held")
+    run.write_record("open", cause="blocked")
+    with pytest.raises(HeldPushError):
+        run.answer("close")
+    lines = [
+        "D: docs target list committed: abc docs-targets",
+        "D: the push did not land: held",
+        "D: docs target guide skipped: blocked",
+    ]
+    assert run.progress.read() is None
+    assert run.holds(_entry("-", "guide", "docs/guide.md", "blocked"))
+    assert run.lines == lines
+    assert [added[1] for added in run.observations.added] == ["The docs target guide was skipped"]
+    assert run.answer("close") == "closed"
+    assert run.calls == [_CLOSE_CALL]
+    assert run.lines == lines
+
+
 def test_a_list_that_cannot_be_written_stops_the_phase(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -634,6 +666,21 @@ def test_a_finish_refused_twice_is_finished(tmp_path: Path) -> None:
     assert run.lines == [
         "D: the docs-targets commit was refused twice: "
         "commit-on-branch.sh --artifact docs-targets exited 4: ref lock held",
+        _TOTALS,
+    ]
+
+
+def test_a_finish_whose_push_is_held_raises_and_its_repeat_only_counts(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _MIXED, actions="held")
+    run.plant(_REGISTER, b"left\n")
+    with pytest.raises(HeldPushError):
+        run.answer("finish")
+    assert run.files() == [_REGISTER]
+    assert run.answer("finish") == "finished"
+    assert len(run.calls) == 1
+    assert run.lines == [
+        "D: docs target list committed: abc docs-targets",
+        "D: the push did not land: held",
         _TOTALS,
     ]
 

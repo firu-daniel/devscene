@@ -35,7 +35,7 @@ entry would repeat the step.
 - `tick_clarification_digest` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
-  which changes no outcome.
+  which changes no outcome, except that a held push raises `HeldPushError`.
 - Every quoted cause is flattened to one line. The commit wrapper comes from the main checkout. An
   unknown function raises `LookupError`.
 

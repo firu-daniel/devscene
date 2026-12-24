@@ -13,7 +13,8 @@ pair as passed and any other as still to screen; `mark_screened` flips the engin
 to `[x]` with no `ScreenState` and answers `marked`. A commit contradicted by its return block is
 `landed_wrong`; exit 3 is `committed`; wrapper exit 4 is `Failed("infra")`; another wrapper
 failure, a screen script failure or an unreadable record is `Failed("agent", <message>)`, and
-nothing propagates out of `run`.
+nothing propagates out of `run` but `HeldPushError`, for a `commit_rescreened` commit that did not
+land wrong and whose push was held.
 
 The screen script and the commit wrapper are the fakes `drive_scripts.py` plants under a fake main
 checkout in `tmp_path`, each recording its argv; the worktree and its ledger are planted under
@@ -37,6 +38,7 @@ from typing import Final
 import pytest
 from graphscene import Call, Completed, Failed, NodeResult
 
+from devscene_flow_host.host.push_points import HeldPushError
 from devscene_flow_host.host.screen_functions import (
     SCREEN_FUNCTIONS,
     ScreenFunctions,
@@ -113,14 +115,16 @@ def _plant_screen(tmp_path: Path, **outputs: str | int) -> None:
     )
 
 
-def _plant_wrapper(tmp_path: Path, *, status: int = 0, files_committed: int = 1) -> None:
+def _plant_wrapper(
+    tmp_path: Path, *, status: int = 0, files_committed: int = 1, pushed: str = "yes"
+) -> None:
     wrapper = _main(tmp_path) / "scripts" / "commit-on-branch.sh"
-    if status == 0 and files_committed == 1:
+    if status == 0 and files_committed == 1 and pushed == "yes":
         body = return_block(_LEDGER, _records(tmp_path))
     elif status == 0:
         body = (
             f"printf 'commit_sha: %s\\n' {_COMMIT_SHA}\n"
-            f"printf 'files_committed: {files_committed}\\n'\n"
+            f"printf 'files_committed: {files_committed}\\npushed: {pushed}\\n'\n"
         )
     elif status == 3:
         body = "echo 'error: nothing to commit'\n"
@@ -544,6 +548,25 @@ def test_commit_rescreened_contradicted_by_its_return_block_landed_wrong(tmp_pat
     _plant(tmp_path)
     _modified_prompt(tmp_path)
     _plant_wrapper(tmp_path, files_committed=0)
+
+    assert _run(tmp_path, "commit_rescreened", ScreenState()) == Completed(
+        "landed_wrong", f"commit_sha: {_COMMIT_SHA} — files_committed: 0"
+    )
+
+
+def test_commit_rescreened_whose_push_is_held_raises(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    _modified_prompt(tmp_path)
+    _plant_wrapper(tmp_path, pushed="held")
+
+    with pytest.raises(HeldPushError):
+        _run(tmp_path, "commit_rescreened", ScreenState())
+
+
+def test_a_held_commit_rescreened_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    _modified_prompt(tmp_path)
+    _plant_wrapper(tmp_path, files_committed=0, pushed="held")
 
     assert _run(tmp_path, "commit_rescreened", ScreenState()) == Completed(
         "landed_wrong", f"commit_sha: {_COMMIT_SHA} — files_committed: 0"

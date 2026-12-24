@@ -2,10 +2,10 @@
 `push-branch.sh`, then restoring through `restore-run-copy.sh` unless the saved walk is kept.
 `restored: none` and `restored: not a run copy` keep the walk, `restored: <t> tracked,
 <u> untracked` discards it, and exits 1 and 3 raise `RestoreError`. `gone` and `refused` raise
-`PushPointError` before any restore; `held` and `failed` continue to it; `keep_walk=True` never
-runs the restore script, and neither does `publish_landed`, the publish alone. `--job` precedes the
-worktree only with `job_checkout=True`. Only the first start of a drive can record its restore as
-redone work.
+`PushPointError`, and `held` raises `HeldPushError` with its paths, before any restore; `failed`
+continues to it; `keep_walk=True` never runs the restore script, and neither does `publish_landed`,
+the publish alone. `--job` precedes the worktree only with `job_checkout=True`. Only the first start
+of a drive can record its restore as redone work.
 
 Both scripts are fakes planted under `tmp_path`, each appending its name and argv to one shared
 log, so the order of the calls is read from it. Every expected value is a literal written from
@@ -33,7 +33,7 @@ from devscene_flow_host.host.drive_start import (
     restore_script_path,
 )
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.push_points import PushPointError
+from devscene_flow_host.host.push_points import HeldPushError, PushPointError
 
 _PUSHED = "push-branch.sh: pushed feat_x to origin\n"
 _FAILED = (
@@ -242,11 +242,12 @@ def test_a_refused_push_raises_before_any_restore(tmp_path: Path) -> None:
     assert "restore-run-copy.sh" not in _calls(tmp_path)
 
 
-def test_a_held_push_continues_to_the_restore(tmp_path: Path) -> None:
-    start, narrated, _ = _drive(tmp_path, push_stdout=_HOLDING, keep=False)
-    assert _calls(tmp_path).splitlines()[1] == f"restore-run-copy.sh\t{tmp_path / 'worktree'}"
-    assert start == DriveStart(discard_walk=False)
-    assert narrated == ["publish: push held — .github/workflows/ci.yml"]
+@pytest.mark.parametrize("keep", [False, True])
+def test_a_held_push_raises_its_paths_before_any_restore(tmp_path: Path, keep: bool) -> None:
+    with pytest.raises(HeldPushError) as raised:
+        _drive(tmp_path, push_stdout=_HOLDING, keep=keep)
+    assert raised.value.paths == (".github/workflows/ci.yml",)
+    assert "restore-run-copy.sh" not in _calls(tmp_path)
 
 
 def test_a_failed_push_is_observed_and_continues(tmp_path: Path) -> None:
@@ -278,7 +279,6 @@ def _publish(tmp_path: Path, stdout: str) -> tuple[list[str], _RecordingObservat
     [
         (_PUSHED, "publish: pushed", 0),
         (f"{_FAILED}\n", f"publish: {_FAILED}", 1),
-        (_HOLDING, "publish: push held — .github/workflows/ci.yml", 0),
     ],
 )
 def test_the_publish_alone_narrates_and_restores_nothing(
@@ -303,6 +303,17 @@ def test_the_publish_alone_raises_on_a_gone_branch_and_a_refusal(
     with pytest.raises(PushPointError) as raised:
         _publish(tmp_path, f"{stdout}\n")
     assert str(raised.value) == message
+
+
+def test_the_publish_alone_narrates_a_held_push_and_raises_its_paths(tmp_path: Path) -> None:
+    push = _plant(tmp_path, "push-branch.sh", stdout=_HOLDING)
+    narrated: list[str] = []
+    observations = _RecordingObservations()
+    with pytest.raises(HeldPushError) as raised:
+        asyncio.run(publish_landed(push, _worktree(tmp_path), narrated.append, observations))
+    assert raised.value.paths == (".github/workflows/ci.yml",)
+    assert narrated == ["publish: push held — .github/workflows/ci.yml"]
+    assert observations.added == []
 
 
 _CHANGED = "restored: 2 tracked, 1 untracked\n"

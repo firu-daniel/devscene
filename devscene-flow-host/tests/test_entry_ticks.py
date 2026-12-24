@@ -3,7 +3,8 @@
 makes the pushed `ledger-flip` commit; and a failed push is one `silent-failure` observation, `A
 UI-test plan commit could not be pushed` for `RU`, `A docs-phase commit could not be pushed` for
 `R5d`, `A clarification-digest commit could not be pushed` for `R5c` and `A run-summary commit could
-not be pushed` for `R5`.
+not be pushed` for `R5`. A held push is narrated, then raises `HeldPushError` unless the commit
+landed wrong; no other push value raises.
 
 The commit wrapper is a fake planted under `tmp_path`; every expected value is a literal written
 from the task plan's rules, never taken from the output of the code under test.
@@ -14,6 +15,7 @@ Deliberately not covered:
 """
 
 import asyncio
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -22,6 +24,7 @@ from graphscene import Completed
 from devscene_flow_host.host.commit_points import CommitResult
 from devscene_flow_host.host.entry_ticks import report_push, tick_entry
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.push_points import HeldPushError
 
 
 class _Observations(Observations):
@@ -42,7 +45,7 @@ _RU_NOT_PUSHED = (
 )
 
 
-def _plant(tmp_path: Path) -> tuple[Path, Path, Path]:
+def _plant(tmp_path: Path, pushed: str = "failed") -> tuple[Path, Path, Path]:
     """The run copy, the main checkout and the run copy's ledger."""
     main = tmp_path / "main"
     (main / "tools").mkdir(parents=True)
@@ -53,7 +56,7 @@ def _plant(tmp_path: Path) -> tuple[Path, Path, Path]:
         "#!/usr/bin/env bash\n"
         'printf \'%s\\n\' "$*" >>"$(dirname "$0")/calls.log"\n'
         "printf 'commit_sha: 1234567\\nsubject: chore: Flow progress RU for feat_x\\n'\n"
-        "printf 'files_committed: 1\\npushed: failed\\n'\n",
+        f"printf 'files_committed: 1\\npushed: {pushed}\\n'\n",
         encoding="utf-8",
     )
     worktree = tmp_path / "worktree"
@@ -130,6 +133,8 @@ def _result(pushed: str | None) -> CommitResult:
     [
         ("failed", ["{phase}: the push did not land: failed"], [_RU_NOT_PUSHED]),
         ("no", ["{phase}: the push did not land: no"], []),
+        ("refused", ["{phase}: the push did not land: refused"], []),
+        ("gone", ["{phase}: the push did not land: gone"], []),
         ("yes", [], []),
         (None, [], []),
     ],
@@ -146,6 +151,53 @@ def test_a_push_report_opens_with_d_or_the_given_phase(
     lines.clear()
     report_push("RU", _result(pushed), lines.append, _Observations(), phase="QA.0")
     assert lines == [line.replace("{phase}", "QA.0") for line in expected_lines]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        _result("held"),
+        replace(_result("held"), committed=False, commit_sha=None, files_committed=None),
+    ],
+    ids=["landed", "nothing-to-commit"],
+)
+def test_a_held_push_is_narrated_then_raised(result: CommitResult) -> None:
+    lines: list[str] = []
+    observations = _Observations()
+    with pytest.raises(HeldPushError) as raised:
+        report_push("RU", result, lines.append, observations)
+    assert raised.value.paths == ()
+    assert lines == ["D: the push did not land: held"]
+    assert observations.added == []
+
+
+def test_a_held_push_of_a_commit_that_landed_wrong_raises_nothing() -> None:
+    lines: list[str] = []
+    result = replace(_result("held"), files_committed=0)
+    report_push("RU", result, lines.append, _Observations())
+    assert lines == ["D: the push did not land: held"]
+
+
+def test_a_tick_whose_push_is_held_raises_with_the_entry_ticked(tmp_path: Path) -> None:
+    worktree, main, ledger = _plant(tmp_path, "held")
+    lines: list[str] = []
+    with pytest.raises(HeldPushError):
+        asyncio.run(
+            tick_entry(
+                "RU",
+                repo_root=worktree,
+                main_repo=main,
+                state_dir="state",
+                branch="feat_x",
+                narrate=lines.append,
+                observations=_Observations(),
+            )
+        )
+    assert lines == [
+        "D: ledger entry RU ticked: 1234567 chore: Flow progress RU for feat_x",
+        "D: the push did not land: held",
+    ]
+    assert ledger.read_text(encoding="utf-8") == "- [x] R3. Fixes\n- [x] RU. UI-test plan\n"
 
 
 def test_a_failed_push_of_the_round_complete_entry_is_one_observation() -> None:

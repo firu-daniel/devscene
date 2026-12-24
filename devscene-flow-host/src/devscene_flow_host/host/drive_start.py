@@ -5,8 +5,8 @@ The rule:
 - `prepare_drive` publishes first, through `publish_landed`, which a row that never restores calls
   alone. It runs `push_points.push_branch`, the callable the push nodes use: `pushed` narrates
   `publish: pushed`; `failed` narrates `publish: <line>` and adds a `silent-failure` observation;
-  `held` narrates `publish: push held — <paths>` and continues, since the walk's own push node
-  parks on it; `gone` and `refused` raise `PushPointError` before any restore, `gone` naming the
+  `held` narrates `publish: push held — <paths>` and raises `HeldPushError` with those paths before
+  any restore; `gone` and `refused` raise `PushPointError` before any restore, `gone` naming the
   remote's deletion of the branch.
 - Then, unless `keep_walk` — the saved walk sits at an answered function-node park — it restores.
   A restore that changed anything narrates its line and returns `discard_walk=True`, so the entry
@@ -51,6 +51,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.push_points import (
     PUBLISH_GONE,
     PUBLISH_REFUSED,
+    HeldPushError,
     PushPointError,
     push_branch,
 )
@@ -140,6 +141,7 @@ async def publish_landed(
         )
     elif pushed.kind == "held":
         narrate(f"publish: push held — {', '.join(pushed.held_paths)}")
+        raise HeldPushError(pushed.held_paths)
     elif pushed.kind == "gone":
         raise PushPointError(PUBLISH_GONE.format(line=pushed.line))
     else:

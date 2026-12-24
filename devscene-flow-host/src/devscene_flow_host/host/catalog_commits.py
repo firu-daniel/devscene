@@ -3,7 +3,8 @@ docs catalog entry's document committed with its ticked box and its records, or 
 with its cause in the log.
 
 The rule: each method answers only `Completed`, whatever was refused, missing or unreadable, and
-each is safe to run again. The box is ticked on disk only while its commit is being made.
+each is safe to run again. The one raise is `HeldPushError`, from `report_push`, for a landed commit
+whose push was held. The box is ticked on disk only while its commit is being made.
 - `save` finds its entry from the progress record alone. It is `RECHECK_OUTCOME`, with nothing
   written, unless the record is at a step of `_SAVED_STEPS`, describes an open entry and
   `document_fits` holds. The final entry counts only when it is the `INDEX`, every other entry is

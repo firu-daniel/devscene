@@ -16,11 +16,11 @@ narrated as rebuilt from the ledger before the start, the last dispatched round 
 answered pair is spent on the writer and reported in `consumed` only once the writer's result is
 taken, a failed commit parked through `act_on_exit` and answered re-runs only that commit and
 dispatches no agent; a held push parks at its push node naming the held path and, answered, the
-next drive resumes there with no restore; unanswered after `P3`, the next drive is `parked` at
-that node, running no node and writing no park; a restore that changed the run copy enters from
-the ledger rather than the saved dispatch; a branch the remote deleted is a fault at publish
-naming it; no node session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node
-sessions run at once.
+next drive resumes there with no restore; unanswered and still held after `P3`, the next drive
+raises `HeldPushError` at its publish, running no node and writing no park; a restore that changed
+the run copy enters from the ledger rather than the saved dispatch; a branch the remote deleted is a
+fault at publish naming it; no node session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more
+than 5 node sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
 is this checkout's `plugin/`, both read-only. Every node session is `fake_planning_agent.py`, every
@@ -47,7 +47,7 @@ from graphscene import End, Halt, Interrupt, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, run_planning
-from devscene_flow_host.host.push_points import PushPointError
+from devscene_flow_host.host.push_points import HeldPushError, PushPointError
 from devscene_flow_host.host.run_exits import act_on_exit
 from devscene_flow_host.host.store import walk_state_path
 from devscene_flow_host.records.errors import RecordError
@@ -616,7 +616,7 @@ def test_a_held_push_parks_at_its_node_and_the_answer_resumes_there_with_no_rest
     assert len(_agent_calls(tmp_path)) == agents
 
 
-def test_an_unanswered_held_push_after_p3_stays_parked_and_runs_no_node(tmp_path: Path) -> None:
+def test_an_unanswered_push_still_held_after_p3_raises_and_runs_no_node(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _plant_repo(root, qa=True)
     _plant_wrapper(root, hold_after="task-plan")
@@ -629,11 +629,11 @@ def test_an_unanswered_held_push_after_p3_stays_parked_and_runs_no_node(tmp_path
     wrapper_calls = _wrapper_calls(root)
     agent_calls = _agent_calls(tmp_path)
 
-    second = _run(request)
-    assert second == PlanningOutcome("parked", pending_nodes=("push_task_plan",))
+    with pytest.raises(HeldPushError) as raised:
+        _run(request)
+    assert raised.value.paths == (_HELD_PATH,)
     assert _wrapper_calls(root) == wrapper_calls
     assert _agent_calls(tmp_path) == agent_calls
-    assert _act(second, request, root) == "park"
     assert not (root / "state" / "clarifications" / _BRANCH / "question_2.md").exists()
 
 

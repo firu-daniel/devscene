@@ -9,8 +9,12 @@ The rule:
 - `log_landed` narrates one line from the caller's template over `{phase}`, `{entry}`, `{sha}`
   and `{subject}`, the sha `not reported` when the wrapper printed none.
 - `report_push` narrates `PUSH_LINE` for a `pushed:` value that is present and not `yes`; `failed`
-  adds one `silent-failure` observation, its problem `PUSH_PROBLEMS`' for the entry. It changes no
-  outcome.
+  adds one `silent-failure` observation, its problem `PUSH_PROBLEMS`' for the entry. It then calls
+  `raise_held_push`; no other value changes an outcome.
+- `raise_held_push` raises `HeldPushError` for `held`, a nothing-to-commit result included, unless
+  the result has a `landed_wrong_reason`: that commit keeps its own outcome.
+- A caller settles its outcome before either call and makes it outside any clause that would catch
+  `HeldPushError`: the next drive runs the same call again and finds the commit landed.
 - `phase` opens `TICKED_LINE` and `PUSH_LINE`, `DEFAULT_PHASE` unless the caller names its own.
 
 Deliberately not covered:
@@ -34,6 +38,7 @@ from devscene_flow_host.host.commit_points import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_outcome
+from devscene_flow_host.host.push_points import HeldPushError
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENTRY,
@@ -70,6 +75,7 @@ PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
 _PUSH_LANDED: Final = "yes"
 _PUSH_FAILED: Final = "failed"
+_PUSH_HELD: Final = "held"
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -131,3 +137,9 @@ def report_push(
             f"pushed: {value}",
             "the landed commit stays unpushed until the next push",
         )
+    raise_held_push(result)
+
+
+def raise_held_push(result: CommitResult) -> None:
+    if result.pushed == _PUSH_HELD and landed_wrong_reason(result, flip=None) is None:
+        raise HeldPushError()

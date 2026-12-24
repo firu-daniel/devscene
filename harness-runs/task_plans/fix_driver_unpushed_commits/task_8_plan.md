@@ -29,3 +29,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_drive_start.py`, and the same for each other test file in `### Targets`, pass.
 - `git grep -n "except Exception" -- devscene-flow-host/src/devscene_flow_host/host` shows no clause that encloses a `report_push`, `tick_entry` or `publish_landed` call without letting `HeldPushError` through.
 - The docstring of each changed module states the new raise.
+
+**Deviations from plan:**
+
+- The raise condition lives in one shared function, `entry_ticks.py` → `raise_held_push`, which `report_push` and `screen_functions.py` → `_commit_rescreened` both call, instead of being written twice.
+- The docstrings of `report_push`'s callers outside `### Targets` said a push that did not land changes no outcome, or that each method answers only `Completed`. Both are now false for a held push, so `run_complete_step.py`, `statistics_step.py`, `docs_survey_step.py`, `observations_step.py`, `clarification_digest_step.py`, `ui_test_plan_step.py`, `catalog_commits.py` and `catalog_summary.py` name the raise. No code in them changed.

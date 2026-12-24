@@ -2,7 +2,8 @@
 commits it.
 
 The rule: each method answers only `Completed`, whatever was refused, missing or unreadable, and
-each is safe to run again. A section that could not be written or committed never stops the run.
+each is safe to run again. A section that could not be written or committed never stops the run. The
+one raise is `HeldPushError`, from `report_push`, for a landed commit whose push was held.
 - `HEAD` decides whether the section exists: `records/run_reports.py` → `holds_section` over the
   summary `HEAD` holds. A section on disk alone is not committed yet.
 - `write` is `NOTHING_OUTCOME`, with no script call, when `phases.docs` is not `True` in the run

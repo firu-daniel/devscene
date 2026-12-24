@@ -18,7 +18,8 @@ Done summary reads it as an updated plan.
   other result keeps it, so an answered park makes the same commit again.
 - A `CommitPointError` or a `RecordError` is `commit_failure`'s result. An unknown function raises
   `LookupError`. After every commit `report_push` reports a push that did not land, which changes
-  no outcome. The commit wrapper comes from the main checkout.
+  no outcome, except that a held push raises `HeldPushError` with the record kept. The commit
+  wrapper comes from the main checkout.
 
 Deliberately not covered:
 - How often a `redo` may repeat: the graph's `redo` counter's.
