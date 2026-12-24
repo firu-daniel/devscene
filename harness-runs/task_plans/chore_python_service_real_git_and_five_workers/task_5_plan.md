@@ -11,7 +11,7 @@
 
 - `docs/development.md`
 
-**The evidence, as found while planning.** Re-run each command before you write its figure, and write what it prints.
+**The evidence, as found while planning.** Re-run each command before you write its figure, and write what it prints. The gate seconds in the first, fifth and last rows were recorded by the rounds themselves. They are background for you and never go into the document.
 
 | Finding | Command or source |
 |---|---|
@@ -27,19 +27,20 @@
 
 - [ ] **Which `git`.** In the paragraph opening "**Nine of the sixteen run unattended", beside "On a Mac, a round runs the real `git`, not Apple's shim", add one sentence that a Python command run outside a round does the same, pointing at Gate 13. In **Gate 13 — the Python packages.**, state Task 1's behaviour once, in full.
 - [ ] **The workers.** In Gate 13, change the 13j command and "on 4 `pytest-xdist` workers" to 5. Say that the maintainer's four runs show 5 to be safe, not faster: the two runs on 4 workers differ from each other by more than any run on 4 differs from a run on 5.
-- [ ] **Why 13j got slower.** Add a paragraph to Gate 13, opening "**Why gate 13j takes longer than it did.**", with the three rounds' table and these causes, each with its evidence:
-  - The suite grew, mostly in its most expensive kind of test. Say that the 9% in count alone does not explain a rise of about 62%.
-  - The conditions of a round cost about as much again as the tests themselves. The comparison with the maintainer's runs shows this. The sandbox is a likely part of it, from the `cli` figures, but it was not measured on this suite.
+- [ ] **Why 13j got slower.** Add a paragraph to Gate 13, opening "**Why gate 13j takes longer than it did.**", that says gate 13j took longer in each of three successive rounds. Give no seconds. Cite the three records by path and round id: `task_round_1` in `harness-runs/run_analytics/<branch>/run-analytics.json` for `chore_run_gates_git_and_parallel_tests`, `feat_docs_catalog_driver` and `feat_driver_no_session_handoff`. Then name the one cause found, with its evidence: the suite grew, fastest in its end-to-end tests, each of which drives a whole run, while the runner files did not change. Give the test-function counts and the two commits, and say that no record shows how much of the slowdown this growth explains.
+- [ ] **A round against a run outside one.** In a bullet or sentence of its own, apart from the cause, say that the gate took longer in the last of those rounds than the same suite took in any of the maintainer's four runs outside a round at `529e09c15`. Give the maintainer's four figures with their conditions, including that another harness run was active, and cite the round by its record, with no seconds and no ratio. Say that this is about how long the gate takes in a round, not about why it became slower: it compares no earlier round. The sandbox may be part of the gap, as the table under "The stall-watchdog suites' hung stub, measured" shows for two `cli` test files, but nobody measured it on this suite.
 - [ ] **What could not be established from inside a run.** Say it plainly in the same paragraph:
-  - how the rise divides between new tests, slower existing tests and the round's conditions, because no record holds a duration per Python test and nobody ran the older suite under today's conditions;
-  - how much is the sandbox and how much is other work on the Mac, because no control run removed one of them alone, and the records do not say what else was running. Gates 13c and 13g point in different directions;
+  - whether a round's conditions changed between the three rounds, and so whether they contributed to the slowdown. The code that gates 13c and 13g test did not change, yet 13c took longer in the last round than in the first and 13g did not;
+  - how the slowdown divides between new tests, slower existing tests and anything else, because no record holds a duration per Python test and nobody ran the older suite under today's conditions;
+  - how much of the gap between a round and a run outside one is the sandbox and how much is other work on the Mac, because no control run removed one of them alone, and the records do not say what else was running;
   - how much time the shim cost the agents' own test runs.
   - Then say what would settle it: the maintainer's timing by hand, outside any session, on an otherwise idle Mac.
 
-Label the rounds' seconds as what each round recorded about itself on a working Mac: they show a direction and are not a benchmark. Take no new timing in this task, and write no predicted saving. Correct any figure in the table above that its command contradicts.
+Write no duration that a round recorded about itself, for any gate, and no percentage or ratio computed from one: `harness-runs/lessons.md` → `## Evidence and measurement` keeps such figures out of a document of record. Describe the records as showing a direction, not a benchmark. Take no new timing in this task, and write no predicted saving. Correct any figure in the table above that its command contradicts.
 
 **Verification:**
 
 - `git grep -nE 'on 4 .pytest-xdist|--workers 4' -- docs/development.md` prints nothing.
-- Every cause in the new paragraph names its evidence, and nothing listed as not established is stated as a cause elsewhere in it.
+- The text this task adds to `docs/development.md` holds no duration a round recorded, for gate 4, 13c, 13g or 13j, and no percentage or ratio computed from one. It names the three `run-analytics.json` records and their round id.
+- The new paragraph names the suite's growth as the only cause, with its evidence. It states nothing listed as not established as a cause, a round's conditions included.
 - Each commit, path and figure in the paragraph comes from a command or source in the table above.
