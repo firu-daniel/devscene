@@ -23,7 +23,7 @@ Constraints that bind the whole branch:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_refuse_launch_without_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Give the watcher test fixture a stand-in run driver, and move the session environment suites to it _(layer: cli)_ _(points: 20)_
+1. [x] **Task 1** — Give the watcher test fixture a stand-in run driver, and move the session environment suites to it _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Move the park, ledger and running-count suites to launches that take the driver _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Move the inbox-drop and completion suites to launches that take the driver _(layer: cli)_ _(points: 20)_
 4. [ ] **Task 4** — Move the keep-awake, placeholder, stall and push-refusal suites to launches that take the driver _(layer: cli)_ _(points: 20)_

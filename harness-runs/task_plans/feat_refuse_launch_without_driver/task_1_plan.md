@@ -33,3 +33,9 @@
 - The three suites pass. In each, every case that launched an engine session before now shows one entry in `launches()`, and the refused-launch case shows none.
 - A fixture built without `driver` behaves as before: same `uv` answers, same link to this checkout's environment, no plugin records.
 - No case starts a real driver or reaches the host's own plugin records.
+
+**Deviations from plan:**
+
+- The planted environment's `bin/` also links this checkout's other `devscene-*` commands. `hr_flow_host_missing` refuses a command whose `bin/<command>` is absent before `uv` is called, so without them no other `run` from a shipped launcher would reach the real `uv`. Probed: `flow-walker.sh` and `run-summary.sh` answer the same with and without `driver: true`.
+- `watcher-background-wait.test.mjs`: the red record for an export written as `"${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-0}"` is removed. Rerun against the fixture's copy, it answers `0` in both cases, because the allow-list `unset` removes the operator's value first. The export-removed record now names the three `env` cases, each rerun red (`unset`); the offset and scan mutations were rerun too: with the offset dropped the earlier line is logged once, with the scan removed none is.
+- **Assumption:** `launches()[n].argv` holds the arguments after `devscene-run-driver`, without `uv`'s own, and `topLevel` leaves out `answered`, as the fixture's `topLevel()` does — reversible, test-only.
