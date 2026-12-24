@@ -20,6 +20,12 @@
 - [ ] `## The layers`: add `HeldPushError` (`host/push_points.py`) and `held_push_paths`, `park_held_push` and `answered_held_push` (`host/held_push.py`) to the `host` row and `unpushed_workflow_paths` to the `records` row.
 - [ ] `## The command line`, the exit-status table: `stopped: park` can be a held push, before or after the end-of-run checks, and its `held:` line then appears on a docs catalog run too, while the end-of-run step's own park still prints none. In `## What it reads, answers and keeps`, **How the run ends.**: `stopped: park` is also the answer when a push is held before or after the end-of-run step, and the next launch then checks the remote first.
 
+**Deviations from plan:**
+
+- The plan's exit-status bullet can be read as giving every held-push park a `held:` line. `commands/run_driver.py` → `_park_if_push_held` returns none, so the README gives the line only to a park by `run_engine`.
+- The plan has the kill switch, STOP and PAUSE win over every held-push park. `host/engine_run.py` → `_stop_at_held_push` reads them only when `HeldPushError` stops the drive; the two checks around the end-of-run step do not, and the README says so by scoping the sentence.
+- Two clauses beyond the listed work, so that existing lists stay complete: the held-push check in **The run driver.**'s order of steps, and an answered held-push park in exit `0`'s `consumed:` list.
+
 **Verification:**
 
 - Each statement was read off the module it names, and each name in the new text is found by `git grep -n "<name>" -- devscene-flow-host/src`.
