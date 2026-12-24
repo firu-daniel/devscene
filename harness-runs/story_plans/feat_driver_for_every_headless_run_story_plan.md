@@ -28,7 +28,7 @@ The self-adopted copies under `scripts/` and `harness-runs/` are not edited here
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_for_every_headless_run/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Remove the setting from the configuration schema _(layer: general)_ _(points: 5)_
+1. [x] **Task 1** — Remove the setting from the configuration schema _(layer: general)_ _(points: 5)_
 2. [ ] **Task 2** — Give the main doctor suite's fixtures a built driver environment _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Give the other suites that run doctor a built driver environment _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Fail doctor on an unbuilt driver environment in every repository _(layer: cli)_ _(points: 10)_
