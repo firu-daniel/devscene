@@ -24,7 +24,7 @@ Layers touched with no finding:
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 6** — Drop the removed setting from the headless QA suite's header _(layer: cli)_
-2. [ ] **Finding 5** — Name the removed-setting refusal in the config help text _(layer: cli)_
+2. [x] **Finding 5** — Name the removed-setting refusal in the config help text _(layer: cli)_
 3. [ ] **Finding 3** — Correct the executor docstring's pilot wording and citation _(layer: devscene-flow-host)_
 4. [ ] **Finding 4** — State the built driver environment as a gate 5 precondition _(layer: general)_
 5. [ ] **Finding 2** — Record that the pilot ended in the flow-graph document _(layer: general)_

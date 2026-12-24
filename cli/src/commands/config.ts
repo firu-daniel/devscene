@@ -154,6 +154,7 @@ const CONFIG_USAGE: readonly string[] = Object.freeze([
   'not a new setting — when the value contradicts the type that key holds, or when the result would',
   'fail the structural check; every problem found is reported, not only the first. A dot-named',
   'stateDir is refused there, because the run-artifact tree has to be writable by an unattended run.',
+  'So is a setting an earlier release accepted and this one has removed.',
   '',
   'set accepts a raw command line at commands.typecheck, commands.test, commands.devServer or',
   'deploy.command and reports it, because the next init writes the wrapper script from that line and',
