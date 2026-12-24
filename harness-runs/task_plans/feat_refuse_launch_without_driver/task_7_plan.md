@@ -2,7 +2,7 @@
 
 **Goal:** a local run whose launch was refused because the driver could not start is started again by a `RESUME` marker in its run copy. It continues as the refused launch would have, and until then no drop or cleanup destroys it.
 
-**Depends on:** Task 6. It writes the registry field `launch_refused`: the reason when the driver could not start, empty after any other refusal, in the same write as `status failed`. Its refused launch archives nothing and leaves `resume_kind`, `resumed_for_index`, `resume_max_question_index` and `pause_note_stale` as the refused launch had them. It also uses Task 1's `createWatcherFixture(t, { driver: true })`: launches go to a stand-in driver, and `launches()` returns `{ engine, argv, topLevel }` per launch, `topLevel` being the clarification directory's top-level names when the driver was called.
+**Depends on:** Task 6. It writes the registry field `launch_refused`: the reason when the driver could not start, empty after any other refusal, in the same write as `status failed`. Its refused launch archives nothing and leaves `resume_kind`, `resumed_for_index`, `resume_max_question_index` and `pause_note_stale` as the refused launch had them. It refuses a docs launch while `phases.docs` is not `true` in the main checkout's `devscene.config.json` or in the run copy's, and the reason names each file where it is still off. This task also uses Task 1's `createWatcherFixture(t, { driver: true })`: launches go to a stand-in driver, and `launches()` returns `{ engine, argv, topLevel }` per launch, `topLevel` being the clarification directory's top-level names when the driver was called.
 
 **The contract for Task 9.** A record is resumable when `status` is `failed` and `launch_refused` is not empty. `/devscene:branch-resume` then writes an empty `<worktree>/<state_dir>/RESUME`, as for a paused run. Only a local record ever carries a non-empty `launch_refused`.
 
@@ -25,7 +25,8 @@
 - [ ] `autonomous-watcher.sh`, the inbox. A drop on a branch with such a record is rejected as one on a paused run is: archived with `reject_preserving_status`, the record untouched, the message naming the refusal and `/devscene:branch-resume <branch>`. State the new kind of resumable record in the header where the two resume passes are described, at `reject_preserving_status`, and at the `launch_refused` entry of the field list.
 - [ ] `cleanup-merged-worktrees.sh` → `live_runs`: count such a record as live, so the sweep keeps its run copy, branch and profile, and extend the header's list of live statuses. In `cleanup-run-copies.test.mjs`, add a case beside the four live statuses, and one showing that a `failed` record with an empty `launch_refused` is still swept.
 - [ ] `watcher-refused-launch.test.mjs`: a suite over whole passes that breaks the driver's environment, launches, repairs it and resumes. Cover:
-  - a fresh task drop, a fresh review drop and a docs run with `phases.docs` off, each refused, then started from its beginning after the fix;
+  - a fresh task drop and a fresh review drop, each refused, then started from its beginning after the fix;
+  - a fresh docs drop with `phases.docs` off in the configuration on the default branch, so that the run copy cut from it has it off too: refused, naming both files. After it is set to `true` in the main checkout alone, a resume is refused again, naming only the run copy's file, with no entry in `launches()` and the record still resumable. After it is also set in the run copy and committed on the run's branch, the next resume starts the run from its beginning. The stand-in driver does not read the setting, so the case also asserts that both files hold `true` when the driver is called;
   - an answered park: the pair is still at the top level when the driver starts, is archived after the run, and a new question raised then does not count towards the park loop;
   - a paused run, resumed as a pause resume;
   - a resume before the fix: the same message once more, still resumable;
@@ -35,6 +36,6 @@
 
 **Verification:**
 
-- Both suites pass. After every successful resume the record holds an empty `launch_refused`, and the branch has no commit from the refused launch.
+- Both suites pass. After every successful resume the record holds an empty `launch_refused`, and the refused launch itself added no commit to the branch.
 - After a resume of a run whose ledger has finished entries, the ledger is the one it had before the refusal: nothing in the watcher resets it.
 - `remote-run.sh` is unchanged, and no pass starts a record with `execution` `github-actions`.

@@ -16,7 +16,7 @@
 
 - [ ] All five pass `driver: true` wherever a case launches locally, count launches with `launches()`, and assert no launch the same way where nothing may start. Every assertion on the placed file, the commit, the clone, the record, the archive and the `gh` calls stays.
 - [ ] `watcher-headless-qa-skip.test.mjs`: assert the skip on the driver's arguments in place of the prompt's clause. With `phases.qa` on, a task launch and a round each carry `--remote-skipped qa`; with it off neither does, and a docs launch never does. The `completed` detail's assertions stay. Rewrite the header, which says no driver is ready.
-- [ ] `watcher-completed-summary.test.mjs` and `watcher-headless-qa-skip.test.mjs`: turn `phases.docs` on in the main checkout's configuration for the cases that launch the docs engine, since a docs launch is ready only then.
+- [ ] `watcher-completed-summary.test.mjs` and `watcher-headless-qa-skip.test.mjs`: for the cases that launch the docs engine, turn `phases.docs` on in the configuration the fixture commits and pushes to its default branch, so that the main checkout and the run copy cut from that branch both have it. Today a docs launch is ready only with it on in the main checkout, and Task 6 asks it of the run copy too.
 - [ ] Correct each suite's header where it describes an agent launch without a driver.
 
 **Verification:**
