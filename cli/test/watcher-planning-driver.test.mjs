@@ -14,7 +14,7 @@
  * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
  * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
  * optional second `consumed:` line names, and nothing when that line is absent or unreadable; a
- * `stopped: park` leaves at the top level, for their unit's re-run, the pairs an optional `held:`
+ * `stopped: park` leaves at the top level, for a later drive, the pairs an optional `held:`
  * line names, and a `held:` line after any other stop is unreadable; a
  * local `stopped: budget` pauses with one `paused` notification naming the remaining time, and a
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
@@ -850,7 +850,7 @@ test('a park that delivered pair 1: it is archived and the run is parked on the 
   assert.equal(f.record().status, 'parked', show(f));
 });
 
-const HELD_1 = `planning driver parked '${BRANCH}' holding answered escalation(s) for their unit's re-run: 1`;
+const HELD_1 = `planning driver parked '${BRANCH}' holding answered pair(s) for a later drive: 1`;
 const IMPLEMENT_QUESTION =
   '# Questions from layer-implementer\n\nRaised by: implement (script-driven planning)\n\n## Q1 — Task 1\n\nWhich symbol does Task 1 use?\n';
 

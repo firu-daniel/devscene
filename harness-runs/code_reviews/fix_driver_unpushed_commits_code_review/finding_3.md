@@ -27,3 +27,5 @@ const HELD_1 = `planning driver parked '${BRANCH}' holding answered pair(s) for 
 ```
 
 and in that file's header change "leaves at the top level, for their unit's re-run, the pairs an optional `held:` line names" to "leaves at the top level, for a later drive, the pairs an optional `held:` line names". No other tracked file under `cli/`, `docs/`, `plugin/` or `scripts/` quotes the log line.
+
+**Deviations from plan:** The comment above `classify_run_exit` ("less the escalations a driver park held for their unit (hold_driver_held)") carried the same stale description and is not among the listed sites; it was reworded to "less the pairs a driver park held for a later drive (hold_driver_held)".

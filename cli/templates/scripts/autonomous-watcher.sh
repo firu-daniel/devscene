@@ -215,8 +215,8 @@
 #     record's consumed set; every other pair is the engine session's, archived by
 #     classify_run_exit as today. On `stopped: park` it also drops from the
 #     consumed set, without archiving them, the pairs the driver's `held:` line
-#     names — escalations it holds for a unit that has not committed — so they
-#     stay at the top level for that unit's re-run (hold_driver_held).
+#     names — answered questions the drive did not use, which a later drive
+#     reads — so they stay at the top level (hold_driver_held).
 #   * THE DRIVER'S ARGV, stdout captured, stderr appended to the run log:
 #       devscene-run-driver --engine <task|user_review|docs> --branch <branch>
 #         --worktree <worktree> --main-repo <MAIN_REPO> --plugin-dir <root>
@@ -235,10 +235,9 @@
 #     `stopped: <kind>` (`park`, `pause`, `undelivered`, `budget`, `stop`,
 #     `kill-switch`, and `unfinished` for a docs run) and, only when it delivered answered pairs, a second line
 #     `consumed:` then ` <i>` per delivered pair index, then, on
-#     `stopped: park` only and only when it holds answered escalations for a
-#     unit that has not committed, a line `held:` then ` <i>` per held pair
-#     index; `2`, a fault, stdout
-#     empty — a graph-change park answered `stop` among them.
+#     `stopped: park` only and only when it holds answered questions for a
+#     later drive, a line `held:` then ` <i>` per held pair index; `2`, a
+#     fault, stdout empty — a graph-change park answered `stop` among them.
 #     Any other status, or a `0` whose stdout is not those two lines, is a
 #     failed run.
 #   * READY, asked at every launch and resume in local and job mode alike, only
@@ -4140,11 +4139,10 @@ archive_driver_consumed() {
 
 # hold_driver_held <indices>
 #
-# Drop each answered pair a driver park reported holding for a unit that has
-# not committed from the record's consumed set, and archive none of them, so
-# classify_run_exit's union archive leaves them at the top level for that
-# unit's re-run on the next drive while it archives every other launch-set
-# pair. Reads $branch by dynamic scope.
+# Drop each answered pair a driver park reported holding for a later drive from
+# the record's consumed set, and archive none of them, so classify_run_exit's
+# union archive leaves them at the top level for the step that reads them while
+# it archives every other launch-set pair. Reads $branch by dynamic scope.
 hold_driver_held() {
   local indices="$1"
   [ -n "$indices" ] || return 0
@@ -4323,7 +4321,7 @@ planning_driver_run() {
       fi
       if [ -n "$held" ]; then
         hold_driver_held "$held"
-        log "planning driver parked '$branch' holding answered escalation(s) for their unit's re-run: $held"
+        log "planning driver parked '$branch' holding answered pair(s) for a later drive: $held"
       fi
       return 0
       ;;
@@ -4652,8 +4650,8 @@ record_run_analytics() {
 # answered set at the TOP LEVEL so the re-launched engine can self-detect and
 # consume it, and a re-entering engine consumes EVERY top-level answered pair.
 # So the archived set is every pair answered when the session launched — the
-# union of `resumed_for_index` and `launch_answered_set`, less the escalations
-# a driver park held for their unit (hold_driver_held) — archived only AFTER
+# union of `resumed_for_index` and `launch_answered_set`, less the pairs a
+# driver park held for a later drive (hold_driver_held) — archived only AFTER
 # that session exits, and never on a pause exit. That is what stops a pair the
 # engine already read from triggering another resume, without emptying the
 # paths the re-entering engine reads; a pair written mid-session is in neither
@@ -4795,7 +4793,7 @@ classify_run_exit() {
 
   # This exit was NOT a pause, handled above, so the session consumed every pair
   # it launched with: the union of `resumed_for_index` and `launch_answered_set`,
-  # less the escalations a driver park held for their unit, which
+  # less the pairs a driver park held for a later drive, which
   # hold_driver_held already dropped from both fields.
   # Archive exactly that union before classifying, so none of it is ever
   # reprocessed; nothing else is archived. A legacy single-index value is a
@@ -4821,8 +4819,8 @@ classify_run_exit() {
     # A question_<n>.md without a matching answer_<n>.md => parked and waiting.
     # A pair still at the top level after the archival above => parked too:
     # either it was written during the session, never read by it, and the next
-    # resume must deliver it; or it is an escalation a driver park held for its
-    # unit's re-run, and that exit is a park anyway, since a park always leaves
+    # resume must deliver it; or it is a pair a driver park held for a later
+    # drive, and that exit is a park anyway, since a park always leaves
     # an open question. The index is peeled off with parameter expansion rather than a
     # regex, so there is no `sed` dialect to be portable about.
     local q n
