@@ -58,3 +58,7 @@ A second probe put the condition below into the fixture's own temporary copy of 
    ```
 
 Leave `scripts/autonomous-watcher.sh`, the self-adopted copy, as it is: the story plan re-renders it after the merge. The fix edits `cli/test/watcher-planning-driver.test.mjs`, so run that file alone with the single-file command. A run the tool layer moves to the background counts as not run.
+
+**Deviations from plan:**
+
+- Evidence downgrade (`cli` layer): `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` passed the 600s foreground limit and the tool layer moved it to the background, so it counts as not run. That the new case passes, and that the file's other cases still do, rests on this file's **Proof** probe and on reading the changed condition. The harness later reported the background command's exit code as 0; its output was not collected. The Run gates phase's suite run verifies it.

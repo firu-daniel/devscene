@@ -1279,6 +1279,18 @@ test('a finished ledger relaunched while the stall watchdog still holds stall_ki
   assertNothingLeft(f);
 });
 
+test('a task ledger with E alone open: not finished, so the driver is launched', async (t) => {
+  const f = await finishedLedgerFixture(t);
+  if (f === null) return;
+  const ledger = ALL_DONE_LEDGER.replace(/^- \[x\] E\./m, '- [ ] E.');
+  assert.match(ledger, /^- \[ \] E\./m);
+  await writeFile(join(f.dir, LEDGER), ledger, 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.equal(f.calls()[0]?.kind, 'uv', show(f));
+  assert.equal(watcherLines(f, 'nothing is left to do').length, 0, show(f));
+});
+
 /** One configured end-of-run check; its scripts are the driver's to run, so none exists here. */
 const ONE_CHECK = [{ name: 'format', check: 'tools/check.sh', fix: 'tools/fix.sh' }];
 const CHECKS_QUESTION =

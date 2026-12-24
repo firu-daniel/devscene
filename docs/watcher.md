@@ -321,6 +321,7 @@ nothing is left to do for '<branch>': its ledger has no pending entry — launch
 
 Something is left to do, and the driver is needed, while any of these holds:
 
+- the ledger is not finished, such as one with `E` alone open (`lib/harness-run-lib.sh` → `hr_run_ledger_state`);
 - the ledger's planning phase or Phase A is pending;
 - one of the entries `A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Dd`, `Ds`, `Do`, `Dc` or `D` is `[ ]` (`autonomous-watcher.sh` → `PLANNING_DRIVER_REVIEW_ENTRIES`, the mirror of the entries that the rows of `devscene-flow-host/src/devscene_flow_host/host/phases.py` → `PHASE_TABLES` after Phase A own; `planning_driver_review_pending`);
 - the main checkout configures an end-of-run check, because the driver runs the checks after the ledger's last entry and a finished ledger cannot show that they are owed (`lib/harness-run-lib.sh` → `hr_end_of_run_checks_configured`);

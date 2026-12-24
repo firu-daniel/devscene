@@ -274,7 +274,8 @@
 #     <root>/.claude-plugin/plugin.json,
 #     <root>/instructions/task_plan_writing_instructions_core.md and
 #     <root>/instructions/plan_orchestration_instructions_core.md,
-#     and either the run's ledger is absent or its planning phase, Phase A or
+#     and either the run's ledger is absent or is not one `hr_run_ledger_state`
+#     reads as finished for the `task` engine, or its planning phase, Phase A or
 #     an implemented-branch review, the branch review, the skeptic review, the
 #     Run gates phase, the docs survey, the branch statistics, the improvement
 #     observations, the clarification digest or the run-complete entry
@@ -302,10 +303,10 @@
 #     reason names the cause and ends with its remedy. Nothing is archived.
 #     Outside a job the notification then names `/devscene:branch-resume`,
 #     whose RESUME starts the refused launch again as what it was.
-#   * NOTHING LEFT TO DO NEEDS NO DRIVER. A `task` run whose ledger has none of
-#     the above pending is judged before the environment and the plugin: the
-#     launch subshell runs neither the driver nor a session, and
-#     classify_run_exit reads the finished ledger.
+#   * NOTHING LEFT TO DO NEEDS NO DRIVER. A `task` run whose ledger is
+#     finished, with none of the above pending, is judged before the environment
+#     and the plugin: the launch subshell runs neither the driver nor a session,
+#     and classify_run_exit reads the finished ledger.
 #
 # THE USAGE GATE ACTS ON THE ONE SIGNAL NO RUN CAN OBSERVE ABOUT ITSELF. The
 # rate limits it exists for are ACCOUNT-GLOBAL, and they are reported as
@@ -4114,7 +4115,9 @@ planning_driver_ready() {
       return 1
     fi
     set -- $phases
-    if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
+    # classify_run_exit's own test: a ledger it reads as unfinished goes to the driver.
+    if hr_run_ledger_state "$worktree/$state_rel" "$branch" task >/dev/null &&
+      [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
       ! planning_driver_review_pending "$ledger" &&
       ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
       ! hr_end_of_run_checks_configured "$MAIN_REPO" &&
