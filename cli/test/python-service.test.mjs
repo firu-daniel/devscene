@@ -71,7 +71,7 @@ const USAGE_PREFIX = 'usage: bash scripts/python-service.sh [--package <dir>] ';
 const BASE_TOOLS = ['bash', 'cksum', 'awk', 'dirname', 'mkdir', 'jq', 'basename'];
 
 const GIT_LIBRARY_SOURCE = join(WORKSPACE_ROOT, 'scripts', 'lib', 'gate-git-lib.sh');
-const LIBRARY_SOURCE =join(WORKSPACE_ROOT, 'scripts', 'lib', 'harness-run-lib.sh');
+const LIBRARY_SOURCE = join(WORKSPACE_ROOT, 'scripts', 'lib', 'harness-run-lib.sh');
 const STATE_DIR = 'state';
 const SCRATCH = `${STATE_DIR}/scratch`;
 const PROBE = `${SCRATCH}/probe.py`;

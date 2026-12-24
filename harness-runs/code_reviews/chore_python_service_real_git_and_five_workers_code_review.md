@@ -19,7 +19,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 3** — Restore the missing space in the `LIBRARY_SOURCE` declaration _(layer: cli)_
+1. [x] **Finding 3** — Restore the missing space in the `LIBRARY_SOURCE` declaration _(layer: cli)_
 2. [ ] **Finding 1** — Stop calling the three cited gate 13j rounds successive _(layer: general)_
 3. [ ] **Finding 2** — Stop claiming that one hand timing settles all four open points _(layer: general)_
 
