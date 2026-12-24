@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_unpushed_commits/
 7. [x] **Task 7** — Stop the engine at a held push and park, pause or halt _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Raise the held push at a row's start and at each commit that pushes _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Check for a held push before and after the end-of-run checks _(layer: devscene-flow-host)_ _(points: 10)_
-10. [ ] **Task 10** — Drive a task run through a held push, its park and its resume _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Drive a task run through a held push, its park and its resume _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Drive a user-review round and a docs catalog run through a held push _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Describe the held push in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Copy the changed wrappers, library and watcher into `scripts/` _(layer: general)_ _(points: 5)_

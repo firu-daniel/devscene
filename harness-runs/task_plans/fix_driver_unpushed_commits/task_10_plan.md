@@ -21,3 +21,10 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_held_push_drive.py` passes.
 - Every expected value is a literal written from the rules above, never read from the code under test, and the file's docstring opens with *"The rule this file exists to enforce"* and names what it leaves out, the real wrappers among it.
+
+**Deviations from plan:**
+
+- "The commit subjects over both drives equal those of the same run without a workflow commit" does not hold as written. The park adds its observation (Task 7), and the parked drive's end commits it. Each resumed run therefore has one more `chore: Log improvement observations for feat_x`; the test states it as a literal and allows nothing else.
+- The driver checks for a held push after every row, so a commit an earlier row left never reaches a later row's commit unless those checks' push calls fail. The support module has two more settings for that, `commit_workflow_after(kind, paths)` and `checks_fail_until(kind)`, and `holding_commits()`, which lists the commit calls that carried `--hold-workflows`.
+- At the end of the `push_branch` node case, `consumed:` names the held-push answer alone. The planning row reports an answer as consumed only when a prompt carried it (`planning_run.py`), so the node's own answer is used and not listed.
+- **Assumption:** `push_by_hand()` pushes to the remote's path, not to `origin`, so the run copy's remote ref stays stale and each resume also covers the refresh. Reversible: one line of the support module.
