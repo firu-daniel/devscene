@@ -58,7 +58,9 @@ With the docs-survey row between the Run gates and statistics rows, its runner r
 a fake that ticks `Dd` leads to the statistics row in the same drive; `Dd` `[-]` narrates the row
 resolved and never calls its runner; `Dd` `[x]` with a walk saved at `tick`, as an unfinished `Call`
 or as its park, runs it; `E` open hands off at `E` and never calls it; its runner is handed the
-request's fields. Without that row: `Ds` `[x]` and `Do` open with
+request's fields; a drive that parks at the setup row holds an answered pair raised at
+`task_docs_survey switched_off` while `Dd` is open, and none it consumed. Without that row:
+`Ds` `[x]` and `Do` open with
 `Dc` `[x]` runs the observations row alone; `Do` `[x]` and `Dc` open runs the digest row alone; a
 row's entry `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the
 row, and with no saved walk does not; each runner is handed the request's fields. With the
@@ -2268,6 +2270,44 @@ def test_e_open_before_dd_hands_off_at_e_and_never_runs_the_docs_survey_row(
         "[run-drive] hand-off: next E",
     ]
     assert survey == []
+
+
+@pytest.mark.parametrize(("dd", "held"), [(" ", (1,)), ("-", ())], ids=["dd-open", "dd-skipped"])
+def test_a_park_before_the_docs_row_holds_its_unread_answer_while_dd_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str, held: tuple[int, ...]
+) -> None:
+    root = _plant_done(tmp_path, dd=dd, ds=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    for n, node in enumerate(("switched_off", "tick"), start=1):
+        (pairs / f"question_{n}.md").write_text(
+            f"# Q\n\nRaised by: task_docs_survey {node} (script-driven planning)\n\n## Q1 — Go?\n",
+            encoding="utf-8",
+        )
+        (pairs / f"answer_{n}.md").write_text("Done.\n", encoding="utf-8")
+
+    async def parks(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", parks)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    assert _run(_docs_request(tmp_path, root, [])) == EngineOutcome("park", held=held)
+    assert survey == []
+
+
+def test_a_docs_survey_park_does_not_hold_the_answer_it_consumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        "# Q\n\nRaised by: task_docs_survey switched_off (script-driven planning)\n\n## Q1 — Go?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Done.\n", encoding="utf-8")
+    _fake_docs_survey(monkeypatch, RowOutcome("park", (1,)))
+    assert _run(_docs_request(tmp_path, root, [])) == EngineOutcome("park", consumed=(1,))
 
 
 def test_the_docs_survey_runner_is_handed_the_requests_fields(

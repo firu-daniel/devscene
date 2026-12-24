@@ -1,7 +1,6 @@
 """The rule this file exists to enforce: one `devscene-run-driver --engine user_review` drive
-finishes a round's docs phase over the sections earlier runs left in the target list, and goes to
-the engine session at `R5d` in two cases alone: a committed list it cannot read, and `phases.docs`
-off with `R5d` open.
+finishes a round's docs phase over the sections earlier runs left in the target list, ticks `R5d` on
+a committed list it cannot read, and asks with `phases.docs` off and `R5d` open.
 - The survey gets what the branch changed since the last section's `surveyed` commit, or the whole
   branch when that commit is not in the history. With no such change that needs a survey, none
   starts.
@@ -10,14 +9,17 @@ off with `R5d` open.
   and a skipped target is never tried.
 - A round whose own section is committed goes on at its first open target, unsurveyed. With none
   open, `R5d` is ticked with no session.
-- A hand-off runs no docs session, no later row and no end-of-run check, and leaves the list byte
-  for byte, also when an earlier launch had written a document.
+- A list that cannot be read starts no docs session and stays byte for byte, its cause in the log
+  and the observations file, and the round ends `next: done` with its check applied.
+- The question about the phase starts no docs session, no later row and no end-of-run check, and
+  leaves the list byte for byte. Both hold too when an earlier launch had written a document.
 
 Each case runs `review_docs_drive_run.py`'s planted run. Every expected list, command, line and
 commit is a literal written from `plugin/instructions/docs_phase_instructions.md`, never taken from
 the output of the code under test; commit ids alone are read from git.
 
 Deliberately not covered:
+- What an answered question leads to: `tests/test_user_review_docs_drive.py`.
 - A docs step that fails, and a drive that is killed or refused a commit.
 - A target two sections name, and a document reported as missed:
   `tests/test_docs_since_survey_drive.py`.
@@ -35,6 +37,7 @@ from docs_drive_run import (
     ROUND_1,
     ROUND_2,
     SETUP,
+    phase_off_question,
     section_list,
     survey_section,
     surveys,
@@ -60,7 +63,7 @@ from review_observations_drive_run import OBSERVATIONS
 from round_fixtures import git
 
 _NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
-_NEXT_DOCS: Final = (0, "consumed:\nnext: R5d\n", "")
+_PARKED: Final = (3, "stopped: park\n", "")
 _WRITER: Final = "docs-writer"
 _REVIEWER: Final = "docs-reviewer"
 _STATISTICS_WRITER: Final = "statistics-plan-writer"
@@ -112,9 +115,14 @@ _SKIPPED: Final = f"{_PREFIX}docs phase: no product-code changes — skipped"
 _RECHECKED: Final = (
     f"{_PREFIX}D: the docs phase was stopped before its end; checking its target list again"
 )
-_PHASE_OFF: Final = f"{_PREFIX}D: no docs survey: phases.docs is off; the docs entry stays open"
+_PHASE_OFF: Final = [
+    f"{_PREFIX}D: no docs survey: phases.docs is off",
+    f"{_PREFIX}PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/",
+]
 _UNREADABLE: Final = f"{_PREFIX}D: the committed docs target list does not parse: "
+_TICKED: Final = f"{_PREFIX}D: ledger entry R5d ticked: "
 _PASSES: Final = PlantedCheck("words", "exit 0\n", "exit 1\n")
+_RAN_CHECK: Final = "[checks-drive] words: running the check bin/words-check.sh"
 
 _TASK: Final = PlantedSection("task", (_LOGIN, _FAQ, (" ", SETUP)))
 _NOT_UTF_8: Final = b"# Documentation targets \xff\n"
@@ -154,15 +162,37 @@ def _assert_ended_well(run: ReviewDocsRun, drive: DocsDrive) -> None:
     assert run.questions() == []
 
 
-def _assert_handed_off(run: ReviewDocsRun, drive: DocsDrive, held: bytes) -> None:
+_CLOSING_ENTRIES: Final = ("R5d", "R5s", "R5o", "R5c", "R5")
+
+
+def _assert_asked(run: ReviewDocsRun, drive: DocsDrive, held: bytes) -> None:
     """`held` is the list's bytes before the drive. With nothing modified they are `HEAD`'s too."""
-    assert drive.answer == _NEXT_DOCS, drive.log
+    assert drive.answer == _PARKED, drive.log
     assert drive.agents() == []
     assert (run.copy / LIST).read_bytes() == held
     assert run.modified() == []
     marks = run.marks("HEAD")
-    assert [marks[entry] for entry in ("R5d", "R5s", "R5o", "R5c", "R5")] == [" "] * 5
+    assert [marks[entry] for entry in _CLOSING_ENTRIES] == [" "] * 5
     assert drive.lines("[checks-drive] ") == []
+    assert run.questions() == ["question_1.md"]
+    assert run.question(1) == phase_off_question("user_review_docs_survey", "R5d", live="false")
+
+
+def _assert_ended_unread(run: ReviewDocsRun, drive: DocsDrive, held: bytes) -> None:
+    """`held` is as in `_assert_asked`."""
+    assert drive.answer == _NEXT_DONE, drive.log
+    assert drive.agents() == [_STATISTICS_WRITER]
+    assert (run.copy / LIST).read_bytes() == held
+    assert run.modified() == []
+    marks = run.marks("HEAD")
+    assert [marks[entry] for entry in _CLOSING_ENTRIES] == ["x"] * 5
+    assert _docs_commits(drive)[-1] == _TICK_COMMIT
+    assert LIST not in [path for _, files in drive.landed() for path in files]
+    unreadable, ticked = drive.lines(_PREFIX)[-2:]
+    assert unreadable.startswith(_UNREADABLE)
+    assert ticked.startswith(_TICKED)
+    assert "## The committed docs target list cannot be read\n" in run.committed(OBSERVATIONS)
+    assert drive.lines("[checks-drive] ") == [_RAN_CHECK]
     assert run.questions() == []
 
 
@@ -350,7 +380,7 @@ def test_a_committed_section_with_every_target_closed_ticks_r5d_with_no_session(
     assert run.committed(LIST) == run.planted_list
 
 
-# --- the hand-offs ------------------------------------------------------------------------------
+# --- a list that cannot be read, and the docs phase off -----------------------------------------
 
 
 def _broken(text: str, how: str) -> bytes:
@@ -365,7 +395,7 @@ def _broken(text: str, how: str) -> bytes:
 
 
 @pytest.mark.parametrize("broken", ["not-utf-8", "task-section", "own-section"])
-def test_a_committed_list_that_cannot_be_read_goes_to_the_engine_session(
+def test_a_committed_list_that_cannot_be_read_ticks_r5d_and_the_round_ends_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str
 ) -> None:
     own = PlantedSection(ROUND_2, (("x", GUIDE), (" ", _USAGE)))
@@ -381,13 +411,11 @@ def test_a_committed_list_that_cannot_be_read_goes_to_the_engine_session(
 
     drive = run.docs_drive()
 
-    _assert_handed_off(run, drive, held)
-    assert drive.landed() == _FIRST_LAUNCH
-    (line,) = drive.lines(_PREFIX)
-    assert line.startswith(_UNREADABLE)
+    _assert_ended_unread(run, drive, held)
+    assert len(drive.lines(_PREFIX)) == 2
 
 
-def test_the_docs_phase_off_with_r5d_open_goes_to_the_engine_session(
+def test_the_docs_phase_off_with_r5d_open_asks(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewDocsRun(tmp_path, monkeypatch, earlier=[_TASK], checks=[_PASSES])
@@ -396,13 +424,13 @@ def test_the_docs_phase_off_with_r5d_open_goes_to_the_engine_session(
 
     drive = run.docs_drive()
 
-    _assert_handed_off(run, drive, run.planted_list.encode())
+    _assert_asked(run, drive, run.planted_list.encode())
     assert drive.landed() == _FIRST_LAUNCH
-    assert drive.lines(_PREFIX) == [_PHASE_OFF]
+    assert drive.lines(_PREFIX) == _PHASE_OFF
 
 
 @pytest.mark.parametrize("change", ["phase-off", "not-utf-8", "task-section", "own-section"])
-def test_a_change_between_two_launches_hands_off_with_no_target_closed(
+def test_a_change_between_two_launches_closes_no_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: str
 ) -> None:
     run = ReviewDocsRun(tmp_path, monkeypatch, earlier=[_TASK], checks=[_PASSES])
@@ -433,8 +461,10 @@ def test_a_change_between_two_launches_hands_off_with_no_target_closed(
 
     drive = run.docs_drive()
 
-    _assert_handed_off(run, drive, held)
-    assert drive.landed() == []
-    rechecked, cause = drive.lines(_PREFIX)
-    assert rechecked == _RECHECKED
-    assert cause.startswith(_PHASE_OFF if change == "phase-off" else _UNREADABLE)
+    assert drive.lines(_PREFIX)[0] == _RECHECKED
+    if change == "phase-off":
+        _assert_asked(run, drive, held)
+        assert drive.landed() == []
+        assert drive.lines(_PREFIX)[1:] == _PHASE_OFF
+    else:
+        _assert_ended_unread(run, drive, held)

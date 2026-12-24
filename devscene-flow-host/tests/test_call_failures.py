@@ -6,8 +6,10 @@ own text, quoting the held paths and the `commit_sha:` reason, and stay answerab
 `incomplete` result parks with the completion check's own text, quoting its detail verbatim, else
 `not captured`, and ending with the question to re-run the check; that text names `D` as the entry
 left open, or the `entry` given, and for a user-review round's `R5` alone it also has the operator
-commit each correction before answering; an
-answered pair's origin is a function node only when the
+commit each correction before answering; a
+`phase_off` result parks with its own text, quoting its detail, else `not captured`, giving the way
+on with the documents and the way on without them, and ending with one question; an answered pair's
+origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
 dispatch agent, a round and `Phase G` are not; a `<flow> <node>` origin is read as its node
 only when the flow is the graph's own and the node one of its nodes, else as its first word; a
@@ -17,9 +19,9 @@ whose first is a setup flow, and `None` otherwise; and a saved `Interrupt` at a 
 answered only when it resumes at that node and an answered pair names it.
 
 The graphs are the real `cli/templates/scripts/flows/task_plan_writing.graph.json`,
-`task_implementation.graph.json` and `task_run_complete.graph.json`, read only, and
-every pair and interrupt is built by hand. Every expected value is a literal written from the
-rule, never taken from the code under test.
+`task_implementation.graph.json`, `task_docs_survey.graph.json` and
+`task_run_complete.graph.json`, read only, and every pair and interrupt is built by hand. Every
+expected value is a literal written from the rule, never taken from the code under test.
 
 Deliberately not covered:
 - Writing the park file and the entry decision: `tests/test_run_exits.py` and
@@ -53,6 +55,7 @@ _FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scr
 _GRAPH: Final = _FLOWS / "task_plan_writing.graph.json"
 _LOOP_GRAPH: Final = _FLOWS / "task_implementation.graph.json"
 _RUN_COMPLETE_GRAPH: Final = _FLOWS / "task_run_complete.graph.json"
+_DOCS_GRAPH: Final = _FLOWS / "task_docs_survey.graph.json"
 _INCOMPLETE_QUESTION: Final = (
     "## Q1 — Re-run the completion check?\n"
     "\n"
@@ -258,6 +261,46 @@ def test_a_task_runs_failed_completion_check_has_no_commit_step() -> None:
     assert _last_disposition_to_question(body) == (
         "- The entry is stale, for a reason you name.\n\n## Q1 — Re-run the completion check?"
     )
+
+
+def test_a_docs_phase_found_off_parks_its_detail_with_the_two_ways_on() -> None:
+    node = _function(load_graph_file(_DOCS_GRAPH), "switched_off")
+    detail = "Dd: the run recorded <node> as true; devscene.config.json now has false"
+    park = function_failure_park(node, Completed("phase_off", detail))
+    assert (park.raised_by, park.title) == (
+        "switched_off",
+        "The docs phase was found off at switched_off",
+    )
+    assert park.body == (
+        "The docs phase was found off at `switched_off`, and the run's docs entry is still open:\n"
+        "\n"
+        "```text\n"
+        "Dd: the run recorded <node> as true; devscene.config.json now has false\n"
+        "```\n"
+        "\n"
+        "The run goes on by the value of `phases.docs` in the run copy's `devscene.config.json`,"
+        " never by the words of your answer. Pick one:\n"
+        "\n"
+        "- **With the documents:** set `phases.docs` to `true` in that file, commit the change to"
+        " the branch, then answer.\n"
+        "- **Without them:** leave `phases.docs` at `false`, then answer. The run records the phase"
+        " as off, marks the docs entry as skipped and finishes without documents.\n"
+        "\n"
+        "A value that is neither `true` nor `false` must be set to one of the two, and the change"
+        " committed, before you answer; otherwise the run asks again. Commit in the run's working"
+        " copy for a local run, or push the commit to the branch for a GitHub job.\n"
+        "\n"
+        "## Q1 — Is `phases.docs` set to what this run should do?\n"
+        "\n"
+        "Answering re-runs `switched_off`, which reads the value again: `true` writes the"
+        " documents, `false` finishes the run without them."
+    )
+
+
+def test_a_docs_phase_found_off_with_no_detail_parks_not_captured() -> None:
+    node = _function(load_graph_file(_DOCS_GRAPH), "switched_off")
+    body = function_failure_park(node, Completed("phase_off")).body
+    assert "```text\nnot captured\n```\n" in body
 
 
 def test_a_pair_raised_by_a_function_node_names_it() -> None:
