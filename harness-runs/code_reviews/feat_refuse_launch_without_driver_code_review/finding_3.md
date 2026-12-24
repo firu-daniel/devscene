@@ -16,3 +16,7 @@ They pass whatever the watcher does. They were written to show that a ready laun
 - `'planning driver off'` becomes `'not launching'`
 
 Afterwards the file holds no `planning driver off`. Run that file alone with the single-file command.
+
+**Deviations from plan:**
+
+- Evidence downgrade — "the edited suite passes": `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` passed the 600 s foreground limit and the tool layer moved it to the background, so it counts as not run, not as a pass. The claim rests on reading: each of the fourteen assertions sits in a case that also asserts the driver was called, and the new text is the one `assertRefused` in the same file matches on a refused launch. The Run gates phase's suite run verifies it.

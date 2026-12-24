@@ -625,7 +625,7 @@ for (const [name, key] of [
       const calls = f.calls();
       assert.deepEqual(calls.map((c) => c.kind), engine === 'docs' ? ['uv'] : ['uv', 'engine'], show(f));
       assert.deepEqual(values(calls[0].argv, '--engine'), [engine], show(f));
-      assert.equal(f.watcherLog().includes('planning driver off'), false, show(f));
+      assert.equal(f.watcherLog().includes('not launching'), false, show(f));
       assert.equal(f.record().status, 'completed', show(f));
     });
   }
@@ -1379,7 +1379,7 @@ for (const [name, reviews] of [
     await f.armPauseResume();
     await f.pass();
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-    assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+    assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
   });
 }
 
@@ -1392,7 +1392,7 @@ test('planning, Phase A and the implemented-branch reviews done on the ledger, n
     await f.armPauseResume();
     await f.pass();
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], `${JSON.stringify(marks)}\n${show(f)}`);
-    assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+    assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
   }
 });
 
@@ -1409,7 +1409,7 @@ test('planning, Phase A, the implemented-branch reviews and the branch review do
     await f.armPauseResume();
     await f.pass();
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], `${JSON.stringify(marks)}\n${show(f)}`);
-    assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+    assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
   }
 });
 
@@ -1421,7 +1421,7 @@ test('every entry before the Run gates phase resolved, G and every Phase D entry
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 for (const [name, docs] of [
@@ -1436,7 +1436,7 @@ for (const [name, docs] of [
     await f.armPauseResume();
     await f.pass();
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-    assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+    assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
   });
 }
 
@@ -1448,7 +1448,7 @@ test('Dd the one open entry, no answered pair waits: the driver is launched, the
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('Ds done and Do open, no answered pair waits: the driver is launched, then the engine session', async (t) => {
@@ -1459,7 +1459,7 @@ test('Ds done and Do open, no answered pair waits: the driver is launched, then 
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('Do done and Dc open, no answered pair waits: the driver is launched, then the engine session', async (t) => {
@@ -1470,7 +1470,7 @@ test('Do done and Dc open, no answered pair waits: the driver is launched, then 
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('Dc done and D open, no answered pair waits: the driver is launched, then the engine session', async (t) => {
@@ -1481,7 +1481,7 @@ test('Dc done and D open, no answered pair waits: the driver is launched, then t
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('planning done and Phase A pending on the ledger, no answered pair waits: the driver is launched', async (t) => {
@@ -1492,7 +1492,7 @@ test('planning done and Phase A pending on the ledger, no answered pair waits: t
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('the workspace has no pyproject.toml: refused, naming init --upgrade', async (t) => {
@@ -1590,7 +1590,7 @@ test('a job with execution.scriptDrivenPlanning absent: the driver is called and
   assert.equal(result.status, 0, detail);
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], detail);
-  assert.equal(f.watcherLog().includes('planning driver off'), false, detail);
+  assert.equal(f.watcherLog().includes('not launching'), false, detail);
 });
 
 test('a job whose driver stops on the job budget: paused / deadline / continue, with no paused notification and no auto-resume', async (t) => {
@@ -1836,7 +1836,7 @@ test('a finished round is still ready: its resume calls the driver', async (t) =
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
 });
 
 test('a finished round with a check configured, its driver stopped: stop: paused / unfinished, never completed, and the next resume calls the driver again and completes', async (t) => {
@@ -1997,7 +1997,7 @@ test('a docs run is ready whatever a ledger on its branch holds: a finished task
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
-  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(watcherLines(f, `not launching '${BRANCH}': `).length, 0, show(f));
   assert.equal(f.record().status, 'completed', show(f));
 });
 
