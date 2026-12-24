@@ -22,3 +22,7 @@
 - [ ] In that sentence of `docs/watcher.md`, replace `/branch-start-user-review-fix-autonomous` with `/devscene:branch-start-user-review-fix-autonomous`.
 - [ ] Leave the file's other occurrences of the bare name as they are: the gate did not report them, and the exemption for the inbox-file table matches its row's exact text.
 - [ ] Do not edit `scripts/check-command-spelling.sh`.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the claim that gate 6d passes was not executed, because the finding names no test file and a unit never runs a gate script. It rests on reading the fix site: before the edit the sentence held the bare spelling the gate's log reports, and it now holds `/devscene:branch-start-user-review-fix-autonomous`. The Run gates phase's next round verifies it.

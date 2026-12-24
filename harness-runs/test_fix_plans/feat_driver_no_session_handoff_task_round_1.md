@@ -12,7 +12,7 @@
 
 **This list is the single source of truth for the fix loop.** `[ ]` markers elsewhere are informational only.
 
-1. [ ] **Finding 1** — Spell the round engine command with its plugin prefix in the watcher guide. _(layer: general)_
+1. [x] **Finding 1** — Spell the round engine command with its plugin prefix in the watcher guide. _(layer: general)_
 2. [ ] **Finding 2** — Wait for the placeholder sweep in the launcher suite's `launchClone`. _(layer: cli)_
 
 ---
