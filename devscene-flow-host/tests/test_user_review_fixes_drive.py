@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive
 over a committed fix plan leaves each fix on the branch as one reviewed commit of its own, then
-`R3`'s tick, and hands off at the ledger's next open entry, or parks with a question naming the fix.
+`R3`'s tick, and reaches the ledger's next open entry, or parks with a question naming the fix.
 
 - The fixes land in the plan's order. A fix's commit holds its source change, its tick and its
   review files, under the commit type its severity gives.
@@ -41,14 +41,13 @@ from fix_item_drive_run import (
     FixItemRun,
     plan_files,
 )
-from fix_plan_drive_run import ARCHITECTURE, LEDGER, PAIRS, WRITER, Drive
+from fix_plan_drive_run import ARCHITECTURE, LEDGER, PAIRS, PARKED_AT_GATES, WRITER, Drive
 from round_fixtures import git
 
 _INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
 _FINDING: Final = "state/user_reviews/feat_x_fix_plan/finding_{k}.md"
 _REVIEWS: Final = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_{k}/"
 _FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 
 _BUTTON: Final = Fix(2, "Centre the button")
@@ -141,7 +140,7 @@ def test_three_fixes_land_in_plan_order_then_the_tick(
         ]
     )
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert _fix_commits(drive) == [
         (
             "fix: User review finding 2 — Centre the button.",
@@ -193,7 +192,7 @@ def test_each_layer_is_reviewed_before_the_fixs_one_commit(
         reviewer=[{"captures": {".git/refs/heads/feat_x": str(tip)}} for tip in tips],
     )
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert [session.prompt for session in drive.sessions] == [
         _implement(1, "Share the label", APP),
         _review(1, "Share the label", APP, 0),
@@ -224,7 +223,7 @@ def test_a_failed_review_sends_its_own_layers_implementer_that_file(
         reviewer=[_fails(APP), {}, _fails(SERVER), {}],
     )
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     title = "Share the label"
     assert [session.prompt for session in drive.sessions] == [
         _implement(1, title, APP),
@@ -258,7 +257,7 @@ def test_a_should_fix_in_a_passing_review_does_not_hold_the_fix(
 
     drive = run.drive(implementer=[_writes("button", "src/a.py")], reviewer=[{"review_text": text}])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [IMPLEMENTER, LAYER_REVIEWER]
     assert len(_fix_commits(drive)) == 1
     assert git(run.copy, "show", f"HEAD:{_review_file(2, 0)}") == text
@@ -295,7 +294,7 @@ def test_a_fix_closed_without_work_lands_with_no_review(
 
     drive = run.drive(implementer=[closing])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [IMPLEMENTER]
     assert _fix_commits(drive) == [("fix: User review finding 2 — Centre the button.", files)]
     assert _ticks(run, "HEAD") == ["x2"]
@@ -309,7 +308,7 @@ def test_a_fix_an_earlier_fix_already_made_lands_with_its_review_alone(
 
     drive = run.drive(implementer=[_writes("button", "src/a.py"), {}])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [IMPLEMENTER, LAYER_REVIEWER] * 2
     assert _fix_commits(drive) == [
         (
@@ -330,7 +329,7 @@ def test_a_plan_with_no_fix_ticks_the_entry_with_no_agent(
 
     drive = run.drive()
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.sessions == ()
     assert _fix_commits(drive) == []
     (tick,) = [commit for commit in drive.commits if commit.subject == _FIXES_COMMIT]
@@ -342,7 +341,7 @@ def test_a_second_round_implements_its_own_plan_and_leaves_the_firsts_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = FixItemRun(tmp_path, monkeypatch, _BUTTON)
-    assert run.drive(implementer=[_writes("button", "src/a.py")]).answer == _HANDED_OFF
+    assert run.drive(implementer=[_writes("button", "src/a.py")]).answer == PARKED_AT_GATES
     folders = ("state/user_reviews", "state/user_review_fix_plan_point_reviews")
     first = run.files(*folders)
     assert sorted(first) == [
@@ -355,7 +354,7 @@ def test_a_second_round_implements_its_own_plan_and_leaves_the_firsts_files(
 
     drive = run.drive(implementer=[_writes("panel", "src/panel.py")])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     index = "state/user_reviews/feat_x_fix_plan_2.md"
     finding = "state/user_reviews/feat_x_fix_plan_2/finding_2.md"
     assert drive.prompts(IMPLEMENTER) == [
@@ -447,7 +446,7 @@ def test_the_limits_answer_reaches_its_own_fix_and_starts_the_limit_again(
         reviewer=[{}, *[_fails(SERVER)] * 4],
     )
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     question, answer = f"{PAIRS}/question_1.md", f"{PAIRS}/answer_1.md"
     note = (
         "\ncontext_notes: answered escalation of Finding 1 of user-review round 1 — "
@@ -537,7 +536,7 @@ def test_a_phase_a_answer_is_in_no_prompt_and_left_in_place(
 
     drive = run.drive(implementer=[_writes("button", "src/a.py")])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == (3, "stopped: park\nheld: 1\n", "")
     assert drive.prompts(IMPLEMENTER) == [_implement(2, "Centre the button", APP)]
     assert drive.prompts(LAYER_REVIEWER) == [_review(2, "Centre the button", APP, 0)]
     assert run.files(PAIRS) == pair

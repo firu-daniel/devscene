@@ -29,3 +29,12 @@ These suites check fix planning, fixes and the UI-test plan update, not the gate
 - The six suites pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `grep -rn 'next: RG' devscene-flow-host/tests` prints nothing.
 - No case was deleted, and no assertion about a row before Run gates was loosened: `git diff` shows changes to expected stops and to the shared fixture only.
+
+**Deviations from plan:**
+
+- `questions()` leaves out a `user_review_run_gates` question only when it carries the fixture's own refusal reason. `ReviewGatesRun` inherits the helper, and its suites count that row's questions.
+- `files()` leaves the same question out, so the cases asserting that the clarification folder is unchanged keep their assertion as it was.
+- A pair another phase raised is now printed as `held:` at the stop, so four expected stops carry a `held:` line.
+- Two cases whose names said the drive hands off were renamed, and three suite headers reworded; the cases' bodies change only in the expected stop.
+- The shared stop has the same text as any earlier row's park, so the answer alone no longer proves that the drive reached Run gates. The cases' unchanged assertions on commits, marks and questions carry that where they exist.
+- `fix_item_drive_run.py` and `ui_test_plan_drive_run.py` needed no change.

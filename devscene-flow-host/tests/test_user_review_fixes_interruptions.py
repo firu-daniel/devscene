@@ -32,7 +32,7 @@ from typing import Final
 import pytest
 
 from fix_item_drive_run import APP, IMPLEMENTER, LAYER_REVIEWER, Fix, FixItemRun
-from fix_plan_drive_run import LEDGER, PAIRS, Cut, Drive
+from fix_plan_drive_run import LEDGER, PAIRS, PARKED_AT_GATES, Cut, Drive
 from round_fixtures import git
 
 _INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
@@ -43,7 +43,6 @@ _COLOUR_COMMIT: Final = "fix: User review finding 2 — Soften the colour."
 _FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
 _TREE_TITLE: Final = "# The working copy has modified files"
 
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _PAUSED: Final = (3, "stopped: pause\n", "")
 
@@ -185,7 +184,7 @@ def test_an_interrupted_second_fix_is_run_whole_by_the_next_drive(
 
     resumed = run.drive(implementer=[_COLOUR_WORK])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER]
     (prompt,) = resumed.prompts(IMPLEMENTER)
     assert prompt.startswith(f"Implement 2. Soften the colour from {_FINDING.format(k=2)}.\n")
@@ -223,7 +222,7 @@ def test_a_kill_between_the_rounds_tick_and_its_commit_makes_the_commit_next(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == []
     _assert_one_commit_ticks(run, killed, resumed)
     _assert_kept(run, killed)
@@ -242,7 +241,7 @@ def test_a_refused_tick_of_the_round_makes_its_commit_once_answered(
 
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == []
     _assert_one_commit_ticks(run, parked, resumed)
     _assert_kept(run, parked)
@@ -331,7 +330,7 @@ def test_an_answer_archived_on_a_stop_reaches_its_fix_and_still_counts(
     # Four more failures would pass the limit if the answer no longer counted.
     resumed = run.drive(implementer=[_BUTTON_WORK] * 5, reviewer=[_FAILS] * 4)
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER] * 5
     assert "\nKeep the old label\n" in resumed.prompts(IMPLEMENTER)[0]
     assert [subject for subject, _ in _fix_commits(resumed)] == [_BUTTON_COMMIT]
@@ -393,7 +392,7 @@ def test_a_fix_whose_walk_a_graph_change_discarded_is_still_undone_and_run_whole
 
     resumed = run.drive(implementer=[_BUTTON_WORK])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert "chore: Record graph hash for feat_x" in [each.subject for each in resumed.commits]
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER]
     assert _fix_commits(resumed) == [
@@ -417,7 +416,7 @@ def test_a_job_relaunched_in_its_checkout_commits_nothing_an_overloaded_fix_left
 
     resumed = run.drive(implementer=[_BUTTON_WORK])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert _fix_commits(cut_off, resumed) == [
         (_BUTTON_COMMIT, ("src/button.py", _review_file(1, 0), _INDEX))
     ]
@@ -443,7 +442,7 @@ def test_a_job_out_of_time_goes_on_at_the_next_fix_in_a_fresh_clone(
     _assert_kept(run, stopped)
     resumed = run.drive(implementer=[_COLOUR_WORK])
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER]
     assert [subject for subject, _ in _fix_commits(resumed)] == [_COLOUR_COMMIT]
 

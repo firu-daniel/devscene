@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive
 updates the UI-test plan once the round's fixes have landed, leaves on the branch the one commit its
-ending owes, and hands off at `RG`, or parks with the writer's own questions or reason.
+ending owes, and reaches the round's Run gates, or parks with the writer's own questions or reason.
 
 - A changed or a first plan lands with `RU`'s tick in one `ui-test-plan` commit. With nothing to
   add, or no UI, `RU` is ticked alone, so the Done summary reads each ending from the history.
@@ -28,7 +28,7 @@ from typing import Final
 import pytest
 
 from fix_item_drive_run import IMPLEMENTER, LAYER_REVIEWER, Fix, FixItemRun
-from fix_plan_drive_run import LEDGER, PAIRS, Commit, Drive
+from fix_plan_drive_run import LEDGER, PAIRS, PARKED_AT_GATES, Commit, Drive
 from round_fixtures import git
 from ui_test_plan_drive_run import UI_TESTS_WRITER, UiTestPlanRun, returned
 
@@ -41,7 +41,6 @@ _PLAN: Final = {_INDEX: "one test\n", _TEST_1: "the first test\n"}
 _UPDATE: Final = "chore: Add UI-test plan for feat_x"
 _TICK: Final = "chore: Flow progress RU for feat_x"
 _FIXES: Final = "chore: Flow progress R3 for feat_x"
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 
 _BUTTON: Final = Fix(1, "Centre the button")
@@ -119,7 +118,7 @@ def test_each_ending_leaves_its_one_commit_after_the_fix(
 
     drive = run.drive(implementer=[_FIXED], ui_tests_writer=[session])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [IMPLEMENTER, LAYER_REVIEWER, UI_TESTS_WRITER]
     assert drive.prompts(UI_TESTS_WRITER) == [_PROMPT]
     (landed,) = _update_commits(drive)
@@ -139,7 +138,7 @@ def test_a_second_round_with_nothing_to_add_does_not_read_the_firsts_update(
 ) -> None:
     run = UiTestPlanRun(tmp_path, monkeypatch, _BUTTON, plan=_PLAN)
     update = returned({_INDEX: "changed\n"})
-    assert run.drive(implementer=[_FIXED], ui_tests_writer=[update]).answer == _HANDED_OFF
+    assert run.drive(implementer=[_FIXED], ui_tests_writer=[update]).answer == PARKED_AT_GATES
     assert run.done_summary() == "updated"
     run.plant_round(Fix(1, "Widen the panel"), number=2)
 
@@ -147,7 +146,7 @@ def test_a_second_round_with_nothing_to_add_does_not_read_the_firsts_update(
         implementer=[{"writes": {"src/panel.py": "panel\n"}}], ui_tests_writer=[returned({})]
     )
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.prompts(UI_TESTS_WRITER) == [_ROUND_2_PROMPT]
     assert [(each.subject, each.files) for each in _update_commits(drive)] == [(_TICK, (LEDGER,))]
     assert _plan(run) == {**_PLAN, _INDEX: "changed\n"}
@@ -186,7 +185,7 @@ def test_questions_commit_the_edit_and_their_answer_reaches_the_next_writer(
     run.answer(1, "The settings screen, and keep test 1\n")
     resumed = run.drive(ui_tests_writer=[returned({_TEST_2: "the second test\n"})])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert [each.prompt for each in resumed.sessions] == [_with_pair_1(run)]
     (landed,) = _update_commits(resumed)
     assert (landed.subject, landed.files) == (_UPDATE, (LEDGER, _TEST_2))
@@ -214,7 +213,7 @@ def test_a_blocker_parks_with_its_reason_and_its_answer_runs_the_writer(
     run.answer(1, "The file can be read now\n")
     resumed = run.drive(ui_tests_writer=[returned({_INDEX: "two tests\n"})])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert [each.prompt for each in resumed.sessions] == [_with_pair_1(run)]
     assert [each.subject for each in _update_commits(resumed)] == [_UPDATE]
     assert run.marks("HEAD")["RU"] == "x"
@@ -250,7 +249,7 @@ def test_a_pair_raised_elsewhere_is_in_no_prompt_and_never_consumed(
 
     resumed = run.drive(ui_tests_writer=[returned({_INDEX: "two tests\n"})])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\nheld: 2 3 4\n", "")
     assert [each.prompt for each in resumed.sessions] == [_with_pair_1(run)]
     assert run.files(PAIRS) == pairs
 
@@ -258,14 +257,14 @@ def test_a_pair_raised_elsewhere_is_in_no_prompt_and_never_consumed(
 # --- The phase off ------------------------------------------------------------------------------
 
 
-def test_with_the_phase_off_the_fixes_hand_off_with_no_writer(
+def test_with_the_phase_off_the_fixes_reach_run_gates_with_no_writer(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = FixItemRun(tmp_path, monkeypatch, _BUTTON)
 
     drive = run.drive(implementer=[_FIXED])
 
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == PARKED_AT_GATES
     assert drive.agents() == [IMPLEMENTER, LAYER_REVIEWER]
     assert _update_commits(drive) == []
     assert run.marks("HEAD")["RU"] == "-"

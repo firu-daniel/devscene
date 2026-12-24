@@ -34,6 +34,7 @@ from fix_plan_drive_run import (
     ARCHITECTURE,
     LEDGER,
     PARITY,
+    PARKED_AT_GATES,
     REVIEW,
     WRITER,
     Cut,
@@ -54,7 +55,6 @@ _ROUND_COMMIT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_COMMIT: Final = "chore: Add user-review fix plan for feat_x"
 _FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
 
-_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _WRITE: Final = (
     "Write the user-review fix plan. Branch: feat_x. "
@@ -127,7 +127,7 @@ def test_a_halt_while_the_writer_is_out_goes_on_at_the_reviewers(
     run.remove(f"state/{file}")
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [ARCHITECTURE, PARITY]
     assert _subjects(resumed) == [_ROUND_COMMIT.format(k=0), _PLAN_COMMIT]
     _assert_kept(run, halted)
@@ -147,7 +147,7 @@ def test_a_pause_while_the_reviewers_are_out_goes_on_at_the_revision(
     run.remove("state/PAUSE")
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [WRITER, ARCHITECTURE, PARITY]
     assert _subjects(resumed) == [
         _DRAFT_COMMIT.format(k=1),
@@ -170,7 +170,7 @@ def test_three_undelivered_writer_runs_go_on_at_the_writer(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_WRITE]
     assert _subjects(resumed) == [
@@ -200,7 +200,7 @@ def test_a_review_beside_an_undelivered_one_is_kept(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [PARITY]
     assert _subjects(resumed) == [_ROUND_COMMIT.format(k=0), _PLAN_COMMIT]
     _assert_kept(run, overloaded)
@@ -229,7 +229,7 @@ def test_a_kill_during_the_first_write_writes_the_plan_again(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_WRITE]
     assert _subjects(resumed) == [
@@ -255,7 +255,7 @@ def test_a_kill_during_a_revision_revises_the_committed_plan_again(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     # A rebuilt round names its review files from the run copy's root.
     review = _ARCH_FILE.format(k=0)
@@ -283,7 +283,7 @@ def test_a_kill_between_the_writers_return_and_its_commit(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     # Without the walk nothing says that the writer had returned.
     assert resumed.agents() == ([WRITER, ARCHITECTURE] if lost else [ARCHITECTURE])
     assert _subjects(resumed) == [
@@ -308,7 +308,7 @@ def test_a_kill_during_a_review_keeps_the_committed_plan(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [ARCHITECTURE]
     assert _subjects(resumed) == [_ROUND_COMMIT.format(k=0), _PLAN_COMMIT]
     assert git(run.copy, "show", f"HEAD:{_INDEX}") == plan
@@ -327,7 +327,7 @@ def test_a_kill_after_the_passing_rounds_commit_starts_no_agent(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == []
     (plan,) = [each for each in resumed.commits if each.subject == _PLAN_COMMIT]
     marks = run.marks(plan.sha)
@@ -417,7 +417,7 @@ def test_an_answer_whose_plan_is_committed_is_consumed_and_not_sent_again(
 
     resumed = run.drive(architecture=[_FAIL])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == [ARCHITECTURE, WRITER, ARCHITECTURE]
     assert [each for each in resumed.sessions if "The settings screen" in each.prompt] == []
     _assert_kept(run, killed)
@@ -475,7 +475,7 @@ def test_a_kill_at_the_fixes_tick_makes_its_commit_in_the_next_drive(
 
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == []
     _assert_one_commit_ticks(run, killed, resumed)
     _assert_kept(run, killed)
@@ -494,7 +494,7 @@ def test_a_refused_fixes_tick_parks_and_makes_its_commit_once_answered(
 
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
     assert resumed.agents() == []
     _assert_one_commit_ticks(run, parked, resumed)
     _assert_kept(run, parked)
@@ -523,7 +523,7 @@ def test_a_job_out_of_time_goes_on_in_a_fresh_clone_at_the_reviewers(
     assert git(run.copy, "status", "--porcelain") == ""
     resumed = run.drive()
 
-    assert resumed.answer == _HANDED_OFF
+    assert resumed.answer == PARKED_AT_GATES
     assert resumed.agents() == [ARCHITECTURE]
     assert _subjects(resumed) == [_ROUND_COMMIT.format(k=0), _PLAN_COMMIT]
     _assert_kept(run, stopped)
