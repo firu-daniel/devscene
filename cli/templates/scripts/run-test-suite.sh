@@ -74,6 +74,11 @@
 # prints `pending`. No caller's correctness depends on the slice's length:
 # `pending` means only "issue the same call again", so the suite may take any
 # length of time.
+# The run driver issues the run form directly, in a session of its own, when
+# `launch-sandboxed-gates.sh` answers `in-session`. To end that round it finds
+# the worker by its `args`, `bash <scripts dir>/run-test-suite.sh <label>`: they
+# are the driver's contract, so keep the detach line's `exec bash … "$label"` in
+# that shape.
 #
 # THE NO-DETACH FORM, AND WHO ISSUES IT. `--no-detach <label>` is for
 # `launch-sandboxed-gates.sh` alone. That script runs it as the one command of

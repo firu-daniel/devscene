@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "user_review_docs_survey",
-  "description": "A user-review round's docs phase: the survey, then every document it lists, then the docs entry's tick. check decides whether the round needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry R5d ticked in that commit when there is nothing to write. next chooses each step from the list, HEAD and the progress record on disk, and an open list enters the walk there. write has docs-writer write the target's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings; index has docs-writer fold the written documents into the documentation index, without a review. save commits the document with its tick in the list and its records; close puts a target's document back and commits the target as skipped with its cause; finish commits whatever the list and its records still hold; tick then ticks R5d, and is also where a failed survey goes. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while this phase must commit the document and go on. next_docs_target holds the limit of three revisions instead. The walk ends with R5d open in two cases only: a list the engine session must continue, and a docs phase the survey found off. No failure to survey, or to write, review or commit a document, parks: only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "A user-review round's docs phase: the survey, then every document it lists, then the docs entry's tick. check decides whether the round needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry R5d ticked in that commit when there is nothing to write. next chooses each step from the list, HEAD and the progress record on disk, and an open list enters the walk there. write has docs-writer write the target's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings; index has docs-writer fold the written documents into the documentation index, without a review. save commits the document with its tick in the list and its records; close puts a target's document back and commits the target as skipped with its cause; finish commits whatever the list and its records still hold; tick then ticks R5d, and is also where a failed survey goes. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while this phase must commit the document and go on. next_docs_target holds the limit of three revisions instead. A docs phase that check or survey finds off parks at switched_off, and the answer continues the walk: back to check when the phase is on again, or to the end with R5d skipped. A committed list that cannot be read goes to tick. No failure to survey, or to write, review or commit a document, parks: besides a docs phase found off, only a function that failed outright or a ledger commit that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "survey": {},
@@ -20,7 +20,10 @@
       "closed": {},
       "stopped": {},
       "finished": {},
-      "listed": {},
+      "phase_off": {},
+      "phase_on": {},
+      "skipped": {},
+      "unreadable": {},
       "nothing": {},
       "not_surveyed": {},
       "targets": {},
@@ -47,6 +50,7 @@
     "predicates": {},
     "functions": {
       "check_docs_survey": {},
+      "settle_docs_phase_off": {},
       "commit_docs_targets": {},
       "next_docs_target": {},
       "commit_docs_document": {},
@@ -76,8 +80,11 @@
         "open": {
           "to": "next"
         },
-        "listed": {
-          "to": "survey_end"
+        "phase_off": {
+          "to": "switched_off"
+        },
+        "unreadable": {
+          "to": "tick"
         },
         "nothing": {
           "to": "tick"
@@ -104,13 +111,37 @@
           "to": "commit"
         },
         "phase_disabled": {
-          "to": "survey_end"
+          "to": "switched_off"
         },
         "blocker": {
           "to": "tick"
         },
         "error": {
           "to": "tick"
+        }
+      }
+    },
+    "switched_off": {
+      "kind": "function",
+      "function": "settle_docs_phase_off",
+      "outcomes": {
+        "phase_off": {
+          "binding": "<ask>",
+          "resume": "switched_off"
+        },
+        "phase_on": {
+          "to": "check"
+        },
+        "skipped": {
+          "to": "survey_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "switched_off"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "switched_off"
         }
       }
     },
