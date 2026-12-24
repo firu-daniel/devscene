@@ -15,7 +15,7 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   when the checklist is a regular file in the worktree, else
   `Completed(MISSING_OUTCOME, <its repo-relative path>)`. It has no effect.
 - `write_ledger` for the `task` engine answers `Completed(PRESENT_OUTCOME)` when
-  `records/ledger.py` → `ledger_path` exists, reading nothing else and computing no digest.
+  `records/ledger.py` → `ledger_path` exists, computing no digest.
   Otherwise an empty `graph_files` is a `RecordError`; else it calls `host/ledger_creation.py` →
   `create_ledger` with the worktree's `read_config(repo_root).phases`, `remote_skipped` and
   `read_graph_hash(graph_files)`, and answers `Completed(WRITTEN_OUTCOME)`.
@@ -23,6 +23,10 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `write_round_ledger` with the same three values, an empty `graph_files` being the same
   `RecordError`. It answers `Completed(WRITTEN_OUTCOME)` when that wrote or replaced the ledger,
   and `Completed(PRESENT_OUTCOME)` when the ledger is already this round's.
+- `write_ledger`, for either engine and whether the ledger was written or found, then calls
+  `host/ledger_skips.py` → `skip_interactive_tests`, whatever `remote_skipped` holds: every drive is
+  headless, so an open interactive-test entry is marked skipped. The outcome does not say whether it
+  changed the ledger; `commit_ledger` follows either one and commits the change.
 - `commit_ledger` is one `--artifact ledger` commit without `--push`. A non-`None`
   `landed_wrong_reason` answers `Completed(LANDED_WRONG_OUTCOME, <reason>)`, else
   `Completed(COMMITTED_OUTCOME)`, an exit-3 nothing-to-commit included.
@@ -75,6 +79,7 @@ from devscene_flow_host.host.commit_points import (
     landed_wrong_reason,
 )
 from devscene_flow_host.host.ledger_creation import create_ledger, write_round_ledger
+from devscene_flow_host.host.ledger_skips import skip_interactive_tests
 from devscene_flow_host.host.observations import observations_path
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screen_functions import (
@@ -194,17 +199,23 @@ class SetupFunctions:
         return Completed(MISSING_OUTCOME, checklist)
 
     async def _write_ledger(self) -> NodeResult:
+        written = await self._ensure_ledger()
+        await asyncio.to_thread(
+            skip_interactive_tests, self._repo_root, self._state_dir, self._branch, self._engine
+        )
+        return Completed(WRITTEN_OUTCOME if written else PRESENT_OUTCOME)
+
+    async def _ensure_ledger(self) -> bool:
         if self._engine == USER_REVIEW_ENGINE:
             if not self._graph_files:
                 raise RecordError(_NO_GRAPH_FILES)
-            written = await asyncio.to_thread(self._write_round_ledger)
-            return Completed(WRITTEN_OUTCOME if written else PRESENT_OUTCOME)
+            return await asyncio.to_thread(self._write_round_ledger)
         if ledger_path(self._repo_root, self._state_dir, self._branch).exists():
-            return Completed(PRESENT_OUTCOME)
+            return False
         if not self._graph_files:
             raise RecordError(_NO_GRAPH_FILES)
         await asyncio.to_thread(self._create_ledger)
-        return Completed(WRITTEN_OUTCOME)
+        return True
 
     def _create_ledger(self) -> None:
         create_ledger(

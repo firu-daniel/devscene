@@ -28,3 +28,8 @@
 - `tests/test_ledger_skips.py` and `tests/test_setup_functions.py` pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - After `skip_interactive_tests`, `read_recorded_run_mode` returns `qa` in `remote_skipped` and `read_ledger_entries` returns the entry as `-`.
 - A ledger whose entry is already `[-]` or `[x]` is byte-identical after `write_ledger`.
+
+**Deviations from plan:**
+
+- **Assumption:** `skip_docs_phase` leaves `docs=true` as it is when the entry it is given is already resolved or absent, as `skip_interactive_tests` does with its line; reversible, because Task 9 calls it only on an open entry.
+- **Assumption:** a `- remote-skipped:` line with an empty value becomes `qa`, and an added line goes after the last `- phases:` line, or after the heading where there is none; reversible, because no ledger the harness writes has either shape.

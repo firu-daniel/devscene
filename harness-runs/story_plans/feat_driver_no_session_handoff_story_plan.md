@@ -26,7 +26,7 @@ Each entry resolves to `harness-runs/task_plans/feat_driver_no_session_handoff/t
 4. [x] **Task 4** — Run a gate round unsandboxed when the launcher answers `in-session` _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 5** — Carry both Run gates rows to their end with the sandbox off _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Move the fix-planning, fixes and UI-test plan suites off the `RG` hand-off _(layer: devscene-flow-host)_ _(points: 15)_
-7. [ ] **Task 7** — Skip an open interactive-test entry when a headless run starts _(layer: devscene-flow-host)_ _(points: 15)_
+7. [x] **Task 7** — Skip an open interactive-test entry when a headless run starts _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Carry whole drives past an open interactive-test entry _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Settle a docs phase found off, and close the entry on an unreadable list _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Park the docs rows on a phase found off, and carry the answered run on _(layer: devscene-flow-host)_ _(points: 20)_
