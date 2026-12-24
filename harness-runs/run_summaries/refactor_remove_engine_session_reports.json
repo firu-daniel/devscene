@@ -1,0 +1,15 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/conventions.md → ## Shell assets: it cites the `<gate_launcher>` row of plugin/instructions/plan_orchestration_instructions_autonomous.md for the launcher's no-`$` rule, and Task 7 removes that binding. The restatement would cite the launcher's own header in cli/templates/scripts/launch-sandboxed-gates.sh, whose only caller is the run driver. Follow-up: a supervised `/devscene:analyze conventions` run or a hand edit.",
+        "stale-rule — .claude/context/plugin.md → ## Where a new asset goes: it describes a command as 'a slash command a user or the watcher invokes', and after this branch the watcher invokes none. The restatement would name a user, or a shipped script such as remote-run.sh for read-mention. Follow-up: a supervised `/devscene:analyze plugin` run or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → `## Shell assets`, the rule that a call to a main-checkout wrapper carries no `$`, cites the `<gate_launcher>` row of `plugin/instructions/plan_orchestration_instructions_autonomous.md` for the launcher. This branch deletes that row. The restatement cites the run driver, `devscene-flow-host/src/devscene_flow_host/host/gate_round.py`, as the only issuer of `launch-sandboxed-gates.sh`. Route: a supervised `/devscene:analyze conventions` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, the file placement row `a slash command a user or the watcher invokes`. After this branch the watcher starts only the run driver and invokes no slash command. The restatement says a slash command is one a user types, or, for `/devscene:read-mention`, one a script runs. Route: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → `## Shell assets`, the rule that a call to a main-checkout wrapper carries no `$`. It cites the `<gate_launcher>` row of plugin/instructions/plan_orchestration_instructions_autonomous.md for the launcher, and Task 7 removes that row. The restatement keeps the rule and drops the citation. Route: a supervised `/devscene:analyze conventions` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, the file-placement table row `a slash command a user or the watcher invokes`. After this branch the watcher invokes no slash command. The restatement says a slash command is invoked by a user, or by a script in the case of `/devscene:read-mention`. Route: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
