@@ -66,8 +66,9 @@ Deliberately not covered:
 - The gate round's own launch and wait: `host/gate_round.py`'s.
 - The loop's own picking, advancing and committing: `host/entry_loop.py`'s, per round through
   `host/fix_loop.py`.
-- The walk, its signals, its exits, the pause record, its dispatches, parks and answer pairs, and
-  which target a hand-off leaves to: the row runner's, which reads `G`'s mark after an `End`.
+- The walk, its signals, its exits, the pause record, its dispatches, parks and answer pairs: the
+  row runner's.
+- An `End` with the entry still open, which is a fault: `host/engine_run.py`'s.
 - Reading `RUN_GATES_EXEMPT`: the boundary rule's.
 """
 
