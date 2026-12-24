@@ -55,7 +55,7 @@ If the blob contains an `existing:` token (e.g. `existing: architecture/ARCHITEC
 
 Before doing anything, re-read the checklist and go to the first `[ ]` entry; skip every `[x]` entry. An entry whose box is `[ ]` runs again from its first step.
 
-With no `[ ]` entry left, go to `## The run's section of the run summary`. It adds the section when the branch has none; `unchanged:` means the section was there already.
+With no `[ ]` entry left, go to `## The run's section of the run summary`.
 
 ---
 
