@@ -5641,7 +5641,7 @@ const FLOW_HOST_CHECK: Check = {
         );
       }
       return fail(
-        `${finding}. A failure because every headless run starts with the run driver, which runs from this checkout's environment, and until it is built a run goes to an engine session instead`,
+        `${finding}. A failure because every headless run starts with the run driver, which runs from this checkout's environment, so every headless launch fails until it is built. Afterwards, start a local run refused for it again with \`/devscene:branch-resume <branch>\``,
       );
     }
 

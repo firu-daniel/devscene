@@ -11,23 +11,27 @@
  * restart or an earlier park it is `paused` / `unfinished`; and a pause or a park outranks the
  * ledger.**
  *
- * The stub writes its ledger into its own working copy, so the file classified is the one the
- * session left behind.
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), which writes no ledger. The
+ * stub its session runs writes one into the working copy, so the file classified is the one that
+ * session left behind. The `note` cases read `pause_note_stale` off the record, once as the relaunched
+ * session finds it, because a later exit writes the field again.
  *
- * Each case was run red once against the fixture's installed copy of the watcher, never the tracked
- * template, under the mutation it names:
- * - the reader's result ignored (always `completed`) → `task, unfinished`, `user_review, stale
- *   round` and `docs, one open entry` fail, and `hygiene` with them;
- * - the resume signal ignored → the resumed cases fail;
- * - `absent` always treated as `unfinished` → the first-launch cases fail;
- * - the ledger check moved above the `PAUSE_ACK` arm → both `order` cases fail, and `task,
- *   unfinished` with them;
- * - the `pause_reason` clear removed from `begin_pause_resume` → `hygiene` fails;
- * - `spawn_engine`'s `pause_note_stale` read kept job-mode only → `note, unfinished` fails;
- * - the `pause_note_stale` clear dropped from the local `PAUSE_ACK` arm → `note, real pause` fails.
+ * Each mutation below was run once against the fixture's installed copy of the watcher, never the
+ * tracked template, and turned these cases red:
+ * - the reader's result ignored (always `completed`) → every case that expects `unfinished`, and the
+ *   two first-launch cases, whose log line goes missing;
+ * - the resume signal ignored → the four cases with an absent ledger after a resume;
+ * - `absent` always treated as `unfinished` → the first-launch cases;
+ * - the ledger check moved above the `PAUSE_ACK` arm → both `order` cases, `task, unfinished` and
+ *   `note, real pause`;
+ * - the `pause_reason` clear removed from `begin_pause_resume` → `hygiene`;
+ * - `pause_note_stale` not set by the unfinished exit, or cleared by `begin_pause_resume` → `note,
+ *   unfinished`;
+ * - the `pause_note_stale` clear dropped from the local `PAUSE_ACK` arm → `note, real pause`.
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -85,8 +89,27 @@ async function resumeOnce(f, body, engine = 'task', seed = true) {
   await mkdir(join(f.dir, STATE_DIR), { recursive: true });
   await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
   await f.setStub(body);
+  const before = f.launches().length;
   await f.tick();
+  assert.equal(f.launches().length, before + 1, f.watcherLog());
+  assert.equal(f.launches().at(-1).engine, engine, f.watcherLog());
 }
+
+/** Turn `phases.docs` on in the main checkout's configuration: a docs launch takes the driver only then. */
+async function enableDocs(f) {
+  const configPath = join(f.dir, 'devscene.config.json');
+  const config = JSON.parse(readFileSync(configPath, 'utf8'));
+  config.phases = { ...(config.phases ?? {}), docs: true };
+  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+}
+
+const REGISTRY_AT_LAUNCH = 'watcher-test/registry-at-launch.json';
+/** A stub body copying the registry aside, so {@link staleAtLaunch} reads it before the exit writes it. */
+const SNAPSHOT_REGISTRY = `cp ${STATE_DIR}/autonomous_logs/registry.json ${REGISTRY_AT_LAUNCH}`;
+
+/** The record's `pause_note_stale` as the last session that ran {@link SNAPSHOT_REGISTRY} saw it. */
+const staleAtLaunch = (f) =>
+  JSON.parse(readFileSync(join(f.dir, REGISTRY_AT_LAUNCH), 'utf8')).runs[f.branch].pause_note_stale ?? '';
 
 const events = (f, event) => f.notifications().filter((n) => n.event === event);
 
@@ -126,7 +149,7 @@ async function classifyDirect(f, fields) {
 }
 
 test('task, finished: a settled ledger is completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, await writesFile(f, TASK_LEDGER, taskLedger({ ...allMarked(TASK_IDS), E: '-' })));
@@ -135,7 +158,7 @@ test('task, finished: a settled ledger is completed', async (t) => {
 });
 
 test('task, unfinished: an open ledger is paused unfinished, with one paused notification', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, await writesFile(f, TASK_LEDGER, taskLedger({})));
@@ -148,7 +171,7 @@ test('task, unfinished: an open ledger is paused unfinished, with one paused not
 });
 
 test('task, absent after a pause resume: paused unfinished, never completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, ':');
@@ -157,7 +180,7 @@ test('task, absent after a pause resume: paused unfinished, never completed', as
 });
 
 test('task, absent after an answer resume: paused unfinished, the pair archived', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await f.seedRecord();
   await f.writeQuestion(1, 'q\n');
@@ -166,6 +189,7 @@ test('task, absent after an answer resume: paused unfinished, the pair archived'
 
   await f.tick();
 
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assertUnfinished(f);
   assert.match(f.watcherLog(), /'feat_x' has no readable ledger \(absent: .*\) after an answer resume — not classifying it completed/);
   assert.deepEqual(await f.archived(), ['answer_1.md', 'question_1.md']);
@@ -173,7 +197,7 @@ test('task, absent after an answer resume: paused unfinished, the pair archived'
 });
 
 test('user_review, absent after a pause resume: paused unfinished, never completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, ':', 'user_review');
@@ -182,7 +206,7 @@ test('user_review, absent after a pause resume: paused unfinished, never complet
 });
 
 test('user_review, stale round: a finished round-1 ledger under a round-2 review is unfinished', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await mkdir(join(f.dir, STATE_DIR, 'user_reviews'), { recursive: true });
   await writeFile(join(f.dir, STATE_DIR, 'user_reviews', 'feat_x_review.md'), '# review\n', 'utf8');
@@ -194,7 +218,7 @@ test('user_review, stale round: a finished round-1 ledger under a round-2 review
 });
 
 test('user_review, current round: a finished round-1 ledger under the first review is completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await mkdir(join(f.dir, STATE_DIR, 'user_reviews'), { recursive: true });
   await writeFile(join(f.dir, STATE_DIR, 'user_reviews', 'feat_x_review.md'), '# review\n', 'utf8');
@@ -205,8 +229,10 @@ test('user_review, current round: a finished round-1 ledger under the first revi
 });
 
 test('docs, finished: a checklist all [x] is completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
+
+  await enableDocs(f);
 
   await resumeOnce(f, await writesFile(f, DOCS_CHECKLIST, checklist(['x', 'x', 'x'])), 'docs');
 
@@ -214,8 +240,10 @@ test('docs, finished: a checklist all [x] is completed', async (t) => {
 });
 
 test('docs, one open entry: the checklist is unfinished', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
+
+  await enableDocs(f);
 
   await resumeOnce(f, await writesFile(f, DOCS_CHECKLIST, checklist(['x', ' ', 'x'])), 'docs');
 
@@ -223,8 +251,10 @@ test('docs, one open entry: the checklist is unfinished', async (t) => {
 });
 
 test('docs, absent after a pause resume: paused unfinished, never completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
+
+  await enableDocs(f);
 
   await resumeOnce(f, ':', 'docs');
 
@@ -275,7 +305,7 @@ test('task, absent after an earlier park: paused unfinished', async (t) => {
 });
 
 test('order, park: an unanswered question outranks an unfinished ledger', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const ledgerBody = await writesFile(f, TASK_LEDGER, taskLedger({}));
 
@@ -287,7 +317,7 @@ test('order, park: an unanswered question outranks an unfinished ledger', async 
 });
 
 test('order, pause: PAUSE_ACK outranks an unfinished ledger', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const ledgerBody = await writesFile(f, TASK_LEDGER, taskLedger({}));
 
@@ -298,7 +328,7 @@ test('order, pause: PAUSE_ACK outranks an unfinished ledger', async (t) => {
 });
 
 test('hygiene: resuming an unfinished pause to a finished ledger leaves no pause_reason', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, await writesFile(f, TASK_LEDGER, taskLedger({})));
@@ -309,25 +339,21 @@ test('hygiene: resuming an unfinished pause to a finished ledger leaves no pause
   assertCompleted(f);
 });
 
-const NO_NOTE = /RESUME after the previous job was stopped or ended without pausing: there is no pause note/;
-
-test('note, unfinished: a local resume after an unfinished exit names no pause note', async (t) => {
-  const f = await createWatcherFixture(t);
+test('note, unfinished: an unfinished exit marks the pause note stale, and the local resume launches over the mark', async (t) => {
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, await writesFile(f, TASK_LEDGER, taskLedger({})));
   assertUnfinished(f);
   assert.equal(f.record().pause_note_stale, '1', f.watcherLog());
 
-  await resumeOnce(f, ':', 'task', false);
+  await resumeOnce(f, SNAPSHOT_REGISTRY, 'task', false);
 
-  const prompt = f.prompts().at(-1);
-  assert.match(prompt, NO_NOTE);
-  assert.doesNotMatch(prompt, /PAUSE_PROGRESS\.md/);
+  assert.equal(staleAtLaunch(f), '1', f.watcherLog());
 });
 
-test('note, real pause: a PAUSE_ACK after an unfinished exit restores the note-naming resume', async (t) => {
-  const f = await createWatcherFixture(t);
+test('note, real pause: a PAUSE_ACK after an unfinished exit clears the stale mark', async (t) => {
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, await writesFile(f, TASK_LEDGER, taskLedger({})));
@@ -337,7 +363,7 @@ test('note, real pause: a PAUSE_ACK after an unfinished exit restores the note-n
   assert.equal(f.record().status, 'paused', f.watcherLog());
   assert.equal(f.record().pause_note_stale ?? '', '', f.watcherLog());
 
-  await resumeOnce(f, ':', 'task', false);
+  await resumeOnce(f, SNAPSHOT_REGISTRY, 'task', false);
 
-  assert.match(f.prompts().at(-1), /RESUME from a PAUSE: read devscene\/PAUSE_PROGRESS\.md/);
+  assert.equal(staleAtLaunch(f), '', f.watcherLog());
 });

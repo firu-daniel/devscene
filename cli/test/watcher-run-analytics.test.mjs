@@ -1,7 +1,8 @@
 /**
  * The written watcher's run-analytics hook (`autonomous-watcher.sh` → `record_run_analytics`, called
- * in `spawn_engine`'s subshell between `rc=${PIPESTATUS[0]}` and `classify_run_exit`), driven by real
- * passes of the `init`-written watcher against a fixture whose stub agent prints a stream.
+ * in `spawn_engine`'s subshell between the run driver's return and `classify_run_exit`), driven by real
+ * passes of the `init`-written watcher against a fixture whose launches are the stand-in driver's
+ * (`./helpers/watcher.mjs`, choice 11), its one session a stub agent that prints a stream.
  *
  * **The rule these tests exist to enforce: the session's analytics are committed on the run's branch
  * after every session and the branch is pushed once when they were, and the analytics step never
@@ -22,7 +23,6 @@
 
 import assert from 'node:assert/strict';
 import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -34,13 +34,11 @@ const IDENTITY = ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.i
 const SUBJECT = 'chore: Record run analytics for feat_x';
 const OUT_REL = `${STATE_DIR}/run_analytics/feat_x`;
 /**
- * `RUN_ANALYTICS_SUSPEND_SOURCE=none` keeps the host's suspend log out of every pass, and a
- * `CLAUDE_CONFIG_DIR` that is never created keeps the real account's transcripts out of it.
+ * `RUN_ANALYTICS_SUSPEND_SOURCE=none` keeps the host's suspend log out of every pass. The real
+ * account's transcripts stay out because the fixture empties `CLAUDE_CONFIG_DIR` and sets its own
+ * `HOME`; a `CLAUDE_CONFIG_DIR` here would hide the planted plugin records, and no driver would start.
  */
-const PASS_ENV = {
-  RUN_ANALYTICS_SUSPEND_SOURCE: 'none',
-  CLAUDE_CONFIG_DIR: join(tmpdir(), `watcher-run-analytics-no-home-${process.pid}`),
-};
+const PASS_ENV = { RUN_ANALYTICS_SUSPEND_SOURCE: 'none' };
 /**
  * Every pass here runs the real hook, whose two commits lengthen it (`./helpers/watcher.mjs`, choice
  * 6); a ceiling, so a passing pass still returns when it is done. `TICK_TIMEOUT_MS` is already scaled.
@@ -70,7 +68,7 @@ function sessionStub(id) {
  * @param {import('node:test').TestContext} t
  */
 async function adoptedFixture(t) {
-  const w = await createWatcherFixture(t, { runAnalytics: true });
+  const w = await createWatcherFixture(t, { runAnalytics: true, driver: true });
   if (w === null) return null;
 
   const config = JSON.parse(await readFile(join(w.dir, 'devscene.config.json'), 'utf8'));
@@ -167,7 +165,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
 
     assert.equal(f.record().copy_kind, 'clone', f.watcherLog());
     assert.equal(f.record().worktree, f.clone);
-    assert.equal(f.prompts().length, 1, f.watcherLog());
+    assert.equal(f.launches().length, 1, f.watcherLog());
 
     const commits = await f.analyticsCommits(f.clone);
     assert.equal(commits.length, 2, `${JSON.stringify(commits)}\n${f.watcherLog()}`);
@@ -208,7 +206,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
     await f.parkClone(1);
     await f.tick(PASS_ENV, PASS_OPTIONS);
 
-    assert.equal(f.prompts().length, 2, `the parked run was not resumed:\n${f.watcherLog()}`);
+    assert.equal(f.launches().length, 2, `the parked run was not resumed:\n${f.watcherLog()}`);
     const record = await recordOf();
     assert.deepEqual(record.sessions, recordBefore.sessions);
     assert.equal(record.work_intervals.length, 2, JSON.stringify(record.work_intervals));
@@ -237,7 +235,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
     await f.parkClone(2);
     await f.tick({ ...PASS_ENV, PUSH_RETRY_DELAY_SECS: '0' }, PASS_OPTIONS);
 
-    assert.equal(f.prompts().length, 3, `the parked run was not resumed:\n${f.watcherLog()}`);
+    assert.equal(f.launches().length, 3, `the parked run was not resumed:\n${f.watcherLog()}`);
     assert.deepEqual(outcome(f, notified), resumeBaseline);
     const after = await f.analyticsCommits(f.clone);
     assert.ok(after.length > before.length, `no analytics commit was added:\n${f.watcherLog()}`);
@@ -266,7 +264,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
     await f.parkClone(n);
     await f.tick(PASS_ENV, PASS_OPTIONS);
 
-    assert.equal(f.prompts().length, n + 1, `the parked run was not resumed:\n${f.watcherLog()}`);
+    assert.equal(f.launches().length, n + 1, `the parked run was not resumed:\n${f.watcherLog()}`);
     assert.deepEqual(outcome(f, notified), resumeBaseline);
     assert.deepEqual(await f.analyticsCommits(f.clone), before);
     assert.equal((await f.pushCalls()).length, pushedBefore, 'a resume that committed nothing pushed');

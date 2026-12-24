@@ -1,9 +1,10 @@
 /**
- * The environment the written watcher launches an engine session with — `spawn_engine`'s
- * precomputed `session_unset_names` and the `unset` in the launch pipe's head, in
- * `autonomous-watcher.sh` — read by an agent stub that records the names it was handed.
+ * The environment the written watcher launches the run driver with — `spawn_engine`'s precomputed
+ * `session_unset_names` and `session_env`'s `unset`, in `autonomous-watcher.sh` — read by an agent
+ * stub that records the names it was handed, through the stand-in driver of `helpers/watcher.mjs`,
+ * which passes its own environment on.
  *
- * **The rule this suite enforces: the launch line strips the tokens.** In both modes the session
+ * **The rule this suite enforces: the launch strips the tokens.** In both modes the session
  * starts without the profile's `sandbox.credentials.envVars` names (bar the agent's own two
  * credentials) and without the watcher-owned `SESSION_ENV_STRIP_EXTRA`, while the watcher keeps them
  * for its own passes; a local session also starts without every name outside `SESSION_ENV_BASE` and
@@ -56,7 +57,7 @@ async function setPassEnv(f, names) {
 
 /** A watcher fixture whose stub records the names it was handed, and the ceiling's value. */
 async function envFixture(t) {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return null;
   const namesPath = join(f.dir, 'watcher-test', 'session-env.txt');
   const ceilingPath = join(f.dir, 'watcher-test', 'session-ceiling.txt');
@@ -72,14 +73,19 @@ async function envFixture(t) {
     /** The names the session was handed; `null` when the stub never ran. */
     sessionNames: () => (existsSync(namesPath) ? new Set(readFileSync(namesPath, 'utf8').split('\n').filter(Boolean)) : null),
     sessionCeiling: () => readFileSync(ceilingPath, 'utf8'),
-    /** One local pause-resume launch under `env`, with `passEnv` as the main checkout's key. */
-    async launchLocal(passEnv, env) {
+    /**
+     * One local pause-resume pass under `env`, with `passEnv` as the main checkout's key, asserted
+     * to have made `launches` driver launches.
+     */
+    async launchLocal(passEnv, env, launches = 1) {
+      const before = f.launches().length;
       await rm(namesPath, { force: true });
       await setPassEnv(f, passEnv);
       await f.seedRecord({ status: 'paused' });
       await mkdir(join(f.dir, STATE_DIR), { recursive: true });
       await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
       await f.tick(env);
+      assert.equal(f.launches().length - before, launches, f.watcherLog());
     },
   };
 }
@@ -132,6 +138,7 @@ test('job mode: the session starts without the strip set, and the watcher keeps 
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stdout, /job: completed stop\s*$/, `${result.stdout}\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 1, f.watcherLog());
 
   const names = f.sessionNames();
   assert.ok(names, `the stub never ran:\n${f.watcherLog()}`);
@@ -205,7 +212,7 @@ test('a refused launch starts nothing: an envVars that is not a list', async (t)
   profile.sandbox.credentials.envVars = { name: 'GH_TOKEN', mode: 'deny' };
   await writeFile(profilePath, `${JSON.stringify(profile, null, 2)}\n`, 'utf8');
 
-  await f.launchLocal(undefined, {});
+  await f.launchLocal(undefined, {}, 0);
 
   const record = f.record();
   assert.equal(record.status, 'failed', JSON.stringify(record));

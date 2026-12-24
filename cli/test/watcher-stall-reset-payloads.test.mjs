@@ -9,7 +9,8 @@
  * never resets a clone whose `.git` carries a file or key a clone the harness made has not; a hung
  * honest run still resumes from its committed ledger.**
  *
- * The hung session is the shared recording stub with `helpers/watcher.mjs` → `HUNG_BODY`: on its
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), so a relaunch is a second
+ * entry in `launches()`. The session it runs is the shared recording stub with `HUNG_BODY`: on its
  * first launch it writes `hung`, keeps its stream fresh until the test writes `go` after planting,
  * writes `silent` and waits for the test's release; a relaunch snapshots the registry and exits 0.
  * The release comes after the watchdog has acted: in `localStall` after the second `tick`, in
@@ -173,7 +174,7 @@ const git = (cwd, args, env = {}) => sh(cwd, 'git "$@"', [...PIN, ...args], env)
  * @param {{ job?: boolean }} [options]
  */
 async function createStallFixture(t, { job = false } = {}) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const origin = `${w.dir}-origin.git`;
@@ -390,13 +391,19 @@ async function createStallFixture(t, { job = false } = {}) {
 const markerSettings = (f, name) =>
   JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `: > '${join(f.markers, name)}'` }] }] } });
 
+/** `count` launches of the driver, each running one session. */
+function assertLaunches(f, count, detail) {
+  assert.deepEqual(f.launches().map(({ engine }) => engine), Array(count).fill('task'), detail);
+  assert.equal(f.prompts().length, count, detail);
+}
+
 /** Given up: the record `failed`, no relaunch, no marker, the `failed` notification naming `reason`. */
 function assertGivenUp(f, reason) {
   const detail = JSON.stringify(f.notifications()) + '\n' + f.watcherLog();
   assert.deepEqual(f.markerNames(), [], 'a planted payload ran');
   assert.equal(f.record().status, 'failed', detail);
   assert.equal(f.resumedRecord(), null, `the session was relaunched\n${detail}`);
-  assert.equal(f.prompts().length, 1, detail);
+  assertLaunches(f, 1, detail);
   assert.equal(f.notifications().some((n) => n.event === 'resumed'), false, detail);
   assert.match(f.notifications().filter((n) => n.event === 'failed').at(-1)?.detail ?? '', reason, detail);
 }
@@ -409,7 +416,7 @@ function assertResumed(f) {
   assert.notEqual(resumed, null, `the session was not relaunched\n${detail}`);
   assert.equal(resumed.status, 'running', detail);
   assert.equal(resumed.stall_restarts, '1', detail);
-  assert.equal(f.prompts().length, 2, detail);
+  assertLaunches(f, 2, detail);
   assert.match(f.notifications().find((n) => n.event === 'resumed')?.detail ?? '', /stall-watchdog restart #1/, detail);
 }
 

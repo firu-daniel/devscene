@@ -10,7 +10,7 @@
  *
  * `node --test test` loads this file as a test file of its own, so nothing here runs at import time.
  *
- * ## Ten non-obvious choices
+ * ## Eleven non-obvious choices
  *
  * 1. **The stub sleeps before its body runs.** Not for the registry: its writes are serialized, so
  *    the pass's post-spawn `pid` write and the session's exit classification both survive whichever
@@ -67,26 +67,44 @@
  *    a bootstrap the watcher's cut runs reaches `setup-worktree.sh` step 6. The stub exits 0 there,
  *    which keeps that step off the network and out of the shared `uv` cache
  *    (`.claude/context/cli.md` → `## What "done" means here`), and inside the gate sandbox it keeps
- *    a real `uv sync` from exiting 2 and losing the copy. A first argument of `run` is the
- *    `flow-walker.sh` hand-off, which builds nothing, so the stub `exec`s the real `uv` resolved on
+ *    a real `uv sync` from exiting 2 and losing the copy. A first argument of `run` is a shipped
+ *    launcher's hand-off, which builds nothing, so the stub `exec`s the real `uv` resolved on
  *    the host's `PATH` when the fixture was built — or exits 0 too where the host has none, and the
- *    suites gated on `walkerUnavailable()` skip. The main checkout carries `linkWalkerEnv`'s
- *    environment link, so a walker run from it has an environment to hand off to.
+ *    suites gated on `walkerUnavailable()` skip. The main checkout's environment is a symbolic link
+ *    for either value of `driver`, because two suites `unlink` it. Without `driver` it is
+ *    `linkWalkerEnv`'s, to this checkout's environment, so a walker run from it has an environment to
+ *    hand off to. With `driver: true` it points at a planted environment under the recorder
+ *    directory: the stub answers a `run` naming `devscene-run-driver` with the stand-in (choice 11)
+ *    and gives any other `run` this checkout's environment through `UV_PROJECT_ENVIRONMENT`. The
+ *    planted `bin/` links this checkout's other `devscene-*` commands, because
+ *    `hr_flow_host_missing` refuses a command absent there before `uv` is called.
  *    `watcherEnv` composes `PATH` after the caller's `env`, so a suite passing its own `PATH` keeps
  *    the stub ahead of it. A suite that stands its own `uv` in passes `pathPrefix`, which leads
  *    even this stub.
- * 10. **`CLAUDE_CONFIG_DIR` is empty unless a case passes its own.** Choice 9 gives the fixture a
- *    real environment to run a driver from, so the plugin records are what keep a launch on the
- *    stubbed engine session: `hr_plugin_runtime_root_var` then reads the fixture's `HOME`, which
- *    holds none, where an inherited value would resolve the host's own plugin and start a real driver.
+ * 10. **`CLAUDE_CONFIG_DIR` is empty unless a case passes its own**, so `hr_plugin_runtime_root_var`
+ *    reads the plugin records under the fixture's `HOME`, where an inherited value would resolve the
+ *    host's own plugin and start a real driver. Without `driver` that `HOME` holds none, and their
+ *    absence is what keeps a launch on the stubbed engine session. With `driver: true` it holds an
+ *    `installed_plugins.json` row naming a planted plugin directory with every file
+ *    `autonomous-watcher.sh` → `planning_driver_ready` reads, so a launch takes the stand-in. A docs
+ *    launch also needs `phases.docs` on, which its suite sets.
+ * 11. **The stand-in driver runs one session per launch, and its answer follows from what that
+ *    session left.** It launches the agent CLI once, with the flags in `session_exec`'s order, so a
+ *    stub body, an argument assertion and the stream events work as under an engine session; the
+ *    prompt is {@link STAND_IN_PROMPT}, never the watcher's. A non-zero session is exit 2 with an
+ *    empty stdout. After a zero one: `stopped: pause` over a `PAUSE_ACK`, else `stopped: park` over
+ *    an unanswered top-level question, else `consumed:` and `next: done`. It writes no ledger,
+ *    because suites assert what the watcher does when there is none.
  */
 
 import assert from 'node:assert/strict';
 import { accessSync, constants as fsConstants, existsSync, readFileSync } from 'node:fs';
-import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises';
-import { delimiter, join } from 'node:path';
+import { chmod, copyFile, mkdir, readdir, readlink, symlink, unlink, writeFile } from 'node:fs/promises';
+import { delimiter, dirname, join } from 'node:path';
 
-import { createFixture, INIT_SCRIPTS_DIR, runBash, runCli } from './fixture.mjs';
+import { flowHostEnvDir } from '../../dist/flowHost/layout.js';
+import { ENV_MARKER_FILE } from '../../dist/flowHost/provision.js';
+import { createFixture, INIT_SCRIPTS_DIR, runBash, runCli, WORKSPACE_ROOT } from './fixture.mjs';
 import { scaleBound } from './timing.mjs';
 import { linkWalkerEnv } from './walker.mjs';
 
@@ -100,6 +118,24 @@ const WATCHER_LOG_PATH = `${STATE_DIR}/autonomous_logs/watcher.log`;
 /** The recorders' own directory inside the fixture — never on the machine's `PATH`. */
 const RECORDER_DIR = 'watcher-test';
 const PROMPT_DELIMITER = '----- end of prompt -----';
+
+/** The console script the watcher's driver launch names. */
+const DRIVER_COMMAND = 'devscene-run-driver';
+
+/** The prompt of the one session the stand-in driver runs (choice 11). */
+const STAND_IN_PROMPT = 'stand-in driver session';
+
+/** Every file `planning_driver_ready` reads under the plugin's root, over the three engines. */
+const DRIVER_PLUGIN_FILES = [
+  '.claude-plugin/plugin.json',
+  'instructions/task_plan_writing_instructions_core.md',
+  'instructions/plan_orchestration_instructions_core.md',
+  'instructions/prompt_injection_screen.md',
+  'instructions/user_review_fix_plan_writing_instructions_core.md',
+  'instructions/user_review_fixes_instructions_core.md',
+  'instructions/docs_orchestration_instructions_autonomous.md',
+  'commands/branch-start-user-review-fix-autonomous.md',
+];
 
 /** One watcher pass's bound, scaled (choice 4 in the module header). */
 export const TICK_TIMEOUT_MS = scaleBound(60_000);
@@ -279,14 +315,130 @@ async function sortedNames(path, exclude) {
 }
 
 /**
+ * The stand-in driver (choice 11). Each call claims the next `<launchesDir>/<n>/` and leaves its
+ * argument vector in `argv` and the clarification channel's top level in `top-level`, as
+ * NUL-terminated words; `top-level` appears last, by rename, so {@link readLaunches} never sees half
+ * a record. Bash 3.2 forms only.
+ */
+function standInDriverSource(launchesDir) {
+  return [
+    '#!/usr/bin/env bash',
+    `calls=${shellQuote(launchesDir)}`,
+    'n=1',
+    'until mkdir "$calls/$n" 2>/dev/null; do',
+    '  [ -d "$calls/$n" ] || { echo "stand-in driver: cannot record under $calls" >&2; exit 99; }',
+    '  n=$((n + 1))',
+    'done',
+    `printf '%s\\0' "$@" > "$calls/$n/argv"`,
+    'while [ "$#" -gt 0 ]; do',
+    '  case "$1" in',
+    '    --) shift; break ;;',
+    '    --branch) branch="$2" ;;',
+    '    --worktree) worktree="$2" ;;',
+    '    --log) log="$2" ;;',
+    '    --formatter) formatter="$2" ;;',
+    '  esac',
+    '  shift',
+    'done',
+    `state="$worktree/${STATE_DIR}"`,
+    'clar="$state/clarifications/$branch"',
+    'for entry in "$clar"/*; do',
+    '  [ -e "$entry" ] || continue',
+    `  [ "\${entry##*/}" = answered ] || printf '%s\\0' "\${entry##*/}"`,
+    'done > "$calls/$n/top-level.tmp"',
+    'mv "$calls/$n/top-level.tmp" "$calls/$n/top-level"',
+    'agent_cli="$1"',
+    'shift',
+    'lead=()',
+    'while [ "$#" -gt 0 ] && [ "$1" != --add-dir ]; do lead+=("$1"); shift; done',
+    `"$agent_cli" -p ${shellQuote(STAND_IN_PROMPT)} "\${lead[@]}" --output-format stream-json --verbose "$@" |`,
+    '  tee -a "${log%.log}.stream.jsonl" |',
+    '  "$formatter" >> "$log"',
+    '[ "${PIPESTATUS[0]}" -eq 0 ] || exit 2',
+    'if [ -e "$state/PAUSE_ACK" ]; then echo "stopped: pause"; exit 3; fi',
+    'for question in "$clar"/question_*.md; do',
+    '  [ -e "$question" ] || continue',
+    '  index="${question##*/question_}"',
+    '  index="${index%.md}"',
+    '  case "$index" in "" | *[!0-9]*) continue ;; esac',
+    '  [ -e "$clar/answer_$index.md" ] || { echo "stopped: park"; exit 3; }',
+    'done',
+    `printf 'consumed:\\nnext: done\\n'`,
+    '',
+  ].join('\n');
+}
+
+/** The calls {@link standInDriverSource} recorded, in order. */
+function readLaunches(launchesDir) {
+  const words = (path) => readFileSync(path, 'utf8').split('\0').slice(0, -1);
+  const calls = [];
+  for (let n = 1; existsSync(join(launchesDir, String(n), 'top-level')); n += 1) {
+    const argv = words(join(launchesDir, String(n), 'argv'));
+    const topLevel = words(join(launchesDir, String(n), 'top-level')).sort();
+    calls.push({ engine: argv[argv.indexOf('--engine') + 1], argv, topLevel });
+  }
+  return calls;
+}
+
+/**
+ * Plant what `planning_driver_ready` asks for (choices 9 to 11), in place of the link
+ * `linkWalkerEnv` made, and return the stub `uv`'s lines for a `run`.
+ */
+async function plantDriver({ dir, config, recorderDir, launchesDir, realUv }) {
+  const link = join(dir, flowHostEnvDir(config));
+  const checkoutEnv = await readlink(link);
+  const environment = join(recorderDir, 'driver-env');
+  const bin = join(environment, 'bin');
+  const driverPath = join(bin, DRIVER_COMMAND);
+  await mkdir(launchesDir, { recursive: true });
+  await mkdir(bin, { recursive: true });
+  await writeFile(join(environment, ENV_MARKER_FILE), 'home = /nonexistent\n', 'utf8');
+  await writeFile(driverPath, standInDriverSource(launchesDir), 'utf8');
+  await chmod(driverPath, 0o755);
+  for (const name of await sortedNames(join(checkoutEnv, 'bin'), DRIVER_COMMAND)) {
+    if (name.startsWith('devscene-')) await symlink(join(checkoutEnv, 'bin', name), join(bin, name));
+  }
+  await unlink(link);
+  await symlink(environment, link);
+
+  const plugin = join(recorderDir, 'plugin');
+  for (const file of DRIVER_PLUGIN_FILES) {
+    await mkdir(dirname(join(plugin, file)), { recursive: true });
+    await copyFile(join(WORKSPACE_ROOT, 'plugin', file), join(plugin, file));
+  }
+  const records = join(dir, 'home', '.claude', 'plugins');
+  await mkdir(records, { recursive: true });
+  await writeFile(
+    join(records, 'installed_plugins.json'),
+    JSON.stringify({ version: 2, plugins: { 'devscene@devscene': [{ scope: 'user', installPath: plugin }] } }),
+    'utf8',
+  );
+
+  return [
+    'if [ "${1-}" = run ]; then',
+    '  at=0',
+    '  for word in "$@"; do',
+    '    at=$((at + 1))',
+    `    if [ "$word" = ${DRIVER_COMMAND} ]; then shift "$at"; exec ${shellQuote(driverPath)} "$@"; fi`,
+    '  done',
+    ...(realUv === null ? [] : [`  UV_PROJECT_ENVIRONMENT=${shellQuote(checkoutEnv)} exec ${shellQuote(realUv)} "$@"`]),
+    'fi',
+  ];
+}
+
+/**
  * Build a fixture `init` has wired, with the agent and the notifier recorded, or skip the test and
  * return `null` when `bash` or `jq` does not resolve — the watcher refuses to start without either.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ branch?: string, runAnalytics?: boolean, pathPrefix?: string }} [options]
- *   `pathPrefix`, a directory placed first on every pass's `PATH` (choice 9).
+ * @param {{ branch?: string, runAnalytics?: boolean, pathPrefix?: string, driver?: boolean }} [options]
+ *   `pathPrefix`, a directory placed first on every pass's `PATH` (choice 9); `driver`, whether a
+ *   launch finds a run driver that starts, the stand-in (choices 9 to 11).
  */
-export async function createWatcherFixture(t, { branch = 'feat_x', runAnalytics = false, pathPrefix = '' } = {}) {
+export async function createWatcherFixture(
+  t,
+  { branch = 'feat_x', runAnalytics = false, pathPrefix = '', driver = false } = {},
+) {
   for (const tool of ['bash', 'jq']) {
     if (!onPath(tool)) {
       t.skip(`${tool} does not resolve on this process's PATH, so ${WATCHER_PATH} cannot be driven here`);
@@ -318,6 +470,7 @@ export async function createWatcherFixture(t, { branch = 'feat_x', runAnalytics 
   const stubBodyPath = join(recorderDir, 'agent-stub-body.sh');
   const promptsPath = join(recorderDir, 'prompts.txt');
   const notificationsPath = join(recorderDir, 'notifications.txt');
+  const launchesDir = join(recorderDir, 'launches');
   const logPath = join(dir, STATE_DIR, 'autonomous_logs', `${branch}.log`);
 
   await mkdir(recorderDir, { recursive: true });
@@ -342,7 +495,8 @@ export async function createWatcherFixture(t, { branch = 'feat_x', runAnalytics 
   const uvBin = join(recorderDir, 'bin');
   await mkdir(uvBin, { recursive: true });
   const realUv = resolveOnPath('uv');
-  const uvRun = realUv === null ? [] : [`if [ "\${1-}" = run ]; then exec ${shellQuote(realUv)} "$@"; fi`];
+  let uvRun = realUv === null ? [] : [`if [ "\${1-}" = run ]; then exec ${shellQuote(realUv)} "$@"; fi`];
+  if (driver) uvRun = await plantDriver({ dir, config, recorderDir, launchesDir, realUv });
   await writeFile(join(uvBin, 'uv'), ['#!/usr/bin/env bash', ...uvRun, 'exit 0', ''].join('\n'), 'utf8');
   await chmod(join(uvBin, 'uv'), 0o755);
 
@@ -436,6 +590,14 @@ export async function createWatcherFixture(t, { branch = 'feat_x', runAnalytics 
         .split(`${PROMPT_DELIMITER}\n`)
         .slice(0, -1)
         .map((entry) => entry.replace(/\n$/, '')),
+    /**
+     * Each launch the stand-in driver took, in order (choice 11): its engine, its arguments, and the
+     * clarification channel's top level when it was called, sorted and without `answered`. Empty
+     * without `driver: true`.
+     *
+     * @returns {{ engine: string, argv: string[], topLevel: string[] }[]}
+     */
+    launches: () => readLaunches(launchesDir),
     notifications: () =>
       readText(notificationsPath)
         .split('\n')

@@ -8,7 +8,9 @@
  *
  * One script launches the session without `wait`, then runs each later `tick` alone when the case
  * asks for it (`watcher-stall-reset-payloads.test.mjs` → `localStall`); it defines the sandbox and
- * keep-awake probe overrides itself, so no case starts a real holder. The stub writes its pid to
+ * keep-awake probe overrides itself, so no case starts a real holder. The launch is the stand-in
+ * driver's (`helpers/watcher.mjs`, choice 11): the record's pid is the launch subshell's, and the
+ * stub is the session the driver runs under it. The stub writes its own pid to
  * `hung` and sleeps until the `end` control file appears: alive and silent. A case back-dates both
  * liveness files with `touch -t`, as the watcher header's `a stall` REPRO row does, and writes the
  * `.host_last_tick` / `.host_woke_at` epochs itself. `STALL_MAX_RESTARTS=0` turns a kill into a
@@ -92,7 +94,7 @@ function touchStamp(secs) {
  * @param {import('node:test').TestContext} t
  */
 async function sleepFixture(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -237,13 +239,14 @@ async function sleepFixture(t) {
           await writeFile(join(control, 'finish'), '', 'utf8');
           const result = await running;
           assert.equal(result.status, 0, `the session script exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+          assert.deepEqual(w.launches().map(({ engine }) => engine), ['task'], `not one task launch\n${w.watcherLog()}`);
         },
       };
     },
   };
 }
 
-/** The kill decision on one pass: the `is hung` line, the record given up, the session gone. */
+/** The kill decision on one pass: the `is hung` line, the record given up, the launch subshell gone. */
 async function assertKilled(f, pid) {
   assert.equal(f.count(IS_HUNG), 1, f.watcherLog());
   assert.match(f.watcherLog(), GAVE_UP);

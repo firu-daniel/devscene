@@ -161,6 +161,9 @@ describe('doctor uv and flow-host', { concurrency: CASE_CONCURRENCY }, () => {
     assert.ok(failure.includes(command), failure);
     assert.match(failure, /outside the sandbox/);
     assert.match(failure, /every headless run starts with the run driver/);
+    assert.match(failure, /every headless launch fails until it is built/);
+    assert.ok(failure.includes('/devscene:branch-resume <branch>'), failure);
+    assert.doesNotMatch(failure, /engine session/);
     assert.doesNotMatch(failure, /install uv first/);
 
     plantFlowHostEnvironment(dir);

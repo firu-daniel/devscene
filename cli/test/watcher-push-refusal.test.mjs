@@ -13,7 +13,9 @@
  * branch's exit never acts on another branch's record. A record that predates a launch is filed as
  * handled, and it does not fail that launch.
  *
- * The stub writes the record from inside the session, then, where the case needs the tick pass,
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), which answers `next: done`
+ * after a session that exits 0, never a clean stop, whose push could be held instead of refused. The
+ * stub writes the record from inside that session, then, where the case needs the tick pass,
  * waits for the registry to show `failed` before it exits — bounded — because inside the sandbox
  * `pgrep -P` lists nothing and the teardown reaches only the launch subshell
  * (`helpers/watcher.mjs`, choice 7). Every path in a stub body is a literal: a local session does
@@ -78,6 +80,11 @@ function refuseThenWait(f, reason) {
   ].join('\n');
 }
 
+/** One launch over the whole case, the driver's. */
+function assertOneLaunch(f) {
+  assert.deepEqual(f.launches().map(({ engine }) => engine), ['task'], `not one task launch\n${f.watcherLog()}`);
+}
+
 /** A `paused` record and an empty RESUME, so the next tick launches the stub. */
 async function arm(f) {
   await f.seedRecord({ status: 'paused' });
@@ -111,7 +118,7 @@ for (const [label, reason] of [
   ['a workflow-file reason', WORKFLOW_REASON],
 ]) {
   test(`locally, the tick pass stops a running session on ${label}`, async (t) => {
-    const f = await createWatcherFixture(t);
+    const f = await createWatcherFixture(t, { driver: true });
     if (f === null) return;
     await mkdir(refusalDir(f), { recursive: true });
     const other = await runBash(
@@ -124,6 +131,7 @@ for (const [label, reason] of [
     await f.setStub(refuseThenWait(f, reason));
 
     await twoTicks(t, f);
+    assertOneLaunch(f);
 
     const record = f.record();
     assert.equal(record.status, 'failed', `${JSON.stringify(record)}\n${f.watcherLog()}`);
@@ -146,12 +154,13 @@ for (const [label, reason] of [
 }
 
 test('locally, a session that exits 0 after a refused push is failed, not completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await arm(f);
   await f.setStub(recordLines(f, f.branch, CREDENTIAL_REASON).join('\n'));
 
   await f.tick();
+  assertOneLaunch(f);
 
   const record = f.record();
   assert.equal(record.status, 'failed', `${JSON.stringify(record)}\n${f.watcherLog()}`);
@@ -165,7 +174,7 @@ test('locally, a session that exits 0 after a refused push is failed, not comple
 });
 
 test('locally, one branch\'s exit never acts on another branch\'s record', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const other = 'branch_b';
   const logs = join(f.dir, STATE_DIR, 'autonomous_logs');
@@ -181,6 +190,7 @@ test('locally, one branch\'s exit never acts on another branch\'s record', async
   await f.setStub(finishedLedgerBody(f.branch));
 
   await f.tick();
+  assertOneLaunch(f);
 
   assert.equal(f.record().status, 'completed', f.watcherLog());
   const b = JSON.parse(readFileSync(join(f.dir, REGISTRY_PATH), 'utf8')).runs[other];
@@ -192,7 +202,7 @@ test('locally, one branch\'s exit never acts on another branch\'s record', async
 });
 
 test('locally, a record written before a launch is filed as handled and does not fail that launch', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const written = await runBash(f.dir, ['-c', recordLines(f, f.branch, CREDENTIAL_REASON).join('\n')], f.watcherEnv());
   assert.equal(written.status, 0, written.stderr);
@@ -202,6 +212,7 @@ test('locally, a record written before a launch is filed as handled and does not
   await f.setStub(finishedLedgerBody(f.branch));
 
   await f.tick();
+  assertOneLaunch(f);
 
   const record = f.record();
   assert.equal(record.status, 'completed', `${JSON.stringify(record)}\n${f.watcherLog()}`);
@@ -212,7 +223,7 @@ test('locally, a record written before a launch is filed as handled and does not
 });
 
 test('in a job, a refused push is annotated, stops the job, and writes no step summary', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const rec = join(f.dir, 'watcher-test');
   const runnerTemp = `${f.dir}-runner-temp`;
@@ -252,6 +263,7 @@ test('in a job, a refused push is annotated, stops the job, and writes no step s
   );
 
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  assertOneLaunch(f);
   assert.ok(
     result.stdout.includes(`::error title=Push refused::${WORKFLOW_REASON}`),
     `no annotation:\n${result.stdout}\n${f.watcherLog()}`,

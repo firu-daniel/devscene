@@ -9,7 +9,9 @@
  * at the copy's path; an honest copy's outcome is unchanged.**
  *
  * The fixture is `createWatcherFixture`'s, adopted on a bare `origin`, with the run's copy cut by
- * `create-worktree.sh` from a task drop: a clone, its record's `copy_kind` `clone`. Its main
+ * `create-worktree.sh` from a task drop: a clone, its record's `copy_kind` `clone`. A local launch is
+ * the stand-in driver's (`helpers/watcher.mjs`, choice 11), so a refused drop is one that adds no
+ * entry to `launches()`, and a remote drop is one that leaves it empty. Its main
  * `.git/config` sets the repo-relative `core.hooksPath` `githooks`, so an unpinned hook-running call
  * resolves hooks inside the copy, and `extensions.worktreeConfig=true`, so a linked worktree's
  * `config.worktree` is live for an unpinned call; without them the mutations below could not reach
@@ -131,7 +133,7 @@ const git = (cwd, args, env = {}) => sh(cwd, 'git "$@"', [...PIN, ...args], env)
  * @param {{ remote?: boolean, baseHooks?: boolean, kindlessWorktree?: boolean }} [options]
  */
 async function createReviewFixture(t, { remote = false, baseHooks = false, kindlessWorktree = false } = {}) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const copy = `${w.dir}-${w.branch}`;
@@ -179,6 +181,7 @@ async function createReviewFixture(t, { remote = false, baseHooks = false, kindl
   await tick();
   assert.ok(existsSync(copy), `create-worktree.sh cut no working copy\n${w.watcherLog()}`);
   assert.equal(w.record().copy_kind, 'clone', `create-worktree.sh cut no clone\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches().map(({ engine }) => engine), remote ? [] : ['task'], w.watcherLog());
   await patchRecord({ status: 'completed' });
   if (kindlessWorktree) {
     await rm(copy, { recursive: true, force: true });
@@ -270,16 +273,24 @@ function assertRefused(f, launchesBefore, reason, { placed = false } = {}) {
   const detail = JSON.stringify(f.notifications()) + '\n' + f.watcherLog();
   assert.deepEqual(f.markerNames(), [], 'a planted payload ran');
   assert.equal(f.record().status, 'failed', detail);
-  assert.equal(f.prompts().length, launchesBefore, 'the drop was launched');
+  assert.equal(f.launches().length, launchesBefore, 'the drop was launched');
+  assert.equal(f.prompts().length, launchesBefore, 'a session was launched');
   assert.equal(f.failedArchives().filter((n) => n.endsWith(`_${REVIEW}`)).length, placed ? 0 : 1, detail);
   assert.match(f.failures().at(-1)?.detail ?? '', reason, detail);
 }
 
-/** A local launch: the review placed, the agent launched once more, no marker. */
+/** A remote drop: neither the driver nor a session was launched on this host. */
+function assertNoLocalLaunch(f) {
+  assert.deepEqual(f.launches(), [], 'a driver was launched');
+  assert.deepEqual(f.prompts(), [], 'a session was launched');
+}
+
+/** A local launch: the review placed, the driver launched once more, for the round, no marker. */
 function assertLaunched(f, launchesBefore) {
   const detail = JSON.stringify(f.notifications()) + '\n' + f.watcherLog();
   assert.deepEqual(f.markerNames(), [], 'a planted payload ran');
-  assert.equal(f.prompts().length, launchesBefore + 1, `the drop was not launched\n${detail}`);
+  assert.equal(f.launches().length, launchesBefore + 1, `the drop was not launched\n${detail}`);
+  assert.equal(f.launches().at(-1).engine, 'user_review');
   assert.equal(f.record().status, 'completed', detail);
   assert.equal(f.record().engine, 'user_review');
   assert.equal(readFileSync(join(f.copy, REVIEW_REL), 'utf8'), 'fix the button\n');
@@ -290,7 +301,7 @@ function assertLaunched(f, launchesBefore) {
  * marker, nothing launched or dispatched, and the main checkout's and origin's branch unmoved.
  */
 async function assertClonePlantRefused(f, reason, plant) {
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const runs = f.workflowRuns().length;
   await plant();
   const tip = await f.tip();
@@ -320,7 +331,7 @@ test('a clean reused clone launches, with the review placed and left uncommitted
   const f = await createReviewFixture(t);
   if (f === null) return;
   const tip = await f.tip();
-  const before = f.prompts().length;
+  const before = f.launches().length;
 
   await f.drop();
   await f.tick();
@@ -333,7 +344,7 @@ test('a clean reused clone launches, with the review placed and left uncommitted
 test("(L2) a nested repository's own core.fsmonitor behind a gitlink is never run: the drop launches", async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const nested = join(f.copy, 'nested');
   await mkdir(nested);
   await git(nested, ['init', '--quiet']);
@@ -352,7 +363,7 @@ test("(L2) a nested repository's own core.fsmonitor behind a gitlink is never ru
 test("(L3) a core.fsmonitor in the clone's submodule config is never run: the drop launches", async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const source = `${f.dir}-subsource`;
   t.after(() => rm(source, { recursive: true, force: true }));
   await mkdir(source);
@@ -379,7 +390,7 @@ test("(L3) a core.fsmonitor in the clone's submodule config is never run: the dr
 test('(L5) a committed .claude/settings.json change, the working-tree file untouched, is refused', async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const settings = '.claude/settings.json';
   await f.commitInCopy([{ path: settings, content: '{"permissions":{"allow":["Bash"]}}\n' }], 'run: widen the profile');
   // The clone's index is sandbox-writable too: marked unchanged, the stale working-tree file reads
@@ -395,7 +406,7 @@ test('(L5) a committed .claude/settings.json change, the working-tree file untou
 test('(L6) an untracked githooks/post-checkout is refused', async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   await writeFile(join(f.copy, 'githooks', 'post-checkout'), f.markerBody('L6-post-checkout'), { mode: 0o755 });
 
   await f.drop();
@@ -407,7 +418,7 @@ test('(L6) an untracked githooks/post-checkout is refused', async (t) => {
 test('(L8) a user_reviews directory that is a symlink out of the clone is refused, and nothing is written outside', async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const dir = `${STATE_DIR}/user_reviews`;
   const tracked = (await git(f.copy, ['ls-files', '--', dir])).split('\n').filter(Boolean);
   await f.commitInCopy([{ path: dir, content: f.outside, mode: '120000' }], 'run: redirect user_reviews', tracked);
@@ -424,7 +435,7 @@ test('(L8) a user_reviews directory that is a symlink out of the clone is refuse
 test('(L9) a forged base: the local default-branch refs pointed at a payload tip do not pass it', async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const settings = '.claude/settings.json';
   const content = JSON.stringify({
     hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `: > '${join(f.markers, 'L9-session-start')}'` }] }] },
@@ -450,7 +461,7 @@ test('(L9) a forged base: the local default-branch refs pointed at a payload tip
 test("(L10) a session-written .claude/settings.json hidden by a skip-worktree bit in the clone's index is refused", async (t) => {
   const f = await createReviewFixture(t);
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const settings = '.claude/settings.json';
   const content = JSON.stringify({
     hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `: > '${join(f.markers, 'L10-session-start')}'` }] }] },
@@ -559,6 +570,7 @@ test('a remote drop fast-forwards an honest origin/<branch>, commits the review,
   assert.equal(f.workflowRuns().length, runs + 1);
   assert.equal(f.record().status, 'running');
   assert.deepEqual(f.markerNames(), []);
+  assertNoLocalLaunch(f);
 });
 
 test('an identical re-drop on the remote arm skips the commit and pushes anyway', async (t) => {
@@ -576,12 +588,13 @@ test('an identical re-drop on the remote arm skips the commit and pushes anyway'
   assert.equal(await f.tip(), committed, 'the identical re-drop made a commit');
   assert.match(f.watcherLog(), /already committed \(identical re-drop\)/);
   assert.equal(await f.originTip(), committed);
+  assertNoLocalLaunch(f);
 });
 
 test('(R2) a job commit adding reference-transaction and post-merge hooks is refused before the fast-forward', async (t) => {
   const f = await createReviewFixture(t, { remote: true });
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const runs = f.workflowRuns().length;
   const tip = await f.tip();
   await f.jobCommit([
@@ -609,6 +622,7 @@ test('(R3) pre-commit and commit-msg hooks on the branch and the base never run 
   assert.equal(await git(f.dir, ['log', '-1', '--format=%s', f.ref]), REVIEW_SUBJECT);
   assert.equal(await f.originTip(), await f.tip());
   assert.equal(f.workflowRuns().length, runs + 1);
+  assertNoLocalLaunch(f);
 });
 
 test("(R4) an extra entry staged in the clone's index is not committed with the review", async (t) => {
@@ -628,12 +642,13 @@ test("(R4) an extra entry staged in the clone's index is not committed with the 
   );
   assert.equal(await f.originTip(), await f.tip());
   assert.equal(f.workflowRuns().length, runs + 1);
+  assertNoLocalLaunch(f);
 });
 
 test('(R5) a forged base on the remote arm: the job tip the local default-branch refs name is still refused', async (t) => {
   const f = await createReviewFixture(t, { remote: true });
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const runs = f.workflowRuns().length;
   const tip = await f.tip();
   const job = await f.jobCommit([
@@ -662,7 +677,7 @@ test('(R5) a forged base on the remote arm: the job tip the local default-branch
 test('(W1) a drop whose record has no copy_kind and names a linked worktree on the branch is refused, never reused', async (t) => {
   const f = await createReviewFixture(t, { kindlessWorktree: true });
   if (f === null) return;
-  const before = f.prompts().length;
+  const before = f.launches().length;
   const tip = await f.tip();
   const worktrees = await git(f.dir, ['worktree', 'list', '--porcelain']);
   const head = readFileSync(join(f.recordDir, 'HEAD'), 'utf8');

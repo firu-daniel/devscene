@@ -1,6 +1,8 @@
 /**
  * The written watcher's work-intervals file (`autonomous-watcher.sh` → `record_work_event`, called
- * twice in `spawn_engine`'s launch subshell), driven by real passes of the `init`-written watcher.
+ * twice in `spawn_engine`'s launch subshell, around the run driver), driven by real passes of the
+ * `init`-written watcher. Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), its
+ * session the case's stub.
  *
  * **The rule this suite enforces: every launch that ends by itself appends exactly one `start` and
  * then one `stop` to `<branch>.work-intervals.jsonl`, the `stop` before the analytics step runs, so
@@ -50,7 +52,7 @@ const events = (f) => intervals(f).map((entry) => entry.event);
  * The bootstrap commands are dropped from the configuration: no case here needs them.
  */
 async function adoptedFixture(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
   const copy = `${w.dir}-${w.branch}`;
   t.after(() => rm(copy, { recursive: true, force: true }));
@@ -85,7 +87,7 @@ async function pauseOnce(f) {
   await f.setStub(`: > ${STATE_DIR}/PAUSE_ACK`);
   await f.tick();
   assert.equal(f.record().status, 'paused', f.watcherLog());
-  assert.equal(f.prompts().length, 1, f.watcherLog());
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assert.deepEqual(events(f), ONE);
   await f.setStub(':');
 }
@@ -96,7 +98,7 @@ test('a first launch leaves one start and one stop, stamped in UTC, and a review
   await f.drop('feat_x_task_prompt.md', 'do it\n');
   await f.pass();
 
-  assert.equal(f.prompts().length, 1, f.watcherLog());
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assert.equal(f.record().status, 'completed', f.watcherLog());
   const first = intervals(f);
   assert.deepEqual(first.map((entry) => entry.event), ONE);
@@ -105,7 +107,7 @@ test('a first launch leaves one start and one stop, stamped in UTC, and a review
   await f.drop('feat_x_review.md', 'fix the button\n');
   await f.pass();
 
-  assert.equal(f.prompts().length, 2, f.watcherLog());
+  assert.equal(f.launches().length, 2, f.watcherLog());
   assert.equal(f.record().engine, 'user_review', f.watcherLog());
   assert.deepEqual(events(f), TWO);
   assert.deepEqual(intervals(f).slice(0, 2), first, 'the first interval was rewritten');
@@ -123,28 +125,28 @@ test('a run that parks ends its interval, and the answered resume opens a second
 
   await f.setStub(':');
   await f.pass();
-  assert.equal(f.prompts().length, 1, 'an unanswered park was resumed');
+  assert.equal(f.launches().length, 1, 'an unanswered park was resumed');
   assert.deepEqual(events(f), ONE);
 
   await writeFile(join(f.copy, clar, 'answer_1.md'), 'a\n', 'utf8');
   await f.pass();
-  assert.equal(f.prompts().length, 2, f.watcherLog());
+  assert.equal(f.launches().length, 2, f.watcherLog());
   assert.deepEqual(events(f), TWO);
 });
 
 test('a run paused by hand ends its interval, and its RESUME opens a second one', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await pauseOnce(f);
 
   await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
   await f.tick();
-  assert.equal(f.prompts().length, 2, f.watcherLog());
+  assert.equal(f.launches().length, 2, f.watcherLog());
   assert.deepEqual(events(f), TWO);
 });
 
 test('a run paused by the usage gate ends its interval, and the resume the gate triggers opens a second one', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   await pauseOnce(f);
 
@@ -152,16 +154,16 @@ test('a run paused by the usage gate ends its interval, and the resume the gate 
   await f.seedRecord({ status: 'paused', paused_by: 'usage', usage_resume_at: '1' });
   await f.tick({ USAGE_CHECK_ENABLED: '1', USAGE_CHECK_INTERVAL_SECS: '0' });
   assert.equal(existsSync(join(f.dir, STATE_DIR, 'RESUME')), true, f.watcherLog());
-  assert.equal(f.prompts().length, 1, f.watcherLog());
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assert.deepEqual(events(f), ONE);
 
   await f.tick();
-  assert.equal(f.prompts().length, 2, f.watcherLog());
+  assert.equal(f.launches().length, 2, f.watcherLog());
   assert.deepEqual(events(f), TWO);
 });
 
 test('the stop is already written when run-analytics.sh runs', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const copied = join(f.dir, 'watcher-test', 'intervals-at-analytics.jsonl');
   const script = join(f.dir, INIT_SCRIPTS_DIR, 'run-analytics.sh');
@@ -171,6 +173,7 @@ test('the stop is already written when run-analytics.sh runs', async (t) => {
   await armPauseResume(f);
   await f.tick();
 
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assert.equal(existsSync(copied), true, f.watcherLog());
   assert.equal(readFileSync(copied, 'utf8'), readFileSync(intervalsPath(f), 'utf8'));
   assert.deepEqual(events(f), ONE);
@@ -178,12 +181,12 @@ test('the stop is already written when run-analytics.sh runs', async (t) => {
 
 test('an intervals file that cannot be appended to costs one watcher-log line per event and changes no outcome', async (t) => {
   const outcome = async (blocked) => {
-    const f = await createWatcherFixture(t);
+    const f = await createWatcherFixture(t, { driver: true });
     if (f === null) return null;
     if (blocked) await mkdir(intervalsPath(f));
     await armPauseResume(f);
     const pass = await f.tick();
-    assert.equal(f.prompts().length, 1, f.watcherLog());
+    assert.equal(f.launches().length, 1, f.watcherLog());
     return {
       result: {
         status: f.record().status,

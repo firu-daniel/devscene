@@ -11,9 +11,10 @@
  * watchdog's timing or a failed working-copy build. Their edit is the same one-write `pid ""` pair
  * as the `classify_run_exit` and `reconcile_stale_runs` arms these cases drive.
  *
- * A session's terminal write can land before `spawn_engine`'s parent writes `pid "$!"`, leaving the
- * session's own dead subshell pid on the record. The resume cases' stubs sleep first so the parent's
- * write lands before the session's, and the cases assert `''` strictly.
+ * A launch's terminal write can land before `spawn_engine`'s parent writes `pid "$!"`, leaving the
+ * launch's own dead subshell pid on the record. The resume cases launch the stand-in driver
+ * (`helpers/watcher.mjs`, choice 11), whose session's stub sleeps first so the parent's write lands
+ * before the launch's, and the cases assert `''` strictly.
  */
 
 import assert from 'node:assert/strict';
@@ -125,7 +126,7 @@ for (const [label, stub, status] of [
   ['failed', () => 'sleep 1; exit 3', 'failed'],
 ]) {
   test(`a parked run resumed on its answer ends ${label} and drops its pid`, async (t) => {
-    const f = await createWatcherFixture(t);
+    const f = await createWatcherFixture(t, { driver: true });
     if (f === null) return;
 
     await f.seedRecord();
@@ -134,10 +135,10 @@ for (const [label, stub, status] of [
     await f.setStub(stub(f.branch));
     await f.tick();
 
-    assert.equal(f.prompts().length, 1, `expected one resume:\n${f.watcherLog()}`);
+    assert.equal(f.launches().length, 1, `expected one resume:\n${f.watcherLog()}`);
     const record = f.record();
     assert.equal(record.status, status, f.watcherLog());
-    // The stub sleeps past spawn_engine's `pid "$!"` write, so the session's terminal write lands last.
+    // The stub sleeps past spawn_engine's `pid "$!"` write, so the launch's terminal write lands last.
     assert.equal(record.pid, '', f.watcherLog());
     assert.equal(await runningCount(t, f), '0\n');
   });

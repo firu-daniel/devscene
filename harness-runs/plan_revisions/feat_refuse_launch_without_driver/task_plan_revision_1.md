@@ -1,0 +1,3 @@
+# Revision note — round 1
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/feat_refuse_launch_without_driver/review_0.md) — files: harness-runs/task_plans/feat_refuse_launch_without_driver/task_6_plan.md, harness-runs/task_plans/feat_refuse_launch_without_driver/task_7_plan.md, harness-runs/task_plans/feat_refuse_launch_without_driver/task_3_plan.md — resolved
+Unrequested changes: harness-runs/task_plans/feat_refuse_launch_without_driver/task_3_plan.md — the finding does not name it, but its docs cases launch from a run copy cut from the default branch, so Task 6's check of the run copy would refuse them unless the fixture commits and pushes `phases.docs` on.
