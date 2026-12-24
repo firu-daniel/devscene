@@ -2,7 +2,7 @@
 drive starts and after each row, and turns one, found by a check or raised by a row, into one stop:
 the kill switch, STOP and PAUSE first, else a park whose `held` names every answered pair the drive
 did not use. An unanswered held-push question parks again with nothing run and no push call, and
-an answered one is consumed.
+an answered one is consumed, with one push call whatever the run copy's ref says.
 
 Every repository is planted under `tmp_path` with an `origin` ref, its push script a fake that logs
 its call and prints a recorded line. The setup row and the row runners are fakes; each engine's
@@ -322,11 +322,29 @@ def test_an_answer_is_consumed_once_the_push_is_through_and_the_drive_goes_on(
     drive.commit_workflow()
     drive.question(1, _HELD_PUSH, answered=True)
     drive.land_by_hand()
+    set_push_stdout(drive.scripts, "push-branch.sh: pushed feat_x to origin\n")
 
     assert drive.run() == EngineOutcome("handed_off", consumed=(1,))
 
+    assert drive.pushes() == [f"push-branch.sh --hold-workflows {drive.root}"]
     assert drive.ran == ["setup", *drive.flows]
     assert drive.questions() == ["question_1.md"]
+
+
+@pytest.mark.parametrize("engine", _ENGINES)
+def test_a_push_landed_in_the_run_copy_that_the_script_still_holds_is_asked_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, engine: str
+) -> None:
+    drive = _plant(tmp_path, monkeypatch, engine)
+    drive.commit_workflow()
+    drive.question(1, _HELD_PUSH, answered=True)
+    drive.land_by_hand()
+
+    assert drive.run() == EngineOutcome("park", consumed=(1,))
+
+    assert drive.pushes() == [f"push-branch.sh --hold-workflows {drive.root}"]
+    assert drive.ran == []
+    assert drive.questions() == ["question_1.md", "question_2.md"]
 
 
 @pytest.mark.parametrize("engine", _ENGINES)

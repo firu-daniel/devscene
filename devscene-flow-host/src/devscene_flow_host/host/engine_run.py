@@ -20,7 +20,8 @@ The rule: one drive, in this order —
    `host/held_push.py` → `park_held_push`, with no push call and no row run; any other open
    question skips the check, since the row that raised it answers still parked; with none open,
    `answered_held_push` joins `consumed`, then a non-empty `held_push_paths` raises
-   `HeldPushError`. A run with nothing left to do meets this check too.
+   `HeldPushError`; an answer consumed here sets its `confirm`, so the push call is made whatever
+   the run copy's ref says. A run with nothing left to do meets this check too.
 3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file — on the
    `user_review` engine, only when it is the active round's own (`host/ledger_creation.py` →
    `holds_active_round`), since any other records a task run's or an older round's graphs — the
@@ -476,9 +477,9 @@ def _park_at_held_push(
     return EngineOutcome("park", consumed=tuple(consumed), held=held)
 
 
-async def _raise_on_held_push(request: EngineRequest) -> None:
+async def _raise_on_held_push(request: EngineRequest, *, confirm: bool = False) -> None:
     narrate = request.narrator(DRIVE_NARRATION)
-    paths = await held_push_paths(request.main_repo, request.worktree, narrate)
+    paths = await held_push_paths(request.main_repo, request.worktree, narrate, confirm=confirm)
     if paths:
         raise HeldPushError(paths)
 
@@ -619,8 +620,9 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
         return _park_at_held_push(request, state_dir, (), consumed)
     if not questions:
-        _extend(consumed, answered_held_push(worktree, state_dir, branch))
-        await _raise_on_held_push(request)
+        answered = answered_held_push(worktree, state_dir, branch)
+        _extend(consumed, answered)
+        await _raise_on_held_push(request, confirm=bool(answered))
 
     outcome = await _run_rows(request, state_dir, consumed)
     if outcome.kind == "park":

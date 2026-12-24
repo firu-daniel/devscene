@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `held_push_paths` makes no push call when no unpushed
-commit changes a workflow file, and otherwise answers by the push script's result: the held paths,
-or the local ones when it lists none; `()` with one narrated line for `pushed` and `failed`; a
-`PushPointError` for `gone` and `refused`. `park_held_push` writes one question with its exact
-text, and none while any question of the branch is open. `answered_held_push` reads only its own
-answered pairs, and `HeldPushError` is not a `CommitPointError`.
+commit changes a workflow file and `confirm` is not set, and otherwise answers by the push script's
+result: the held paths, or the local ones when it lists none; `()` with one narrated line for
+`pushed` and `failed`; a `PushPointError` for `gone` and `refused`. `park_held_push` writes one
+question with its exact text, and none while any question of the branch is open.
+`answered_held_push` reads only its own answered pairs, and `HeldPushError` is not a
+`CommitPointError`.
 
 Every repository, question and push script is planted under `tmp_path`, the script a fake that logs
 its arguments and prints one recorded line shape. Every expected value is a literal written from
@@ -143,6 +144,23 @@ def test_with_no_unpushed_workflow_file_the_push_script_is_never_called(tmp_path
     narrated: list[str] = []
     assert asyncio.run(held_push_paths(main, worktree, narrated.append)) == ()
     assert (narrated, _calls(main)) == ([], "")
+
+
+@pytest.mark.parametrize(
+    ("stdout", "paths", "lines"),
+    [
+        ("push-branch.sh: pushed feat_x to origin\n", (), ["publish: pushed"]),
+        (f"{_HOLDING}push-branch.sh: held workflow path: {_CI}\n", (_CI,), []),
+    ],
+    ids=["pushed", "held"],
+)
+def test_confirm_makes_the_push_call_with_no_unpushed_workflow_file(
+    tmp_path: Path, stdout: str, paths: tuple[str, ...], lines: list[str]
+) -> None:
+    main, worktree = _main_repo(tmp_path, stdout), _worktree(tmp_path, "src/app.py")
+    narrated: list[str] = []
+    assert asyncio.run(held_push_paths(main, worktree, narrated.append, confirm=True)) == paths
+    assert (narrated, _calls(main)) == (lines, f"--hold-workflows {worktree}\n")
 
 
 def test_a_held_push_returns_the_paths_the_script_lists(tmp_path: Path) -> None:

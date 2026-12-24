@@ -2,11 +2,12 @@
 
 The rule:
 - `held_push_paths` returns the workflow files of a held push, `()` when no push is held. It reads
-  `unpushed_workflow_paths` first, and with none makes no push call and narrates nothing. Otherwise
-  it runs `push_branch`, whose script refreshes a stale remote ref: `held` returns its paths, or the
-  local ones when it lists none; `pushed` narrates `publish: pushed` and `failed` narrates
-  `publish: <line>`, both returning `()`, since a push that fails for another reason stops no run;
-  `gone` and `refused` raise `PushPointError`.
+  `unpushed_workflow_paths` first, and with none makes no push call and narrates nothing, unless
+  `confirm` is set: a push by hand from the run copy leaves the main checkout's ref stale, so the
+  call is made even with no local path. Otherwise it runs `push_branch`, whose script refreshes a
+  stale remote ref: `held` returns its paths, or the local ones when it lists none; `pushed`
+  narrates `publish: pushed` and `failed` narrates `publish: <line>`, both returning `()`, since a
+  push that fails for another reason stops no run; `gone` and `refused` raise `PushPointError`.
 - `park_held_push` writes one question through `write_park`, raised by `HELD_PUSH_RAISER`, and
   narrates `run_exits.PARKED_LINE`. While any question of the branch is open it writes nothing and
   narrates `run_exits.STILL_PARKED_LINE` with the open questions' origins, a question's path where
@@ -53,10 +54,14 @@ HELD_PUSH_TITLE: Final = "Commits that change a workflow file need a push by han
 
 
 async def held_push_paths(
-    main_repo: Path, worktree: Path, narrate: Callable[[str], None]
+    main_repo: Path,
+    worktree: Path,
+    narrate: Callable[[str], None],
+    *,
+    confirm: bool = False,
 ) -> tuple[str, ...]:
     local = await asyncio.to_thread(unpushed_workflow_paths, worktree)
-    if not local:
+    if not local and not confirm:
         return ()
     result = await push_branch(push_script_path(main_repo), worktree)
     if result.kind == "held":
