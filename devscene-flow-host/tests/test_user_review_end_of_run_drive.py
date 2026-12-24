@@ -4,8 +4,8 @@ hands off `done` passes them:
 1. `UNFIXED` in a source file, in the round's section of the run summary or in the run reports
    record ends rewritten by the newest commit, which holds that file alone;
 2. a drive with nothing to fix makes the commits it makes with no check configured, and a drive that
-   hands off at `R5d` runs no check; that hand-off is the docs row's, because the planted
-   configuration has `phases.docs` off while `R5d` is open;
+   parks on the docs phase, found off with `R5d` open, runs no check until the answered run
+   finishes;
 3. a check that still fails, or whose script is missing, answers `stopped: park` with one question
    naming it, and is run again once answered; a correction left uncommitted is committed once;
 4. a drive killed at the fix's commit, and an answered park stopped by STOP, are resumed with no
@@ -41,7 +41,6 @@ from round_fixtures import git
 
 _NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _CONSUMED_DONE: Final = (0, "consumed: 1\nnext: done\n", "")
-_NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _PARKED_AGAIN: Final = (3, "stopped: park\nconsumed: 1\n", "")
 _STOPPED: Final = (3, "stopped: stop\n", "")
@@ -193,7 +192,7 @@ def test_with_nothing_to_fix_the_commits_are_those_of_a_drive_with_no_check(
         assert drive.subjects() == [_SCREENED, _SUMMARY_ADDED, _OBSERVED]
 
 
-def test_a_drive_that_hands_off_at_r5d_runs_no_check(
+def test_a_drive_that_parks_on_the_docs_phase_runs_no_check_until_the_answered_run_finishes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _run(tmp_path, monkeypatch, _WORDS)
@@ -202,11 +201,24 @@ def test_a_drive_that_hands_off_at_r5d_runs_no_check(
     run.write(LEDGER, ledger.replace("- [-] R5d.", "- [ ] R5d."))
     run.commit(LEDGER)
 
+    parked = run.complete_drive()
+
+    assert parked.answer == _PARKED, parked.log
+    assert run.questions() == ["question_1.md"]
+    assert "Raised by: user_review_docs_survey switched_off " in run.question(1)
+    assert _check_lines(parked) == []
+    assert _at_head(run, _SOURCE) == _UNFIXED
+
+    run.answer(1, "Without them.\n")
     drive = run.complete_drive()
 
-    assert drive.answer == _NEXT_R5D, drive.log
-    assert _check_lines(drive) == []
-    assert _at_head(run, _SOURCE) == _UNFIXED
+    assert drive.answer == _CONSUMED_DONE, drive.log
+    assert run.questions() == ["question_1.md"]
+    assert run.marks("HEAD")["R5d"] == "-"
+    assert _RAN_FIX in drive.log
+    assert _at_head(run, _SOURCE) == _FIXED
+    _assert_fixed_last(run, drive, _SOURCE, tmp_path)
+    _assert_round_complete(run)
 
 
 def test_a_round_with_the_interactive_tests_open_skips_them_and_applies_the_check(

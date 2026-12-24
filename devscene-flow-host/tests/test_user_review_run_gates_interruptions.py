@@ -27,9 +27,8 @@ made twice and no `RG` tick without a `pass` verdict.
   the task run's does not release it; its own answer reaches the fix's next implementer and is
   consumed only by the drive whose fix commit landed.
 
-A drive that finishes the gates hands off at `R5d` from the docs row, because the planted
-configuration has `phases.docs` off while `R5d` is open; every interruption lands before that row. A
-case that closes the entries after `RG` hands off `done` instead.
+A case whose last drive finishes the gates plants the entries after `RG` resolved, so that drive
+hands off `done`.
 
 Each case runs `review_gates_drive_run.py`'s planted run and ends by checking the branch's commits:
 no commit carries a half-written plan or fix, a committed plan with a readiness entry was gated by
@@ -85,7 +84,6 @@ _PAUSE_PROGRESS: Final = "state/PAUSE_PROGRESS.md"
 _REENTRY: Final = "/devscene:branch-start-user-review-fix-autonomous"
 _ROUTE: Final = "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
 
-_NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
 _NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _STOPPED: Final = (3, "stopped: stop\n", "")
@@ -344,6 +342,7 @@ def test_a_signal_during_the_wait_halts_with_rg_open_and_the_next_launch_uses_th
     run = ReviewGatesRun(
         tmp_path, monkeypatch, [fake_launcher.pending("pass"), fake_launcher.pending_dead()]
     )
+    run.close_after_gates()
     signal = tmp_path / where / "state" / trigger
     _signal_on_launch(tmp_path, signal)
 
@@ -373,7 +372,7 @@ def test_a_signal_during_the_wait_halts_with_rg_open_and_the_next_launch_uses_th
     signal.unlink()
     resumed = run.gates_drive()
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == []
     assert resumed.launches == (_launch(run),)
     assert resumed.ledger["RG"] == "x"
@@ -448,6 +447,7 @@ def test_a_signal_during_a_fixs_review_commits_none_of_it_and_the_next_launch_ma
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.restore_for_real()
     run.plant_round(test_fixes=("a",))
+    run.close_after_gates()
     signal = tmp_path / ("copy" if trigger == "STOP" else "main") / "state" / trigger
 
     halted = run.gates_drive(
@@ -468,7 +468,7 @@ def test_a_signal_during_a_fixs_review_commits_none_of_it_and_the_next_launch_ma
     signal.unlink()
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert run.questions() == []
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     earlier = (
@@ -498,6 +498,7 @@ def test_a_pause_inside_a_fix_is_taken_only_after_its_commit_and_push(
 ) -> None:
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.plant_round(test_fixes=("a", "b"))
+    run.close_after_gates()
 
     paused = run.gates_drive(implementer=[_writes("first", "src/a.py", **{"state/PAUSE": ""})])
 
@@ -512,7 +513,7 @@ def test_a_pause_inside_a_fix_is_taken_only_after_its_commit_and_push(
 
     resumed = run.gates_drive(implementer=[_writes("second", "src/b.py")])
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.prompts(IMPLEMENTER) == [_implement(2, "b")]
     assert [subject for subject, _ in _fix_commits(resumed)] == [_FIX_B]
     assert resumed.launches == (_launch(run, 2),)
@@ -537,6 +538,7 @@ def test_three_undelivered_writers_self_pause_and_the_next_launch_writes_the_pla
             fake_launcher.pending("pass"),
         ],
     )
+    run.close_after_gates()
 
     overloaded = run.gates_drive(test_fix_writer=[_OVERLOADED] * 3)
 
@@ -551,7 +553,7 @@ def test_three_undelivered_writers_self_pause_and_the_next_launch_writes_the_pla
         test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     assert resumed.launches == (_launch(run), _launch(run, 2))
     assert _PLAN_COMMIT in resumed.subjects()
@@ -569,6 +571,7 @@ def test_three_undelivered_implementers_self_pause_and_the_next_launch_makes_the
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.restore_for_real()
     run.plant_round(test_fixes=("a",))
+    run.close_after_gates()
 
     overloaded = run.gates_drive(implementer=[{**_OVERLOADED, "writes": _LEFT}] * 3)
 
@@ -581,7 +584,7 @@ def test_three_undelivered_implementers_self_pause_and_the_next_launch_makes_the
 
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a")]
     assert _fix_commits(resumed) == [(_FIX_A, ("src/a.py", _INDEX_1, f"{_item(1)}review_0.md"))]
@@ -602,6 +605,7 @@ def test_a_writer_killed_in_answer_mode_is_run_again_and_gated_before_any_commit
     run = ReviewGatesRun(
         tmp_path, monkeypatch, [fake_launcher.pending(_FAIL_1), fake_launcher.pending("pass")]
     )
+    run.close_after_gates()
     parked = run.gates_drive(test_fix_writer=[_UNFIXABLE])
     assert parked.answer == _PARKED
     run.answer(1, "The runner image was fixed.\n")
@@ -617,7 +621,7 @@ def test_a_writer_killed_in_answer_mode_is_run_again_and_gated_before_any_commit
         implementer=[_writes("fixed", "src/a.py")],
     )
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: done\n", "")
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     (prompt,) = resumed.prompts(TEST_FIX_WRITER)
     assert prompt.endswith(f" Park answer: {_QUESTION_1} + {_ANSWER_1}.")
@@ -637,6 +641,7 @@ def test_a_session_lost_in_the_implementer_is_made_again_whole_by_the_next_launc
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.restore_for_real()
     run.plant_round(test_fixes=("a",))
+    run.close_after_gates()
 
     lost = run.killed_drive(Cut(IMPLEMENTER, leaving=_LEFT))
 
@@ -646,7 +651,7 @@ def test_a_session_lost_in_the_implementer_is_made_again_whole_by_the_next_launc
 
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert run.questions() == []
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a")]
@@ -663,6 +668,7 @@ def test_a_fix_commit_killed_after_it_landed_is_published_and_never_made_again(
 ) -> None:
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.plant_round(test_fixes=("a", "b"))
+    run.close_after_gates()
     _kill_once_landed(tmp_path)
 
     killed = run.killed_drive(_LANDED_KILL, implementer=[_writes("first", "src/a.py")])
@@ -673,7 +679,7 @@ def test_a_fix_commit_killed_after_it_landed_is_published_and_never_made_again(
 
     resumed = run.gates_drive(implementer=[_writes("second", "src/b.py")])
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.prompts(IMPLEMENTER) == [_implement(2, "b")]
     assert _fix_commits(resumed) == [(_FIX_B, ("src/b.py", _INDEX_1, f"{_item(2)}review_0.md"))]
     # The drive start's publish, the second fix's `fix_push`, then `RG`'s `push`.
@@ -690,13 +696,14 @@ def test_a_flip_killed_after_its_ledger_write_is_ticked_in_its_own_commit_next(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
+    run.close_after_gates()
     killed = run.killed_drive("ledger-flip RG")
     assert "\n- [x] RG. " in run.read(LEDGER)
     assert run.marks("HEAD")["RG"] == " "
 
     resumed = run.gates_drive()
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == []
     assert resumed.launches == ()
     assert [commit.subject for commit in resumed.commits].count(_TICK) == 1
@@ -755,6 +762,7 @@ def test_a_job_out_of_time_halts_before_the_writer_and_the_next_drive_writes_the
             fake_launcher.pending("pass"),
         ],
     )
+    run.close_after_gates()
     run.write(LEDGER, run.read(LEDGER).replace("- [x] R3. ", "- [ ] R3. "))
     run.commit(LEDGER)
     monkeypatch.setenv("HARNESS_JOB_DEADLINE_EPOCH", str(int(time.time()) + 600))
@@ -774,7 +782,7 @@ def test_a_job_out_of_time_halts_before_the_writer_and_the_next_drive_writes_the
         test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     assert resumed.launches == (_launch(run), _launch(run, 2))
     assert _PLAN_COMMIT in resumed.subjects()
@@ -790,6 +798,7 @@ def test_a_job_out_of_time_halts_at_pick_before_the_next_fix_after_every_earlier
 ) -> None:
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.plant_round(test_fixes=("a", "b"))
+    run.close_after_gates()
     run.write(
         _INDEX_1, run.read(_INDEX_1).replace("— b _(layer: app)_", "— b _(layer: app, server)_")
     )
@@ -813,7 +822,7 @@ def test_a_job_out_of_time_halts_at_pick_before_the_next_fix_after_every_earlier
         implementer=[_writes("second", "src/b.py"), _writes("second", "server/b.py")]
     )
 
-    assert resumed.answer == _NEXT_R5D
+    assert resumed.answer == _NEXT_DONE
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER] * 2
     assert [prompt.splitlines()[:2] for prompt in resumed.prompts(IMPLEMENTER)] == [
         [f"Implement 2. b from {_finding(2)}.", "layer: app"],
@@ -883,6 +892,7 @@ def test_a_test_fix_park_holds_across_launches_until_its_own_answer_lands_the_fi
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
     run.restore_for_real()
     run.plant_round(test_fixes=("a",))
+    run.close_after_gates()
     reason = "tests/conftest.py cannot be read: permission denied"
     parked = run.gates_drive(implementer=[{"return": {"outcome": "blocker", "blocker": reason}}])
     assert parked.answer == _PARKED
@@ -932,7 +942,7 @@ def test_a_test_fix_park_holds_across_launches_until_its_own_answer_lands_the_fi
 
     resumed = run.gates_drive(implementer=[_writes("fixed", "src/a.py")])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: done\n", "")
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a") + note]
     assert _fix_commits(resumed) == [(_FIX_A, ("src/a.py", _INDEX_1, f"{_item(1)}review_0.md"))]
     assert resumed.launches == (_launch(run, 2),)

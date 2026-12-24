@@ -26,3 +26,11 @@ These suites check the Run gates, the statistics and the end-of-run step, not th
 - The five suites pass, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `git grep -nE 'next: (R5d|Dd)\b' -- devscene-flow-host/tests ':(exclude)devscene-flow-host/tests/test_engine_run.py' ':(exclude)devscene-flow-host/tests/test_statistics_drive.py'` prints nothing; the two excluded suites are Task 13's.
 - `git diff` shows no assertion about sessions, commits or prompts removed.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/review_gates_drive_run.py`, not under Targets, was changed: its `close_after_gates`, which only the two Run gates suites call, now plants `R5d` as `[-]` instead of `[x]`. The alternative was the same helper written twice in those suites. The cases that already called it plant `[-]` too, and pass.
+- `review_statistics_drive_run.py` and `test_user_review_statistics_interruptions.py` were not changed: the helper already plants `R5d` as `[-]` by default, and every interruption case uses that default. The suite was run and passes.
+- The `git grep` under Verification proves nothing on this machine: with `\b` in the pattern it printed nothing before any edit, when nine lines in these suites matched. Run without `\b`, `git grep -nE 'next: (R5d|Dd)' -- devscene-flow-host/tests` now prints nothing either, over the whole directory with no file excluded.
+- Two Run gates cases asserted `R5` still open after the gates; with the entries after `RG` planted as resolved they assert it `[x]`.
+- The turned statistics case also answers the park and keeps its second drive, so its assertions about the statistics commit stay. The planted tick of `R5d` between the drives is gone, since the answer now resolves the entry.

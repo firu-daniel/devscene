@@ -18,8 +18,9 @@ table order, so it is the one the drive computes and the graph-change gate does 
 - `suite`, when given, is the script of the run copy's own `run-test-suite.sh`, `plant_suite`'s
   steps played the same way. It is committed in `bin`, the scripts directory the main checkout's
   configuration names, so an `in-session` launch starts it.
-- `close_after_gates` commits every entry after `RG` `[x]`, so a drive whose gates pass hands off
-  `done` with no later row run.
+- `close_after_gates` commits every entry after `RG` resolved, `R5d` `[-]` as a run with
+  `phases.docs` off has it and the others `[x]`, so a drive whose gates pass hands off `done` with
+  no later row run.
 - `gates_drive` runs one drive and returns its `GatesDrive`. Each of its arguments scripts one
   agent, as `fake_planning_agent.py`'s entries; `architecture-reviewer` with no entry left passes
   and saves its `review_<n>.md`. `implementer` and `layer-reviewer` are scripted as
@@ -79,7 +80,7 @@ _LANDED: Final = Fix(1, "Centre the button")
 _LOGS_IGNORED: Final = "state/test_run_logs/*\n"
 # The scripted suite's own record, which no commit or restore may touch.
 _SUITE_RECORD_IGNORED: Final = "scripts/.fake_suite/\n"
-_AFTER_GATES: Final = ("R5d", "R5s", "R5o", "R5c", "R5")
+_AFTER_GATES: Final = {"R5d": "-", "R5s": "x", "R5o": "x", "R5c": "x", "R5": "x"}
 _OPEN_ENTRY: Final = re.compile(r"^[0-9]+\. \[ \]", re.MULTILINE)
 _DONE_ENTRY: Final = re.compile(r"^[0-9]+\. \[x\]", re.MULTILINE)
 _LEDGER_TEXT: Final = (
@@ -282,10 +283,10 @@ class ReviewGatesRun(FixItemRun):
 
     def close_after_gates(self) -> None:
         text = self.read(LEDGER)
-        for entry in _AFTER_GATES:
+        for entry, mark in _AFTER_GATES.items():
             open_line = f"- [ ] {entry}."
             assert text.count(open_line) == 1, f"the planted ledger has no open {entry}"
-            text = text.replace(open_line, f"- [x] {entry}.")
+            text = text.replace(open_line, f"- [{mark}] {entry}.")
         self.write(LEDGER, text)
         self.commit(LEDGER)
 

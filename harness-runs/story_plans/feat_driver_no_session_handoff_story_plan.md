@@ -30,7 +30,7 @@ Each entry resolves to `harness-runs/task_plans/feat_driver_no_session_handoff/t
 8. [x] **Task 8** — Carry whole drives past an open interactive-test entry _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Settle a docs phase found off, and close the entry on an unreadable list _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Park the docs rows on a phase found off, and carry the answered run on _(layer: devscene-flow-host)_ _(points: 20)_
-11. [ ] **Task 11** — Move the round's gates, statistics and end-of-run suites off the `R5d` hand-off _(layer: devscene-flow-host)_ _(points: 10)_
+11. [x] **Task 11** — Move the round's gates, statistics and end-of-run suites off the `R5d` hand-off _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Move the docs-phase and round-start suites off a hand-off at an unowned entry _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Fail a run whose ledger has an open entry the driver does not run _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Make `next: done` the driver command's only hand-off _(layer: devscene-flow-host)_ _(points: 20)_
