@@ -24,3 +24,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_held_push_round_drive.py` and the same for `tests/test_held_push_docs_drive.py` pass.
 - Each park case asserts the remote's tip and an empty `refusals()`, not the answer alone.
+
+**Deviations from plan:**
+
+- "One commit per closing step" holds for each step's own work, with two kinds of commit beside it. The setup row screens every answer and commits `chore: Flow progress R0 for feat_x` for each, and the observation of those screens is committed too. The round suite states both as literals. After a park at the observations step's own commit, the resumed drive enters that step again at its commit node, so the screen's observation lands there and not at the drive's end.
+- `fix_plan_drive_run.py` has one more change: `Commit.questions` is `0` for a commit its wrapper did not make. Without it, a workflow commit made during a drive, which `commit_workflow_after` makes, is a `KeyError` in every round drive.
+- **Assumption:** "Fixes still open" is planted by opening the landed fix of `review_complete_drive_run.py`'s round 2 again, with `R3` and `RG`, inside the round suite. Reversible: one helper of the test file.
