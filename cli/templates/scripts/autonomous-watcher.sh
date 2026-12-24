@@ -181,13 +181,8 @@
 #     and the hold those runs carry must still follow power and the key. A
 #     `refused` or `failed` hold is never retried.
 #
-# SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT.
+# EVERY HEADLESS RUN TAKES THE RUN DRIVER.
 #
-#   * THE SWITCH is the devscene.config.json key
-#     `execution.scriptDrivenPlanning`, read from the MAIN checkout at every
-#     launch (`hr_script_driven_planning`) in local and job mode alike; `false`
-#     or absent, the default, is off, and the launch is today's. It covers the
-#     `task`, `user_review` and `docs` engines.
 #   * IT PINS THE PLUGIN every node session resolves: each one is launched with
 #     `--plugin-dir <root>` and its agent qualified by that plugin's name, where
 #     <root> is the plugin's runtime root — the directory this run already loads
@@ -244,8 +239,9 @@
 #     empty — a graph-change park answered `stop` among them.
 #     Any other status, or a `0` whose stdout is not those two lines, is a
 #     failed run.
-#   * READY only when the key is `true`, the engine is `task`,
-#     `user_review` or `docs`, the flow host's environment can run
+#   * READY, asked at every launch and resume in local and job mode alike, only
+#     when the MAIN checkout's devscene.config.json can be read, the engine is
+#     `task`, `user_review` or `docs`, the flow host's environment can run
 #     `devscene-run-driver` (`hr_flow_host_missing`; an
 #     incomplete workspace, its status 2, is answered `npx devscene init
 #     --upgrade`, which is what provisioning and `doctor`'s `flow-host` check
@@ -290,9 +286,9 @@
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
 #     ` (script-driven planning)`, which mirrors
 #     devscene-flow-host/src/devscene_flow_host/host/run_records.py →
-#     RAISED_BY_SUFFIX (planning_driver_ready). On but not ready — or the key
-#     not a boolean — it logs one `planning driver off for '<branch>':
-#     <reason>` line and launches as today.
+#     RAISED_BY_SUFFIX (planning_driver_ready). A launch that is not ready logs
+#     one `planning driver off for '<branch>': <reason>` line and is one engine
+#     session, with no driver.
 #
 # THE USAGE GATE ACTS ON THE ONE SIGNAL NO RUN CAN OBSERVE ABOUT ITSELF. The
 # rate limits it exists for are ACCOUNT-GLOBAL, and they are reported as
@@ -1218,11 +1214,10 @@
 #                 with the mirror's PAUSE -> each tick sends no `gh` call, does
 #                 NOT launch the stub, and leaves every mirror file and the
 #                 record's status as they were
-#   planning pilot `a launch`'s fixture on a feat_x branch, with flows/ and
+#   run driver    `a launch`'s fixture on a feat_x branch, with flows/ and
 #                 lib/ under devscene-scripts/, the flow host provisioned by
 #                 `bash "$d/devscene-scripts/flow-host-provision.sh"`,
-#                 `"execution": {"scriptDrivenPlanning": true}` in
-#                 "$d/devscene.config.json", a plugin directory "$p" holding
+#                 a plugin directory "$p" holding
 #                 .claude-plugin/plugin.json, the planning agents, their
 #                 schemas/<agent>.return.json files and
 #                 instructions/task_plan_writing_instructions_core.md, a
@@ -1546,8 +1541,8 @@ ENGINE_COMMAND_USER_REVIEW="/branch-start-user-review-fix-autonomous"
 ENGINE_COMMAND_DOCS="/branch-start-docs-autonomous"
 
 # Mirrors devscene-flow-host/src/devscene_flow_host/host/run_records.py →
-# RAISED_BY_SUFFIX, byte for byte (READY, under SCRIPT-DRIVEN PLANNING IS AN
-# OPT-IN PILOT in the header).
+# RAISED_BY_SUFFIX, byte for byte (READY, under EVERY HEADLESS RUN TAKES THE RUN
+# DRIVER in the header).
 PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
 
 # Mirrors devscene-flow-host/src/devscene_flow_host/records/ledger.py →
@@ -1558,8 +1553,8 @@ PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
 # branch review row, the skeptic review row, the Run gates row, the docs-survey
 # row, the branch-statistics row, the observations row, the
 # clarification-digest row and the run-complete row of host/phases.py →
-# PHASE_TABLES own (READY, under SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT in
-# the header).
+# PHASE_TABLES own (READY, under EVERY HEADLESS RUN TAKES THE RUN DRIVER in the
+# header).
 PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f G Dd Ds Do Dc D"
 
 # One derivation, exported once rather than re-derived per event: it keys every
@@ -3644,22 +3639,15 @@ a dev server or a browser. "
     headless_qa_clause="${headless_qa_lead}${headless_qa_scope}"
   fi
 
-  # The pilot (SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT, in the header). With
-  # the key off or absent nothing below this test runs, and the launch is today's.
-  local planning_driver="" planning_key=0
-  PLANNING_DRIVER_PLUGIN_ROOT=""
-  hr_script_driven_planning "$MAIN_REPO" || planning_key=$?
-  if [ "$planning_key" = "2" ]; then
-    log "planning driver off for '$branch': execution.scriptDrivenPlanning is not a boolean, or devscene.config.json could not be read"
-  elif [ "$planning_key" = "0" ]; then
-    if planning_driver_ready "$branch" "$worktree" "$state_rel" "$engine"; then
-      planning_driver=1
-    else
-      log "planning driver off for '$branch': $PLANNING_DRIVER_OFF_REASON"
-    fi
+  # EVERY HEADLESS RUN TAKES THE RUN DRIVER, in the header.
+  local planning_driver=""
+  if planning_driver_ready "$branch" "$worktree" "$state_rel" "$engine"; then
+    planning_driver=1
+  else
+    log "planning driver off for '$branch': $PLANNING_DRIVER_OFF_REASON"
   fi
 
-  # `handoff_prompt` is the pilot's engine session after the driver hands off.
+  # `handoff_prompt` is the engine session's after the driver hands off.
   # No engine's carries the resume clause, whose answer list may name a pair
   # the driver already archived. The task engine's has no pause clause either;
   # a round's keeps it and adds the driver-started clause. It stays empty for a
@@ -3788,7 +3776,7 @@ EOF
   session_flags+=(--add-dir "$worktree" --add-dir "$main_state"
     ${extra_dir_args[@]+"${extra_dir_args[@]}"})
 
-  # With the pilot on, the plugin's runtime root is a session root too. Where
+  # With the driver on, the plugin's runtime root is a session root too. Where
   # the profile already lists it — a job's `init --plugin-root-entries` grants
   # it — every session carries it through extra_dir_args, so a node session
   # does not pass it again (the driver's `--plugin-dir-added`) and it is no second
@@ -3809,8 +3797,8 @@ EOF
   # What was absent before this session: every path the --settings file's
   # denyWrite list yields (`hr_profile_deny_paths`: each exact entry, and each
   # path a remaining glob expands to now), where bubblewrap may plant a
-  # placeholder, and `.mcp.json` under each --add-dir root — with the planning
-  # pilot on, the roots include the plugin directory the node sessions add. Both modes. Without
+  # placeholder, and `.mcp.json` under each --add-dir root — with the
+  # driver on, the roots include the plugin directory the node sessions add. Both modes. Without
   # a manifest the next sweep removes nothing, so a failed or refused write does
   # not refuse the launch. A manifest the session could write is never written,
   # so the sweep never reads one.
@@ -3923,7 +3911,7 @@ EOF
     # the header).
     #
     # The pipe itself is engine_pipeline, and its head's last four lines are
-    # session_exec. With the pilot on, planning_driver_run replaces this
+    # session_exec. With the driver on, planning_driver_run replaces this
     # session: it runs the driver and, on a hand-off, the engine session.
     if [ "$planning_driver" = "1" ]; then
       planning_driver_run
@@ -3987,17 +3975,20 @@ engine_pipeline() {
 
 # planning_driver_ready <branch> <worktree> <state_rel> <engine_kind>
 #
-# 0 when this launch takes the pilot's sequence (READY, under SCRIPT-DRIVEN
-# PLANNING IS AN OPT-IN PILOT in the header), with the derived runtime root in
+# 0 when this launch takes the driver's sequence (READY, under EVERY HEADLESS
+# RUN TAKES THE RUN DRIVER in the header), with the derived runtime root in
 # PLANNING_DRIVER_PLUGIN_ROOT; otherwise 1, with the reason in
 # PLANNING_DRIVER_OFF_REASON. <engine_kind> is `task`, `user_review` or `docs`;
-# `docs` also needs `phases.docs` `true`, read from the MAIN checkout. The
-# caller has already read the key as on.
+# `docs` also needs `phases.docs` `true`, read from the MAIN checkout.
 planning_driver_ready() {
   local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" missing_status=0 f ledger phases
   local plugin_files
   PLANNING_DRIVER_OFF_REASON=""
   PLANNING_DRIVER_PLUGIN_ROOT=""
+  if ! hr_config_load "$MAIN_REPO"; then
+    PLANNING_DRIVER_OFF_REASON="devscene.config.json could not be read"
+    return 1
+  fi
   case "$engine_kind" in
     task)
       plugin_files=(.claude-plugin/plugin.json instructions/task_plan_writing_instructions_core.md
@@ -4169,7 +4160,7 @@ driver_index_line() {
 
 # planning_driver_run
 #
-# Steps 1 and 2 of the pilot's sequence: run devscene-run-driver for the
+# Steps 1 and 2 of the driver's sequence: run devscene-run-driver for the
 # launch's engine, `task`, `user_review` or `docs` (spawn_engine's `engine`),
 # under the argv contract in the header, map its status and stdout lines, and
 # on a hand-off to a ledger entry, run the engine session. The driver writes

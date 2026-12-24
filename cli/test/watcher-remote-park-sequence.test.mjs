@@ -200,6 +200,8 @@ async function createSequenceFixture(t) {
     HOME: join(w.dir, 'home'),
     XDG_CONFIG_HOME: join(w.dir, 'home', '.config'),
     XDG_STATE_HOME: xdgState,
+    // Empty, so no launch resolves the host's own plugin records (`helpers/watcher.mjs`, choice 10).
+    CLAUDE_CONFIG_DIR: '',
     ...env,
   });
   const bounded = { timeoutMs: RUN_TIMEOUT_MS, signal: t.signal };

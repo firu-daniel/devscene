@@ -83,6 +83,7 @@ import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
 import {
   createFixture,
   ignoredAmong,
+  plantFlowHostEnvironment,
   plantModelFiles,
   plantRetrievalRuntime,
   readJson,
@@ -3553,6 +3554,7 @@ test('init names the source directories no layer covers, as doctor does', async 
 
     // The half this test exists for: the other command, over the same repository, naming the same
     // set with the same remedy rather than a second wording of it.
+    plantFlowHostEnvironment(dir);
     const doctor = await runCli(dir, ['doctor']);
     assert.equal(doctor.status, 0, `doctor exited ${doctor.status}\n${doctor.stdout}\n${doctor.stderr}`);
     const warning = gapLine(doctor.stderr);
@@ -7641,6 +7643,7 @@ test('init detects the default branch rather than assuming one, and warns only w
     // `origin/<defaultBranch>` — so the exit status here is 1 and says something true. The
     // assertion is over the *set* of failing checks rather than over the status alone, which is
     // what keeps this a statement about the default branch: a second check going red would fail it.
+    plantFlowHostEnvironment(dir);
     const doctor = await runCli(dir, ['doctor']);
     assert.deepEqual(
       failedCheckIds(doctor.stderr),

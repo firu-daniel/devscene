@@ -12,6 +12,10 @@
  * **input**: `get` and `set` refuse a `devscene.config.json` that already carries an `error` problem,
  * before a value is read or a mutator applied. `list` does not — see below.
  *
+ * **One refusal is made on the edit itself: `set` never writes a removed setting.** The structural
+ * check grades a leftover one as a warning, so it does not stop that write. Which settings those are
+ * is `config/check.ts`'s answer ({@link removedSettingWritten}); this module spells no key.
+ *
  * ## Three non-obvious choices, and where each comes from
  *
  * 1. **There is no key table in this file.** A typo (`commands.tset`), an unknown section and a
@@ -57,7 +61,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { formatProblem } from '../config/check.js';
+import { formatProblem, removedSettingWritten } from '../config/check.js';
 import { readParsedConfig, requireConfig, updateConfig } from '../config/io.js';
 import {
   COMMAND_NONE_SENTINEL,
@@ -150,6 +154,7 @@ const CONFIG_USAGE: readonly string[] = Object.freeze([
   'not a new setting — when the value contradicts the type that key holds, or when the result would',
   'fail the structural check; every problem found is reported, not only the first. A dot-named',
   'stateDir is refused there, because the run-artifact tree has to be writable by an unattended run.',
+  'So is a setting an earlier release accepted and this one has removed.',
   '',
   'set accepts a raw command line at commands.typecheck, commands.test, commands.devServer or',
   'deploy.command and reports it, because the next init writes the wrapper script from that line and',
@@ -562,11 +567,19 @@ function branchGuardMessage(
  * Normalising the value here — writing the invocation and putting the raw line in the wrapper —
  * would make `get` answer something other than what was `set`, and would break the module header's
  * *"It writes nothing but `devscene.config.json`"*.
+ *
+ * **A removed setting.** Writing one is refused before anything is planned. An edit to another key
+ * keeps a leftover one in the file and warns about it, since this command removes no key.
  */
 function set(ctx: CommandContext, key: string, raw: string): number {
   const repoRoot = resolveRepoRoot(ctx.cwd);
   const segments = parseKeyPath(key);
   const value = parseValue(raw);
+
+  const removed = removedSettingWritten(segments, value);
+  if (removed !== undefined) {
+    throw new HarnessError(`config set: ${CONFIG_FILENAME} was not changed — ${removed.path}: ${removed.message}`);
+  }
 
   const plan = new WritePlan();
   let assignment: Assignment | undefined;

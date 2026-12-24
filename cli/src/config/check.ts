@@ -42,6 +42,10 @@
  * optionally `helpers`, an array of paths matching it too; a `name` an earlier entry already uses is
  * an error, which is stricter than the schema: draft-07 cannot state uniqueness by one field.
  *
+ * **A setting a release shipped and a later one removed is a warning, whatever its value**, so a
+ * configuration that still holds it keeps working with every command. {@link REMOVED_SETTINGS} lists
+ * them; every other unknown key is an error. This is looser than the schema, which rejects both.
+ *
  * ## What it deliberately does not re-implement
  *
  * - **`uniqueItems`** on `protectedBranches` and `parity.toolchainCommands`. A duplicate entry is
@@ -158,12 +162,29 @@ const PARITY_KEYS = ['referenceName', 'referenceImplPath', 'toolchainCommands'] 
 const PARITY_STRING_KEYS = ['referenceName', 'referenceImplPath'] as const;
 const DEPLOY_KEYS = ['provider', 'target', 'command'] as const;
 const DESIGN_KEYS = ['source'] as const;
-const EXECUTION_KEYS = ['target', 'progressComments', 'keepAwake', 'scriptDrivenPlanning'] as const;
+const EXECUTION_KEYS = ['target', 'progressComments', 'keepAwake'] as const;
 const SANDBOX_KEYS = ['allowedDomains', 'optOut', 'passEnv'] as const;
 const SANDBOX_DOMAIN_KEYS = ['domain', 'reason'] as const;
 const SANDBOX_OPT_OUT_KEYS = ['reason'] as const;
 const TREE_GUARD_KEYS = ['test', 'covers'] as const;
 const END_OF_RUN_CHECK_KEYS = ['name', 'check', 'fix', 'helpers'] as const;
+
+/** A setting an earlier release accepted and this one does not read. */
+export interface RemovedSetting {
+  /** Dotted key path, as {@link ConfigProblem.path} spells it. */
+  readonly path: string;
+  /** The text its warning carries. */
+  readonly message: string;
+}
+
+/** Every removed setting a leftover of which is tolerated. */
+const REMOVED_SETTINGS: readonly RemovedSetting[] = [
+  {
+    path: 'execution.scriptDrivenPlanning',
+    message:
+      'this setting was removed: the run watcher this CLI ships takes the run driver for every headless run, whatever the value. Run `npx devscene init --upgrade` first, because an older watcher still reads the key; after that the key can be deleted',
+  },
+];
 
 /** A plain object — not `null`, not an array. */
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -196,7 +217,21 @@ function join(prefix: string, key: string): string {
   return prefix === '' ? key : `${prefix}.${key}`;
 }
 
-/** Report every key of `value` the schema does not declare at this level. */
+/** The removed setting that writing `value` at the key path `segments` would put in the file, or `undefined`. */
+export function removedSettingWritten(segments: readonly string[], value: unknown): RemovedSetting | undefined {
+  return REMOVED_SETTINGS.find((setting) => {
+    const path = setting.path.split('.');
+    if (!path.every((key, index) => index >= segments.length || segments[index] === key)) return false;
+    let current = value;
+    for (const key of path.slice(segments.length)) {
+      if (!isObject(current) || !Object.hasOwn(current, key)) return false;
+      current = current[key];
+    }
+    return true;
+  });
+}
+
+/** Report every key of `value` the schema does not declare at this level: a removed setting as a warning, any other as an error. */
 function checkUnknownKeys(
   value: Record<string, unknown>,
   known: readonly string[],
@@ -205,8 +240,15 @@ function checkUnknownKeys(
 ): void {
   for (const key of Object.keys(value)) {
     if (known.includes(key)) continue;
+    const path = join(prefix, key);
+    // A key that itself holds a dot spells a removed setting's path without being that setting.
+    const removed = key.includes('.') ? undefined : REMOVED_SETTINGS.find((setting) => setting.path === path);
+    if (removed !== undefined) {
+      problems.warn(path, removed.message);
+      continue;
+    }
     problems.error(
-      join(prefix, key),
+      path,
       'unknown key: the schema rejects unknown keys at every level, so this is a typo rather than a setting that is silently ignored',
     );
   }
@@ -273,7 +315,7 @@ function checkStringArray(parent: Record<string, unknown>, key: string, prefix: 
   });
 }
 
-/** A declared boolean key: the three `phases` toggles, `docs.retrieval`, `execution.progressComments`, `execution.keepAwake` and `execution.scriptDrivenPlanning`. */
+/** A declared boolean key: the three `phases` toggles, `docs.retrieval`, `execution.progressComments` and `execution.keepAwake`. */
 function checkBoolean(parent: Record<string, unknown>, key: string, prefix: string, problems: Problems): void {
   const value = parent[key];
   if (value === undefined) return;
@@ -895,7 +937,6 @@ export function checkConfigShape(value: unknown): ConfigProblem[] {
     );
     checkBoolean(execution, 'progressComments', 'execution', problems);
     checkBoolean(execution, 'keepAwake', 'execution', problems);
-    checkBoolean(execution, 'scriptDrivenPlanning', 'execution', problems);
   }
 
   const sandbox = section(value, 'sandbox', SANDBOX_KEYS, problems);

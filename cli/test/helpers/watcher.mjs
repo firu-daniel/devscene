@@ -10,7 +10,7 @@
  *
  * `node --test test` loads this file as a test file of its own, so nothing here runs at import time.
  *
- * ## Nine non-obvious choices
+ * ## Ten non-obvious choices
  *
  * 1. **The stub sleeps before its body runs.** Not for the registry: its writes are serialized, so
  *    the pass's post-spawn `pid` write and the session's exit classification both survive whichever
@@ -75,6 +75,10 @@
  *    `watcherEnv` composes `PATH` after the caller's `env`, so a suite passing its own `PATH` keeps
  *    the stub ahead of it. A suite that stands its own `uv` in passes `pathPrefix`, which leads
  *    even this stub.
+ * 10. **`CLAUDE_CONFIG_DIR` is empty unless a case passes its own.** Choice 9 gives the fixture a
+ *    real environment to run a driver from, so the plugin records are what keep a launch on the
+ *    stubbed engine session: `hr_plugin_runtime_root_var` then reads the fixture's `HOME`, which
+ *    holds none, where an inherited value would resolve the host's own plugin and start a real driver.
  */
 
 import assert from 'node:assert/strict';
@@ -365,6 +369,8 @@ export async function createWatcherFixture(t, { branch = 'feat_x', runAnalytics 
     HOME: join(dir, 'home'),
     XDG_CONFIG_HOME: join(dir, 'home', '.config'),
     XDG_STATE_HOME: join(dir, 'home', '.local', 'state'),
+    // Choice 10.
+    CLAUDE_CONFIG_DIR: '',
     ...env,
     PATH: `${pathPrefix === '' ? '' : `${pathPrefix}${delimiter}`}${uvBin}${delimiter}${env.PATH ?? process.env.PATH ?? ''}`,
   });

@@ -1,11 +1,12 @@
 /**
- * The watcher's half of the script-driven planning hand-off, end to end through the
- * `autonomous-watcher.sh` that `init` writes: the `execution.scriptDrivenPlanning` key,
- * `planning_driver_ready`, and the driver → engine sequence in `spawn_engine`'s launch subshell,
- * locally and in job mode.
+ * The watcher's half of the run driver's hand-off, end to end through the
+ * `autonomous-watcher.sh` that `init` writes: `planning_driver_ready` and the driver → engine
+ * sequence in `spawn_engine`'s launch subshell, locally and in job mode.
  *
- * **The rule this suite enforces: with the key off or absent a launch is one engine session; with
- * it on and the launch ready, a task launch is one `uv run … devscene-run-driver --engine task`
+ * **The rule this suite enforces: every launch and resume asks for the driver, whatever
+ * `execution.scriptDrivenPlanning` holds, absent and not a boolean included; a launch that is not
+ * ready, over an unreadable `devscene.config.json` included, logs one `planning driver off for` line
+ * with its reason and is one engine session; when ready, a task launch is one `uv run … devscene-run-driver --engine task`
  * call, then — only on the driver's hand-off to a ledger entry — one engine session, in local and
  * job mode alike, and no session carries the retired `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH`
  * clause; a launch with `phases.qa` `true`, local or job, passes the driver `--remote-skipped qa`;
@@ -41,7 +42,7 @@
  * `docs` run with `phases.docs` `true` is one `--engine docs` driver call at every launch and
  * resume, whatever any ledger holds and never with `--remote-skipped`, and never an engine session:
  * `next: done` ends the launch and any other `next:` line is a failed drive that archives nothing;
- * with the key or `phases.docs` off, or a plugin file the driver reads missing, it is one engine session with today's prompt, byte for byte; and its zero exit is
+ * with `phases.docs` off, or the driver's console script or a plugin file it reads missing, it is one engine session with today's prompt, byte for byte; and its zero exit is
  * `paused` / `unfinished` while its checklist has an open entry, and over a finished one when the driver
  * stopped on any kind but a park, with or without an end-of-run check configured, naming the closing
  * steps still owed unless it answered `stopped: unfinished`; any other finished checklist is
@@ -259,14 +260,15 @@ const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
  * `plugin.json`, the planning core and the orchestration core, the agent runner's records naming it under a temp
  * `CLAUDE_CONFIG_DIR`, the two stubs, and the flow host's environment replaced by a planted one.
  *
- * `key` is `execution.scriptDrivenPlanning`, committed with the fixture; `null` leaves it out.
+ * `key` is `execution.scriptDrivenPlanning`, any JSON value, committed with the fixture; `null`, the
+ * default, leaves it out.
  * `layout` is how the records name the plugin: `installed`, an `installed_plugins.json` `user` row
  * whose `installPath` is the plugin; `directory`, a `directory`-sourced marketplace whose manifest's
  * `./plugin` source is the plugin, beside an install row naming a cache directory that does not
  * exist; `none`, no records at all.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ engine?: 'task' | 'user_review' | 'docs', pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, docs?: boolean, driverScript?: boolean, endOfRunChecks?: object[] }} [options]
+ * @param {{ engine?: 'task' | 'user_review' | 'docs', pluginJson?: boolean, key?: unknown, layout?: 'installed' | 'directory' | 'none', qa?: boolean, docs?: boolean, driverScript?: boolean, endOfRunChecks?: object[] }} [options]
  *   `engine` is the run `armPauseResume` and `job` start; `user_review` also commits a review file and
  *   gives the plugin directory the round's files in place of the two cores, and `docs` commits a
  *   checklist and gives it the docs run's files;
@@ -277,7 +279,7 @@ const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
  */
 async function pilotFixture(
   t,
-  { engine = 'task', pluginJson = true, key = true, layout = 'installed', qa = false, docs = true, driverScript = true, endOfRunChecks = undefined } = {},
+  { engine = 'task', pluginJson = true, key = null, layout = 'installed', qa = false, docs = true, driverScript = true, endOfRunChecks = undefined } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'watcher-planning-driver-')));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -398,8 +400,9 @@ async function pilotFixture(
     plugin,
     scripts,
     venv,
+    claudeHome,
     /**
-     * A machine state directory outside `f.dir`: the pilot runs in place, so the default one under
+     * A machine state directory outside `f.dir`: the run works in place, so the default one under
      * `f.dir` lies under the session-writable worktree and the watcher writes no manifest there.
      */
     stateHome: join(root, 'state'),
@@ -549,23 +552,68 @@ function show(f) {
   ].join('\n');
 }
 
-for (const [name, key] of [
-  ['key absent', null],
-  ['key false', false],
-]) {
-  test(`${name}: no uv call and one engine session, with no clause, though the launch would be ready`, async (t) => {
-    const f = await pilotFixture(t, { key });
-    if (f === null) return;
-    await f.armPauseResume();
-    await f.pass();
-    const calls = f.calls();
-    assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
-    assert.equal(calls[0].prompt.includes(CLAUSE), false);
-    assert.equal(f.watcherLog().includes('planning driver'), false, f.watcherLog());
-  });
+/** Asserts the one off line a `driverScript: false` fixture owes. */
+function assertDriverScriptMissing(f) {
+  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+  assert.equal(off.length, 1, show(f));
+  assert.ok(off[0].includes(`the flow host cannot run ${DRIVER} (${f.venv} has no ${DRIVER})`), off[0]);
 }
 
-test('key on and ready: one uv call on the contract argv, then the engine session; the hand-off archives only the consumed pair', async (t) => {
+for (const [name, key] of [
+  ['absent', null],
+  ['true', true],
+  ['false', false],
+  ["the string 'true'", 'true'],
+  ['the number 1', 1],
+]) {
+  for (const engine of ['task', 'user_review', 'docs']) {
+    test(`execution.scriptDrivenPlanning ${name}, ${engine} engine: the driver is called and no off line is logged`, async (t) => {
+      const f = await pilotFixture(t, { engine, key });
+      if (f === null) return;
+      await f.setDriver({ task: HANDOFF, user_review: ROUND_HANDOFF, docs: DOCS_HANDOFF }[engine]);
+      await f.armPauseResume();
+      await f.pass();
+      const calls = f.calls();
+      assert.deepEqual(calls.map((c) => c.kind), engine === 'docs' ? ['uv'] : ['uv', 'engine'], show(f));
+      assert.deepEqual(values(calls[0].argv, '--engine'), [engine], show(f));
+      assert.equal(f.watcherLog().includes('planning driver off'), false, show(f));
+      assert.equal(f.record().status, 'completed', show(f));
+    });
+  }
+}
+
+test('an unreadable devscene.config.json: no engine is ready, and the reason names the file', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  // The watcher refuses to start on a broken configuration, so it is broken after the sourcing; the
+  // reset drops the copy the library loaded then.
+  const script = [
+    '. "$1" status >/dev/null',
+    'branch="$2" dir="$3" state="$4"',
+    'ready() {',
+    '  local rc=0',
+    '  planning_driver_ready "$branch" "$dir" "$state" "$1" || rc=$?',
+    '  echo "$1 $rc|$PLANNING_DRIVER_OFF_REASON"',
+    '}',
+    'ready task',
+    'echo x > "$dir/devscene.config.json"',
+    'hr_config_reset',
+    'for engine in task user_review docs; do ready "$engine"; done',
+  ].join('\n');
+  const result = await runBash(
+    f.dir,
+    ['-c', script, '_', f.watcherPath, BRANCH, f.dir, STATE_DIR],
+    f.watcherEnv({ CLAUDE_CONFIG_DIR: f.claudeHome }),
+    { timeoutMs: TICK_TIMEOUT_MS, signal: t.signal },
+  );
+  assert.deepEqual(
+    result.stdout.trimEnd().split('\n'),
+    ['task 0|', ...['task', 'user_review', 'docs'].map((engine) => `${engine} 1|devscene.config.json could not be read`)],
+    result.stderr,
+  );
+});
+
+test('a ready launch: one uv call on the contract argv, then the engine session; the hand-off archives only the consumed pair', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await f.writeQuestion(
@@ -1060,7 +1108,7 @@ const ONE_CHECK = [{ name: 'format', check: 'tools/check.sh', fix: 'tools/fix.sh
 const CHECKS_QUESTION =
   '# Questions from the run driver\n\nRaised by: end-of-run-checks (script-driven planning)\n\n## Q1 — format still fails\n\nRun it again?\n';
 
-/** A pilot fixture whose ledger has every entry resolved. */
+/** A {@link pilotFixture} whose ledger has every entry resolved. */
 async function finishedLedgerFixture(t, options = {}) {
   const f = await pilotFixture(t, options);
   if (f === null) return null;
@@ -1287,7 +1335,7 @@ test('planning done and Phase A pending on the ledger, no answered pair waits: t
   assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
 });
 
-test('key on, and the environment has no devscene-run-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
+test('the environment has no devscene-run-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
   const f = await pilotFixture(t, { driverScript: false });
   if (f === null) return;
   await f.armPauseResume();
@@ -1303,7 +1351,7 @@ test('key on, and the environment has no devscene-run-driver: no uv run, one eng
   );
 });
 
-test('key on, and the workspace has no pyproject.toml: no uv run, one engine session, and the off line naming init --upgrade', async (t) => {
+test('the workspace has no pyproject.toml: no uv run, one engine session, and the off line naming init --upgrade', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   const py = join(f.scripts, FLOW_HOST_DIRNAME);
@@ -1324,7 +1372,7 @@ test('key on, and the workspace has no pyproject.toml: no uv run, one engine ses
   assert.equal(off[0].includes('flow-host-provision.sh'), false, off[0]);
 });
 
-test('key on, and the runtime root has no plugin.json: one engine session, no clause, and the off line', async (t) => {
+test('the runtime root has no plugin.json: one engine session, no clause, and the off line', async (t) => {
   const f = await pilotFixture(t, { pluginJson: false });
   if (f === null) return;
   await f.armPauseResume();
@@ -1337,7 +1385,7 @@ test('key on, and the runtime root has no plugin.json: one engine session, no cl
   assert.ok(off[0].includes(`'${f.plugin}/.claude-plugin/plugin.json' is not readable`), off[0]);
 });
 
-test('key on, and no runtime root resolves from the records: one engine session, no clause, and one off line naming it', async (t) => {
+test('no runtime root resolves from the records: one engine session, no clause, and one off line naming it', async (t) => {
   const f = await pilotFixture(t, { layout: 'none' });
   if (f === null) return;
   await f.armPauseResume();
@@ -1353,25 +1401,7 @@ test('key on, and no runtime root resolves from the records: one engine session,
   );
 });
 
-test('key not a boolean: one engine session, no clause, and one off line naming the key', async (t) => {
-  const f = await pilotFixture(t, { key: null });
-  if (f === null) return;
-  const configPath = join(f.dir, 'devscene.config.json');
-  const config = JSON.parse(readFileSync(configPath, 'utf8'));
-  config.execution = { ...(config.execution ?? {}), scriptDrivenPlanning: 'true' };
-  await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
-  await runGit(f.dir, ['commit', '--quiet', '-am', 'fixture: a string key']);
-  await f.armPauseResume();
-  await f.pass();
-  const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
-  assert.equal(calls[0].prompt.includes(CLAUSE), false);
-  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
-  assert.equal(off.length, 1, f.watcherLog());
-  assert.ok(off[0].includes('execution.scriptDrivenPlanning is not a boolean'), off[0]);
-});
-
-test('a job with the key on and phases.qa true: one uv call on the contract argv with --remote-skipped qa, then the engine session', async (t) => {
+test('a job with phases.qa true: one uv call on the contract argv with --remote-skipped qa, then the engine session', async (t) => {
   const f = await pilotFixture(t, { layout: 'directory', qa: true });
   if (f === null) return;
   // The job's `init --plugin-root-entries` lists the runtime root in the base profile.
@@ -1396,7 +1426,7 @@ test('a job with the key on and phases.qa true: one uv call on the contract argv
   assert.deepEqual(uv.env, expectedUvEnv(f));
 });
 
-test('a job with the key on, whose driver pauses after delivering pair 2: pair 2 is archived', async (t) => {
+test('a job whose driver pauses after delivering pair 2: pair 2 is archived', async (t) => {
   const f = await pilotFixture(t, { layout: 'directory', qa: true });
   if (f === null) return;
   const profilePath = join(f.dir, '.claude', 'settings.autonomous.json');
@@ -1431,6 +1461,19 @@ async function jobPilotFixture(t, options = {}) {
 function remoteStatus(f) {
   return JSON.parse(readFileSync(join(f.dir, STATE_DIR, 'autonomous_logs', 'remote_status.json'), 'utf8'));
 }
+
+test('a job with execution.scriptDrivenPlanning absent: the driver is called and no off line is logged', async (t) => {
+  const f = await jobPilotFixture(t, { key: null });
+  if (f === null) return;
+  const config = JSON.parse(readFileSync(join(f.dir, 'devscene.config.json'), 'utf8'));
+  assert.equal(config.execution?.scriptDrivenPlanning, undefined);
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], detail);
+  assert.equal(f.watcherLog().includes('planning driver off'), false, detail);
+});
 
 test('a job whose driver stops on the job budget: paused / deadline / continue, with no paused notification and no auto-resume', async (t) => {
   const f = await jobPilotFixture(t);
@@ -1678,18 +1721,19 @@ test('a finished round is still ready: its resume calls the driver', async (t) =
   assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
 });
 
-test('a round with the key off: one engine session, not told the round has started, and asked for the UI-test plan update', async (t) => {
-  const f = await pilotFixture(t, { ...ROUND, key: false, qa: true });
+test('a round with no devscene-run-driver: the off line, and one engine session, not told the round has started and asked for the UI-test plan update', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, driverScript: false, qa: true });
   if (f === null) return;
   await f.armPauseResume();
   await f.pass();
   const calls = f.calls();
   assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
+  assertDriverScriptMissing(f);
   assert.equal(calls[0].prompt.includes(ROUND_STARTED), false, calls[0].prompt);
   assert.ok(calls[0].prompt.includes(UI_TEST_PLAN_ASK), calls[0].prompt);
 });
 
-test('a round whose plugin has no fixes core, with phases.qa on: the off line naming it, and one session launched as with the key off', async (t) => {
+test('a round whose plugin has no fixes core, with phases.qa on: the off line naming it, and one session launched with no driver', async (t) => {
   const f = await pilotFixture(t, { ...ROUND, qa: true });
   if (f === null) return;
   await rm(join(f.plugin, ROUND_FIXES_CORE));
@@ -1704,7 +1748,7 @@ test('a round whose plugin has no fixes core, with phases.qa on: the off line na
   assert.ok(off[0].endsWith(`'${f.plugin}/${ROUND_FIXES_CORE}' is not readable`), off[0]);
 });
 
-test('a round whose plugin has no orchestration core, with phases.qa on: the off line naming it, and one session launched as with the key off', async (t) => {
+test('a round whose plugin has no orchestration core, with phases.qa on: the off line naming it, and one session launched with no driver', async (t) => {
   const f = await pilotFixture(t, { ...ROUND, qa: true });
   if (f === null) return;
   await rm(join(f.plugin, ROUND_ORCHESTRATION_CORE));
@@ -1914,15 +1958,15 @@ test('a docs run is ready whatever a ledger on its branch holds: a finished task
   assert.equal(f.record().status, 'completed', show(f));
 });
 
-test("a docs run with the key off: one engine session with today's prompt, byte for byte, and no driver line", async (t) => {
-  const f = await pilotFixture(t, { ...DOCS, key: false });
+test("a docs run with no devscene-run-driver: one engine session with today's prompt, byte for byte, and the off line", async (t) => {
+  const f = await pilotFixture(t, { ...DOCS, driverScript: false });
   if (f === null) return;
   await f.armPauseResume();
   await f.pass();
   const calls = f.calls();
   assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
   assert.equal(calls[0].prompt, docsPrompt(f, DOCS_PAUSE_CLAUSE));
-  assert.equal(f.watcherLog().includes('planning driver'), false, f.watcherLog());
+  assertDriverScriptMissing(f);
 });
 
 test("a docs run with phases.docs off: one engine session with today's prompt, and the off line naming the phase", async (t) => {
@@ -2144,9 +2188,10 @@ for (const [name, options] of [
   });
 }
 
-test('a finished docs checklist with a check configured and the key off: one engine session, no driver call, completed', async (t) => {
-  const f = await finishedChecklistPass(t, { key: false, endOfRunChecks: ONE_CHECK });
+test('a finished docs checklist with a check configured and no devscene-run-driver: the off line, and one engine session, completed', async (t) => {
+  const f = await finishedChecklistPass(t, { driverScript: false, endOfRunChecks: ONE_CHECK });
   if (f === null) return;
+  assertDriverScriptMissing(f);
   assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
 });
@@ -2223,7 +2268,7 @@ test("the round-started literal is the one the user-review command reads", () =>
   assert.ok(command.includes(`\`${ROUND_STARTED}\``), `plugin/${ROUND_COMMAND} does not name ${ROUND_STARTED}`);
 });
 
-test('on a placeholder host the pilot launch records the plugin directory .mcp.json in the manifest, and a launch with the key absent records none', async (t) => {
+test('on a placeholder host a launch with the driver records the plugin directory .mcp.json in the manifest, and one with no devscene-run-driver records none', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await f.armPauseResume();
@@ -2234,11 +2279,12 @@ test('on a placeholder host the pilot launch records the plugin directory .mcp.j
   const lines = readFileSync(manifest, 'utf8').split('\n');
   assert.ok(lines.includes(`${f.plugin}/.mcp.json`), `${lines.join('\n')}\n${show(f)}`);
 
-  const g = await pilotFixture(t, { key: null });
+  const g = await pilotFixture(t, { driverScript: false });
   if (g === null) return;
   await g.armPauseResume();
   const plainEnv = { XDG_STATE_HOME: g.stateHome };
   await g.pass({ env: plainEnv, placeholderHost: true });
+  assertDriverScriptMissing(g);
   const plainManifest = await g.manifestFile(plainEnv);
   assert.ok(existsSync(plainManifest), `no manifest at ${plainManifest}:\n${show(g)}`);
   const plain = readFileSync(plainManifest, 'utf8').split('\n');

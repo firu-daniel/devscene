@@ -10,9 +10,9 @@
  * for the UI-test plan update (`RU`).**
  *
  * Deliberately not covered: the job half (`JOB_MODE=1`) is `cli/test/watcher-remote-job.test.mjs`'s,
- * and the driver's `--remote-skipped qa` flag under `execution.scriptDrivenPlanning` is
- * `cli/test/watcher-planning-driver.test.mjs`'s. That key stays off here, so each launch is one
- * engine session and its prompt is the stub's one recorded argument.
+ * and the run driver's `--remote-skipped qa` flag is `cli/test/watcher-planning-driver.test.mjs`'s.
+ * No plugin records resolve in this fixture (`helpers/watcher.mjs`, choice 10), so the driver is not
+ * ready: each launch is one engine session and its prompt is the stub's one recorded argument.
  *
  * Every expected string is a literal spelled in this file, never read from the watcher.
  */

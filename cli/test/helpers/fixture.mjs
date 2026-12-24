@@ -77,14 +77,15 @@
 
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readdir, readFile, lstat, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
+import { CONFIG_FILENAME } from '../../dist/config/model.js';
 import { MAIN_REPO_ANCHOR_VARIABLE } from '../../dist/core/mainRepoAnchor.js';
 import { KEEP_AWAKE_LOCK_PROBE_ENV, NESTED_USERNS_PROBE_ENV } from '../../dist/doctor/checks.js';
-import { FLOW_HOST_DIRNAME, FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES } from '../../dist/flowHost/layout.js';
-import { FLOW_HOST_PROVISION_PROBE_ENV } from '../../dist/flowHost/provision.js';
+import { FLOW_HOST_DIRNAME, FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES, flowHostEnvDir } from '../../dist/flowHost/layout.js';
+import { ENV_MARKER_FILE, FLOW_HOST_PROVISION_PROBE_ENV } from '../../dist/flowHost/provision.js';
 
 /**
  * The directory a fresh `init` writes its scripts into. A suite addressing scripts that an `init`
@@ -794,6 +795,20 @@ export async function plantFlowHostWorkspace(scriptsDirAbs, { content = '' } = {
   }
   for (const file of FLOW_HOST_WORKSPACE_FILES) await writeFile(join(workspace, file), content);
   return workspace;
+}
+
+/**
+ * Plant the marker `uv` writes into every environment, so `doctor` reads the driver's environment as
+ * built. The configuration is parsed rather than validated, so a fixture whose configuration is
+ * deliberately misshapen can still be planted.
+ *
+ * @param {string} dir the root of a repository that already holds a `devscene.config.json`.
+ * @returns {void}
+ */
+export function plantFlowHostEnvironment(dir) {
+  const environment = join(dir, ...flowHostEnvDir(readJson(join(dir, CONFIG_FILENAME))).split('/'));
+  mkdirSync(environment, { recursive: true });
+  writeFileSync(join(environment, ENV_MARKER_FILE), 'home = /usr/bin\n');
 }
 
 /**

@@ -22,7 +22,7 @@ import { delimiter, join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
-import { createFixture, runCli } from './helpers/fixture.mjs';
+import { createFixture, plantFlowHostEnvironment, runCli } from './helpers/fixture.mjs';
 import { gradeSandboxPrerequisites, NESTED_USERNS_PROBE_ENV } from '../dist/doctor/checks.js';
 import {
   assessSandboxHost,
@@ -70,6 +70,7 @@ async function wiredFixture(t) {
   t.after(fixture.cleanup);
   const init = await runCli(fixture.dir, ['init']);
   assert.equal(init.status, 0, `init exited ${init.status}\n${init.stdout}\n${init.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 

@@ -1,14 +1,12 @@
 /**
- * The run library's three readers behind the script-driven planning pilot —
- * `hr_script_driven_planning`, `hr_end_of_run_checks_configured` and `hr_plugin_runtime_root_var` in
- * `cli/templates/scripts/lib/harness-run-lib.sh`.
+ * The run library's two readers behind a run-driver launch — `hr_end_of_run_checks_configured` and
+ * `hr_plugin_runtime_root_var` in `cli/templates/scripts/lib/harness-run-lib.sh`.
  *
- * **The rule this suite enforces: `hr_script_driven_planning` answers `execution.scriptDrivenPlanning`
- * through its status alone, with an absent key off; `hr_end_of_run_checks_configured` answers
- * `endOfRunChecks` the same way, with a malformed value on; and `hr_plugin_runtime_root_var` derives the
- * plugin's runtime root from the agent runner's records as `cli/src/machine/plugins.ts` →
- * `pluginRuntimeRoot` does, falling back to its install-row order, and answers 1 rather than
- * guessing.** The runtime-root cases are held against the compiled `pluginRuntimeRoot` over the same
+ * **The rule this suite enforces: `hr_end_of_run_checks_configured` answers `endOfRunChecks` through
+ * its status alone, with a malformed value on; `hr_plugin_runtime_root_var` derives the plugin's
+ * runtime root from the agent runner's records as `cli/src/machine/plugins.ts` → `pluginRuntimeRoot`
+ * does, falling back to its install-row order, and answers 1 rather than guessing; and a leftover
+ * `execution.scriptDrivenPlanning` of any type changes nothing the library answers.** The runtime-root cases are held against the compiled `pluginRuntimeRoot` over the same
  * records, so the mirror and its source cannot drift unseen.
  *
  * The library is sourced from the package's template tree, one `bash` process per case because
@@ -37,23 +35,19 @@ function libCall(script, args = [], env = {}) {
   return runBash(PACKAGE_ROOT, ['-c', `. "$1"; shift; ${script}`, '_', LIB_PATH, ...args], { GITHUB_ACTIONS: '', ...env });
 }
 
-test('hr_script_driven_planning reads the key as true 0, false or absent 1, unresolvable or non-boolean 2', { skip: NO_JQ }, async () => {
-  const cases = [
-    ['absent', { defaultBranch: 'main' }, 1],
-    ['true', { defaultBranch: 'main', execution: { scriptDrivenPlanning: true } }, 0],
-    ['false', { defaultBranch: 'main', execution: { scriptDrivenPlanning: false } }, 1],
-    ['"true"', { defaultBranch: 'main', execution: { scriptDrivenPlanning: 'true' } }, 2],
-    ['no file', undefined, 2],
-  ];
-  for (const [label, config, expected] of cases) {
-    const dir = mkdtempSync(join(tmpdir(), 'script-driven-planning-config-'));
-    try {
-      if (config !== undefined) writeFileSync(join(dir, 'devscene.config.json'), JSON.stringify(config));
-      const result = await libCall('hr_script_driven_planning "$1"', [dir]);
-      assert.equal(result.status, expected, label);
-      assert.equal(result.stdout, '', `${label}: printed something`);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
+test('a leftover execution.scriptDrivenPlanning of any type neither fails hr_config_load nor changes hr_keep_awake', { skip: NO_JQ }, async () => {
+  for (const leftover of [true, false, 'yes', 1, { on: true }]) {
+    for (const [keepAwake, expected] of [[true, 0], [false, 1], ['yes', 2]]) {
+      const label = `${JSON.stringify(leftover)}, keepAwake ${JSON.stringify(keepAwake)}`;
+      const dir = mkdtempSync(join(tmpdir(), 'leftover-setting-config-'));
+      try {
+        const config = { defaultBranch: 'main', execution: { scriptDrivenPlanning: leftover, keepAwake } };
+        writeFileSync(join(dir, 'devscene.config.json'), JSON.stringify(config));
+        const result = await libCall('hr_config_load "$1"; printf "%s|" "$?"; hr_keep_awake "$1"; printf "%s" "$?"', [dir]);
+        assert.equal(result.stdout, `0|${expected}`, `${label}\n${result.stderr}`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
   }
 });

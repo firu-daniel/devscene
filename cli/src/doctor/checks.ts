@@ -126,7 +126,6 @@ import {
   remoteExecutionApplies,
   retrievalApplies,
   sandboxOptedOut,
-  scriptDrivenPlanningEnabled,
   STATE_DIR_DOT_PATTERN,
   STATE_DIR_PATTERN,
   type HarnessConfig,
@@ -5603,11 +5602,9 @@ const OUTER_LOOP_SCRIPTS_CHECK: Check = {
  * {@link flowHostPackageDrift}'s answer and is reported first, because an environment built from
  * drifted packages is rebuilt after `init --upgrade` anyway. In the harness's own repository, where
  * the packages or the workspace root files are links, the remedy is `npm run build` instead:
- * `init --upgrade` writes nothing to them there. Package drift warns. An unprovisioned environment fails where
- * {@link scriptDrivenPlanningEnabled} is true, because the planning driver runs the main checkout's
- * walker and environment; otherwise it warns, because a run copy builds its own at
- * `setup-worktree.sh` step 6 and a session here is refused by the walker with the same command.
- * Under {@link CheckContext.remoteJob} it warns in every case, because the job's `Bootstrap the
+ * `init --upgrade` writes nothing to them there. Package drift warns. An unbuilt environment fails,
+ * because every headless run starts with the run driver, which runs from this checkout's
+ * environment. Under {@link CheckContext.remoteJob} it warns, because the job's `Bootstrap the
  * checkout` step builds the environment after the preflight and fails the job without it.
  */
 const FLOW_HOST_CHECK: Check = {
@@ -5643,13 +5640,8 @@ const FLOW_HOST_CHECK: Check = {
           `${finding}. A warning rather than a failure under --remote-job because the job builds this environment at its \`Bootstrap the checkout\` step (setup-worktree.sh step 6), which runs after this preflight and fails the job without it`,
         );
       }
-      if (scriptDrivenPlanningEnabled(ctx.config)) {
-        return fail(
-          `${finding}. A failure because execution.scriptDrivenPlanning is true, so script-driven planning runs this checkout's walker and environment and stops without them`,
-        );
-      }
-      return warn(
-        `${finding}. A warning rather than a failure because a run copy builds its own environment at setup-worktree.sh step 6, and a session in this checkout is refused by the walker with this same command`,
+      return fail(
+        `${finding}. A failure because every headless run starts with the run driver, which runs from this checkout's environment, and until it is built a run goes to an engine session instead`,
       );
     }
 
