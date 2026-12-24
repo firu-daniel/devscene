@@ -117,7 +117,7 @@ def _skipped_line(slug: str, cause: str) -> str:
 
 
 def _drive_to_the_end(run: DocsDriveRun) -> None:
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     _assert_ended_well(run)
 
 

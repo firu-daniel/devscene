@@ -6,10 +6,11 @@ planted run, whose commits are real git commits of only the paths `commit-on-bra
 a `main` that holds `docs/setup.md` and `docs/usage.md`, and `docs/INDEX.md` with `index`; and the
 main checkout `main`, carrying `fake_launcher.py`'s launcher, whose one round passes, a push stub
 and the commit wrapper below. The table is the Run gates, docs and statistics rows over the real
-graphs and the real `plugin/`, all read only. The agents are `fake_planning_agent.py`'s: `writer` is
-the `docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer`
-the `docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result`
-the two sessions that read as `undelivered`.
+graphs and the real `plugin/`, all read only; `ledger` plants the entries that table does not own,
+`Do`, `Dc` and `D` among them, resolved. The agents are `fake_planning_agent.py`'s: `writer` is the
+`docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer` the
+`docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result` the
+two sessions that read as `undelivered`.
 - `drive` runs `run_engine` in this process. `drive_killed` runs it as a process of its own, this
   file's `main`, and asserts that it died of `SIGKILL`.
 - The wrapper skips a record that does not exist, refuses a document that is no regular file, and
@@ -161,7 +162,7 @@ ALL_RESOLVED: Final = [
     GATES_RESOLVED,
     DOCS_RESOLVED,
     "[run-drive] phase task_branch_statistics: resolved",
-    "[run-drive] hand-off: next Do",
+    "[run-drive] hand-off: next done",
 ]
 STATISTICS_LINES: Final = [
     GATES_RESOLVED,
@@ -392,9 +393,9 @@ def ledger(*, g: str = "x", dd: str, ds: str, docs: str = "true") -> str:
         f"- [{g}] G.      Run gates passed\n"
         f"- [{dd}] Dd.     Docs phase resolved\n"
         f"- [{ds}] Ds.     Branch statistics resolved\n"
-        "- [ ] Do.     Improvement observations resolved\n"
-        "- [ ] Dc.     Clarification digest resolved\n"
-        "- [ ] D.      Run complete\n"
+        "- [x] Do.     Improvement observations resolved\n"
+        "- [x] Dc.     Clarification digest resolved\n"
+        "- [x] D.      Run complete\n"
     )
 
 

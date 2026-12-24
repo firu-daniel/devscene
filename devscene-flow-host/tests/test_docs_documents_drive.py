@@ -111,7 +111,7 @@ def test_a_new_and_an_updated_document_and_the_index_are_each_committed_once(
         reviewer=[reviews("guide"), reviews("setup")],
         index=True,
     )
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [
         _WRITER,
         _WRITER,
@@ -171,7 +171,7 @@ def test_a_docs_tree_with_no_index_gets_no_index_session(
         writer=[_BOTH, _WRITE_GUIDE, _WRITE_SETUP],
         reviewer=[reviews("guide"), reviews("setup")],
     )
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == _BOTH_SESSIONS
     assert run.calls() == [LIST_CALL, _GUIDE_CALL, _SETUP_CALL, TICK_CALL, STATISTICS_CALL]
     _assert_both_written_once(run)
@@ -190,7 +190,7 @@ def test_a_failed_review_is_revised_and_the_document_committed_with_both_reviews
             reviews("guide", 1),
         ],
     )
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER, _WRITER, _REVIEWER, _STATISTICS]
     assert run.prompts()[3].endswith(f"\nfindings_file: {review_file('guide', 0)}")
     assert run.calls() == [LIST_CALL, _GUIDE_CALL, TICK_CALL, STATISTICS_CALL]
@@ -237,7 +237,7 @@ def test_a_missed_document_joins_the_list_and_is_written_before_the_index(
         reviewer=[reviews("guide", missed=["usage"]), reviews("usage")],
         index=True,
     )
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [
         _WRITER,
         _WRITER,
@@ -287,7 +287,7 @@ def test_a_drive_stopped_between_two_documents_writes_only_the_second(
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER]
     run.clear_stop()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == _BOTH_SESSIONS
     assert run.calls() == [LIST_CALL, _GUIDE_CALL, _SETUP_CALL, TICK_CALL, STATISTICS_CALL]
     _assert_both_written_once(run)
@@ -316,7 +316,7 @@ def test_a_document_written_before_the_stop_is_not_written_again(
     assert run.landed() == [LIST_COMMIT]
     run.clear_stop()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER, _STATISTICS]
     assert run.landed() == [LIST_COMMIT, _SETUP_COMMIT, DD_COMMIT, STATISTICS_COMMIT]
     assert run.committed("docs/setup.md") == _SETUP_TEXT
@@ -355,7 +355,7 @@ def test_a_document_the_reset_took_back_is_written_again_and_committed_once(
     on_disk = (run.worktree / "docs/setup.md").read_text(encoding="utf-8")
     assert on_disk == BASE_DOCUMENTS["docs/setup.md"]
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [
         _WRITER,
         _WRITER,
@@ -390,7 +390,7 @@ def test_a_new_document_the_reset_left_on_disk_is_not_written_again(
     run.clear_stop()
     run.reset_copy()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [_WRITER, _WRITER, _REVIEWER, _STATISTICS]
     assert run.landed() == [LIST_COMMIT, _GUIDE_COMMIT, DD_COMMIT, STATISTICS_COMMIT]
     assert run.committed("docs/guide.md") == _GUIDE_TEXT
@@ -410,7 +410,7 @@ def test_a_commit_that_landed_before_the_drive_was_killed_is_not_repeated(
     run.drive_killed()
     assert run.landed() == [LIST_COMMIT, _GUIDE_COMMIT]
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == _BOTH_SESSIONS
     # The call is made again and finds nothing to commit.
     assert run.calls() == [
@@ -457,7 +457,7 @@ def test_a_list_an_engine_session_began_is_continued_at_its_second_target(
     else:
         run.leave(written)
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [_WRITER, _REVIEWER, _STATISTICS]
     assert run.prompts()[0].startswith(
         "mode: update\nTarget: action: update, doc_slug: setup, output_path: docs/setup.md\n"

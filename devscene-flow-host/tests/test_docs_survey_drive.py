@@ -149,7 +149,7 @@ def test_targets_are_committed_once_then_written_and_the_statistics_run(
     run = DocsDriveRun(
         tmp_path, monkeypatch, writer=[_SURVEYS, *_WRITES], reviewer=_REVIEWS, changed=changed
     )
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["docs-writer", *_DOCUMENT_SESSIONS, "statistics-plan-writer"]
     assert run.calls() == _CALLS
     assert run.subjects() == _SUBJECTS
@@ -202,7 +202,7 @@ def test_nothing_to_document_ticks_dd_with_the_list_and_goes_on_to_the_statistic
     survey_lines: list[str],
 ) -> None:
     run = DocsDriveRun(tmp_path, monkeypatch, writer=surveyed, changed=changed)
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [*sessions, "statistics-plan-writer"]
     assert run.calls() == [LIST_FLIP_CALL, STATISTICS_CALL]
     assert run.subjects() == [STATISTICS_SUBJECT, LIST_SUBJECT, G_SUBJECT, *PLANTED]
@@ -262,7 +262,7 @@ def test_a_failure_is_logged_dd_is_ticked_alone_and_the_statistics_run(
     run = DocsDriveRun(tmp_path, monkeypatch, writer=surveyed)
     if refused:
         run.on_commit("docs-targets", 1, "refuse")
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["docs-writer"] * len(surveyed) + ["statistics-plan-writer"]
     assert run.calls() == [*row_calls, STATISTICS_CALL]
     assert run.subjects() == [STATISTICS_SUBJECT, DD_SUBJECT, G_SUBJECT, *PLANTED]
@@ -294,7 +294,7 @@ def test_a_drive_after_the_list_was_committed_surveys_nothing_again(
     assert run.calls() == [LIST_CALL]
     run.clear_stop()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["docs-writer", *_DOCUMENT_SESSIONS, "statistics-plan-writer"]
     assert run.calls() == _CALLS
     assert run.subjects() == _SUBJECTS
@@ -302,7 +302,7 @@ def test_a_drive_after_the_list_was_committed_surveys_nothing_again(
     assert run.lines == [GATES_RESOLVED, *_DOCUMENT_LINES, *STATISTICS_LINES]
 
     landed = run.commit_id("HEAD")
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.commit_id("HEAD") == landed
     assert run.calls() == _CALLS
     assert run.lines == ALL_RESOLVED
@@ -332,7 +332,7 @@ def test_a_list_left_uncommitted_is_committed_with_no_second_survey(
     if not walk_saved:
         (run.worktree / SURVEY_WALK).unlink()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["docs-writer", *_DOCUMENT_SESSIONS, "statistics-plan-writer"]
     assert run.calls() == _CALLS
     assert run.subjects() == _SUBJECTS
@@ -347,7 +347,7 @@ def test_a_list_lost_before_its_commit_is_surveyed_again_and_committed_once(
     run = _stopped_before_the_commit(tmp_path, monkeypatch, _SURVEYS, *_WRITES)
     (run.worktree / LIST).unlink()
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [
         "docs-writer",
         "docs-writer",
@@ -398,7 +398,7 @@ def test_a_list_that_cannot_be_read_is_left_untouched_and_the_statistics_run(
 ) -> None:
     run = DocsDriveRun(tmp_path, monkeypatch, writer=[_SURVEYS, *_WRITES], reviewer=_REVIEWS)
     run.land({LIST: text}, "plant the list")
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.calls() == [TICK_CALL, STATISTICS_CALL]
     assert run.subjects() == [
@@ -446,7 +446,7 @@ def test_with_docs_off_and_dd_skipped_the_drive_goes_on_to_the_statistics(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = DocsDriveRun(tmp_path, monkeypatch, writer=[_SURVEYS], docs=False, dd="-")
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == ["statistics-plan-writer"]
     assert run.calls() == [STATISTICS_CALL]
     assert run.subjects() == [STATISTICS_SUBJECT, G_SUBJECT, *PLANTED]
@@ -534,7 +534,7 @@ def test_a_phase_found_off_asks_and_its_answer_goes_on_to_the_statistics(
     run = _parked(tmp_path, monkeypatch, by_agent=by_agent)
     _answer(run, on=on, live=by_agent)
     surveyed = run.commit_id("HEAD")
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     _assert_carried_on(run, on=on, before=int(by_agent))
     if on:
         _assert_one_survey_committed(run, surveyed)
@@ -560,7 +560,7 @@ def test_a_drive_killed_once_the_entry_is_skipped_ends_with_no_second_question(
     run.drive_killed()
     assert run.committed(LEDGER) == ledger(dd="-", ds=" ", docs="false")
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.consumed == (1,)
     assert run.questions() == ["question_1.md"]
     assert run.sessions() == ["statistics-plan-writer"]
@@ -581,7 +581,7 @@ def test_a_drive_halted_before_the_answer_is_read_leaves_it_to_the_next(
     assert (run.sessions(), run.calls()) == ([], [])
     run.clear(signal)
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     _assert_carried_on(run, on=on)
 
 

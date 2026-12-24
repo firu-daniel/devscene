@@ -200,7 +200,7 @@ def _finish(
 ) -> None:
     """Drives to the end. `sessions` is every docs session over all drives, and `surveyed` the
     commit of this run's survey, the gates' tick when not given."""
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [*sessions, _STATISTICS]
     assert run.landed() == _COMMITS
     surveyed = run.commit_of(G_SUBJECT) if surveyed is None else surveyed
@@ -235,7 +235,7 @@ def test_a_failure_leaves_the_earlier_sections_as_they_were_and_the_run_goes_on(
     if refused:
         run.on_commit("docs-targets", 1, "refuse")
 
-    assert run.drive() == ("handed_off", "Do")
+    assert run.drive() == ("handed_off", "done")
     assert run.sessions() == [*[_WRITER] * len(answers), _STATISTICS]
     planted = section_list(*_planted(since))
     assert run.committed(LIST) == planted

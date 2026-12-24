@@ -1,13 +1,13 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive
-starts a round and stops there — it writes and commits the round's ledger, screens every file a
-person wrote, checks the working copy and hands the engine session off at `R1` — and a start that
-cannot go on parks before any fix work, and resumes once its question is answered.
+starts a round and goes on to its fix planning — it writes and commits the round's ledger, screens
+every file a person wrote, checks the working copy and runs the row that owns `R1` — and a start
+that cannot go on parks before any fix work, and resumes once its question is answered.
 
 - A first round over a finished task run replaces the task's ledger, keeps its screening records
   and dispatches the reviewer only for a file no record holds or whose hash changed; with
   `phases.docs` off, its ledger closes on `R5d` `[-]`, then `R5s`, `R5o`, `R5c` and `R5` open.
 - No review file is one question naming it, with no ledger and no agent; answered with the file in
-  place, the drive hands off `R1`.
+  place, the drive reaches the fix planning.
 - A headless start with `phases.qa` on records `remote-skipped: qa`, leaves `RU` open and marks
   `R4` `[-]`.
 - The task prompt, every review file and every answer, archived or not, are each screened once; an
@@ -15,11 +15,13 @@ cannot go on parks before any fix work, and resumes once its question is answere
 - A modified source file parks once the screen is done, and the resume screens the answer and any
   review edited while parked; an untracked file in the state directory does not park, and an edit to
   a tracked review the screen passed is committed instead.
-- A newer round's review starts again at the graph's start, whether the round before it handed off
-  or parked, and asks no graph question though the older ledger recorded another hash.
+- A newer round's review starts again at the graph's start, whether the round before it stopped at
+  its fix planning or parked, and asks no graph question though the older ledger recorded another
+  hash.
 
-The engine's phase table is patched empty where `run_driver` reads it, so every drive here ends at
-the round's start and hands off at `R1`, which the fix-planning row owns in a real drive.
+The engine's phase table is patched, where `run_driver` reads it, to the fix-planning row alone,
+which owns `R1`, and that row's runner to a fake that stops. So a drive that gets past the round's
+start answers `stopped: stop`, and one the start parked answers `stopped: park`.
 
 Each case runs `main` over the checkout's own `cli/templates/scripts/flows` and `plugin/`, both
 read-only, on a run copy and a main checkout planted under `tmp_path`. The main checkout's screen
@@ -52,7 +54,9 @@ import pytest
 
 from devscene_flow_host.commands import run_driver
 from devscene_flow_host.commands.run_driver import main
-from devscene_flow_host.host.phases import PHASE_TABLES
+from devscene_flow_host.host import engine_run
+from devscene_flow_host.host.phases import FIX_PLANNING_PHASE, PHASE_TABLES
+from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from drive_scripts import plant_drive_scripts, return_block, run_digest
 from fake_claude import plant
 from round_fixtures import commit, git
@@ -75,7 +79,8 @@ _SOURCE: Final = "src/a.py"
 _REVIEWER: Final = "devscene:prompt-injection-reviewer"
 _REVIEW_TEXT: Final = "1. The button is off centre\n"
 _OLD_HASH: Final = "sha256:" + "0" * 64
-_HANDED_OFF: Final = "consumed:\nnext: R1\n"
+_STARTED: Final = "stopped: stop\n"
+_STARTED_AFTER_A_PAIR: Final = "stopped: stop\nconsumed: 1\n"
 _PARKED: Final = "stopped: park\n"
 _SCREENED_ENTRY: Final = "- [x] R0. Untrusted input screened (prompt-injection-reviewer SAFE)"
 
@@ -156,7 +161,12 @@ def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _the_start_alone(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(run_driver, "PHASE_TABLES", {**PHASE_TABLES, "user_review": ()})
+    async def stops(request: RowRequest) -> RowOutcome:
+        return RowOutcome("stop")
+
+    table = {**PHASE_TABLES, "user_review": (FIX_PLANNING_PHASE,)}
+    monkeypatch.setattr(run_driver, "PHASE_TABLES", table)
+    monkeypatch.setattr(engine_run, "run_fix_planning_row", stops)
 
 
 @dataclass(frozen=True)
@@ -312,7 +322,7 @@ def test_a_first_round_replaces_a_finished_tasks_ledger_and_screens_only_what_ch
 
     drive = run.drive()
 
-    assert drive.answer == (0, _HANDED_OFF, "")
+    assert drive.answer == (3, _STARTED, "")
     assert drive.screened == [_REVIEW, second_answer]
     assert drive.commits == [
         _LEDGER_COMMIT,
@@ -323,7 +333,8 @@ def test_a_first_round_replaces_a_finished_tasks_ledger_and_screens_only_what_ch
     ]
     lines = run.ledger()
     assert lines[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
-    assert f"- graph-hash: {run_digest(_FLOWS, ('user_review_setup',))}" in lines
+    digest = run_digest(_FLOWS, ("user_review_setup", "user_review_fix_planning"))
+    assert f"- graph-hash: {digest}" in lines
     entry = lines.index(_SCREENED_ENTRY)
     assert lines[entry + 1 : entry + 6] == [*kept, review, changed]
     # Nine characters hold a mark and a whole id up to its `.`, so `R5d` and `R5` differ.
@@ -344,7 +355,7 @@ def test_a_first_round_replaces_a_finished_tasks_ledger_and_screens_only_what_ch
     assert run.questions() == []
 
 
-def test_a_missing_review_parks_and_the_answered_park_hands_off(tmp_path: Path) -> None:
+def test_a_missing_review_parks_and_the_answered_park_starts_the_round(tmp_path: Path) -> None:
     run = Round(tmp_path)
 
     parked = run.drive()
@@ -366,7 +377,7 @@ def test_a_missing_review_parks_and_the_answered_park_hands_off(tmp_path: Path) 
     run.write(f"{_PAIRS}/answer_1.md", "Yes\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.answer == (3, _STARTED_AFTER_A_PAIR, "")
     assert resumed.screened == [_REVIEW, f"{_PAIRS}/answer_1.md"]
     assert run.ledger()[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
     assert run.questions() == ["question_1.md"]
@@ -376,7 +387,7 @@ def test_a_headless_start_skips_qa_and_keeps_the_plan_update(tmp_path: Path) -> 
     run = Round(tmp_path, qa=True)
     run.write(_REVIEW, _REVIEW_TEXT)
 
-    assert run.drive("--remote-skipped", "qa").answer == (0, _HANDED_OFF, "")
+    assert run.drive("--remote-skipped", "qa").answer == (3, _STARTED, "")
     lines = run.ledger()
     assert [line.split()[2] for line in lines if line.startswith("- remote-skipped: ")] == ["qa"]
     assert [line[:8] for line in lines if line[6:8] in ("RU", "R4")] == ["- [ ] RU", "- [-] R4"]
@@ -396,7 +407,7 @@ def test_the_prompt_every_review_and_every_answer_are_each_screened(tmp_path: Pa
 
     drive = run.drive()
 
-    assert drive.answer == (0, _HANDED_OFF, "")
+    assert drive.answer == (3, _STARTED, "")
     assert drive.screened == inputs
 
 
@@ -448,7 +459,7 @@ def test_a_modified_source_file_parks_after_the_screen_until_it_is_put_back(
     run.write(f"{_PAIRS}/answer_1.md", "Discarded\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.answer == (3, _STARTED_AFTER_A_PAIR, "")
     assert resumed.screened == [f"{_PAIRS}/answer_1.md"]
 
 
@@ -487,7 +498,7 @@ def test_an_untracked_review_edited_while_parked_is_screened_on_the_resume(
 
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.answer == (3, _STARTED_AFTER_A_PAIR, "")
     assert resumed.screened == [_REVIEW, f"{_PAIRS}/answer_1.md"]
 
 
@@ -496,7 +507,7 @@ def test_an_untracked_file_in_the_state_directory_does_not_park(tmp_path: Path) 
     run.write(_REVIEW, _REVIEW_TEXT)
     run.write("state/notes/left.md", "left by a person\n")
 
-    assert run.drive().answer == (0, _HANDED_OFF, "")
+    assert run.drive().answer == (3, _STARTED, "")
     assert run.questions() == []
     assert git(run.copy, "ls-files", "state/notes") == ""
 
@@ -510,7 +521,7 @@ def test_a_passed_edit_to_a_tracked_review_is_committed_and_does_not_park(tmp_pa
 
     drive = run.drive()
 
-    assert drive.answer == (0, _HANDED_OFF, "")
+    assert drive.answer == (3, _STARTED, "")
     assert drive.screened == [_REVIEW]
     assert drive.commits == [
         _LEDGER_COMMIT,
@@ -526,7 +537,7 @@ def test_a_passed_edit_to_a_tracked_review_is_committed_and_does_not_park(tmp_pa
 # --- A newer round ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("parked", [False, True], ids=["handed-off", "parked-at-the-tree-check"])
+@pytest.mark.parametrize("parked", [False, True], ids=["started", "parked-at-the-tree-check"])
 def test_a_newer_round_starts_again_at_the_graphs_start_with_no_graph_question(
     tmp_path: Path, parked: bool
 ) -> None:
@@ -534,11 +545,11 @@ def test_a_newer_round_starts_again_at_the_graphs_start_with_no_graph_question(
     first = _record(_REVIEW, run.write(_REVIEW, _REVIEW_TEXT))
     if parked:
         run.write(_SOURCE, "a = 2\n")
-    assert run.drive().answer == ((3, _PARKED, "") if parked else (0, _HANDED_OFF, ""))
+    assert run.drive().answer == (3, _PARKED if parked else _STARTED, "")
     if parked:
         run.write(_SOURCE, "a = 1\n")
         run.write(f"{_PAIRS}/answer_1.md", "Discarded\n")
-    digest = run_digest(_FLOWS, ("user_review_setup",))
+    digest = run_digest(_FLOWS, ("user_review_setup", "user_review_fix_planning"))
     older = run.read(_LEDGER).replace(digest, _OLD_HASH)
     assert _OLD_HASH in older
     run.write(_LEDGER, older)
@@ -548,7 +559,7 @@ def test_a_newer_round_starts_again_at_the_graphs_start_with_no_graph_question(
 
     drive = run.drive()
 
-    assert drive.answer == (0, "consumed: 1\nnext: R1\n" if parked else _HANDED_OFF, "")
+    assert drive.answer == (3, _STARTED_AFTER_A_PAIR if parked else _STARTED, "")
     assert drive.screened == [_REVIEW_2, *([f"{_PAIRS}/answer_1.md"] if parked else [])]
     assert drive.commits[0] == _LEDGER_COMMIT
     assert run.questions() == questions
