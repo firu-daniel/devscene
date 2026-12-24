@@ -387,9 +387,10 @@
 # a `task` / `review_item` staged no work file, and `index_sync: failed —
 # <exit>, <last stderr line>` when a re-sync failed. Exits: 0 committed, or a
 # landed exit 1 already re-synced, or a `noop:`; 1 a refusal or a failure; 2
-# the protected branch; 3 `error: nothing to commit`; 4 the branch moved under
-# this wrapper or its ref could not be locked, nothing committed and both
-# ticks restored, safe to retry; 5 `error: --require-work: no work file in the
+# the protected branch; 3 `error: nothing to commit`, then a `pushed: held`
+# line when the push was held, and no `pushed:` line otherwise; 4 the branch
+# moved under this wrapper or its ref could not be locked, nothing committed
+# and both ticks restored, safe to retry; 5 `error: --require-work: no work file in the
 # stage set — <set> was the whole diff`, nothing ticked. Every non-zero outcome
 # prints one `error: <the refusal line without its script prefix>` on stdout,
 # and the plain form's stderr lines are kept. A landed exit 1 — the commit
@@ -400,23 +401,27 @@
 # THE PUSH. `--push` runs `bash <this directory>/push-branch.sh <target>` as a
 # child after exit 0 or exit 3, never after a refusal, so a commit point is
 # one call and a resumed run's earlier unpushed commit still reaches the
-# remote; its output goes to stderr. `pushed:` is one of five values, read
-# from push-branch.sh's EVERY FAILURE PATH IS NON-FATAL (exit 0) lines, in
-# this precedence: `failed` when the child exits non-zero or prints a line
-# carrying `refusing to push` for any cause but the next, ending `— nothing to
-# push`, `push failed for <branch>: …` or `… attempts (see output above)`;
+# remote; its output goes to stderr. `--hold-workflows`, taken by every form
+# that takes `--push` and a usage error without it, is passed on as that
+# script's first argument, so commits to send that change a workflow file are
+# held rather than refused and recorded. An agent's commit step never passes
+# it. `pushed:` is one of six values, read from push-branch.sh's EVERY FAILURE
+# PATH IS NON-FATAL (exit 0) and hold lines, in this precedence: `failed` when
+# the child exits non-zero or prints a line carrying `refusing to push` for any
+# cause but the next, ending `— nothing to push`, `push failed for <branch>: …` or `… attempts (see output above)`;
 # `refused` when it prints `refusing to push: ` with a reason naming `commits
 # to send` — the credential and workflow send-set refusals, the only ones that
-# write a push-refusal record; `gone` on `no longer has`; else `yes`. Without
-# `--push`, `no`.
+# write a push-refusal record; `held` on `holding the push: `, nothing sent and
+# nothing recorded; `gone` on `no longer has`; else `yes`. Without `--push`,
+# `no`.
 #
 # Usage: commit-on-branch.sh [--repo <repo-dir>] <path>... -- <subject> [<body-line>...]
 #        bash <main checkout>/<scripts_dir>/commit-on-branch.sh --repo <run copy> <path>... -- <subject>
-#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--flip <id>] [--require-work] [--push]
-#        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
-#        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--flip <id>] [--push]
-#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--extra <file>] [--flip <id>] [--push]
-#        commit-on-branch.sh --repo <root> --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]
+#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--flip <id>] [--require-work] [--push [--hold-workflows]]
+#        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push [--hold-workflows]]
+#        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--flip <id>] [--push [--hold-workflows]]
+#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--extra <file>] [--flip <id>] [--push [--hold-workflows]]
+#        commit-on-branch.sh --repo <root> --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push [--hold-workflows]]
 #   --repo <repo-dir>  the main checkout, a run copy (a clone), or a linked
 #                      worktree made by hand, to operate in (default: $PWD)
 #   <path>...          explicit paths to commit (before `--`); missing paths warn+skip
@@ -612,8 +617,8 @@ fail() {
   exit "$code"
 }
 FE_USAGE="  usage: commit-on-branch.sh [--repo <dir>] <path>... -- <subject> [<body-line>...]
-         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <path>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
-         commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]"
+         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <path>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push [--hold-workflows]]
+         commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push [--hold-workflows]]"
 fe_usage() {
   fail 1 "commit-on-branch.sh: $1" "$FE_USAGE"
 }
@@ -626,7 +631,7 @@ saw_sep=0
 fe_seen=" "
 opt_unit="" opt_artifact="" opt_plan="" opt_id="" opt_findings="" opt_extra=""
 opt_prefix="" opt_round="" opt_iteration="" opt_entry="" opt_push=0
-opt_flip="" opt_require_work=0
+opt_flip="" opt_require_work=0 opt_hold_workflows=0
 opt_paths=()
 
 while [ "$#" -gt 0 ]; do
@@ -643,6 +648,13 @@ while [ "$#" -gt 0 ]; do
       case "$fe_seen" in *" --push "*) fe_usage "--push is given twice" ;; esac
       fe_seen="$fe_seen--push "
       opt_push=1
+      shift
+      ;;
+    --hold-workflows)
+      fe=1
+      case "$fe_seen" in *" --hold-workflows "*) fe_usage "--hold-workflows is given twice" ;; esac
+      fe_seen="$fe_seen--hold-workflows "
+      opt_hold_workflows=1
       shift
       ;;
     --require-work)
@@ -699,13 +711,13 @@ if [ "$fe" -eq 1 ]; then
     *) fe_usage "a front-end flag needs --unit or --artifact" ;;
   esac
   case "$opt_unit" in
-    task) fe_takes=" --unit --plan --id --findings --flip --require-work --push " ;;
-    review_item) fe_takes=" --unit --plan --id --findings --prefix --flip --require-work --push " ;;
-    review_plan_file) fe_takes=" --unit --plan --extra --flip --push " ;;
-    ui_test_pass) fe_takes=" --unit --plan --id --extra --flip --push " ;;
+    task) fe_takes=" --unit --plan --id --findings --flip --require-work --push --hold-workflows " ;;
+    review_item) fe_takes=" --unit --plan --id --findings --prefix --flip --require-work --push --hold-workflows " ;;
+    review_plan_file) fe_takes=" --unit --plan --extra --flip --push --hold-workflows " ;;
+    ui_test_pass) fe_takes=" --unit --plan --id --extra --flip --push --hold-workflows " ;;
     '')
       [ -n "$opt_artifact" ] || fe_usage "--artifact needs a kind"
-      fe_takes=" --artifact --round --iteration --entry --push "
+      fe_takes=" --artifact --round --iteration --entry --push --hold-workflows "
       case "$opt_artifact" in
         rescreened-input | end-of-run-fixes | docs-document | docs-catalog-document | docs-targets) fe_takes="$fe_takes--path " ;;
       esac
@@ -739,6 +751,9 @@ if [ "$fe" -eq 1 ]; then
       esac
       ;;
   esac
+  if [ "$opt_hold_workflows" -eq 1 ] && [ "$opt_push" -eq 0 ]; then
+    fe_usage "--hold-workflows needs --push"
+  fi
   case "$fe_seen" in
     *" --prefix "*)
       case "$opt_prefix" in
@@ -1216,10 +1231,12 @@ fi
 
 # THE PUSH (header). fe_push sets `pushed`.
 fe_push() {
-  local out rc=0 l failed=no refused=no gone=no
+  local out rc=0 l failed=no refused=no held=no gone=no
+  local push_args=("$top")
   pushed=no
   [ "$opt_push" -eq 1 ] || return 0
-  out="$(bash "$script_dir/push-branch.sh" "$top" 2>&1)" || rc=$?
+  [ "$opt_hold_workflows" -eq 0 ] || push_args=(--hold-workflows "$top")
+  out="$(bash "$script_dir/push-branch.sh" "${push_args[@]}" 2>&1)" || rc=$?
   [ -z "$out" ] || printf '%s\n' "$out" >&2
   [ "$rc" -eq 0 ] || failed=yes
   while IFS= read -r l; do
@@ -1231,6 +1248,9 @@ fe_push() {
         | 'push-branch.sh: push failed for '*': '* | 'push-branch.sh: push failed for '*' attempts (see output above)')
         failed=yes
         ;;
+      'push-branch.sh: holding the push: '*)
+        held=yes
+        ;;
       'push-branch.sh: '*' no longer has '*)
         gone=yes
         ;;
@@ -1240,6 +1260,8 @@ fe_push() {
     pushed=failed
   elif [ "$refused" = yes ]; then
     pushed=refused
+  elif [ "$held" = yes ]; then
+    pushed=held
   elif [ "$gone" = yes ]; then
     pushed=gone
   else
@@ -1247,12 +1269,14 @@ fe_push() {
   fi
 }
 # fe_nothing_exit — the front end's exit 3: one `error:` line, then the push,
-# so a resumed run's earlier unpushed commit still reaches the remote.
+# so a resumed run's earlier unpushed commit still reaches the remote; a held
+# push adds its `pushed: held` line (THE RETURN, header).
 fe_nothing_exit() {
   tick_backup=""
   ledger_backup=""
   echo "error: nothing to commit"
   fe_push
+  [ "$pushed" != held ] || echo "pushed: held"
   exit 3
 }
 # fe_return <new_commit> — THE RETURN (header).
