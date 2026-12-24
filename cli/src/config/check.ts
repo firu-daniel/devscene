@@ -182,7 +182,7 @@ const REMOVED_SETTINGS: readonly RemovedSetting[] = [
   {
     path: 'execution.scriptDrivenPlanning',
     message:
-      'this setting was removed: every headless run takes the run driver, so its value changes nothing and the key can be deleted',
+      'this setting was removed: the run watcher this CLI ships takes the run driver for every headless run, whatever the value. Run `npx devscene init --upgrade` first, because an older watcher still reads the key; after that the key can be deleted',
   },
 ];
 

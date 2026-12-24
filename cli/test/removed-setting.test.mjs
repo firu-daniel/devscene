@@ -2,8 +2,8 @@
  * A configuration that still holds `execution.scriptDrivenPlanning`, against the compiled CLI.
  *
  * **The rule this suite enforces: a leftover removed setting, whatever its value, stops no command and
- * is reported as removed and deletable; every other unknown key stays an error; and `init` never
- * writes the setting.**
+ * is reported as removed, and deletable once `init --upgrade` has run; every other unknown key stays
+ * an error; and `init` never writes the setting.**
  *
  * Not covered here: what `config set` does when asked to write the setting itself.
  */
@@ -22,8 +22,8 @@ const CLAUDE_HOME_VARIABLE = 'CLAUDE_CONFIG_DIR';
 const KEY = 'scriptDrivenPlanning';
 const PATH = `execution.${KEY}`;
 
-/** The two things the report must say of the key, on the one line that names it. */
-const REPORTED = /execution\.scriptDrivenPlanning: .*was removed.*can be deleted/;
+/** What the report must say of the key, on the one line that names it: removed, upgrade first, then delete. */
+const REPORTED = /execution\.scriptDrivenPlanning: .*was removed.*init --upgrade.*can be deleted/;
 
 const LEFTOVER_VALUES = [true, false, 'yes', 1, null, {}];
 

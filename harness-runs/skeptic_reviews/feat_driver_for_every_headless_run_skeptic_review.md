@@ -20,7 +20,7 @@ What was checked and held, by reading; no suite was run:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Tell the adopter to upgrade the scripts before deleting the removed setting _(layer: cli, general)_
+1. [x] **Finding 1** — Tell the adopter to upgrade the scripts before deleting the removed setting _(layer: cli, general)_
 
 ---
 
