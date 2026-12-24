@@ -201,9 +201,12 @@
 #     the ledger on a fresh drive (a docs run has none) and parks or pauses
 #     itself; then, on its hand-off to a ledger entry, the engine session. A
 #     docs run's driver writes and commits every checklist entry, the `INDEX`
-#     included, runs the end-of-run checks and hands off only at `done`, so no
-#     engine session follows it; it answers `stopped: unfinished` when it leaves
-#     an entry open. The task engine's session takes
+#     included, then takes its closing steps — it writes and commits its section
+#     of the run summary and runs the end-of-run checks — and hands off only at
+#     `done`, so no engine session follows it; it answers `stopped: unfinished`
+#     when it leaves an entry open. The checklist cannot show that the closing
+#     steps are owed, so any other clean stop but a park over a finished one is
+#     `paused` / `unfinished`. The task engine's session takes
 #     the fresh-launch prompt. A round's keeps the pause clause and adds the
 #     literal `THE RUN DRIVER STARTED THIS ROUND`, on which
 #     plugin/commands/branch-start-user-review-fix-autonomous.md goes straight
@@ -265,7 +268,8 @@
 #     <root>/instructions/prompt_injection_screen.md and
 #     <root>/instructions/docs_orchestration_instructions_autonomous.md, which
 #     the driver cuts its prompts from, and is then ready at
-#     every launch and resume too. A `task` run needs
+#     every launch and resume too: over a finished checklist the driver runs the
+#     closing steps still owed. A `task` run needs
 #     <root>/.claude-plugin/plugin.json,
 #     <root>/instructions/task_plan_writing_instructions_core.md and
 #     <root>/instructions/plan_orchestration_instructions_core.md,
@@ -2081,7 +2085,8 @@ job_report() {
 #                       flow-progress ledger, with engine and round matching;
 #                       docs: the checklist), a docs run's driver answered
 #                       `stopped: unfinished`, or a driver stopped with the
-#                       end-of-run checks owed, written by classify_run_exit in
+#                       end-of-run checks, or a docs run's closing steps, owed,
+#                       written by classify_run_exit in
 #                       both modes. In job mode it never replaces a pending
 #                       `user`, `usage` or `budget` pause; see JOB MODE. Locally
 #                       it waits for /devscene:branch-resume,
@@ -4169,8 +4174,9 @@ driver_index_line() {
 # under the argv contract in the header, map its status and stdout lines, and
 # on a hand-off to a ledger entry, run the engine session. The driver writes
 # its own ledger (none for a docs run, whose checklist entries it writes and
-# ticks instead, the `INDEX` included, before it runs the end-of-run checks),
-# park and pause, so nothing is checked before it runs. Called inside spawn_engine's launch subshell (its
+# ticks instead, the `INDEX` included, before its closing steps: its section of
+# the run summary and the end-of-run checks), park and pause, so nothing is
+# checked before it runs. Called inside spawn_engine's launch subshell (its
 # locals by dynamic scope, its cwd the worktree); returns the rc
 # classify_run_exit is handed. The driver's 3 is 0, so the park, pause or
 # ledger it wrote is read from disk as after an engine session; any other
@@ -4195,7 +4201,9 @@ driver_index_line() {
 # `unreadable` when that line names none. classify_run_exit's job-mode pause arm
 # records `budget` as reason `deadline`, and its zero-exit arm reads any kind
 # but `park` over a finished ledger as end-of-run checks still owed when one is
-# configured, for all three engines. A docs run's `unfinished` is an unfinished
+# configured, for `task` and `user_review`, and as closing steps still owed for
+# `docs`, whatever is configured, since the checklist cannot show that they are
+# owed. A docs run's `unfinished` is an unfinished
 # run whatever its checklist reads, with or without a check configured, since
 # the tick may be in no commit; a run an engine session finished owes none.
 planning_driver_run() {
@@ -4646,18 +4654,21 @@ record_run_analytics() {
 # answers `finished`; `unfinished` makes it a `paused` record with pause_reason
 # `unfinished` (in job mode a pending `user`, `usage` or `budget` pause is kept
 # instead).
-# A `finished` ledger of any engine is `unfinished` too when the run driver
-# stopped on any kind but `park` (PLANNING_DRIVER_STOP_KIND) and the MAIN
-# checkout configures an end-of-run check: the driver runs the checks after the
-# ledger's last entry, so the ledger cannot say they are still owed. The
-# finished ledger of a run an engine session finished stands and owes none: no
-# driver stop is recorded for it.
-# A `docs` run after the driver's `stopped: unfinished` is `unfinished` over a
-# finished checklist too, with or without a check configured: the driver ticks a
-# box before its commit, so the tick may be in no commit, and only a next launch
-# opens that box again. Over an open or a finished checklist the record is the
-# same; only the log line and the local notification differ, naming the driver,
-# since no session ran, and the run log, which holds the cause.
+# A `finished` ledger of `task` or `user_review` is `unfinished` too when the
+# run driver stopped on any kind but `park` (PLANNING_DRIVER_STOP_KIND) and the
+# MAIN checkout configures an end-of-run check: the driver runs the checks after
+# the ledger's last entry, so the ledger cannot say they are still owed. A
+# `docs` run's finished checklist is `unfinished` after any such stop, with or
+# without a check configured: its closing steps, its section of the run summary
+# and the end-of-run checks, come after the last box, so the checklist cannot
+# show that they are owed. The finished ledger of a run an engine session
+# finished stands and owes none: no driver stop is recorded for it.
+# After the driver's `stopped: unfinished` that record has another cause, and
+# its own text: the driver ticks a box before its commit, so the tick may be in
+# no commit, and only a next launch opens that box again. Over an open or a
+# finished checklist the record is the same; only the log line and the local
+# notification differ, naming the driver, since no session ran, and the run log,
+# which holds the cause.
 # An absent or unreadable ledger is `unfinished` too when the session was not a
 # first launch: after a resume (`resume_kind` `answer` or `pause`), a stall
 # restart (`stall_restarts` > 0) or an earlier park (an archived question). A
@@ -4883,6 +4894,10 @@ classify_run_exit() {
         if [ "$ledger_engine" = "docs" ] && [ "$PLANNING_DRIVER_STOP_KIND" = "unfinished" ]; then
           ledger_state=unfinished
           driver_tick_unproven=1
+        elif [ "$ledger_engine" = "docs" ]; then
+          # Matched by /devscene:branch-status: a rename is an edit to both.
+          ledger_state=unfinished
+          ledger_detail="the run's closing steps are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
         elif hr_end_of_run_checks_configured "$MAIN_REPO"; then
           ledger_state=unfinished
           ledger_detail="the end-of-run checks are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"

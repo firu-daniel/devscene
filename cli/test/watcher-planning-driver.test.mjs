@@ -43,9 +43,9 @@
  * `next: done` ends the launch and any other `next:` line is a failed drive that archives nothing;
  * with the key or `phases.docs` off, or a plugin file the driver reads missing, it is one engine session with today's prompt, byte for byte; and its zero exit is
  * `paused` / `unfinished` while its checklist has an open entry, and over a finished one when the driver
- * answered `stopped: unfinished`, with or without an end-of-run check configured, or stopped on any
- * other kind but a park with a check configured; any other finished checklist is `completed`, one an
- * engine session finished included, whatever check is configured; and
+ * stopped on any kind but a park, with or without an end-of-run check configured, naming the closing
+ * steps still owed unless it answered `stopped: unfinished`; any other finished checklist is
+ * `completed`, one an engine session finished included, whatever check is configured; and
  * a driver that answered `stopped: unfinished` launches no
  * session, its log line — and, locally, its one `paused` notification — naming the driver and the run
  * log, a job relaunching it under the bounded auto-resume, and a resume calling the driver first.**
@@ -2055,24 +2055,63 @@ async function finishedChecklistPass(t, options, driver) {
 }
 
 const CHECKS_OWED = 'the end-of-run checks are still owed';
+const CLOSING_STEPS_OWED = "the run's closing steps are still owed";
+
+/** One pass over a finished checklist whose driver stopped on `kind` before its closing steps. */
+async function assertClosingStepsOwed(t, options, kind) {
+  const f = await finishedChecklistPass(t, options, { status: 3, stdout: `stopped: ${kind}` });
+  if (f === null) return null;
+  const owed = `${CLOSING_STEPS_OWED}: the run driver answered 'stopped: ${kind}'`;
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+  assert.equal(watcherLines(f, `run '${BRANCH}' paused (unfinished) — `).length, 1, show(f));
+  assert.ok(watcherLines(f, `run '${BRANCH}' paused (unfinished) — `)[0].includes(owed), show(f));
+  assert.equal(f.watcherLog().includes(CHECKS_OWED), false, show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(paused[0].detail.includes(owed), paused[0].detail);
+  return f;
+}
 
 for (const kind of ['stop', 'kill-switch']) {
-  test(`a finished docs checklist with a check configured, its driver stopped: ${kind}: paused / unfinished, never completed`, async (t) => {
-    const f = await finishedChecklistPass(t, { endOfRunChecks: ONE_CHECK }, { status: 3, stdout: `stopped: ${kind}` });
-    if (f === null) return;
-    assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
-    assert.equal(f.record().status, 'paused', show(f));
-    assert.equal(f.record().pause_reason, 'unfinished', show(f));
-    assert.deepEqual(completedNotices(f), [], show(f));
-    assert.ok(f.watcherLog().includes(`${CHECKS_OWED}: the run driver answered 'stopped: ${kind}'`), show(f));
+  test(`a finished docs checklist with a check configured, its driver stopped: ${kind}: paused / unfinished on its closing steps, never completed`, async (t) => {
+    await assertClosingStepsOwed(t, { endOfRunChecks: ONE_CHECK }, kind);
   });
 }
 
-test('a finished docs checklist with no check configured, its driver stopped: stop: completed from the checklist', async (t) => {
-  const f = await finishedChecklistPass(t, {}, { status: 3, stdout: 'stopped: stop' });
+test('a finished docs checklist with no check configured, its driver stopped: stop: paused / unfinished on its closing steps, and its resume calls the driver again and completes', async (t) => {
+  const f = await assertClosingStepsOwed(t, {}, 'stop');
   if (f === null) return;
-  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  await f.setDriver(DOCS_HANDOFF);
+  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv'], show(f));
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a finished docs checklist with no check configured, its driver stopped: kill-switch: paused / unfinished on its closing steps, never completed', async (t) => {
+  await assertClosingStepsOwed(t, {}, 'kill-switch');
+});
+
+test('a docs job whose driver stops: stop over a finished checklist with no check configured: the bounded relaunch calls the driver again, then the job stops paused / unfinished', async (t) => {
+  const f = await jobPilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: stop', files: { [CHECKLIST]: DOCS_CHECKLIST_DONE } });
+  const result = await f.job({ REMOTE_AUTO_RESUME_MAX: '1' });
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: paused stop', detail);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv'], detail);
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], detail);
+  assert.equal(watcherLines(f, `job: auto-resume 1/1 of '${BRANCH}' after an unfinished session`).length, 1, detail);
+  assert.equal(watcherLines(f, `${CLOSING_STEPS_OWED}: the run driver answered 'stopped: stop'`).length, 2, detail);
+  assert.equal(remoteStatus(f).status, 'paused', detail);
+  assert.equal(remoteStatus(f).pause_reason, 'unfinished', detail);
 });
 
 const DOCS_TICK_UNPROVEN =
@@ -2098,6 +2137,7 @@ for (const [name, options] of [
     );
     for (const text of [f.watcherLog(), paused[0].detail]) {
       assert.equal(text.includes(CHECKS_OWED), false, text);
+      assert.equal(text.includes(CLOSING_STEPS_OWED), false, text);
       assert.equal(text.includes('left an entry open'), false, text);
       assert.doesNotMatch(text, SESSION_ENDED);
     }
