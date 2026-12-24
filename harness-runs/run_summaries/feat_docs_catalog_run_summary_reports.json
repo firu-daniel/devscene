@@ -7,6 +7,14 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` says this package reaches the run summary only by running `run-summary.sh` with `write <branch>` for a task run or `write-round <branch>` for a user-review round; the branch adds `write-docs <branch>` (`WRITE_DOCS_VERB`) for a docs catalog run. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit that adds the third verb.",
+        "stale-rule: `.claude/context/devscene-run-report.md` → `## The internal layers`, `## Rendering and the summary file`, `## Errors and output` and `## What accompanies a new unit here` list only the task run's and a round's sections, the templates `task_run.md` and `review_round.md`, and the verbs `write`, `write-round` and `put-back`; the branch adds the section `## Docs catalog run`, its renderer, the template `docs_catalog.md` and the verb `write-docs` with its own exit `2` causes. Follow-up: a supervised `/devscene:analyze devscene-run-report` or a hand edit that restates those lists.",
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule` says the autonomous docs flow commits through the wrapper's subject form `<path>... -- <subject>`; the branch has that flow commit its run summary section with `--artifact run-summary --push`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit that limits the rule to the flow's document commits."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/devscene-run-report.md: its `## The internal layers`, `## Rendering and the summary file`, `## Errors and output` and `## What accompanies a new unit here` list only the task run's and a round's sections, the templates `task_run.md` and `review_round.md`, and the verbs `write`, `write-round` and `put-back`. The restatement adds the docs catalog run's section `## Docs catalog run`, its template `docs_catalog.md`, its readers and renderer, and the verb `write-docs`, which exits 2 while a checklist entry is open or `phases.docs` is off. Follow-up: a supervised `/devscene:analyze devscene-run-report` or a hand edit.",
