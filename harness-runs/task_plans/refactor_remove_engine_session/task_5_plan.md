@@ -23,12 +23,15 @@
   ```
   (written by the run driver of a headless run, read at this write; `none` for a flow started from a terminal)
   ```
-- [ ] Ledger §1.4, §1.5 and §2.3: a fork that creates or re-seeds a ledger writes `remote-skipped: none`, reads no launch prompt, and seeds `[-]` from the `phases.*` flags alone. Delete the paragraph **A round the run driver started**, the two exceptions that point at it, and the pause note's launch-prompt sentence.
+- [ ] Ledger §1.4, §1.5 and §2.3: a fork that creates or re-seeds a ledger writes `remote-skipped: none`, reads no launch prompt, and seeds `[-]` from the `phases.*` flags alone. Delete the paragraph **A round the run driver started**, the two exceptions that point at it, and the pause note's launch-prompt sentence. Two more places in the module go with them:
+  - §1.6, the `refused` value: the push guard refused the commits to send, and it needs no action. Drop that its record fails the run through the watcher.
+  - §2.0: keep the two pauses a terminal session can meet, an operator's `<state_dir>/PAUSE` (§2.2) and the run's own pause on a sustained API overload (§2.5). Drop the usage limit, which the watcher places only on runs it launched, the remote job's time budget, and "in a remote job too". Make the heading's counts agree; nothing cites that heading. In §2.1's table, `PAUSE` is written by the operator.
 - [ ] `plugin/commands/README.txt`: the watcher launches no command, so `/devscene:read-mention` is the one a script runs rather than a person.
 
 **Verification:**
 
 - `git grep -nE '[Hh]eadless / watcher|launch prompt|headless-run clause|THE RUN DRIVER STARTED|Two entry points' -- plugin/commands plugin/instructions/autonomous_pause_and_ledger.md` has no hits.
 - `git grep -n 'park-and-yield clarification reroute' -- plugin/commands` has no hits.
+- `git grep -nE 'remote job|through the watcher|stall-watchdog|usage limit' -- plugin/instructions/autonomous_pause_and_ledger.md` has no hits.
 - Walk three branches through the changed text and find the next step each time: a new branch; a task branch whose ledger the driver closed up to `G`; a round whose ledger has `R0` to `R3` and `RU` resolved and `RG` open. Report the step each one reaches.
 - `test_ledger_creation.py` of the flow host holds its templates equal to the §1.3 blocks, so it fails from this commit until Task 10 makes the same edit.
