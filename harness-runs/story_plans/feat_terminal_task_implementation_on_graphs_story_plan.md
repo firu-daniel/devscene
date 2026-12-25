@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_implement
 9. [x] **Task 9** — Hold a typed implementation equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Prove interruptions, stops and changes of route _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Prove the user's changes survive the implementation _(layer: devscene-flow-host)_ _(points: 20)_
-12. [ ] **Task 12** — Document the typed implementation in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+12. [x] **Task 12** — Document the typed implementation in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Bring the shipped script texts in line _(layer: cli)_ _(points: 8)_
 14. [ ] **Task 14** — Cut the command and the session's part to what the session does _(layer: plugin)_ _(points: 15)_
 15. [ ] **Task 15** — Start the orchestration instructions at the reviews _(layer: plugin)_ _(points: 15)_
