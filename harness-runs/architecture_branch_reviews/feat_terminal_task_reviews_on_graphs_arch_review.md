@@ -7,7 +7,7 @@ Branch `feat_terminal_task_reviews_on_graphs`, reviewed 2026-12-25 against `orig
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Give the blocker routes of Phases B and C2 their own bullets again _(layer: plugin)_
-2. [ ] **Finding 2** — Keep the review-node sets and the meta-review folder in one module _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Keep the review-node sets and the meta-review folder in one module _(layer: devscene-flow-host)_
 
 ## Should Fix
 

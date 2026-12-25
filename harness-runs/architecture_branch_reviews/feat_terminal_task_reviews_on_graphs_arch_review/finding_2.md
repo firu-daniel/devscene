@@ -28,3 +28,7 @@ This is a Should Fix: the copies agree today, so nothing fails yet.
 - [ ] In `devscene-flow-host/README.md` → `## The layers`, add `GENERATOR_NODES`, `REVIEW_COMMITS` and `meta_folder` to the names listed for `host/entry_loop.py`.
 
 No behaviour changes, so no new test is needed.
+
+**Deviations from plan:**
+
+- **Assumption:** `docs/flow-graph-walker.md` → *"An answered escalation of the review reaches the reviewer."* cites `host/loop_exits.py` → `GENERATOR_NODES`. It is left as it is, because the file is outside this layer's path. The name still occurs in `loop_exits.py`, which now imports it from `host/entry_loop.py`, so the citation still leads to it. Reversible: a one-path edit in the `general` layer.

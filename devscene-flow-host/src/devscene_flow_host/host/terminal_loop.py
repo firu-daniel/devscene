@@ -68,20 +68,17 @@ from graphscene import Call, Completed, Dispatch, Failed, FunctionHost, NodeResu
 from devscene_flow_host.host.call_failures import function_origin
 from devscene_flow_host.host.claude_executor import AgentPromptBuilder, SessionUsage, UsageSink
 from devscene_flow_host.host.entry_loop import (
-    ANSWER_NODE,
     COMMIT_ENTRY,
-    COMMIT_QUESTIONS,
-    COMMIT_REVIEW,
-    GENERATE_NODE,
-    META_NODE,
+    GENERATOR_NODES,
     NO_WORK_OUTCOME,
     PICK_ENTRY,
-    REVISE_NODE,
+    REVIEW_COMMITS,
     EntryLoopFunctions,
     LoopRow,
     ReviewGenerator,
     UnitNotes,
     loop_path,
+    meta_folder,
     open_unit,
     review_findings_dir,
     unit_label,
@@ -131,8 +128,6 @@ _CLAUSES_KEY: Final = "clauses"
 _REVIEW_KEY: Final = "review"
 _MEMORY_KEY: Final = "memory"
 _ANSWERS_KEY: Final = "answers"
-_REVIEW_NODES: Final = frozenset({GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE})
-_REVIEW_COMMITS: Final = frozenset({COMMIT_REVIEW, COMMIT_QUESTIONS})
 
 
 class TerminalLoop:
@@ -209,7 +204,7 @@ class TerminalLoop:
             refusal, kept = _put_back(
                 files,
                 files.unit,
-                but=_meta_folder(generator, self._state_dir, self._branch),
+                but=meta_folder(generator, state_dir=self._state_dir, branch=self._branch),
                 repo_root=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
@@ -249,7 +244,7 @@ class TerminalLoop:
 
     def _unit_at(self, node: str) -> str:
         generator = self._row.generator
-        if generator is not None and node in _REVIEW_NODES:
+        if generator is not None and node in GENERATOR_NODES:
             return generator.label
         entry = open_unit(
             self._row, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
@@ -414,7 +409,7 @@ class GuardedLoopFunctions:
         if isinstance(result, Completed):
             if call.function == COMMIT_ENTRY:
                 self._redoes = result.outcome == NO_WORK_OUTCOME
-            if (call.function == COMMIT_ENTRY or call.function in _REVIEW_COMMITS) and (
+            if (call.function == COMMIT_ENTRY or call.function in REVIEW_COMMITS) and (
                 result.outcome in (COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME)
             ):
                 self._files.closed()
@@ -425,7 +420,7 @@ class GuardedLoopFunctions:
             return self._before_pick()
         if function == COMMIT_ENTRY:
             return self._before_commit()
-        if function in _REVIEW_COMMITS:
+        if function in REVIEW_COMMITS:
             return self._before_review_commit(function)
         return None
 
@@ -469,7 +464,7 @@ class GuardedLoopFunctions:
         if generator is None:
             raise ValueError(f"{function} on a row without a review generator")
         within = [self._index, review_findings_dir(self._index)]
-        meta = _meta_folder(generator, self._state_dir, self._branch)
+        meta = meta_folder(generator, state_dir=self._state_dir, branch=self._branch)
         if meta is not None:
             within.append(meta)
         shared = files.for_commit(self._index, within).shared
@@ -508,12 +503,6 @@ def _put_back(
         line = PUT_BACK_LINE.format(unit=unit, paths=_listed(runs))
         narrate(line + ("" if folder is None else COPIES_CLAUSE.format(folder=folder)))
     return None, kept
-
-
-def _meta_folder(generator: ReviewGenerator, state_dir: str, branch: str) -> str | None:
-    if generator.meta is None:
-        return None
-    return loop_path(generator.meta.folder, state_dir=state_dir, branch=branch)
 
 
 def _unchecked(error: Exception, clean: Callable[[str], str]) -> str:

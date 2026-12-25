@@ -86,12 +86,11 @@ from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     COMMIT_REVIEW,
     GENERATE_NODE,
+    GENERATOR_NODES,
     LIMIT_NODE,
-    META_NODE,
     PICK_NODE,
     REVIEW_ASK_BINDING,
     REVIEW_NODE,
-    REVISE_NODE,
     LoopRow,
     ReviewGenerator,
     loop_path,
@@ -193,7 +192,6 @@ LOOP_REVIEW_QUESTIONS_NOT_CAPTURED: Final = (
     "The reviewer `{agent}` returned questions, but they were not captured in this session.\n"
 )
 ESCALATE_BINDING: Final = "<escalate>"
-GENERATOR_NODES: Final = (GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE)
 REVIEW_LIMIT_NODES: Final = (LIMIT_NODE, REVIEW_NODE)
 LOOP_PAUSE_EVIDENCE: Final = "before {nodes}"
 LOOP_BUDGET_EVIDENCE: Final = "before {nodes}: {detail}"

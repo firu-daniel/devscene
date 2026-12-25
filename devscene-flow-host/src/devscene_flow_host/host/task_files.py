@@ -82,13 +82,9 @@ from urllib.parse import quote
 from graphscene import Walker
 
 from devscene_flow_host.host.entry_loop import (
-    ANSWER_NODE,
-    COMMIT_QUESTIONS,
-    COMMIT_REVIEW,
-    GENERATE_NODE,
-    META_NODE,
+    GENERATOR_NODES,
     PICK_NODE,
-    REVISE_NODE,
+    REVIEW_COMMITS,
     LoopRow,
     first_open_unit,
     loop_path,
@@ -122,9 +118,7 @@ _LEAVE_OUT_SUFFIX: Final = ".leave-out"
 _VERSION: Final = 2
 _VERSION_KEY: Final = "version"
 # The two commit nodes carry their function's name.
-_OPEN_REVIEW_NODES: Final = frozenset(
-    {GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE, COMMIT_REVIEW, COMMIT_QUESTIONS}
-)
+_OPEN_REVIEW_NODES: Final = GENERATOR_NODES | REVIEW_COMMITS
 _OPEN_ENTRY_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
 
 _Owner: TypeAlias = Literal["user", "run", "shared", "asked"]
