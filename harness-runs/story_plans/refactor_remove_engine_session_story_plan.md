@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_remove_engine_sessi
 12. [x] **Task 12** — Correct the flow host suites' names and docstrings _(layer: devscene-flow-host)_ _(points: 15)_
 13. [x] **Task 13** — Correct the run report's comments _(layer: devscene-run-report)_ _(points: 5)_
 14. [x] **Task 14** — Describe a headless run without an engine session in the operating documents _(layer: general)_ _(points: 20)_
-15. [ ] **Task 15** — Record the decision, and correct the architecture, authoring and verification documents _(layer: general)_ _(points: 20)_
+15. [x] **Task 15** — Record the decision, and correct the architecture, authoring and verification documents _(layer: general)_ _(points: 20)_
 
 ## Scope register
 

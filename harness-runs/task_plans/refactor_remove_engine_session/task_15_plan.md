@@ -26,6 +26,12 @@
 - [ ] `scripts/check-command-spelling.sh`: drop every exemption of `cli/templates/scripts/autonomous-watcher.sh` and of `docs/watcher.md`'s table, whose lines are gone. Keep those of `scripts/autonomous-watcher.sh`, which the re-render after the merge drops together with their lines, and say so in the comment above them.
 - [ ] `docs/development.md` §5, gate 6d: the same change to its list of carve-outs. §6's measurement record keeps its text.
 
+**Deviations from plan:**
+
+- `ARCHITECTURE.md` is corrected beyond the parts named above, because the same facts were stale there: §4's sentence on the watcher's binary; §5's exit row and its closing paragraph; §6's command bullet and sub-agent row; §7's diagram, seventh operation and paragraph on the two comments; and §9's requirement on the exit status. The run driver, not a session, now writes the pause, park and ledger signals.
+- `ROADMAP.md`: the done row also leaves the index of outstanding work, whose later rows are renumbered, and two rows that spoke of it as future work are corrected.
+- `bash -n scripts/check-command-spelling.sh` was refused by the permission mode. The claim rests on the shell parse check inside `bash scripts/typecheck.sh`, which parses the tracked shell files and reported 0 failed.
+
 **Verification:**
 
 - Check the exemption table by reading; gate 6d itself is graded at Run gates:

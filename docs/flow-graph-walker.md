@@ -1274,6 +1274,26 @@ This supersedes, above:
 
 Where an entry above cites `docs/watcher.md` → **The sequence: the driver, then the engine session, in one launch subshell.**, read **The sequence for a task run.**
 
-**What stays.** The engine session's launch code and prompts, the watcher's reading of a ledger entry on the driver's `next:` line, and the plugin text only such a session reads. No launch reaches them, and a later branch removes them. A flow started from a terminal keeps the orchestrator.
+**What stays.** The engine session's launch code and prompts, the watcher's reading of a ledger entry on the driver's `next:` line, and the plugin text only such a session reads. No launch reaches them, and a later branch removes them. A flow started from a terminal keeps the orchestrator. **Superseded 2026-12-25**, as `### The engine session is removed from headless runs`, below, says.
 
 **Not yet run.** No real run has been refused this way, locally or in a GitHub job. The behaviour is held with the agent runner and the driver stubbed: the refusals and the finished ledger by `cli/test/watcher-planning-driver.test.mjs`, the resume, the rejected drop and the resume's deferrals by `cli/test/watcher-refused-launch.test.mjs`, and the cleanup sweep by `cli/test/cleanup-run-copies.test.mjs`.
+
+### The engine session is removed from headless runs
+
+**Decision 2026-12-25 (`refactor_remove_engine_session`).** The run driver starts every agent session of a headless run, and the watcher starts none. The engine session's launch code, its prompts and the plugin text only it read are gone (`cli/templates/scripts/autonomous-watcher.sh` → `spawn_engine`, `planning_driver_run`). Each decision, with its reason:
+
+- **No fallback to an engine session, and no setting that brings one back** (decided 2026-12-19). **Reason:** no launch reached one since a launch whose driver cannot start is refused, and a second path through a run would have to be kept in step with the driver for nobody.
+- **The flows typed in a terminal keep their session** (decided 2026-12-19). A person starts the plugin's autonomous commands, and their session reads the forks, asks its questions live and runs the steps the ledger still has open, also on a branch where the driver did part of the work. The supervised and semi-autonomous flows do not change. **Reason:** a person is there to answer and to watch. What the forks lost is only what a headless session read: the headless entry point, parking a question in a file, and the binding that named the Run gates launcher, which only the driver calls now.
+- **A ledger entry in the driver's answer is a failed run, on every engine** (decided 2026-12-25). The one hand-off is `next: done`. An answer that names a ledger entry archives nothing, and the log quotes it (`planning_driver_run`). **Reason:** the driver never answers one, so such an answer is a fault, and no session is left to continue at the entry.
+- **The run analytics keep their engine session records.** A committed record that counts engine sessions still reads and prints as it did, and a session that the driver's manifest does not name is still counted as one (`cli/templates/scripts/run-analytics.sh` → the header's `NODE SESSIONS.`; `plugin/commands/branch-status.md`, its `Time:` line). **Reason:** those sessions ran and were paid for, and an older run's record must not change its meaning.
+
+This supersedes, above:
+
+- in `### A launch whose driver cannot start is refused`, the paragraph **What stays.**, but for its last sentence: a flow started from a terminal still keeps the orchestrator;
+- in `### The setup row runs first`: in **Deliberately not changed.**, that the engine session's own screen stays; in the entry **Changed 2026-12-09 (`feat_headless_qa_skip`).**, that the engine session's prompt carries the headless-run clause, while `--remote-skipped qa` still goes to the driver; and the **Cost.** after it, that a launch screens up to twice;
+- in `### The launch vector keeps one producer`, that the shared vector is `session_exec`'s and that an engine session is launched from the same array: the one producer is `session_flags` in `spawn_engine`, and the flags each session gets are the same;
+- in `### A user-review round's completion`, in the bullet **A round an engine session finishes gets no end-of-run checks**, that the engine session is removed later.
+
+Where an older entry has an engine session do a step of a headless run, the driver does it now. Where it means the session of a flow started from a terminal, it still holds.
+
+**Not yet run.** No real run has walked the watcher without this code: this repository's own runs use the copies under `scripts/`, which are re-rendered after the merge. The behaviour is held with the agent runner and the driver stubbed, by `cli/test/watcher-planning-driver.test.mjs`: the vector the driver receives, a run that ends at `next: done` with no session of the watcher's, and the failed run of each engine whose driver answers a ledger entry.
