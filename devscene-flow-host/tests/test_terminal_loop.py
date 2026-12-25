@@ -4,8 +4,9 @@ needs a task's implementer, and a later call with a new drive goes on with what 
 - a failed attempt, a blocker, a refused commit and a held push each go on from where they stand,
   and an answer reaches its own task's prompt and no other;
 - a submodule or an embedded repository in the checkout is no work of a task;
-- the user's files are neither committed nor put back; a file both changed is asked about once, and
-  what an interrupted task left is put back and copied aside;
+- the user's files are neither committed nor put back; a file both changed, or an ignored
+  one a task uncovers, is asked about once, and what an interrupted task left is put back and
+  copied aside;
 - an edit of the flow-progress ledger goes into the task's commit;
 - no agent goes out over a task prompt that was not screened, after the return owed is committed;
 - STOP and the kill switch wait for that return.
@@ -42,7 +43,7 @@ from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, TASK_ROW
 from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.screened_prompt import PromptEdited
-from devscene_flow_host.host.task_files import TaskFiles, TaskFilesStore
+from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, PendingAgent, TerminalDrive
 from devscene_flow_host.host.terminal_loop import GuardedLoopFunctions
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
@@ -370,7 +371,8 @@ def test_a_failed_attempt_goes_out_again_and_keeps_the_first_users(run: _Run) ->
     assert run.hands_out() == prompt
     record = TaskFilesStore(run.root, "state", "feat_x").read()
     assert record is not None
-    assert (record.unit, record.users, record.runs) == (
+    users = {rel: state for rel, state in record.users.items() if state != IGNORED}
+    assert (record.unit, users, record.runs) == (
         "Task 1",
         {"mine.txt": _fingerprint("mine\n")},
         None,
@@ -563,6 +565,37 @@ def test_a_file_both_changed_is_asked_about_once_then_committed_whole(run: _Run)
     assert run.hands_out() == _PROMPT_2
     assert run.committed(_TASK_1) == ["a.txt", _INDEX]
     assert git(run.root, "show", "HEAD:a.txt") == "at the answer\n"
+
+
+def _with_an_ignored_file(run: _Run) -> None:
+    """The user's `.env` is ignored, and the implementer that is out drops the rule."""
+    run.write(".gitignore", _IGNORED + ".env\n")
+    run.commit(".gitignore")
+    run.write(".env", "mine\n")
+    run.hands_out()
+    run.write(".gitignore", _IGNORED)
+
+
+def test_an_ignored_file_a_task_uncovers_is_asked_about_before_the_commit(run: _Run) -> None:
+    _with_an_ignored_file(run)
+    run.implements(a="agent 1\n")
+    assert ".env" in run.asks_at("commit")
+    assert _TASK_1 not in run.subjects()
+    run.write(".gitignore", _IGNORED + ".env\n")
+    run.answers()
+    assert run.hands_out() == _PROMPT_2
+    assert run.committed(_TASK_1) == ["a.txt", _INDEX]
+    assert run.read(".env") == "mine\n"
+
+
+def test_an_ignored_file_an_interrupted_task_uncovered_is_not_put_back(run: _Run) -> None:
+    _with_an_ignored_file(run)
+    run.forget()
+    assert ".env" in run.asks_at("pick")
+    run.answers()
+    assert run.hands_out() == _PROMPT_1
+    assert run.read(".env") == "mine\n"
+    assert run.copies() == {".gitignore": _IGNORED}
 
 
 def test_a_task_whose_file_the_user_committed_whole_still_closes(run: _Run) -> None:

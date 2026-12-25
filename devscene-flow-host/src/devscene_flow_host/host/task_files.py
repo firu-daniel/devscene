@@ -23,6 +23,7 @@ The rule:
 - With no task open, every change is the user's. With one open, in this order: the task prompt is
   the user's; a path of `users` with its fingerprint is the user's; a path of `asked` is the user's
   in `to_undo` and the run's in `for_commit`; a path of `users` with another fingerprint is shared;
+  so is a file git ignored at the hand-out, which `users` holds as `IGNORED`, once it is a change;
   a path of `runs` is the run's with its fingerprint and shared with another one; any other is the
   user's. `asked` comes before `runs`, whose fingerprint `ask` refreshes: a file the user was asked
   about is never undone.
@@ -46,7 +47,7 @@ What cannot be told apart:
 
 Deliberately not covered:
 - Putting files back, asking the user, and when each method is called: the caller's.
-- A file git ignores, which no commit takes.
+- A file git ignores under the state directory, which is the run's own.
 - An unchanged file with a `filter` attribute, such as a Git LFS one, whose stored form differs from
   the disk's: `uncommitted_changes` always names it, so it is judged as a change.
 - A `RecordError` of the committed story index or of git: it propagates.
@@ -73,6 +74,7 @@ from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import TASK_PROMPT
 from devscene_flow_host.records.git_tracked import (
+    ignored_files,
     stored_as_committed,
     uncommittable_paths,
     uncommitted_changes,
@@ -82,6 +84,8 @@ from devscene_flow_host.records.readiness import read_committed_readiness
 from devscene_flow_host.records.run_reports import run_reports_path
 
 TASK_FILES_DIRECTORY: Final = "task_files"
+# The fingerprint of a file git ignored when the user's files were recorded. No change has it.
+IGNORED: Final = "ignored"
 _RECORD_SUFFIX: Final = ".json"
 _LEAVE_OUT_SUFFIX: Final = ".leave-out"
 _VERSION: Final = 1
@@ -95,9 +99,9 @@ _Owner: TypeAlias = Literal["user", "run", "shared", "asked"]
 class TaskFilesRecord:
     """`unit` is the task whose agent went out and whose commit has not landed, `None` when no task
     is open. `users` maps each path that was uncommitted at that hand-out, or at the save with no
-    task open, to its fingerprint. `runs` is the same for what the task changed, `None` while its
-    agent is out. `asked` is the paths the user was asked about. `walk` is `saved_walk_stamp`'s
-    answer at the save."""
+    task open, to its fingerprint. A file git ignored then is in it too, as `IGNORED`. `runs` is
+    the same for what the task changed, `None` while its agent is out. `asked` is the paths the
+    user was asked about. `walk` is `saved_walk_stamp`'s answer at the save."""
 
     unit: str | None
     users: Mapping[str, str]
@@ -218,7 +222,7 @@ class TaskFiles:
     def hand_out(self, unit: str) -> None:
         if unit != self._unit:
             self._unit = unit
-            self._users = self._changes()
+            self._users = self._users_now()
             self._asked = frozenset()
         self._runs = None
 
@@ -262,7 +266,7 @@ class TaskFiles:
 
     def save(self) -> None:
         if self._unit is None:
-            self._users = self._changes()
+            self._users = self._users_now()
         with self._lock():
             self._store.write(
                 TaskFilesRecord(
@@ -309,6 +313,11 @@ class TaskFiles:
         }
         unchanged = stored_as_committed(self._repo_root, tuple(found))
         return {rel: state for rel, state in found.items() if rel not in unchanged}
+
+    def _users_now(self) -> dict[str, str]:
+        own = f"{self._state_dir}/"
+        ignored = (rel for rel in ignored_files(self._repo_root) if not rel.startswith(own))
+        return {**dict.fromkeys(ignored, IGNORED), **self._changes()}
 
     def _not_the_users(self) -> dict[str, str]:
         return {
