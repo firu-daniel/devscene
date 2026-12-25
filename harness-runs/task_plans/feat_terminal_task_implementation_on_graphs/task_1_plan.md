@@ -24,3 +24,10 @@
 - Both test files pass, their existing cases unchanged.
 - A path that only starts with a listed one, such as `src/a.txt.bak` beside a listed `src/a.txt`, is still committed.
 - `git diff` shows no change to the staging, commit or push of any other form.
+
+**Deviations from plan:**
+
+- `commit-on-branch.sh` drops the listed paths a second time, after its staging loop and only when `--leave-out` is given. The `--findings` folder is staged whole, so skipping a listed path in `ucl_stage_set` alone would still have committed one under that folder.
+- **Assumption:** a ledger line that `--flip` ticks in the same call is committed even when the list names the ledger, as the plan is. Reversible: one condition in that second drop, and no caller lists the ledger yet.
+- **Assumption:** `--leave-out ''` is refused (`names no path`), not ignored as an empty `--findings` is, because an ignored list would commit the user's files. Reversible: one condition.
+- The list file is not left out by itself: git must ignore it or it must list itself. The wrapper's header says so; Task 2 chooses where the file goes.
