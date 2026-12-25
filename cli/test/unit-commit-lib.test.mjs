@@ -410,6 +410,44 @@ test('ucl_stage_set leaves out a modified or untracked run reports record, and o
   assert.deepEqual(await run(['M', own], [], ''), { work: 1, changed: 1, set: PLAN, staged: [PLAN, own] });
 });
 
+test('ucl_stage_set leaves out the listed paths whole, never the plan', async (t) => {
+  const run = async (list, { pass = true } = {}) => {
+    const dir = await scratch(t);
+    const file = join(dir, 'listing');
+    const out = join(dir, 'stage');
+    const leave = join(dir, 'leave');
+    await writeFile(file, listing(['M', PLAN, 'M', 'src/a.txt', 'D', 'src/a b.txt'], ['src/a.txt.bak', 'src/new\nline.txt']));
+    if (list !== null) await writeFile(leave, list);
+    const r = await ucl(
+      dir,
+      `set -u; UCL_STAGE_FILE="$O"; ucl_stage_set "$L" "$P" "" "$D" "" "" ""${pass ? ' "$V"' : ''}; printf "%s\\n" "$?" "$UCL_WORK_COUNT" "$UCL_CHANGED_COUNT" "$UCL_INDEX_ONLY_SET"`,
+      { O: out, L: file, P: PLAN, D: DETAIL, V: leave },
+    );
+    const [status, work, changed, set] = lines(r.stdout);
+    const staged = status === '0' ? (await readFile(out, 'utf8')).split('\0').slice(0, -1) : [];
+    return { status, work: Number(work), changed: Number(changed), set, staged, stderr: r.stderr };
+  };
+  const everything = {
+    status: '0',
+    work: 4,
+    changed: 5,
+    set: PLAN,
+    staged: [PLAN, 'src/a.txt', 'src/a b.txt', 'src/a.txt.bak', 'src/new\nline.txt'],
+    stderr: '',
+  };
+
+  assert.deepEqual(await run(null, { pass: false }), everything);
+  assert.deepEqual(await run(''), everything);
+  assert.deepEqual(await run('src\0src/\0src/a\0'), everything);
+  const some = { ...everything, work: 1, changed: 2, staged: [PLAN, 'src/a.txt.bak'] };
+  assert.deepEqual(await run(`${PLAN}\0src/a.txt\0src/a b.txt\0src/new\nline.txt\0`), some);
+  assert.deepEqual(await run('src/a.txt\0src/a b.txt\0src/new\nline.txt'), some, 'no trailing NUL');
+
+  const unreadable = await run(null);
+  assert.equal(unreadable.status, '2');
+  assert.match(unreadable.stderr, /^unit-commit-lib: cannot read the leave-out list '.*'\n$/);
+});
+
 const S = 'devscene';
 const B = 'feat_x';
 const PLAN_ROUND_PATHS = [

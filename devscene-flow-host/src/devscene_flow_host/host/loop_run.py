@@ -68,6 +68,21 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
 - The `run` outcome's `consumed` is `FixItemAnswers.consumed` of its `pending_nodes`, and its
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
 
+With `LoopRequest.terminal` set, in a run typed in a terminal whose session starts the agents, these
+differ. A row with a `generator`, or `fix_items`, is a `ValueError` with it.
+- One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk.
+- A drive that `resumes` the flow takes `resumed_loop_entry`, with no kill switch, STOP, counter
+  reset or publish before it. Any other runs `publish_landed` alone, never `prepare_drive`, whose
+  restore would remove the user's files, and then `decide_loop_entry`.
+- `TerminalSessions` and `TerminalExecutor` take the places of `NodeSessions` and `ClaudeExecutor`,
+  and `terminal.wrap` goes outside `EntryLoopExecutor`. Limits, signals and counter pass through the
+  drive. `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
+  `kind="kill_switch"`.
+- `GuardedLoopFunctions` stands before `EntryLoopFunctions`.
+- `AgentsNeeded` passes after `TerminalLoop.hold`; every other end, an exception included, is
+  `TerminalLoop.end`. `consumed` is `TerminalLoop.consumed`, which goes to
+  `TerminalDrive.note_consumed` where an exception ends the call.
+
 Deliberately not covered:
 - Acting on the exit, the review-question park from `review_questions` included:
   `act_on_loop_exit`.
@@ -85,10 +100,14 @@ from typing import Final, Literal, TypeAlias
 from graphscene import (
     Call,
     Dispatch,
+    DispatchCounter,
     DispatchSet,
+    Executor,
     FlowGraph,
+    FunctionHost,
     Halt,
     RunExit,
+    RunSignals,
     Wait,
     Walker,
     continue_run,
@@ -124,9 +143,11 @@ from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
 from devscene_flow_host.host.loop_entry import (
     ContinueLoop,
     LoopDone,
+    LoopEntry,
     LoopStillParked,
     StartLoop,
     decide_loop_entry,
+    resumed_loop_entry,
 )
 from devscene_flow_host.host.loop_prompts import (
     EntryLoopExecutor,
@@ -144,15 +165,24 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     in_job,
     kill_switch_present,
     planning_limits,
 )
 from devscene_flow_host.host.stale_review import clear_stale_review
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    TerminalDrive,
+    TerminalExecutor,
+    TerminalSessions,
+)
+from devscene_flow_host.host.terminal_loop import GuardedLoopFunctions, TerminalLoop
 from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
@@ -160,6 +190,7 @@ from devscene_flow_host.records.review_park import ReviewParkPair, pending_revie
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
+NOT_IN_A_TERMINAL: Final = "row {row}: a review generator or fix items do not run in a terminal"
 _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
@@ -175,7 +206,8 @@ class FixItems:
 @dataclass(frozen=True)
 class LoopRequest:
     """`PlanningRequest`'s fields plus the row: `command` is the agent CLI's argv prefix; `venv`
-    is the flow host's environment directory, or `None`."""
+    is the flow host's environment directory, or `None`. `terminal` is set only in a run typed in a
+    terminal, whose session starts the agents."""
 
     branch: str
     worktree: Path
@@ -195,6 +227,13 @@ class LoopRequest:
     row: LoopRow
     run_reports: RunReportsTarget | None = None
     fix_items: FixItems | None = None
+    terminal: TerminalDrive | None = None
+
+    def __post_init__(self) -> None:
+        if self.terminal is not None and (
+            self.row.generator is not None or self.fix_items is not None
+        ):
+            raise ValueError(NOT_IN_A_TERMINAL.format(row=self.row.row))
 
 
 @dataclass(frozen=True)
@@ -210,29 +249,62 @@ class LoopOutcome:
 
 
 async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
-    if kill_switch_present(request.main_repo):
+    terminal = request.terminal
+    if terminal is None:
+        return await _run_walk(request, None)
+    worktree = request.worktree
+    call = await asyncio.to_thread(
+        TerminalLoop,
+        terminal,
+        open_walker(worktree, request.branch, request.graph),
+        request.row,
+        repo_root=worktree,
+        state_dir=read_config(worktree).state_dir,
+        branch=request.branch,
+    )
+    try:
+        outcome = await _run_walk(request, call)
+    except AgentsNeeded:
+        terminal.note_consumed(call.consumed())
+        await asyncio.to_thread(call.hold)
+        raise
+    except Exception:
+        terminal.note_consumed(call.consumed())
+        await asyncio.to_thread(call.end)
+        raise
+    await asyncio.to_thread(call.end)
+    return outcome
+
+
+async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutcome:
+    resuming = call is not None and call.resumes
+    if not resuming and kill_switch_present(request.main_repo):
         return LoopOutcome("kill_switch")
     worktree = request.worktree
     branch = request.branch
     row = request.row
     state_dir = read_config(worktree).state_dir
-    signals = FileRunSignals(
+    file_signals = FileRunSignals(
         worktree,
         state_dir,
         budget=TimeBudget(read_deadline(request.environ)),
         boundary=UnitBoundary(row, repo_root=worktree, state_dir=state_dir, branch=branch),
         first_exempt=request.fix_items is None or not request.fix_items.planned_in_this_drive,
     )
-    if signals.stop_requested():
+    if not resuming and file_signals.stop_requested():
         return LoopOutcome("stop_file")
 
-    counter = FileDispatchCounter(worktree, state_dir)
-    counter.reset()
+    file_counter = FileDispatchCounter(worktree, state_dir)
+    if not resuming:
+        file_counter.reset()
     graph = request.graph
-    walker = open_walker(worktree, branch, graph)
+    walker = open_walker(worktree, branch, graph) if call is None else call.walker
     push_script = push_script_path(request.main_repo)
     rerun_whole = False
-    if request.fix_items is None:
+    if call is not None:
+        if not resuming:
+            await publish_landed(push_script, worktree, request.narrate, request.observations)
+    elif request.fix_items is None:
         await prepare_drive(
             push_script=push_script,
             restore_script=restore_script_path(request.main_repo),
@@ -243,7 +315,11 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         )
     else:
         rerun_whole = await _start_fix_items(request, request.fix_items, walker, state_dir)
-    entry = decide_loop_entry(walker, worktree, state_dir, branch, row)
+    entry: LoopEntry = (
+        resumed_loop_entry(walker)
+        if resuming
+        else decide_loop_entry(walker, worktree, state_dir, branch, row)
+    )
     if rerun_whole and isinstance(entry, ContinueLoop):
         entry = StartLoop(PICK_NODE)
     if isinstance(entry, LoopDone):
@@ -262,10 +338,12 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         )
     plugin_dir = request.plugin_dir
     findings = FindingsMemory()
-    notes = UnitNotes()
+    notes = UnitNotes() if call is None else call.notes
     answers: UnitAnswers | FixItemAnswers
     reviews: LayerReviews | None = None
-    if request.fix_items is None:
+    if call is not None:
+        answers = call.answers(read_answered_pairs(worktree, state_dir, branch))
+    elif request.fix_items is None:
         answers = UnitAnswers(
             read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
         )
@@ -316,33 +394,60 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     )
     contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
-    sessions = NodeSessions(
-        log_path=request.log_path,
-        formatter=request.formatter,
-        observations=request.observations,
-        narrate=request.narrate,
-        backoff_seconds=limits.backoff_seconds,
-        undelivered_limit=UNDELIVERED_LIMIT,
-        run_reports=request.run_reports,
-    )
-    claude = ClaudeExecutor(
-        command=request.command,
-        plugin_dir=plugin_dir,
-        plugin_name=read_plugin_name(plugin_dir),
-        cwd=worktree,
-        contracts=contracts,
-        inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
-        usage_sink=sessions,
-        stream_sink=sessions,
-        agent_prompt_builder=builder,
-        session_args=session_args(
-            request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
-        ),
-        agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
-        env=session_env(request.environ, venv=request.venv),
-    )
-    executor = EntryLoopExecutor(
-        claude,
+    signals: RunSignals = file_signals
+    counter: DispatchCounter = file_counter
+    sessions: NodeSessions
+    agents: Executor
+    if call is not None:
+        limits = call.drive.limits(limits)
+        signals = call.drive.signals(KillSwitchSignals(file_signals, request.main_repo))
+        counter = call.drive.counter(counter)
+        sessions = TerminalSessions(
+            drive=call.drive,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
+        agents = TerminalExecutor(
+            contracts=contracts,
+            prompt_builder=call.screened(builder),
+            usage_sink=call.taking(sessions),
+            cwd=worktree,
+            drive=call.drive,
+            heartbeat=call.heartbeat,
+        )
+    else:
+        sessions = NodeSessions(
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
+        agents = ClaudeExecutor(
+            command=request.command,
+            plugin_dir=plugin_dir,
+            plugin_name=read_plugin_name(plugin_dir),
+            cwd=worktree,
+            contracts=contracts,
+            inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
+            usage_sink=sessions,
+            stream_sink=sessions,
+            agent_prompt_builder=builder,
+            session_args=session_args(
+                request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
+            ),
+            agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
+            env=session_env(request.environ, venv=request.venv),
+        )
+    entry_executor = EntryLoopExecutor(
+        agents,
         row=row,
         repo_root=worktree,
         state_dir=state_dir,
@@ -350,11 +455,11 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         notes=notes,
         findings=findings,
         documents=sessions.return_document,
-        narrate=request.narrate,
+        narrate=request.narrate if call is None else call.say_heartbeat,
         review=review,
         reviews=reviews,
     )
-    functions = EntryLoopFunctions(
+    entry_functions = EntryLoopFunctions(
         row,
         repo_root=worktree,
         state_dir=state_dir,
@@ -367,7 +472,31 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         on_committed=on_committed,
         on_picked=on_picked,
         review_limit=None if reviews is None else reviews.spent,
+        leave_out=_nothing_left_out if call is None else call.files.leave_out_file,
+        picked=None if call is None else call.picked,
     )
+    executor: Executor = entry_executor
+    functions: FunctionHost = entry_functions
+    if call is not None:
+        entry_executor = call.restored(entry_executor)
+        call.remember(entry_functions, entry_executor)
+        executor = call.drive.wrap(entry_executor)
+        functions = GuardedLoopFunctions(
+            entry_functions,
+            call.files,
+            notes,
+            repo_root=worktree,
+            state_dir=state_dir,
+            branch=branch,
+            index=loop_path(row.index, state_dir=state_dir, branch=branch),
+            clean=machine_path_cleaner(
+                worktree=str(worktree),
+                main_repo=str(request.main_repo),
+                home=request.environ.get("HOME"),
+            ),
+            narrate=request.narrate,
+        )
+        call.walk_moves()
 
     exit_: RunExit
     try:
@@ -406,15 +535,21 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     time_stop: str | None = None
     if isinstance(exit_, Halt):
         pending = await pending_nodes(walker)
-        if exit_.reason == "pause" and signals.halted_by == "budget":
-            time_stop = signals.time_stop
-    if isinstance(answers, FixItemAnswers):
+        if exit_.reason == "pause" and file_signals.halted_by == "budget":
+            time_stop = file_signals.time_stop
+    kind: LoopKind = "run"
+    if call is not None:
+        consumed = call.consumed()
+        stopped = isinstance(exit_, Halt) and exit_.reason == "stop"
+        if stopped and kill_switch_present(request.main_repo):
+            kind = "kill_switch"
+    elif isinstance(answers, FixItemAnswers):
         consumed = answers.consumed(pending)
     else:
         review_consumed = review_answers.consumed() if review_answers is not None else ()
         consumed = tuple(dict.fromkeys((*answers.consumed(), *review_consumed)))
     return LoopOutcome(
-        "run",
+        kind,
         exit=exit_,
         sessions=sessions,
         pending_nodes=pending,
@@ -477,6 +612,10 @@ async def start_fix_drive(
     await publish_landed(push_script, worktree, narrate, observations)
     observations.note_restore(None)
     return False
+
+
+def _nothing_left_out() -> str | None:
+    return None
 
 
 def _no_pairs() -> tuple[ReviewParkPair, ...]:

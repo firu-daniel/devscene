@@ -38,6 +38,10 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
   counts as none.
 `loop_resolved` holds exactly when `decide_loop_entry` would return `LoopDone`, and writes
 nothing. A `RecordError` propagates.
+`resumed_loop_entry` is the entry of a call typed in a terminal that brings the return of the agent
+an earlier call handed out, the one live walk that is continued: the saved `Dispatch`, with
+`outcome=None`. It asks neither the questions nor the index. Any other saved step is a `ValueError`,
+and so is a walk the store cannot read.
 
 Deliberately not covered:
 - Delivering an answered escalation's text to the unit's implementer: `host/loop_answers.py`.
@@ -53,7 +57,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeAlias
 
-from graphscene import Walker
+from graphscene import Dispatch, Walker
 
 from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.entry_loop import (
@@ -67,7 +71,7 @@ from devscene_flow_host.host.entry_loop import (
     loop_path,
     open_unit,
 )
-from devscene_flow_host.host.planning_entry import answered_park
+from devscene_flow_host.host.planning_entry import NOTHING_TO_RESUME, answered_park
 from devscene_flow_host.records.clarifications import read_open_questions
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -92,7 +96,10 @@ class LoopStillParked:
 
 @dataclass(frozen=True)
 class ContinueLoop:
-    outcome: str
+    """`outcome` is `None` for `continue_run(outcome=None)`, else the interrupt's resume
+    outcome."""
+
+    outcome: str | None
 
 
 @dataclass(frozen=True)
@@ -153,6 +160,12 @@ def decide_loop_entry(
     ) is None and _ledger_entry_resolved(repo_root, state_dir, branch, row):
         return LoopDone()
     return StartLoop(PICK_NODE)
+
+
+def resumed_loop_entry(walker: Walker) -> ContinueLoop:
+    if not isinstance(walker.current(), Dispatch):
+        raise ValueError(NOTHING_TO_RESUME.format(flow=walker.graph.flow))
+    return ContinueLoop(None)
 
 
 def _ledger_mark(repo_root: Path, state_dir: str, branch: str, entry_id: str) -> LedgerMark | None:

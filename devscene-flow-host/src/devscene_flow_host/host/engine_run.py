@@ -137,16 +137,29 @@ reports commit on the way, leaves no outcome to carry it. A `docs` drive differs
   `DRIVE_NARRATION`, and the list above is taken again from its first item, in the same call. The
   documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
   interrupt no question was written for. The docs progress record keeps the work done on the entry.
+A `task` drive without a `terminal` that takes over a walk a typed call wrote last
+(`host/task_files.py` → `moved_the_walk_last`) first takes back, before step 3's gate, the ticks a
+call killed at a commit left in no commit: the ledger's `A`, and the story index's, through
+`host/set_aside.py` → `reopen_index_ticks`. Without the second, its implementation row would pass
+over the interrupted task. Any other headless drive reads both files as they are on disk.
 A `task` drive with a `terminal` differs in this:
+- Its table is the planning row and the implementation row. Every row after the ledger's `A` is the
+  session's, which runs it from its own instructions.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
-- `PromptEdited` out of the planning row is narrated as `PROMPT_EDITED_NARRATION` with
-  `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and runs the setup row and the
-  table again in the same call. The planning row's saved walk is kept, so nothing its round
-  committed is repeated; a set that was partly answered goes out again whole.
+- One that resumes no row and finds a ledger opens the tick of `A` again when no commit holds it
+  (`host/fix_item_entry.py` → `reopen_uncommitted_tick`), before step 3's gate: the gate and the
+  setup row commit the ledger as it is on disk, and the tick must land in its own commit. A later
+  entry's uncommitted tick is the session's and stays.
+- `PromptEdited` out of either table row, or out of `require_screened_prompt` before the hand-off
+  of a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The
+  drive then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same
+  call. The planning row's saved walk is kept, so nothing its round committed is repeated; a set
+  that was partly answered goes out again whole.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
+  Since both rows are resolved by then, that entry comes after `A`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
@@ -249,7 +262,7 @@ from devscene_flow_host.host.ledger_creation import holds_active_round
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
-from devscene_flow_host.host.loop_rows import LOOP_ROWS
+from devscene_flow_host.host.loop_rows import IMPLEMENTATION_FLOW, LOOP_ROWS, TASK_ROW
 from devscene_flow_host.host.loop_run import FixItems, LoopRequest, run_entry_loop
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
@@ -286,7 +299,6 @@ from devscene_flow_host.host.planning_run import (
     PlanningKind,
     PlanningOutcome,
     PlanningRequest,
-    PromptEdited,
     run_planning,
 )
 from devscene_flow_host.host.push_points import HELD_PUSH_RAISER, HeldPushError
@@ -321,10 +333,13 @@ from devscene_flow_host.host.run_reports import (
 )
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
+from devscene_flow_host.host.screened_prompt import PromptEdited, require_screened_prompt
+from devscene_flow_host.host.set_aside import reopen_index_ticks
 from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
+from devscene_flow_host.host.task_files import moved_the_walk_last
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
@@ -343,6 +358,7 @@ from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
     DOCS_ENTRY,
     FIX_PLANNING_ENTRIES,
+    IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -732,6 +748,12 @@ async def _run_start(
             reopen_uncommitted_tick(worktree, state_dir, branch)
             interrupted, unfinished = _left_by_an_earlier_drive(request, state_dir)
             request = replace(request, fix_unfinished=unfinished)
+        elif request.terminal is not None:
+            reopen_uncommitted_tick(worktree, state_dir, branch, (IMPLEMENTATION_ENTRY,))
+        elif moved_the_walk_last(worktree, state_dir, branch, IMPLEMENTATION_FLOW):
+            reopen_uncommitted_tick(worktree, state_dir, branch, (IMPLEMENTATION_ENTRY,))
+            index = loop_path(TASK_ROW.index, state_dir=state_dir, branch=branch)
+            reopen_index_ticks(worktree, index)
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped, request
@@ -797,6 +819,8 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
+        if request.row_ran:
+            await asyncio.to_thread(require_screened_prompt, worktree, state_dir, branch)
         return _hand_off(drive, consumed, entry)
     if entry is not None:
         owner = owning_phase(request.table, entry)
@@ -1095,6 +1119,7 @@ async def _drive_loop(
             row=row,
             run_reports=request.run_reports,
             fix_items=fix_items,
+            terminal=request.terminal,
         )
     )
     kind = await act_on_loop_exit(

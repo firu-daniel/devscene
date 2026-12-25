@@ -33,9 +33,9 @@
 #   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
-#   a docs catalog run (`docs`), or a task run up to its committed plan (`task`) —
-#   and by nothing else: the main checkout's copy of this script, from the root
-#   of the checkout the run is in. `run` starts the run, or goes on
+#   a docs catalog run (`docs`), or a task run up to its implemented plan
+#   (`task`) — and by nothing else: the main checkout's copy of this script, from
+#   the root of the checkout the run is in. `run` starts the run, or goes on
 #   from the files on disk. `returned` goes on once every agent of the last
 #   `action: dispatch` has answered and each answer is in its `return_file:`;
 #   its <token> is the one in that action's `then:`. <dir> is the plugin's root.

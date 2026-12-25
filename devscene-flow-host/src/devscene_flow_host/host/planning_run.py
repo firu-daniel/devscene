@@ -51,8 +51,9 @@ With a `terminal`, in a run typed in a terminal whose session starts the agents,
 - `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
   `kind="kill_switch"`.
 - `GuardedPlanningFunctions` stands before `PlanningFunctions`.
-- No prompt is built while the task prompt on disk is not one the ledger's `screened:` lines hold:
-  `PromptEdited` passes instead of `AgentsNeeded`. A return that is owed is taken first.
+- `require_screened_prompt` is asked before each prompt is built, and its `PromptEdited`
+  (`host/screened_prompt.py`) passes instead of `AgentsNeeded`. A return that is owed is
+  taken first.
 - `vouch` is called once before the walk moves, with the record's `out`, so a call killed later
   leaves a record that names the user's files. When `AgentsNeeded` passes, `vouch` is called with
   the nodes going out, then `hold`. At every other end, an exception included, `vouch` is called
@@ -112,7 +113,6 @@ from devscene_flow_host.host.claude_executor import (
     UsageSink,
 )
 from devscene_flow_host.host.commit_points import commit_wrapper_path
-from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.drive_start import (
     prepare_drive,
     publish_landed,
@@ -149,6 +149,7 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
     planning_limits,
 )
+from devscene_flow_host.host.screened_prompt import require_screened_prompt
 from devscene_flow_host.host.terminal_drive import (
     AgentsNeeded,
     TerminalDrive,
@@ -158,11 +159,10 @@ from devscene_flow_host.host.terminal_drive import (
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.branch_artifacts import TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import SCREENED_LINE, read_screened_lines, require_ledger
+from devscene_flow_host.records.ledger import require_ledger
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import (
     AgentContract,
@@ -174,7 +174,6 @@ SETUP_CREATES_LEDGER: Final = "the setup graph's write_ledger node creates it"
 LOST_WALK_NARRATION: Final = (
     "walk: the saved walk could not be read ({reason}); rebuilt from the ledger"
 )
-PROMPT_EDITED_CAUSE: Final = "the task prompt has changed since it was screened"
 
 PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
@@ -221,10 +220,6 @@ class PlanningOutcome:
     call_passages: tuple[Passage, ...] = ()
     time_stop: str | None = None
     users_files: Callable[[str], tuple[str, ...]] | None = None
-
-
-class PromptEdited(Exception):
-    """The task prompt on disk is not one that was screened; it must be screened again."""
 
 
 @dataclass(frozen=True)
@@ -310,10 +305,7 @@ class _ScreenedPromptBuilder:
         self._branch = branch
 
     def __call__(self, dispatch: Dispatch) -> str:
-        rel = TASK_PROMPT.format(state_dir=self._state_dir, branch=self._branch)
-        line = SCREENED_LINE.format(path=rel, sha=document_digest(self._repo_root / rel))
-        if line not in read_screened_lines(self._repo_root, self._state_dir, self._branch):
-            raise PromptEdited(PROMPT_EDITED_CAUSE)
+        require_screened_prompt(self._repo_root, self._state_dir, self._branch)
         prompt = self._inner(dispatch)
         if dispatch == self._inner.consumed_dispatch:
             self._call.appended = _Appended(dispatch.node, self._inner.consumed)

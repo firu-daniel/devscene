@@ -26,7 +26,11 @@ refuses a row with no question park and an absent index, and `flip_meta_entry` r
 with no meta-review and a generating entry still `[ ]`, and otherwise ticks the meta entry;
 `UnitNotes.require_work` is true on a fresh instance,
 false after `begin_unit`, true again after each `report_implemented` and false after the
-`report_reviewed` that follows it; `UnitBoundary` answers only
+`report_reviewed` that follows it; notes restored from their `state()` through JSON keep the
+clauses, in order, and whether the commit needs work, and any other state is a `ValueError` naming
+the wrong part; a restored `picked` keeps `pick`'s guard across two instances, and `commit_entry`
+passes on what `leave_out` answers, asked once per commit and never by `pick_entry`;
+`UnitBoundary` answers only
 at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
 the call allowance alone when nothing is open, and at `generate` with one dispatch and one call,
 or at `generate` and `answer` with two dispatches and one call on a generator with a meta-review.
@@ -47,6 +51,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import json
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -193,6 +198,8 @@ def _functions(
     committed: list[str] | None = None,
     picked: list[str] | None = None,
     review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
+    leave_out: Callable[[], str | None] = lambda: None,
+    restored_pick: tuple[str, str] | None = None,
 ) -> EntryLoopFunctions:
     return EntryLoopFunctions(
         row,
@@ -207,6 +214,8 @@ def _functions(
         on_committed=(committed if committed is not None else []).append,
         on_picked=(picked if picked is not None else []).append,
         review_limit=review_limit,
+        leave_out=leave_out,
+        picked=restored_pick,
     )
 
 
@@ -485,6 +494,131 @@ def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> No
     assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
     assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
         f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
+    ]
+
+
+# --- the memory between two calls ---------------------------------------------------------------
+
+
+def _through_json(notes: UnitNotes) -> UnitNotes:
+    return UnitNotes.restored(json.loads(json.dumps(notes.state())))
+
+
+@pytest.mark.parametrize(
+    ("implemented", "flag"),
+    [(False, ""), (True, " --require-work")],
+    ids=["prohibited", "implemented"],
+)
+def test_restored_notes_keep_whether_the_commit_needs_work(
+    tmp_path: Path, implemented: bool, flag: str
+) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    earlier = UnitNotes()
+    earlier.begin_unit()
+    if implemented:
+        earlier.report_implemented()
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=_through_json(earlier))
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1{flag}"
+    ]
+
+
+def test_restored_clauses_close_the_progress_line_in_their_order(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    earlier = UnitNotes()
+    earlier.add("b flag")
+    earlier.add("dispositioned: refused")
+    notes = _through_json(earlier)
+    notes.add("a flag")
+    narrated: list[str] = []
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert narrated == [
+        f"Task 1 committed: {_SHA} feat: Task 1 — t; b flag; dispositioned: refused; a flag"
+    ]
+
+
+def test_the_notes_state_is_its_literal() -> None:
+    notes = UnitNotes()
+    notes.begin_unit()
+    notes.add("a flag")
+
+    assert notes.state() == {"clauses": ["a flag"], "without_work": True}
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "the unit notes' keys are not clauses and without_work"),
+        ({"clauses": []}, "the unit notes' keys are not clauses and without_work"),
+        (
+            {"clauses": [], "without_work": True, "more": 1},
+            "the unit notes' keys are not clauses and without_work",
+        ),
+        (
+            {"clauses": "a", "without_work": True},
+            "the unit notes' clauses is not a list of strings",
+        ),
+        (
+            {"clauses": [True], "without_work": True},
+            "the unit notes' clauses is not a list of strings",
+        ),
+        ({"clauses": [], "without_work": 1}, "the unit notes' without_work is not a boolean"),
+    ],
+)
+def test_a_notes_state_of_another_shape_is_a_value_error(state: object, message: str) -> None:
+    with pytest.raises(ValueError) as caught:
+        UnitNotes.restored(state)
+    assert str(caught.value) == message
+
+
+def test_a_restored_pick_keeps_the_never_ticked_guard(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"), status=3)
+    first = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+    assert first.picked is None
+    assert _run(first, _call("pick", "pick_entry")) == Completed("next")
+    assert first.picked == ("Task", "1")
+    second = _functions(
+        _TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes(), restored_pick=("Task", "1")
+    )
+
+    assert _run(second, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(second, _call("pick", "pick_entry")) == Failed(
+        "agent", "Task 1 is still [ ] after its commit: the entry never ticked"
+    )
+
+
+def test_a_restored_pick_with_no_commit_since_is_picked_again(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    functions = _functions(
+        _TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes(), restored_pick=("Task", "1")
+    )
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+
+
+def test_commit_entry_asks_for_the_leave_out_list_once_and_passes_it_on(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    asked: list[str] = []
+
+    def leave_out() -> str:
+        asked.append("asked")
+        return "state/left"
+
+    functions = _functions(
+        _TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes(), leave_out=leave_out
+    )
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert asked == []
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert asked == ["asked"]
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1"
+        " --leave-out state/left"
     ]
 
 

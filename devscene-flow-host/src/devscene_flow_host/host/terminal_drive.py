@@ -112,12 +112,14 @@ class AgentsNeeded(Exception):
 
 @dataclass(frozen=True)
 class PendingAgent:
-    """`iteration` is the dispatch's `iteration` counter, `0` where the graph has none."""
+    """`iteration` is the dispatch's `iteration` counter, `0` where the graph has none. `heartbeat`
+    is the row's own line for the agent, `""` where the row gives none."""
 
     node: str
     agent: str
     prompt: str
     iteration: int = 0
+    heartbeat: str = ""
 
 
 @dataclass
@@ -346,12 +348,14 @@ class TerminalExecutor:
         usage_sink: UsageSink,
         cwd: Path,
         drive: TerminalDrive,
+        heartbeat: Callable[[Dispatch], str] | None = None,
     ) -> None:
         self._contracts: Mapping[str, AgentContract] = MappingProxyType(dict(contracts))
         self._prompt_builder = prompt_builder
         self._usage_sink = usage_sink
         self._cwd = cwd
         self._drive = drive
+        self._heartbeat = heartbeat
         for contract in self._contracts.values():
             return_violations({}, contract.return_schema)
 
@@ -366,7 +370,10 @@ class TerminalExecutor:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError(f"{dispatch.node}: the agent prompt builder returned no agent prompt")
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
-        self._drive.register(PendingAgent(dispatch.node, dispatch.agent, prompt, iteration))
+        heartbeat = "" if self._heartbeat is None else self._heartbeat(dispatch)
+        self._drive.register(
+            PendingAgent(dispatch.node, dispatch.agent, prompt, iteration, heartbeat)
+        )
         await asyncio.sleep(0)
         raise AgentsNeeded(f"{dispatch.node} needs its agent '{dispatch.agent}'")
 

@@ -18,6 +18,10 @@ disk: `<mode> <blob id>`, or `absent` for a path `HEAD` holds and the disk does 
 file or a symbolic link is on disk, and, as git has it, never one reached through a symbolic link.
 The blob id is computed here over the raw bytes or the link text, in the hash whose length `HEAD`'s
 ids have. Submodules and untracked embedded repositories are left out.
+`ignored_files` is every untracked file git ignores, each by its own path and never as a folder.
+`uncommittable_paths` is what that mapping leaves out, sorted and spelled as git lists it: each
+submodule of `HEAD` or the index, changed or not, unless a file or a link stands there now, and each
+untracked embedded repository with its final `/`.
 `committed_file` is one path's mode and raw bytes at `commit`, `HEAD` unless given, `None` when that
 commit holds no file or symbolic link there. `head_commit` is the id of the commit `HEAD` names.
 `holds_commit` is whether the repository holds a commit, `False` and no `RecordError` for an id it
@@ -38,10 +42,10 @@ reads what `hr_send_surface_var` (`cli/templates/scripts/lib/harness-run-lib.sh`
 against its first parent. It is `()` with no `origin` ref at all and on a detached `HEAD`. It
 fetches nothing, so a commit pushed from elsewhere counts as unpushed until the ref is refreshed.
 
-**`uncommitted_changes`, `modified_tracked_files`, `committed_file`, `head_commit`, `holds_commit`,
-`filtered_paths`, `stored_as_committed` and `unpushed_workflow_paths` run outside the sandbox over a
-working copy whose `.git/config` a session may have edited, so they must run nothing that
-configuration names.** They use only `ls-tree`,
+**`uncommitted_changes`, `ignored_files`, `uncommittable_paths`, `modified_tracked_files`,
+`committed_file`, `head_commit`, `holds_commit`, `filtered_paths`, `stored_as_committed` and
+`unpushed_workflow_paths` run outside the sandbox over a working copy whose `.git/config` a session
+may have edited, so they must run nothing that configuration names.** They use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
 `for-each-ref`, `rev-list` and `log`,
 never `git status` or `git diff`, which can run a filter driver, pass `-c core.fsmonitor=false`, and
@@ -226,6 +230,24 @@ def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
         if found != committed.get(rel):
             changes[rel] = ABSENT if found is None else found
     return changes
+
+
+def ignored_files(repo_root: Path) -> tuple[str, ...]:
+    listed = _inert_git(
+        repo_root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard"
+    ).split(b"\0")
+    return tuple(os.fsdecode(name) for name in listed if name and not name.endswith(b"/"))
+
+
+def uncommittable_paths(repo_root: Path) -> tuple[str, ...]:
+    staged = _inert_git(repo_root, "ls-files", "-z", "--stage").split(b"\0")
+    links = {
+        os.fsdecode(entry.partition(b"\t")[2]) for entry in staged if entry.startswith(b"160000 ")
+    }
+    links |= {rel for rel, (_, kind, _) in _head_entries(repo_root).items() if kind == "commit"}
+    others = _inert_git(repo_root, "ls-files", "-z", "--others", "--exclude-standard").split(b"\0")
+    embedded = {os.fsdecode(name) for name in others if name.endswith(b"/")}
+    return tuple(sorted({rel for rel in links if _disk_mode(repo_root / rel) is None} | embedded))
 
 
 def modified_tracked_files(repo_root: Path) -> tuple[str, ...]:

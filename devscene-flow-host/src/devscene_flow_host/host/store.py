@@ -5,6 +5,9 @@ The rule: branch `b`'s walk of flow `f` is the file
 branch are percent-encoded with no safe character, so the encoding is injective and a `/` never
 makes a subdirectory. Everything the store writes — the state file, its `.lock` sibling and
 `FileStateStore`'s temporary files — stays inside `<stateDir>/.flow_walker_state/`.
+`saved_walk_stamp` tells whether the file was written again, also with the same bytes: two walks
+that stand at the same node have the same bytes, so a digest alone cannot show that another run went
+on.
 
 Deliberately not covered:
 - Two branch names that differ only in case, on a case-insensitive filesystem: they share a file.
@@ -16,6 +19,8 @@ Deliberately not covered:
   rebuilt; it is removed only by the graph-change gate's discard (`host/graph_change.py`).
 """
 
+import hashlib
+import os
 from pathlib import Path
 from typing import Final
 from urllib.parse import quote
@@ -37,6 +42,18 @@ def walk_state_path(repo_root: Path, state_dir: str, branch: str, flow: str) -> 
         / quote(flow, safe="")
         / (quote(branch, safe="") + ".json")
     )
+
+
+def saved_walk_stamp(repo_root: Path, state_dir: str, branch: str, flow: str) -> str | None:
+    """The walk file's SHA-256 and its `st_mtime_ns`, joined by `:`, or `None` with no file."""
+    try:
+        # One open file gives both parts, so they describe the same write.
+        with walk_state_path(repo_root, state_dir, branch, flow).open("rb") as handle:
+            written = os.fstat(handle.fileno()).st_mtime_ns
+            digest = hashlib.sha256(handle.read()).hexdigest()
+    except FileNotFoundError:
+        return None
+    return f"{digest}:{written}"
 
 
 def legacy_walk_state_path(repo_root: Path, state_dir: str, branch: str) -> Path:

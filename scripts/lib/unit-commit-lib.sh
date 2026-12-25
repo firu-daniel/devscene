@@ -584,21 +584,41 @@ ucl_under() {
   return 1
 }
 
-# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel> [<observations_rel>] [<reports_rel>]
+# ucl_left_out <path> — 0 when <path> equals, whole, an entry of the list the
+# last `ucl_stage_set` read.
+ucl_left_out() {
+  local e
+  for e in ${UCL_LEAVE_OUT[@]+"${UCL_LEAVE_OUT[@]}"}; do
+    [ "$e" != "$1" ] || return 0
+  done
+  return 1
+}
+
+# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel> [<observations_rel>] [<reports_rel>] [<leave_out_abs>]
 # — the NUL-separated stage set into the file UCL_STAGE_FILE names;
 # UCL_WORK_COUNT, UCL_INDEX_ONLY_SET and UCL_CHANGED_COUNT, the number of
 # listed paths. A listed path equal to <observations_rel> or <reports_rel> is
-# left out of all four; an empty or missing value excludes nothing.
+# left out of all four, and so is one, other than <plan_rel>, equal to a path in
+# the file <leave_out_abs> (NUL-separated, repo-relative); an empty or missing
+# value excludes nothing. <findings_rel> is staged as one folder, so the caller
+# drops a left-out path under it (`ucl_left_out`).
 ucl_stage_set() {
-  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}" observations="${6-}" reports="${7-}"
+  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}" observations="${6-}" reports="${7-}" leave_out="${8-}"
   local rec status="" section=diff p have e set=""
   local -a paths
   UCL_WORK_COUNT=0
   UCL_INDEX_ONLY_SET=""
   UCL_CHANGED_COUNT=0
+  UCL_LEAVE_OUT=()
   [ -n "${UCL_STAGE_FILE-}" ] || { ucl_fail "UCL_STAGE_FILE is not set"; return 2; }
   [ -n "$plan" ] || { ucl_fail "ucl_stage_set needs <plan_rel>"; return 2; }
   [ -f "$listing" ] && [ -r "$listing" ] || { ucl_fail "cannot read the listing '$listing'"; return 2; }
+  if [ -n "$leave_out" ]; then
+    [ -f "$leave_out" ] && [ -r "$leave_out" ] || { ucl_fail "cannot read the leave-out list '$leave_out'"; return 2; }
+    while IFS= read -r -d '' rec || [ -n "$rec" ]; do
+      [ -z "$rec" ] || UCL_LEAVE_OUT+=("$rec")
+    done <"$leave_out"
+  fi
   paths=("$plan")
   [ -z "$findings" ] || paths=("${paths[@]}" "$findings")
   while IFS= read -r -d '' rec || [ -n "$rec" ]; do
@@ -613,6 +633,7 @@ ucl_stage_set() {
     [ -n "$p" ] || { status=""; continue; }
     if [ -n "$observations" ] && [ "$p" = "$observations" ]; then status=""; continue; fi
     if [ -n "$reports" ] && [ "$p" = "$reports" ]; then status=""; continue; fi
+    if [ "$p" != "$plan" ] && ucl_left_out "$p"; then status=""; continue; fi
     UCL_CHANGED_COUNT=$((UCL_CHANGED_COUNT + 1))
     if [ -n "$findings" ] && ucl_under "$p" "$findings"; then status=""; continue; fi
     status=""

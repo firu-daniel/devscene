@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: for one task prompt and the same agent answers, a task run
 typed in a terminal and one driven by `devscene-run-driver --engine task` send the agents the same
 prompts, and leave the same plans, review files, ledger entries, records and commits, up to the
-committed plan.
+tick of `A` over a plan whose one task is already ticked.
 
 - Each case plants the run twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s of `task_planning_run.py` field by field, a prompt by its whole text and a commit by
@@ -22,13 +22,11 @@ Deliberately not covered:
 - What a terminal call prints on the way: `tests/test_terminal_task_run.py`.
 - A run that is interrupted, or taken over by the other route, and a change of the user's own to a
   plan file.
-- An agent that returns nothing.
+- An agent that returns nothing, and a plan with a task to implement.
 """
 
-import re
-import shutil
 from collections.abc import Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -37,6 +35,7 @@ import pytest
 from docs_catalog_drive_run import SCREEN_REVIEWER, Session
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    CLOSED_LIST,
     LEDGER,
     OBSERVATIONS,
     PARITY_REVIEWER,
@@ -55,10 +54,14 @@ from task_planning_run import (
     Script,
     TaskPlanningRun,
     answers_in_a_terminal,
+    assert_same_outcome,
     fails,
+    forbid_agent_cli,
+    marked,
     outcome_of,
     passes,
     review_file,
+    with_qa_skipped,
     writes_plan,
     writes_ui_tests,
 )
@@ -76,14 +79,15 @@ _ROUND_SUBJECT: Final = "chore: Plan round {n} for feat_x"
 _UI_SUBJECT: Final = "chore: Add UI-test plan for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add task plan for feat_x"
 _REPORTS_SUBJECT: Final = "chore: Record run reports for feat_x"
+_IMPLEMENTED_SUBJECT: Final = "chore: Flow progress A for feat_x"
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _START: Final = ("fixture", _LEDGER_SUBJECT, _SCREENED_SUBJECT, _SCREENED_SUBJECT)
-_END: Final = (_PLAN_SUBJECT, _REPORTS_SUBJECT)
+_END: Final = (_PLAN_SUBJECT, _REPORTS_SUBJECT, _IMPLEMENTED_SUBJECT)
 
 _SCREEN: Final = [SCREEN_REVIEWER]
 _WRITER: Final = [PLAN_WRITER]
 _GATES: Final = [ARCHITECTURE_REVIEWER, PLAN_REVIEWER]
-_PLANNED: Final = ("P0", "P1", "P3")
+_PLANNED: Final = ("P0", "P1", "P3", "A")
 # What a run with no phase on leaves out.
 _ALL_OFF: Final = ("P2", "A1.5g", "A1.5f", "E", "Dd")
 _REPORT: Final = (
@@ -125,47 +129,12 @@ class _Case:
         self, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> tuple[TaskPlanningRun, Action]:
         run = self.plant(root, monkeypatch)
-        called = root / "called"
-        cli = root / "path" / "claude"
-        cli.parent.mkdir()
-        cli.write_text(f'#!/bin/sh\necho "$*" >>"{called}"\nexit 1\n', encoding="utf-8")
-        cli.chmod(0o755)
-        monkeypatch.setenv("PATH", str(cli.parent), prepend=":")
-        assert shutil.which("claude") == str(cli)
+        called = forbid_agent_cli(root, monkeypatch)
         action = drive_session(
             run, "task", answers_in_a_terminal(self.script), replies=self.replies
         )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
-
-
-def _assert_equal(headless: Outcome, terminal: Outcome) -> None:
-    for each in fields(Outcome):
-        expected, found = getattr(headless, each.name), getattr(terminal, each.name)
-        assert found == expected, f"the two runs differ in their {each.name}"
-
-
-def _marked(ledger: str, mark: str) -> tuple[str, ...]:
-    return tuple(re.findall(rf"^- \[{mark}\] (\S+)\.\s", ledger, re.MULTILINE))
-
-
-def _as_headless(ledger: str) -> str:
-    """A terminal run's ledger with the QA phase on, as a headless run has it."""
-    for terminal, headless in (
-        ("- [ ] E. ", "- [-] E. "),
-        ("- remote-skipped: none ", "- remote-skipped: qa "),
-    ):
-        assert ledger.count(terminal) == 1, ledger
-        ledger = ledger.replace(terminal, headless)
-    return ledger
-
-
-def _with_qa_skipped(outcome: Outcome) -> Outcome:
-    commits = tuple(
-        each if each.ledger is None else replace(each, ledger=_as_headless(each.ledger))
-        for each in outcome.commits
-    )
-    return replace(outcome, commits=commits, ledger=_as_headless(outcome.ledger))
 
 
 def _agreed(
@@ -191,21 +160,21 @@ def _agreed(
     if parks:
         assert (action.kind, len(action.questions)) == ("ask", 1)
     else:
-        assert (action.kind, action.next_entry) == ("done", "A")
+        assert (action.kind, action.next_entry) == ("done", "A1.5g" if case.parity else "A2g")
 
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)
     assert not terminal_run.exists(OBSERVATIONS)
-    compared = _with_qa_skipped(terminal) if case.qa else terminal
-    _assert_equal(replace(headless, observations=()), compared)
+    compared = with_qa_skipped(terminal) if case.qa else terminal
+    assert_same_outcome(replace(headless, observations=()), compared)
 
     assert [[each.agent for each in group] for group in terminal.prompts] == [
         list(group) for group in agents
     ]
     assert [each.subject for each in terminal.commits] == list(subjects)
-    assert _marked(terminal.ledger, "x") == tuple(ticked)
-    assert _marked(terminal.ledger, "-") == tuple(skipped)
+    assert marked(terminal.ledger, "x") == tuple(ticked)
+    assert marked(terminal.ledger, "-") == tuple(skipped)
     assert terminal.uncommitted == ()
     return terminal
 
@@ -242,11 +211,12 @@ def test_one_round_that_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         (architecture, LEDGER, STORY, plan, TASK),
         (LEDGER,),
         (REPORTS,),
+        (LEDGER,),
     ]
     assert outcome.files == {
         architecture: "verdict: PASS\n",
         REPORTS: _REPORT.format(stale="[]", returns=1),
-        STORY: "# Story\n\nDraft 0.\n",
+        STORY: f"# Story\n\nDraft 0.\n{CLOSED_LIST}",
         plan: "verdict: PASS\n",
         TASK: "### Task 1\n\nDraft 0.\n",
         PROMPT: "# Task\n",
@@ -275,7 +245,7 @@ def test_a_round_that_fails_and_its_revision(
         "<copy>/state/task_plan_reviews/feat_x/review_0.md.\n"
         "Revision note: state/plan_revisions/feat_x/task_plan_revision_1.md\n"
     )
-    assert outcome.files[STORY] == "# Story\n\nDraft 1.\n"
+    assert outcome.files[STORY] == f"# Story\n\nDraft 1.\n{CLOSED_LIST}"
     assert outcome.files[REPORTS] == _REPORT.format(stale="[]", returns=2)
 
 
@@ -351,7 +321,7 @@ def test_a_ui_test_plan_revised_once(tmp_path: Path, monkeypatch: pytest.MonkeyP
         _Case(script, qa=True),
         agents=[_SCREEN, _WRITER, _GATES, *[[UI_WRITER], [UI_REVIEWER]] * 2],
         subjects=[*_START, _ROUND_SUBJECT.format(n=0), _UI_SUBJECT, *_END],
-        ticked=["P0", "P1", "P2", "P3"],
+        ticked=["P0", "P1", "P2", "P3", "A"],
         skipped=_QA_OFF,
     )
     assert outcome.commits[5].files == (LEDGER, UI_TEST, UI_INDEX)
@@ -371,7 +341,7 @@ def test_a_branch_with_no_ui(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         _Case({**_one_round(), UI_WRITER: [no_ui]}, qa=True),
         agents=[_SCREEN, _WRITER, _GATES, [UI_WRITER]],
         subjects=[*_START, _ROUND_SUBJECT.format(n=0), _NO_UI_SUBJECT, *_END],
-        ticked=["P0", "P1", "P2", "P3"],
+        ticked=["P0", "P1", "P2", "P3", "A"],
         skipped=_QA_OFF,
     )
     assert outcome.commits[5].files == (LEDGER,)
@@ -444,6 +414,6 @@ def test_one_byte_more_in_one_prompt_fails_the_comparison(
     *earlier, (first, last) = outcome.prompts
     longer = replace(outcome, prompts=(*earlier, (first, Session(last.agent, last.prompt + "."))))
 
-    _assert_equal(outcome, outcome)
+    assert_same_outcome(outcome, outcome)
     with pytest.raises(AssertionError, match="the two runs differ in their prompts"):
-        _assert_equal(outcome, longer)
+        assert_same_outcome(outcome, longer)

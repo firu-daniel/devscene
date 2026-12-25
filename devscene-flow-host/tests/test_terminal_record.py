@@ -4,7 +4,7 @@ field reads back as written, a GraphScene result included; a missing file and on
 decode are both `None`; `write` and `clear` take `RefusalStore`'s lock and change nothing without
 it; a second `lock()` is refused at once; and nothing is written outside `terminal_runs/` but
 `RefusalStore`'s own lock file. `refusal_of` answers `None` for the current hand-out and one literal
-line for each cause, and changes no file.
+line for each cause, and changes no file; a walk written again with the same bytes is a cause.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
 
@@ -12,6 +12,7 @@ Deliberately not covered: an `OSError` other than a missing file, which propagat
 """
 
 import json
+import os
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -44,8 +45,9 @@ _PROGRESS: Final = f"{_STATE}/docs_progress/feat%2Fx.json"
 _WRITER_RETURN: Final = "state/scratch/flow-walker-feat_x/writer.md"
 _REVIEWER_RETURN: Final = "state/scratch/flow-walker-feat_x/reviewer.md"
 _COMMAND: Final = "/devscene:branch-start-docs-autonomous feat/x"
-# The SHA-256 of `abc` and of no bytes.
-_ABC: Final = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+# The stamp of a walk of the bytes `abc`, last written at 5000 ns.
+_WALK_STAMP: Final = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad:5000"
+# The SHA-256 of no bytes.
 _EMPTY: Final = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 _RECORD: Final = TerminalRecord(
@@ -68,7 +70,7 @@ _RECORD: Final = TerminalRecord(
     row_state={"entry": "walk-store", "counts": [1, 2], "nested": {"on": True, "off": None}},
     checklist="c1",
     users_paths=("notes.md", "docs/\udcff.md"),
-    walk=_ABC,
+    walk=_WALK_STAMP,
     progress=_EMPTY,
 )
 _DOCUMENT: Final[dict[str, object]] = {
@@ -108,7 +110,7 @@ _DOCUMENT: Final[dict[str, object]] = {
     "row_state": {"entry": "walk-store", "counts": [1, 2], "nested": {"on": True, "off": None}},
     "checklist": "c1",
     "users_paths": ["notes.md", "docs/\udcff.md"],
-    "walk": _ABC,
+    "walk": _WALK_STAMP,
     "progress": _EMPTY,
 }
 _COMPLETED: Final[dict[str, object]] = {
@@ -350,15 +352,20 @@ def test_forgetting_a_return_removes_that_file_alone(tmp_path: Path) -> None:
     assert _files(tmp_path) == {_REVIEWER_RETURN: b"b"}
 
 
-def test_the_digests_are_the_walks_and_the_progress_files(tmp_path: Path) -> None:
+def _plant_walk(tmp_path: Path) -> None:
+    _plant(tmp_path, _WALK, b"abc")
+    os.utime(tmp_path / _WALK, ns=(5000, 5000))
+
+
+def test_the_place_is_the_walks_stamp_and_the_progress_files_digest(tmp_path: Path) -> None:
     def digests() -> tuple[str | None, str | None]:
         return place_digests(tmp_path, "state", "feat/x", "docs_catalog_documents")
 
     assert digests() == (None, None)
-    _plant(tmp_path, _WALK, b"abc")
-    assert digests() == (_ABC, None)
+    _plant_walk(tmp_path)
+    assert digests() == (_WALK_STAMP, None)
     _plant(tmp_path, _PROGRESS, b"")
-    assert digests() == (_ABC, _EMPTY)
+    assert digests() == (_WALK_STAMP, _EMPTY)
 
 
 def _refusal(tmp_path: Path, record: TerminalRecord | None, step: str = "0a1b2c3d") -> str | None:
@@ -377,7 +384,7 @@ def _refusal(tmp_path: Path, record: TerminalRecord | None, step: str = "0a1b2c3
 
 def _plant_current(tmp_path: Path) -> None:
     """The files `_RECORD` was handed out over, and the one return it waits for."""
-    _plant(tmp_path, _WALK, b"abc")
+    _plant_walk(tmp_path)
     _plant(tmp_path, _PROGRESS, b"")
     _plant(tmp_path, _WRITER_RETURN, b"the return")
 
@@ -436,6 +443,15 @@ def test_a_place_another_run_moved_is_refused(
     else:
         _plant(tmp_path, name, data)
     assert _refusal(tmp_path, _RECORD) == line
+
+
+def test_a_walk_written_again_with_the_same_bytes_is_refused(tmp_path: Path) -> None:
+    _plant_current(tmp_path)
+    _plant(tmp_path, _WALK, b"abc")
+    assert _refusal(tmp_path, _RECORD) == (
+        "another run went on in between: the saved walk has changed; "
+        "type /devscene:branch-start-docs-autonomous feat/x again"
+    )
 
 
 def test_an_absent_return_of_a_waiting_node_is_refused(tmp_path: Path) -> None:

@@ -33,10 +33,10 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import (
     PlanningOutcome,
     PlanningRequest,
-    PromptEdited,
     run_planning,
 )
 from devscene_flow_host.host.run_exits import act_on_exit
+from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from drive_scripts import drive_record, plant_drive_scripts

@@ -44,6 +44,7 @@ const DOC_TARGETS = 'devscene/docs_catalog/feat_w_doc_targets.md';
 const DOC_CHECKLIST = 'devscene/docs_catalog/feat_w_docs.md';
 const NEEDS_REVIEW = 'devscene/docs_catalog/needs_review.md';
 const DOC_REVIEW = 'devscene/docs_catalog/reviews/guide/review_0.md';
+const LEAVE_OUT = 'devscene/state/feat_w.leave-out';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 
 /**
@@ -357,6 +358,129 @@ test('an already-[x] entry whose only change is the observations file: exit 3, w
     assert.equal(result.status, 3, output(result));
     assert.equal(result.stdout, 'error: nothing to commit\n');
     assert.equal(await f.tip(), tip);
+  }
+});
+
+/** Write the NUL-separated list `--leave-out` names; it lists itself, as nothing ignores it here. */
+const leaveOut = (f, paths) => f.write(LEAVE_OUT, [...paths, LEAVE_OUT].map((p) => `${p}\0`).join(''));
+const TASK_LEAVING_OUT = ['--unit', 'task', '--plan', STORY, '--id', '1', '--leave-out', LEAVE_OUT];
+
+test('--leave-out: listed files are not committed and stay as the tree and the git index hold them', async (t) => {
+  const f = await fixture(t);
+  await f.seed({
+    [STORY]: readiness(['[ ] **Task 1** — Add x']),
+    'src/a.txt': 'a\n',
+    'src/staged.txt': 's\n',
+    'with blank.txt': 'b\n',
+  });
+  await f.write('src/a.txt', 'a\nmine\n');
+  await rm(join(f.wt, 'dir', 'gone.txt'));
+  await f.write('src/staged.txt', 's\nstaged\n');
+  await f.write('src/staged-new.txt', 'new\n');
+  await runGit(f.wt, ['add', '--', 'src/staged.txt', 'src/staged-new.txt']);
+  await f.write('src/staged.txt', 's\nstaged\nand more\n');
+  await f.write('untracked.txt', 'u\n');
+  await f.write('with blank.txt', 'b\nmine\n');
+  await f.write('new\nline.txt', 'n\n');
+  const mine = ['src/a.txt', 'src/staged.txt', 'src/staged-new.txt', 'untracked.txt', 'with blank.txt', 'new\nline.txt'];
+  const listed = [...mine, 'dir/gone.txt'];
+  await leaveOut(f, listed);
+  const held = async () => ({
+    contents: await Promise.all(mine.map((rel) => f.read(rel))),
+    index: (await runGit(f.wt, ['ls-files', '--stage', '-z', '--', ...listed])).stdout,
+    status: (await runGit(f.wt, ['status', '--porcelain', '-z', '--untracked-files=all', '--', ...listed])).stdout,
+  });
+  const before = await held();
+  await f.write('src/a.txt.bak', 'task\n');
+  await f.write('src/task.txt', 'task\n');
+
+  const result = await f.call([...TASK_LEAVING_OUT, '--require-work']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\tsrc/a.txt.bak\nA\tsrc/task.txt`);
+  assert.match(parseReturn(result.stdout).plan_flipped, /^1\. \[x\] /);
+  assert.deepEqual(await held(), before);
+  await assert.rejects(f.read('dir/gone.txt'), { code: 'ENOENT' });
+});
+
+test('--leave-out with only listed files changed: --require-work is exit 5, nothing ticked', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), 'src.txt': 's\n' });
+  await f.write('src.txt', 's\nmine\n');
+  await leaveOut(f, ['src.txt']);
+
+  const result = await assertUntouched(f, () => f.call([...TASK_LEAVING_OUT, '--require-work']), { code: 5 });
+  assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
+});
+
+test('--leave-out naming the plan and the ledger: both ticks are still committed', async (t) => {
+  const f = await fixture(t);
+  const ledger = 'devscene/flow_progress/feat_w_progress.md';
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [ledger]: '- [ ] A. Implement\n' });
+  await f.write('src.txt', 'mine\n');
+  await leaveOut(f, [STORY, ledger, 'src.txt']);
+
+  const result = await f.call([...TASK_LEAVING_OUT, '--flip', 'A']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${ledger}\nM\t${STORY}`);
+  assert.equal(await f.read(STORY), readiness(['[x] **Task 1** — Add x']));
+  assert.equal(await f.read(ledger), '- [x] A. Implement\n');
+});
+
+test('--leave-out holds for a file under the --findings folder, one that selects a filter driver too', async (t) => {
+  const f = await fixture(t);
+  const folder = 'devscene/task_plan_point_reviews/feat_w_task_plan/task_1/';
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), '.gitattributes': '*.bin filter=marker\n' });
+  await f.write(`${folder}review_1.md`, 'review\n');
+  await f.write(`${folder}mine.bin`, 'mine\n');
+  await leaveOut(f, [`${folder}mine.bin`]);
+
+  const result = await f.call([...TASK_LEAVING_OUT, '--findings', folder]);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\t${folder}review_1.md`);
+  assert.equal(await f.status(), `?? ${LEAVE_OUT}\n?? ${folder}mine.bin\n`);
+});
+
+test('every --leave-out refusal leaves the index, the git index and the branch byte-identical', async (t) => {
+  const f = await fixture(t);
+  await f.seed({
+    [STORY]: readiness(['[ ] **Task 1** — Add x']),
+    [CODE_REVIEW]: readiness(['[ ] **Finding 1** — Fix the y']),
+    [UI_TEST]: readiness(['[ ] **Test 1** — Log in']),
+  });
+  await f.write('src.txt', 'work\n');
+  await leaveOut(f, []);
+  await f.write('elsewhere/list', 'src.txt\0');
+  await symlink(join(f.wt, 'elsewhere'), join(f.wt, 'devscene', 'linked'));
+  await symlink(join(f.wt, LEAVE_OUT), join(f.wt, 'devscene', 'list-link'));
+
+  const task = ['--unit', 'task', '--plan', STORY, '--id', '1'];
+  const flag = ['--leave-out', LEAVE_OUT];
+  const usage = [
+    [[...task, '--leave-out'], /^error: --leave-out requires a value$/],
+    [[...task, ...flag, ...flag], /^error: --leave-out is given twice$/],
+    [['--unit', 'review_item', '--plan', CODE_REVIEW, '--id', '1', ...flag], /^error: --leave-out is not taken by --unit review_item$/],
+    [['--unit', 'review_plan_file', '--plan', CODE_REVIEW, ...flag], /^error: --leave-out is not taken by --unit review_plan_file$/],
+    [['--unit', 'ui_test_pass', '--plan', UI_TEST, '--id', '1', ...flag], /^error: --leave-out is not taken by --unit ui_test_pass$/],
+    [['--artifact', 'lessons', ...flag], /^error: --leave-out is not taken by --artifact lessons$/],
+    [['src.txt', ...flag, '--', 'feat: x'], /^error: a front-end flag cannot be combined with '--' and a message$/],
+  ];
+  for (const [args, error] of usage) {
+    const result = await assertUntouched(f, () => f.call(args), { error });
+    assert.match(result.stderr, /usage: commit-on-branch\.sh/, output(result));
+  }
+
+  const refused = [
+    ['', /^error: refusing to commit: --leave-out '' names no path$/],
+    [join(f.wt, LEAVE_OUT), /^error: refusing to commit: --leave-out '.*' is not a path relative to /],
+    [`devscene/../${LEAVE_OUT}`, /^error: refusing to commit: --leave-out '.*' has a '\.\.' segment$/],
+    ['elsewhere/list', /^error: refusing to commit: --leave-out 'elsewhere\/list' is not under 'devscene\/'$/],
+    ['devscene/linked/list', /^error: refusing to commit: --leave-out '.*' is reached through the symbolic link 'devscene\/linked'$/],
+    ['devscene/list-link', /^error: refusing to commit: --leave-out '.*' is reached through the symbolic link 'devscene\/list-link'$/],
+    ['devscene/state', /^error: refusing to commit: --leave-out 'devscene\/state' is not a regular file$/],
+    ['devscene/state/absent', /^error: refusing to commit: --leave-out 'devscene\/state\/absent' is not a regular file$/],
+  ];
+  for (const [value, error] of refused) {
+    await assertUntouched(f, () => f.call([...task, '--leave-out', value]), { error });
   }
 });
 

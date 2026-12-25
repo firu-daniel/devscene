@@ -1,0 +1,29 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Errors` says `run` and `returned` drive the task engine up to its committed plan. After this branch they drive it through the implementation row, up to the tick of `A`. Restate it by a supervised `/devscene:analyze devscene-flow-host` run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md → `## Cores, forks and the single-owner rule` says the session of a task run typed in a terminal commits nothing until the plan is committed. After this branch it commits nothing until every task is implemented and `A` is ticked, and the flow host makes those commits. Restate it by a supervised `/devscene:analyze plugin` run or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md says that `run` and `returned` drive the task engine up to its committed plan; they now drive it until every task is implemented and the ledger's `A` is ticked. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit that restates it.",
+        "stale-rule: .claude/context/plugin.md says that the session of a task run typed in a terminal commits nothing until the plan is committed; it now commits nothing until every task is committed and `A` is ticked. Follow-up: `/devscene:analyze plugin` or a hand edit that restates it."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/plugin.md → `## Cores, forks and the single-owner rule` says that the session of a task run typed in a terminal commits nothing until the plan is committed. After this branch the flow host also makes every task's commit and the tick of `A`, so the session commits nothing until the plan is implemented. Restate it by a supervised `/devscene:analyze plugin` run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Errors` says that `run` and `returned` drive the task engine up to its committed plan. After this branch they drive it through the implementation row, up to the tick of `A`. Restate it by a supervised `/devscene:analyze devscene-flow-host` run or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: the wire-grammar rule says `run` and `returned` drive the task engine up to its committed plan. After this branch they drive it up to the implemented plan, the ledger entry `A`. Restate it by a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule — .claude/context/plugin.md: the commit-step rule says the session of a task run typed in a terminal commits nothing until the plan is committed. After this branch it commits nothing until every task is implemented and `A` is ticked, and the flow host makes those commits. Restate it by a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` — the rule on rendered lines says that `run` and `returned` drive the task engine \"up to its committed plan\". After this branch they drive it through the implementation row, up to the tick of `A`. Restate it by a supervised `/devscene:analyze` re-run on that document or by a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` — the commit-step rule says that the session of a task run typed in a terminal \"commits nothing until the plan is committed\". After this branch it commits nothing until every task is implemented and `A` is ticked, and the flow host makes those commits. Restate it by a supervised `/devscene:analyze` re-run on that document or by a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

@@ -12,8 +12,9 @@ the last stdout `error: ` line's cause or `no message`; and leaves no child behi
 the caller's check finds the commit landed, which is `None`, and raises the second refusal;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
-only when given, then `--prefix` only when given, `--require-work` last and only when asked, and
-never `--push`, maps its exits as `commit_artifact` does and exit `5` to a `CommitNoWorkError`,
+only when given, then `--prefix` only when given, then `--leave-out` only when given and for a
+`task` alone, `--require-work` last and only when asked, and never `--push`, maps
+its exits as `commit_artifact` does and exit `5` to a `CommitNoWorkError`,
 reads `staged:` and `index_sync:`, and refuses an unknown unit before any child runs;
 `unit_landed_wrong_reason` names a missing `commit_sha:` and an untick, and nothing for a ticked or
 already-ticked entry;
@@ -550,6 +551,7 @@ def _unit(
     findings: str | None = None,
     prefix: str | None = None,
     require_work: bool = False,
+    leave_out: str | None = None,
 ) -> CommitResult:
     return asyncio.run(
         commit_unit(
@@ -561,6 +563,7 @@ def _unit(
             findings=findings,
             prefix=prefix,
             require_work=require_work,
+            leave_out=leave_out,
         )
     )
 
@@ -618,6 +621,24 @@ def test_require_work_is_passed_without_findings(tmp_path: Path) -> None:
     assert _calls(wrapper) == [
         f"--repo\t{worktree}\t--unit\ttask\t--plan\t{_PLAN}\t--id\t3\t--require-work"
     ]
+
+
+def test_a_leave_out_list_is_passed_before_require_work(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(wrapper, worktree, "task", require_work=True, leave_out="devscene/left")
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\ttask\t--plan\t{_PLAN}\t--id\t3"
+        "\t--leave-out\tdevscene/left\t--require-work"
+    ]
+
+
+def test_a_leave_out_list_for_a_review_item_is_refused_before_any_child(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    with pytest.raises(ValueError) as caught:
+        _unit(wrapper, _worktree(tmp_path), "review_item", leave_out="devscene/left")
+    assert str(caught.value) == "commit_unit takes leave_out for task alone, not 'review_item'"
+    assert not (wrapper.parent / "calls.log").exists()
 
 
 def test_a_unit_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:

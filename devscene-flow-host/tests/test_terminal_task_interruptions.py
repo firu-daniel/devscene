@@ -36,7 +36,7 @@ no case asserts a duration.
 Deliberately not covered:
 - A kill inside a call anywhere but at a commit of a round or a plan.
 - A headless run taken up by a headless one.
-- A change of the user's own found on the way.
+- A change of the user's own found on the way, and a plan with a task to implement.
 """
 
 import re
@@ -51,6 +51,7 @@ from docs_catalog_drive_run import SCREEN_REVIEWER, Session
 from round_fixtures import FAIL_BODY, PASS_BODY, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    CLOSED_LIST,
     OBSERVATIONS,
     PAIRS,
     PARITY_REVIEWER,
@@ -126,6 +127,7 @@ _ROUND_SUBJECT: Final = "chore: Plan round {n} for feat_x"
 _PARTIAL_SUBJECT: Final = "chore: Plan round {n} partial for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add task plan for feat_x"
 _REPORTS_SUBJECT: Final = "chore: Record run reports for feat_x"
+_IMPLEMENTED_SUBJECT: Final = "chore: Flow progress A for feat_x"
 _SUBJECTS: Final = (
     "fixture",
     _LEDGER_SUBJECT,
@@ -136,6 +138,7 @@ _SUBJECTS: Final = (
     "chore: Add UI-test plan for feat_x",
     _PLAN_SUBJECT,
     _REPORTS_SUBJECT,
+    _IMPLEMENTED_SUBJECT,
 )
 _ROUND_0_AT: Final = 4
 _REPORTS_AT: Final = 8
@@ -144,7 +147,7 @@ _LANDED: Final = (2, 4, 4, 5, 5, 6, 6)
 
 _FILES: Final = {
     PROMPT: "# Task\n",
-    STORY: "# Story\n\nDraft 1.\n",
+    STORY: f"# Story\n\nDraft 1.\n{CLOSED_LIST}",
     TASK: "### Task 1\n\nDraft 1.\n",
     REVISION_NOTE.format(n=1): "- Revision 1\n",
     review_file(PARITY_REVIEWER, 0): PASS_BODY,
@@ -224,7 +227,7 @@ def _assert_started(sessions: Sequence[Session], sets: Sequence[Sequence[_Step]]
 
 def _typed_again(run: TaskPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
     action = drive_session(run, "task", answers_in_a_terminal(_script(left)), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "A"), action
+    assert (action.kind, action.next_entry) == ("done", "A1.5g"), action
 
 
 def _headless(run: TaskPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
@@ -252,11 +255,13 @@ def _assert_ended_whole(
     outcome = outcome_of(run)
     found = [each.subject for each in outcome.commits]
     assert found == list(subjects)
-    for once in (*(_ROUND_SUBJECT.format(n=n) for n in (0, 1)), _PLAN_SUBJECT):
+    rounds = (_ROUND_SUBJECT.format(n=n) for n in (0, 1))
+    for once in (*rounds, _PLAN_SUBJECT, _IMPLEMENTED_SUBJECT):
         assert found.count(once) == 1
     assert outcome.files == {**_FILES, **(more_files or {})}
     marks = {mark: re.findall(rf"^- \[{mark}\] (\S+)\.\s", outcome.ledger, re.M) for mark in "x-"}
-    assert marks == {"x": ["P0", "P1", "P2", "P3"], "-": ["E", "Dd"] if was_headless else ["Dd"]}
+    ticked = ["P0", "P1", "P2", "P3", "A"]
+    assert marks == {"x": ticked, "-": ["E", "Dd"] if was_headless else ["Dd"]}
     assert outcome.uncommitted == tuple(uncommitted)
 
 
@@ -270,7 +275,7 @@ def _goes_on(
     was_headless: bool = False,
     replies: Sequence[str] = (),
 ) -> None:
-    """Goes on to the committed plan. `left` is the sets still to go out, `made` the subjects there
+    """Goes on to the tick of `A`. `left` is the sets still to go out, `made` the subjects there
     are, and `rest` those to come."""
     assert _subjects(run) == list(made)
     before, started = _shas(run), len(run.started)
@@ -293,11 +298,13 @@ def _goes_on(
 def _rest_after_a_cut(landed: int, answered: int, go_on: _GoOn) -> tuple[str, ...]:
     """The subjects to come once `answered` of `_SETS` had answered. Before it goes on, a session
     commits the run reports the cut left uncommitted; only the writer's revision still adds to
-    them."""
+    them. A headless drive that adds nothing to them commits them at its end, after `A`."""
+    if go_on is _headless and answered > _WRITER_SETS[1]:
+        return (*_SUBJECTS[landed:_REPORTS_AT], _IMPLEMENTED_SUBJECT, _REPORTS_SUBJECT)
     if go_on is _headless or answered <= _WRITER_SETS[0]:
         return _SUBJECTS[landed:]
     again = (_REPORTS_SUBJECT,) if answered <= _WRITER_SETS[1] else ()
-    return (_REPORTS_SUBJECT, *_SUBJECTS[landed:_REPORTS_AT], *again)
+    return (_REPORTS_SUBJECT, *_SUBJECTS[landed:_REPORTS_AT], *again, _IMPLEMENTED_SUBJECT)
 
 
 def test_an_uninterrupted_session_ends_whole(
@@ -489,7 +496,9 @@ _in_either_round: Final = pytest.mark.parametrize("n", [0, 1], ids=["failed-roun
 
 def _rest_after_a_stop(landed: int, n: int) -> tuple[str, ...]:
     """The stop committed the run reports. Only round 0's revision still adds to them."""
-    return _SUBJECTS[landed:] if n == 0 else _SUBJECTS[landed:_REPORTS_AT]
+    if n == 0:
+        return _SUBJECTS[landed:]
+    return (*_SUBJECTS[landed:_REPORTS_AT], _IMPLEMENTED_SUBJECT)
 
 
 def _stopped_by(run: TaskPlanningRun, name: str, reason: str, *, while_out: int) -> None:

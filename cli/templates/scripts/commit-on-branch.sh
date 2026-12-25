@@ -265,7 +265,8 @@
 # from an argument or the target's configuration. `--flip <id>` (THE TICK) is
 # taken by every form but `--artifact ledger`, `--artifact ledger-flip` and
 # `--artifact graph-hash`;
-# `--require-work` (THE STAGE SET) by `task` and `review_item` alone. A usage
+# `--require-work` (THE STAGE SET) by `task` and `review_item` alone;
+# `--leave-out <file>` (THE STAGE SET) by `task` alone. A usage
 # error — a front-end flag beside `--` or given twice, `--unit` with
 # `--artifact`, a flag its form does not take, a missing or non-numeric `--id`,
 # a `--flip` id that is not `[A-Za-z0-9.]+` — is exit 1 with its own line and
@@ -279,7 +280,8 @@
 # is absolute, has a `..` segment, does not sit under `<stateDir>/`, is reached
 # through a symbolic link at any component under the target, or is not a
 # regular file; a `--findings`, `--extra` or `--path` that is absolute or has
-# a `..` segment; a `--findings` or `--extra` outside `<stateDir>/`; on
+# a `..` segment; a `--findings` or `--extra` outside `<stateDir>/`; a
+# `--leave-out` on any of the five grounds `--plan` is refused on, or empty; on
 # `ui_test_pass`, an `--extra` that is not a regular file, since a path the
 # staging loop skips would let the tick land without it; on
 # `--artifact docs-document` and `docs-catalog-document`, a first `--path`, the
@@ -344,6 +346,14 @@
 # same way: only `--artifact run-reports` commits it — the run driver does so
 # at the end of each row that changes it and again when its drive ends — and a
 # refused session commit leaves it dirty until the next `run-reports` commit.
+# On `task`, `--leave-out <file>` names a file of NUL-separated repo-relative
+# paths, and a changed path equal to one of them whole is left out too, under
+# the `--findings` folder as well: not staged, not a work file, so
+# `--require-work` does not count it, and not a change. It stays as the working
+# copy and its index hold it. An entry is one path, never a folder or a pattern.
+# The plan, and a ledger `--flip` ticks, are committed whatever the list holds.
+# The list file itself is an ordinary path: git must ignore it or it must list
+# itself, or it is committed as work.
 # The `--flip`
 # ledger is staged as an index-only path: never a work file, and part of the
 # index-only set when no work file was staged. `--require-work` with no work
@@ -417,7 +427,7 @@
 #
 # Usage: commit-on-branch.sh [--repo <repo-dir>] <path>... -- <subject> [<body-line>...]
 #        bash <main checkout>/<scripts_dir>/commit-on-branch.sh --repo <run copy> <path>... -- <subject>
-#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--flip <id>] [--require-work] [--push [--hold-workflows]]
+#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--leave-out <file>] [--flip <id>] [--require-work] [--push [--hold-workflows]]
 #        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push [--hold-workflows]]
 #        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--flip <id>] [--push [--hold-workflows]]
 #        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--extra <file>] [--flip <id>] [--push [--hold-workflows]]
@@ -547,6 +557,10 @@
 #   --require-work    printf '## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Task 2** — Add z\n' > "$w/devscene/story_plans/feat_w_story_plan.md"
 #                     … --unit task --plan devscene/story_plans/feat_w_story_plan.md --id 2 --require-work
 #                     -> exit 5 on an index-only diff, the entry unticked
+#   --leave-out       printf 'mine\n' > "$w/mine.txt"; printf 'z\n' > "$w/z.txt"
+#                     printf 'mine.txt\0devscene/left\0' > "$w/devscene/left"
+#                     … --unit task --plan devscene/story_plans/feat_w_story_plan.md --id 2 --leave-out devscene/left
+#                     -> exit 0, z.txt committed, mine.txt still untracked
 #   usage errors      … --unit task --plan <index> --id 1 -- "x"; --unit task
 #                     --artifact ledger; --unit task --plan <index> --extra d;
 #                     --unit task --plan <index> --id one   -> exit 1 each
@@ -617,7 +631,7 @@ fail() {
   exit "$code"
 }
 FE_USAGE="  usage: commit-on-branch.sh [--repo <dir>] <path>... -- <subject> [<body-line>...]
-         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <path>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push [--hold-workflows]]
+         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--leave-out <file>] [--extra <path>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push [--hold-workflows]]
          commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push [--hold-workflows]]"
 fe_usage() {
   fail 1 "commit-on-branch.sh: $1" "$FE_USAGE"
@@ -631,7 +645,7 @@ saw_sep=0
 fe_seen=" "
 opt_unit="" opt_artifact="" opt_plan="" opt_id="" opt_findings="" opt_extra=""
 opt_prefix="" opt_round="" opt_iteration="" opt_entry="" opt_push=0
-opt_flip="" opt_require_work=0 opt_hold_workflows=0
+opt_flip="" opt_require_work=0 opt_hold_workflows=0 opt_leave_out=""
 opt_paths=()
 
 while [ "$#" -gt 0 ]; do
@@ -664,7 +678,7 @@ while [ "$#" -gt 0 ]; do
       opt_require_work=1
       shift
       ;;
-    --unit | --artifact | --plan | --id | --findings | --extra | --prefix | --round | --iteration | --entry | --path | --flip)
+    --unit | --artifact | --plan | --id | --findings | --leave-out | --extra | --prefix | --round | --iteration | --entry | --path | --flip)
       fe=1
       [ "$#" -ge 2 ] || fe_usage "$1 requires a value"
       if [ "$1" != --path ]; then
@@ -677,6 +691,7 @@ while [ "$#" -gt 0 ]; do
         --plan) opt_plan="$2" ;;
         --id) opt_id="$2" ;;
         --findings) opt_findings="$2" ;;
+        --leave-out) opt_leave_out="$2" ;;
         --extra) opt_extra="$2" ;;
         --prefix) opt_prefix="$2" ;;
         --round) opt_round="$2" ;;
@@ -711,7 +726,7 @@ if [ "$fe" -eq 1 ]; then
     *) fe_usage "a front-end flag needs --unit or --artifact" ;;
   esac
   case "$opt_unit" in
-    task) fe_takes=" --unit --plan --id --findings --flip --require-work --push --hold-workflows " ;;
+    task) fe_takes=" --unit --plan --id --findings --leave-out --flip --require-work --push --hold-workflows " ;;
     review_item) fe_takes=" --unit --plan --id --findings --prefix --flip --require-work --push --hold-workflows " ;;
     review_plan_file) fe_takes=" --unit --plan --extra --flip --push --hold-workflows " ;;
     ui_test_pass) fe_takes=" --unit --plan --id --extra --flip --push --hold-workflows " ;;
@@ -933,6 +948,7 @@ trap 'fe_signal 129' HUP
 : >"$work/paths"
 
 plan_rel=""
+leave_rel=""
 plan_flipped=none
 ledger_rel=""
 ledger_state=""
@@ -1011,6 +1027,15 @@ if [ "$fe" -eq 1 ]; then
       findings_rel="$FE_REL"
       fe_under_state --findings "$findings_rel"
     fi
+    case "$fe_seen" in
+      *" --leave-out "*)
+        fe_rel --leave-out "$opt_leave_out"
+        leave_rel="$FE_REL"
+        fe_under_state --leave-out "$leave_rel"
+        fe_no_link --leave-out "$leave_rel"
+        [ -f "$top/$leave_rel" ] || fail 1 "commit-on-branch.sh: refusing to commit: --leave-out '$leave_rel' is not a regular file"
+        ;;
+    esac
     extra_rel=""
     if [ -n "$opt_extra" ]; then
       fe_rel --extra "$opt_extra"
@@ -1131,7 +1156,7 @@ if [ "$fe" -eq 1 ]; then
       reports_rel="${UCL_PATHS[0]}"
       { cat "$work/diff" && printf -- '--others\0' && cat "$work/others"; } >"$work/listing.fe"
       UCL_STAGE_FILE="$work/stage"
-      ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" "$observations_rel" "$reports_rel" \
+      ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" "$observations_rel" "$reports_rel" "${leave_rel:+$top/$leave_rel}" \
         || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
       if [ "$entry_state" = done ] && [ "$ledger_state" != open ] && [ "$UCL_CHANGED_COUNT" -eq 0 ]; then
         echo "commit-on-branch.sh: nothing to commit" >&2
@@ -1392,6 +1417,18 @@ if [ "${#paths[@]}" -gt 0 ]; then
 fi
 if ! LC_ALL=C sort -z -u "$work/paths" >"$work/sorted"; then
   fail 1 "commit-on-branch.sh: refusing to commit: could not sort the path list"
+fi
+# THE STAGE SET (header): the staging loop expands a folder whole, the
+# `--findings` one among them, so a left-out path is dropped again here.
+if [ -n "$leave_rel" ]; then
+  while IFS= read -r -d '' rel; do
+    if [ "$rel" != "$plan_rel" ] && ! { [ "$ledger_state" = open ] && [ "$rel" = "$ledger_rel" ]; } \
+      && ucl_left_out "$rel"; then
+      continue
+    fi
+    printf '%s\0' "$rel"
+  done <"$work/sorted" >"$work/kept" && mv "$work/kept" "$work/sorted" \
+    || fail 1 "commit-on-branch.sh: refusing to commit: could not drop the left-out paths from the path list"
 fi
 commit_paths=()
 while IFS= read -r -d '' rel; do

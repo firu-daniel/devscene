@@ -37,9 +37,11 @@ The rule:
   after a second it raises a `CommitPointError` with that refusal's one-line cause.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
-  [--findings <findings>] [--prefix <prefix>] [--require-work]`, `--prefix` only when `prefix` is
-  given, `--require-work` only when `require_work` is true, never `--push`,
-  `unit` `task` or `review_item` or a `ValueError` before any child runs. It shares
+  [--findings <findings>] [--prefix <prefix>] [--leave-out <leave_out>] [--require-work]`,
+  `--prefix` only when `prefix` is given, `--leave-out` only when `leave_out` is,
+  `--require-work` only when `require_work` is true, never `--push`,
+  `unit` `task` or `review_item`, and `leave_out` for `task` alone, or a `ValueError` before any
+  child runs. It shares
   `commit_artifact`'s child, return-block read and exit mapping, the messages naming
   `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
   return block like every other key, `None` when absent.
@@ -157,6 +159,7 @@ _RETURN_KEYS: Final = (
     INDEX_SYNC_KEY,
 )
 UNIT_KINDS: Final = ("task", "review_item")
+LEAVE_OUT_UNIT: Final = "task"
 ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
 _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
@@ -311,9 +314,14 @@ async def commit_unit(
     findings: str | None = None,
     prefix: str | None = None,
     require_work: bool = False,
+    leave_out: str | None = None,
 ) -> CommitResult:
+    """`leave_out` is the repo-relative path, under the state directory, of a NUL-separated list of
+    paths the commit neither stages nor counts as work."""
     if unit not in UNIT_KINDS:
         raise ValueError(f"commit_unit takes task or review_item, not '{unit}'")
+    if leave_out is not None and unit != LEAVE_OUT_UNIT:
+        raise ValueError(f"commit_unit takes leave_out for {LEAVE_OUT_UNIT} alone, not '{unit}'")
     argv = [
         "bash",
         str(wrapper),
@@ -327,6 +335,7 @@ async def commit_unit(
         unit_id,
         *(["--findings", findings] if findings is not None else []),
         *(["--prefix", prefix] if prefix is not None else []),
+        *(["--leave-out", leave_out] if leave_out is not None else []),
         *(["--require-work"] if require_work else []),
     ]
     return await _run_wrapper(argv, worktree, f"--unit {unit}")

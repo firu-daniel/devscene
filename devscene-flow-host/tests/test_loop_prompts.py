@@ -10,7 +10,10 @@ implementer's flags and only one cause clause per unit to `UnitNotes`, `disposit
 `already passing`. A `park_point_landed` return adds `park point landed: <cause>` beside that
 clause, never replacing it, only the first park-point layer of a unit adds it, and never calls
 `report_implemented`: a fresh `UnitNotes` still requires work after it, and after `begin_unit`
-only a later `implemented` layer requires work again. An answered escalation raised by
+only a later `implemented` layer requires work again. Two layers of one unit in two executors, the
+second restored from the first's `state()` through JSON, leave the clauses one executor leaves; a
+clause kept before a redo is not in the state, and any other state is a `ValueError` naming the
+wrong part. An answered escalation raised by
 `implement` naming the picked unit is delivered once, both texts between the untrusted-data
 markers on a trailing `context_notes:`, on that unit's first iteration-0 implement prompt; one
 naming another unit, one raised by a function node, and a fix or review prompt deliver nothing; a
@@ -63,6 +66,7 @@ Deliberately not covered:
 
 import asyncio
 import dataclasses
+import json
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -648,6 +652,127 @@ def test_only_the_first_park_point_layer_adds_its_clause(tmp_path: Path) -> None
     asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
 
     assert notes.drain() == ("park point landed: abc1234 chore: x",)
+
+
+def _layer_return(
+    root: Path,
+    notes: UnitNotes,
+    layer: int,
+    document: Mapping[str, object],
+    state: object = None,
+) -> EntryLoopExecutor:
+    inner = _Inner(Completed(str(document["outcome"])))
+    executor = _executor(inner, root, notes=notes, documents={"implement": document})
+    if state is not None:
+        executor = executor.restored(state)
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=layer)))
+    return executor
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "clauses"),
+    [
+        (
+            {"outcome": "prohibited", "flags": ["one"], "cause": "first"},
+            {"outcome": "prohibited", "flags": ["two"], "cause": "later"},
+            ("one", "dispositioned: first", "two"),
+        ),
+        (
+            {"outcome": "already_passing", "cause": "passed"},
+            {"outcome": "prohibited", "flags": ["a flag"], "cause": "refused"},
+            ("a flag", "dispositioned: refused"),
+        ),
+        (
+            {"outcome": "prohibited", "cause": "refused"},
+            {"outcome": "already_passing", "cause": "passed"},
+            ("dispositioned: refused",),
+        ),
+        (
+            {"outcome": "park_point_landed", "cause": "abc1234 chore: x"},
+            {"outcome": "park_point_landed", "cause": "def5678 chore: y"},
+            ("park point landed: abc1234 chore: x",),
+        ),
+        (
+            {"outcome": "park_point_landed", "cause": "abc1234 chore: x"},
+            {"outcome": "prohibited", "cause": "refused"},
+            ("park point landed: abc1234 chore: x", "dispositioned: refused"),
+        ),
+    ],
+    ids=["first-wins", "replaced", "not-replaced", "one-park-point", "side-by-side"],
+)
+def test_two_layers_in_two_restored_executors_keep_one_clause(
+    tmp_path: Path,
+    first: Mapping[str, object],
+    second: Mapping[str, object],
+    clauses: tuple[str, ...],
+) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    notes.begin_unit()
+    earlier = _layer_return(root, notes, 0, first)
+    saved = json.loads(json.dumps([notes.state(), earlier.state()]))
+
+    restored = UnitNotes.restored(saved[0])
+    _layer_return(root, restored, 1, second, saved[1])
+
+    assert restored.drain() == clauses
+
+
+def test_the_clause_state_is_its_literal_and_a_redo_empties_it(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    executor = _layer_return(root, notes, 0, {"outcome": "prohibited", "cause": "refused"})
+
+    assert executor.state() == {
+        "kept": {
+            "unit": ["Finding", "3"],
+            "outcome": "prohibited",
+            "clause": "dispositioned: refused",
+        },
+        "park_point": None,
+    }
+    notes.begin_unit()
+    assert executor.state() == {"kept": None, "park_point": None}
+
+
+_KEPT = {"unit": ["Task", "2"], "outcome": "prohibited", "clause": "dispositioned: x"}
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "the clause memory's keys are not kept and park_point"),
+        ({"kept": None}, "the clause memory's keys are not kept and park_point"),
+        (
+            {"kept": {"unit": ["Task", "2"]}, "park_point": None},
+            "the kept clause's keys are not unit, outcome and clause",
+        ),
+        (
+            {"kept": {**_KEPT, "unit": ["Task", 2]}, "park_point": None},
+            "the kept clause's unit is not a word and an id",
+        ),
+        (
+            {"kept": {**_KEPT, "outcome": "implemented"}, "park_point": None},
+            "the kept clause's outcome is unknown",
+        ),
+        (
+            {"kept": {**_KEPT, "clause": "already passing: x"}, "park_point": None},
+            "the kept clause's text is not one of prohibited",
+        ),
+        (
+            {"kept": None, "park_point": [True, "2"]},
+            "the park point's unit is not a word and an id",
+        ),
+    ],
+)
+def test_a_clause_state_of_another_shape_is_a_value_error(
+    tmp_path: Path, state: object, message: str
+) -> None:
+    executor = _executor(_Inner(), tmp_path)
+
+    with pytest.raises(ValueError) as caught:
+        executor.restored(state)
+    assert str(caught.value) == message
 
 
 # --- Reviews read from the files ----------------------------------------------------------------
