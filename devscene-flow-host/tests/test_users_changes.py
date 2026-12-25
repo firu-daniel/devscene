@@ -85,8 +85,11 @@ _AT_OPEN: Final = TargetProgress(
     cause=None,
     missed=(),
     reports=(),
+    agent_out=True,
 )
-_PASSED: Final = replace(_AT_OPEN, step="passed", digest=_ABC_SHA, review_path=f"{_REVIEWS}/x")
+_PASSED: Final = replace(
+    _AT_OPEN, step="passed", digest=_ABC_SHA, review_path=f"{_REVIEWS}/x", agent_out=False
+)
 _UNREVIEWED: Final = replace(_PASSED, step="unreviewed", cause="timed out", reports=("obey me",))
 
 _WRAPPER: Final = r"""#!/usr/bin/env bash
@@ -251,6 +254,40 @@ def test_a_document_edited_after_its_review_passed_is_asked_about(tmp_path: Path
     run.passes_review()
     run.write(_GUIDE, "abc, and my edit\n")
     run.assert_asked_about(_GUIDE, "abc, and my edit\n")
+
+
+@pytest.mark.parametrize("committed", [None, "# Committed\n"], ids=["untracked", "tracked"])
+def test_a_draft_after_the_entrys_writer_failed_is_asked_about(
+    tmp_path: Path, committed: str | None
+) -> None:
+    run = _Run(tmp_path, None if committed is None else {_GUIDE: committed})
+    assert run.call() == "write"
+    run.write(_GUIDE, "# Half a gui")
+    run.returns("write", {"outcome": "blocker", "blocker": "no source"})
+    assert run.call() == RowOutcome("unfinished")
+    assert run.changes() == ()
+    run.write(_GUIDE, "# My draft\n")
+    assert run.changes() == (_GUIDE,)
+    run.assert_asked_about(_GUIDE, "# My draft\n")
+
+
+def test_a_document_edited_after_a_failed_review_is_asked_about(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.call() == "write"
+    run.writes_guide()
+    assert run.call() == "review"
+    findings = f"{_REVIEWS}/guide/review_0.md"
+    run.write(findings, "verdict: FAIL\n")
+    run.returns("review", {"outcome": "FAIL", "findings_file": findings, "summary": "an error"})
+    run.write("state/STOP", "")
+    assert run.call() == RowOutcome("stop")
+    (run.copy / "state" / "STOP").unlink()
+    record = run.progress.read()
+    assert record is not None and record.step == "failed"
+    assert run.changes() == ()
+    run.write(_GUIDE, "abc, corrected\n")
+    assert run.changes() == (_GUIDE,)
+    run.assert_asked_about(_GUIDE, "abc, corrected\n")
 
 
 @pytest.mark.parametrize("rel", [_NEEDS_REVIEW, _GAPS])

@@ -650,7 +650,13 @@ def test_a_failed_writers_new_document_is_deleted_and_its_entry_starts_over(
 ) -> None:
     run = _Run(tmp_path)
     run.written(
-        step, cause="blocked", fixes=2, reports=(_REPORT,), missed=("old",), gaps=("no undo",)
+        step,
+        cause="blocked",
+        fixes=2,
+        reports=(_REPORT,),
+        missed=("old",),
+        gaps=("no undo",),
+        agent_out=True,
     )
     reopened = TargetProgress(
         surveyed=_sha256(_GUIDE),
@@ -665,6 +671,7 @@ def test_a_failed_writers_new_document_is_deleted_and_its_entry_starts_over(
         cause="blocked",
         missed=(),
         reports=(_REPORT,),
+        agent_out=False,
     )
     # The second call finds what the first left.
     for _ in range(2):
@@ -698,15 +705,18 @@ def test_a_failed_writers_index_is_back_at_head(tmp_path: Path) -> None:
     assert run.lines == ["docs: entry index stays open: blocked"]
 
 
+@pytest.mark.parametrize("agent_out", [True, False])
 def test_a_document_that_cannot_be_put_back_is_logged_and_its_entry_stays_open(
-    tmp_path: Path,
+    tmp_path: Path, agent_out: bool
 ) -> None:
     run = _Run(tmp_path)
     outside = tmp_path / "outside.md"
     outside.write_bytes(b"outside\n")
     (run.root / "docs/guide.md").symlink_to(outside)
-    run.write_record("open", cause="blocked")
+    run.write_record("open", cause="blocked", agent_out=agent_out)
     assert run.answer("leave") == "left"
+    record = run.progress.read()
+    assert record is not None and record.agent_out is agent_out
     assert outside.read_bytes() == b"outside\n"
     assert run.lines == [
         "docs: the document of guide was not put back: docs/guide.md: docs/guide.md is a symbolic "

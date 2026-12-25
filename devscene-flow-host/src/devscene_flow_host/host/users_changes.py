@@ -8,8 +8,7 @@ The rule:
   while an entry is open, the review folder of the first open entry, and the branch's run summary.
   Any other changed file is neither named nor touched.
 - A changed path is the user's unless the docs progress record and `HEAD` show it to be the run's:
-  - the record's document at step `open` or `failed`, and at a later step while its digest is the
-    record's;
+  - the record's document while `agent_out` is set, and otherwise while its digest is the record's;
   - the record's review folder;
   - a register that is `HEAD`'s with only lines the record's own save adds, in the place it adds
     them;
@@ -22,9 +21,7 @@ The rule:
 
 What cannot be told apart, and counts as the run's:
 - A user's edit of the very document an agent is writing at that moment.
-- A user's edit of a document an interrupted writer left half done. The record of an entry left open
-  after a failed writer stays at step `open` too, so a draft put at that entry's path later counts
-  as that writer's.
+- A user's edit of a document an interrupted writer left half done.
 - A user's edit inside the run summary's uncommitted docs section.
 
 Deliberately not covered:
@@ -47,8 +44,6 @@ from devscene_flow_host.host.docs_files import (
     with_parity_gaps,
 )
 from devscene_flow_host.host.docs_progress import (
-    FAILED_STEP,
-    OPEN_STEP,
     DocsProgressStore,
     TargetProgress,
     document_digest,
@@ -143,7 +138,7 @@ def _open_work(repo_root: Path, state_dir: str, branch: str) -> tuple[frozenset[
 def _is_records_document(repo_root: Path, record: TargetProgress, rel: str) -> bool:
     if rel != _plain(record.path):
         return False
-    if record.step in (OPEN_STEP, FAILED_STEP):
+    if record.agent_out:
         return True
     return record.digest is not None and document_digest(repo_root / rel) == record.digest
 

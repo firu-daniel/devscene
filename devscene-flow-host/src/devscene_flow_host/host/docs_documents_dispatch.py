@@ -10,13 +10,13 @@ after it loses nothing, and no answer of an agent faults the run.
   the block's tokens in one pass. The findings file and the iteration come from the progress record,
   so a retried dispatch gets the same prompt. A value not held is a `ValueError`, before any launch.
 - Only `document_heartbeat` and `agent_heartbeat` decide the iteration a heartbeat carries.
-- `DocsDocumentsExecutor.run` narrates the node's `heartbeat` and `TARGET_LINE`, then acts on the
-  inner result:
+- `DocsDocumentsExecutor.run` narrates the node's `heartbeat` and `TARGET_LINE`, stores `agent_out`
+  in the record before a `write`, `revise` or `index` agent goes out, then acts on the inner result:
   - `written`, `PASS` and `FAIL` are checked against the files on disk and move the record's step;
   - `phase_disabled` and `blocker` keep the step and put their reason in `cause`;
   - a refused answer is `Failed("infra")`, so GraphScene retries the dispatch, and an `OSError` is
     `Failed("agent")`. Every `Failed` but `undelivered` keeps the step and puts its reason in
-    `cause`. `undelivered` is returned as it came, with nothing recorded.
+    `cause`. `undelivered` is returned as it came, with nothing further recorded.
   A `cause` is also one `FAILED_LINE`.
 - A refused `doc_path` that is a document of the docs tree goes back to `HEAD`, or is deleted when
   untracked, so no later commit takes it. A path `may_put_back` refuses stays as it is. That, and a
@@ -203,6 +203,9 @@ class DocsDocumentsExecutor:
         target = _held_target(self._state.target)
         try:
             record = _held_record(self._progress)
+            if name != REVIEW_NODE and not record.agent_out:
+                record = replace(record, agent_out=True)
+                self._progress.write(record)
         except OSError as error:
             return self._logged(name, target, Failed("agent", self._clean(str(error))))
         self._narrate(document_heartbeat(node, record))
@@ -260,7 +263,7 @@ class DocsDocumentsExecutor:
             gaps = dict.fromkeys([*record.gaps, *self._texts(document, "parity_gaps")])
             record = replace(record, gaps=tuple(gaps))
         if node == INDEX_NODE:
-            return replace(record, step=PASSED_STEP, digest=digest, cause=None)
+            return replace(record, step=PASSED_STEP, digest=digest, cause=None, agent_out=False)
         return replace(
             record,
             step=WRITTEN_STEP,
@@ -268,6 +271,7 @@ class DocsDocumentsExecutor:
             review_path=next_review_path(self._repo_root, self._state_dir, target.slug),
             cause=None,
             fixes=record.fixes + (1 if node == REVISE_NODE else 0),
+            agent_out=False,
         )
 
     def _check_doc_path(

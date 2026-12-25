@@ -84,6 +84,13 @@ _OPEN: Final = TargetProgress(
 _WRITTEN: Final = replace(_OPEN, step="written", digest="old", review_path=_REVIEW)
 _FAILED: Final = replace(_WRITTEN, step="failed", summary="two errors")
 _BEFORE: Final = {"write": _OPEN, "review": _WRITTEN, "revise": _FAILED, "index": _OPEN}
+# The record of an agent that went out and whose answer was not accepted, less its cause.
+_OUT: Final = {
+    "write": replace(_OPEN, agent_out=True),
+    "review": _WRITTEN,
+    "revise": replace(_FAILED, agent_out=True),
+    "index": replace(_OPEN, agent_out=True),
+}
 _AGENTS: Final = {
     "write": "docs-writer",
     "review": "docs-reviewer",
@@ -458,7 +465,7 @@ def test_an_answer_with_no_work_keeps_the_step_and_its_cause(
     answer = {field: f"{run.copy}/src/a.py and /usr/lib/x.so\nrefused"}
     assert run.run(result, answer) is result
     cause = "src/a.py and x.so (machine path) refused"
-    assert run.record() == replace(_BEFORE[node], cause=cause)
+    assert run.record() == replace(_OUT[node], cause=cause)
     assert run.lines() == [f"D: docs {node} of guide failed: {cause}"]
     assert run.observations.added == []
 
@@ -525,7 +532,7 @@ def test_a_refused_answer_is_an_infra_failure_that_keeps_the_step(
             for key, value in answer.items()
         }
     assert run.run(Completed(outcome), answer) == Failed("infra", cause)
-    assert run.record() == replace(_BEFORE[node], cause=cause)
+    assert run.record() == replace(_OUT[node], cause=cause)
     assert run.lines() == [f"D: docs {node} of guide failed: {cause}"]
 
 
@@ -577,7 +584,7 @@ def test_a_named_document_that_cannot_be_put_back_is_logged_and_still_refused(
     answer = {"doc_path": "docs/guides.md"}
     assert run.run(Completed("written"), answer) == Failed("infra", cause)
     assert outside.read_bytes() == _TEXT
-    assert run.record() == replace(_OPEN, cause=cause)
+    assert run.record() == replace(_OUT["write"], cause=cause)
     assert run.lines() == [
         "D: docs write of guide: 'docs/guides.md' was not put back: "
         "docs/guides.md: docs/guides.md is a symbolic link",
@@ -602,7 +609,7 @@ def test_a_named_document_that_may_not_be_put_back_stays_as_it_is(
     assert run.run(Completed("written"), answer, may_put_back=refuse) == Failed("infra", cause)
     assert asked == [path]
     assert (run.copy / path).read_text(encoding="utf-8") == "the user's\n"
-    assert run.record() == replace(_OPEN, cause=cause)
+    assert run.record() == replace(_OUT["write"], cause=cause)
     assert run.lines() == [
         f"D: docs write of guide: '{path}' was not put back: "
         "it was already uncommitted when the agent went out",
@@ -615,7 +622,7 @@ def test_a_path_no_file_can_have_is_an_infra_failure(tmp_path: Path) -> None:
     cause = "the answer names 'docs/\0guide.md', not 'docs/guide.md'"
     answer = {"doc_path": "docs/\0guide.md"}
     assert run.run(Completed("written"), answer) == Failed("infra", cause)
-    assert run.record() == replace(_OPEN, cause=cause)
+    assert run.record() == replace(_OUT["write"], cause=cause)
     first, second = run.lines()
     assert first.startswith("D: docs write of guide: 'docs/\0guide.md' was not put back: ")
     assert second == f"D: docs write of guide failed: {cause}"
@@ -636,7 +643,7 @@ def test_a_document_that_is_no_regular_file_is_refused(
         run.document.symlink_to(outside)
     cause = "the answer names 'docs/guide.md', which is not a regular file"
     assert run.run(Completed("written"), {"doc_path": "docs/guide.md"}) == Failed("infra", cause)
-    assert run.record() == replace(_BEFORE[node], cause=cause)
+    assert run.record() == replace(_OUT[node], cause=cause)
 
 
 @pytest.mark.parametrize("empty", [False, True])
@@ -657,17 +664,43 @@ def test_a_failed_session_is_recorded_and_returned_clean(tmp_path: Path, failure
     inner = Failed("infra" if failure == "infra" else "agent", f"no\nreturn in {run.copy}/x.log")
     cause = "no return in x.log"
     assert run.run(inner) == Failed(inner.failure, cause)
-    assert run.record() == replace(_FAILED, cause=cause)
+    assert run.record() == replace(_OUT["revise"], cause=cause)
     assert run.lines() == [f"D: docs revise of guide failed: {cause}"]
     assert run.observations.added == []
 
 
-def test_an_undelivered_session_is_passed_on_with_nothing_recorded(tmp_path: Path) -> None:
+def test_an_undelivered_session_is_passed_on_with_nothing_further_recorded(tmp_path: Path) -> None:
     run = _Run(tmp_path, "write")
     result = Failed("undelivered", "usage limit")
     assert run.run(result) is result
-    assert run.record() == _OPEN
+    assert run.record() == _OUT["write"]
     assert run.lines() == []
+
+
+@pytest.mark.parametrize("node", _NODES)
+def test_the_record_says_an_agent_is_out_before_one_that_writes_goes_out(
+    tmp_path: Path, node: str
+) -> None:
+    run = _Run(tmp_path, node)
+    held: list[TargetProgress] = []
+    run.run(Failed("undelivered", "usage limit"), during=lambda: held.append(run.record()))
+    assert held == [_OUT[node]]
+
+
+def test_no_agent_goes_out_when_the_record_cannot_say_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _Run(tmp_path, "write")
+
+    def full(progress: TargetProgress) -> None:
+        raise OSError("no space left")
+
+    def launched() -> None:
+        raise AssertionError("the session was launched")
+
+    monkeypatch.setattr(run.progress, "write", full)
+    assert run.run(Completed("written"), during=launched) == Failed("agent", "no space left")
+    assert run.record() == _OPEN
 
 
 def test_a_record_that_cannot_be_written_is_an_agent_failure(tmp_path: Path) -> None:
@@ -851,7 +884,12 @@ def test_gaps_are_ignored_by_default(tmp_path: Path, node: str) -> None:
             "index",
             Completed("written"),
             {"doc_path": "docs/guide.md", "notes": [_REPORT + "\ud83d"]},
-            {"step": "passed", "digest": _DIGEST, "reports": (_REPORT + "?",)},
+            {
+                "step": "passed",
+                "digest": _DIGEST,
+                "reports": (_REPORT + "?",),
+                "agent_out": False,
+            },
             [f"D: docs index of guide note: {_REPORT}?"],
         ),
         (
@@ -889,7 +927,7 @@ def test_a_lone_surrogate_reaches_neither_the_record_nor_the_log(
     run = _Run(tmp_path, node)
     returned = run.run(result, answer)
     record = run.record()
-    assert record == replace(_BEFORE[node], **change)  # type: ignore[arg-type]
+    assert record == replace(_OUT[node], **change)  # type: ignore[arg-type]
     for value in astuple(record):
         for text in value if isinstance(value, tuple) else (value,):
             str(text).encode("utf-8")
