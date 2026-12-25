@@ -10,9 +10,17 @@ needs a task's implementer, and a later call with a new drive goes on with what 
 - an edit of the flow-progress ledger goes into the task's commit;
 - no agent goes out over a task prompt that was not screened, after the return owed is committed;
 - STOP and the kill switch wait for that return.
+Over a review row, `TerminalLoop` and `GuardedLoopFunctions` keep the user's files too:
+- an interrupted review is put back and copied aside, but for its meta-reviews; a file of both, or
+  one with a git filter, refuses once, and a change of the user's in the index or the findings
+  folder refuses every time;
+- a review's commits leave the user's files out and ask once about a file of both that they take;
+- a review question's pair is used by the call whose commit lands after its delivery;
+- the row's state comes back in a new call, and a wrong shape of it is refused.
 
-The graph is the real `task_implementation.graph.json`, the row the real `TASK_ROW`, and the commit
-wrapper a copy of the real `commit-on-branch.sh`; both sources are read only. One checkout, the
+The graphs are the real `task_implementation`, `task_architecture_review` and `task_branch_review`,
+the rows the real ones, and the commit wrapper a copy of the real `commit-on-branch.sh`; all are
+read only. One checkout, the
 main one, is planted under `tmp_path`, its push and restore scripts the suite's fakes. The test
 plays the session, its agents and the user. Every expected value is a literal written from the task
 plan's rules, the graph and the prompt template.
@@ -35,19 +43,55 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Call, End, Failed, Halt, Interrupt, Stop, load_graph_file
+from graphscene import (
+    Call,
+    End,
+    Failed,
+    Halt,
+    Interrupt,
+    Stop,
+    continue_run,
+    load_graph_file,
+    start_run,
+)
 
-from devscene_flow_host.host.entry_loop import UnitNotes
+from devscene_flow_host.host.entry_loop import EntryLoopFunctions, LoopRow, UnitNotes
+from devscene_flow_host.host.loop_entry import (
+    ContinueLoop,
+    LoopEntry,
+    StartLoop,
+    decide_loop_entry,
+    resumed_loop_entry,
+)
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
-from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, TASK_ROW
+from devscene_flow_host.host.loop_prompts import (
+    EntryLoopExecutor,
+    FindingsMemory,
+    LoopPromptBuilder,
+)
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, CODE_REVIEW_ROW, TASK_ROW
 from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.run_control import (
+    UNDELIVERED_LIMIT,
+    FileDispatchCounter,
+    FileRunSignals,
+    planning_limits,
+)
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore
-from devscene_flow_host.host.terminal_drive import AgentsNeeded, PendingAgent, TerminalDrive
-from devscene_flow_host.host.terminal_loop import GuardedLoopFunctions
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    PendingAgent,
+    TerminalDrive,
+    TerminalExecutor,
+    TerminalSessions,
+)
+from devscene_flow_host.host.terminal_loop import GuardedLoopFunctions, TerminalLoop
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from drive_scripts import drive_record, plant_drive_scripts, pushed, set_push_stdout
 from round_fixtures import commit, git
@@ -59,6 +103,12 @@ _GRAPH: Final = _SCRIPTS / "flows" / "task_implementation.graph.json"
 _INDEX: Final = "state/story_plans/feat_x_story_plan.md"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_ARCH: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
+_ARCH_FINDING: Final = "state/architecture_branch_reviews/feat_x_arch_review/finding_1.md"
+_CODE: Final = "state/code_reviews/feat_x_code_review.md"
+_CODE_FOLDER: Final = "state/code_reviews/feat_x_code_review/"
+_CODE_FINDING: Final = "state/code_reviews/feat_x_code_review/finding_1.md"
+_META: Final = "state/review_plan_reviews/feat_x/"
 _DETAIL_1: Final = "state/task_plans/feat_x/task_1_plan.md"
 _DETAIL_2: Final = "state/task_plans/feat_x/task_2_plan.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
@@ -114,6 +164,9 @@ def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
 class _Run:
     """A main checkout on `feat_x` with a committed plan of two tasks. Each call builds a new drive,
     as a process would, and forgets the hand-out once the walk ended, as the command does."""
+
+    graph = _GRAPH
+    row = TASK_ROW
 
     def __init__(self, home: Path) -> None:
         self._home = home
@@ -251,8 +304,8 @@ class _Run:
         kind = asyncio.run(
             act_on_loop_exit(
                 outcome,
-                row=TASK_ROW,
-                graph=load_graph_file(_GRAPH),
+                row=self.row,
+                graph=load_graph_file(self.graph),
                 repo_root=self.root,
                 main_repo=self.root,
                 state_dir="state",
@@ -558,7 +611,7 @@ def test_a_file_both_changed_is_asked_about_once_then_committed_whole(run: _Run)
     assert (
         "the commit of Task 1 takes these files whole, and they hold changes of yours too: a.txt. "
         "Commit your own part or take it out, then answer. What the files hold when you answer "
-        "goes into the task's commit."
+        "goes into that commit."
     ) in question
     run.write("a.txt", "at the answer\n")
     run.answers()
@@ -635,7 +688,7 @@ def test_a_file_both_changed_in_an_interrupted_task_is_the_users_once_asked(run:
     run.forget()
     question = run.asks_at("pick")
     assert "Task 1 is done again from the start" in question
-    assert "or go through a git filter: a.txt. Take the task's part out, then answer." in question
+    assert "or go through a git filter: a.txt. Take that part out, then answer." in question
     # Nothing is put back before the answer.
     assert run.read("b.txt") == "half done\n"
 
@@ -674,7 +727,7 @@ def test_a_tick_no_commit_holds_is_taken_back(run: _Run) -> None:
 
 def test_any_other_change_of_the_index_is_asked_about_until_committed(run: _Run) -> None:
     run.write(_INDEX, _index_text() + "\nmine\n")
-    cause = f"the story index {_INDEX} has changes that no commit holds. Commit it, then answer."
+    cause = f"{_INDEX} has changes that no commit holds. Commit it, then answer."
     assert cause in run.asks_at("pick")
     run.answers()
     outcome = run.ends()
@@ -740,6 +793,7 @@ def test_a_stop_waits_for_the_return_that_is_owed(
         ({"picked": ["Task"]}, "the picked entry is not a word and an id"),
         ({"notes": {}}, "the unit notes' keys are not clauses and without_work"),
         ({"clauses": {}}, "the clause memory's keys are not kept and park_point"),
+        ({"review": {"memory": None, "answers": []}}, "it holds a review, and the row has none"),
     ],
 )
 def test_a_state_that_does_not_decode_is_refused_naming_the_flow(
@@ -751,6 +805,7 @@ def test_a_state_that_does_not_decode_is_refused_naming_the_flow(
         "picked": ["Task", "1"],
         "notes": {"clauses": [], "without_work": True},
         "clauses": {"kept": None, "park_point": None},
+        "review": None,
     }
     record["row_state"].update(change)
     run.write(_RECORD, json.dumps(record))
@@ -770,14 +825,15 @@ def test_a_generator_or_fix_items_are_refused_with_a_terminal(run: _Run) -> None
         replace(request, fix_items=FixItems(unfinished=False))
 
 
+class _NeverRun:
+    def provides(self, function: str) -> bool:
+        return True
+
+    async def run(self, call: Call) -> Failed:
+        raise AssertionError("the function ran")
+
+
 def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run: _Run) -> None:
-    class _NeverRun:
-        def provides(self, function: str) -> bool:
-            return True
-
-        async def run(self, call: Call) -> Failed:
-            raise AssertionError("the function ran")
-
     walker = open_walker(run.root, "feat_x", load_graph_file(_GRAPH))
     elsewhere = run.root.parent / "no-repository"
     elsewhere.mkdir()
@@ -799,3 +855,664 @@ def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run:
     assert result.failure == "agent"
     assert result.reason.startswith("the files could not be checked for your changes: git ")
     assert str(run.root.parent) not in result.reason
+
+
+# --- a review -------------------------------------------------------------------------------------
+
+
+class _Review(_Run):
+    """The same checkout with every task committed and `row`'s review open. A call composes
+    `TerminalLoop`'s parts itself, because `run_entry_loop` takes no review row with a terminal. One
+    `prepare_review` refuses is `parked`, with the text in `refusal`."""
+
+    def __init__(self, home: Path, row: LoopRow, flow: str, entries: tuple[str, ...]) -> None:
+        super().__init__(home)
+        self.row = row
+        self.graph = _SCRIPTS / "flows" / f"{flow}.graph.json"
+        self.refusal: str | None = None
+        self.write(
+            _LEDGER,
+            "# Flow progress\n\n## Planning\n"
+            + _screened("# Task\n")
+            + "- [x] A. Implementation\n"
+            + "".join(f"- [ ] {entry}. Review\n" for entry in entries),
+        )
+        self.commit(_LEDGER)
+
+    def loop(self) -> TerminalLoop:
+        walker = open_walker(self.root, "feat_x", load_graph_file(self.graph))
+        return TerminalLoop(
+            self.drive, walker, self.row, repo_root=self.root, state_dir="state", branch="feat_x"
+        )
+
+    def clean(self, text: str) -> str:
+        root = str(self.root)
+        return machine_path_cleaner(worktree=root, main_repo=root, home=None)(text)
+
+    def call(self) -> LoopOutcome | PendingAgent:
+        self.drive = self._new_drive()
+        self.said.clear()
+        self.refusal = None
+        loop = self.loop()
+        try:
+            outcome = asyncio.run(self._walk(loop))
+        except AgentsNeeded:
+            self.drive.note_consumed(loop.consumed())
+            loop.hold()
+            [agent] = self.drive.pending()
+            return agent
+        except PromptEdited:
+            loop.end()
+            self.forget()
+            raise
+        loop.end()
+        self.forget()
+        return outcome
+
+    async def _walk(self, loop: TerminalLoop) -> LoopOutcome:
+        root, row, walker = self.root, self.row, loop.walker
+        graph = walker.graph
+        entry: LoopEntry
+        if loop.resumes:
+            entry = resumed_loop_entry(walker)
+        else:
+            entry = decide_loop_entry(walker, root, "state", "feat_x", row)
+        if isinstance(entry, StartLoop) and entry.entry in ("generate", "answer"):
+            self.refusal = loop.prepare_review(clean=self.clean, narrate=self.drive.narrate)
+            if self.refusal is not None:
+                return LoopOutcome("parked", consumed=loop.consumed())
+        assert isinstance(entry, StartLoop | ContinueLoop), entry
+        answers = loop.answers(read_answered_pairs(root, "state", "feat_x"))
+        review_answers = loop.review_answers
+        assert review_answers is not None
+
+        def on_committed(label: str) -> None:
+            answers.unit_committed(label)
+            review_answers.review_committed(label)
+
+        findings = FindingsMemory()
+        observations = Observations()
+        sessions = TerminalSessions(
+            drive=self.drive,
+            log_path=self._home / "loop.log",
+            formatter="true",
+            observations=observations,
+            narrate=self.drive.narrate,
+            backoff_seconds=0.0,
+            undelivered_limit=UNDELIVERED_LIMIT,
+        )
+        agents = TerminalExecutor(
+            contracts=graph_contracts(graph, _ROOT / "plugin"),
+            prompt_builder=loop.screened(
+                LoopPromptBuilder(
+                    row,
+                    repo_root=root,
+                    state_dir="state",
+                    branch="feat_x",
+                    findings=findings,
+                    notes=answers.notes_for,
+                    graph=graph,
+                    plugin_dir=_ROOT / "plugin",
+                    review=loop.review,
+                    answer_pairs=review_answers.deliver,
+                )
+            ),
+            usage_sink=loop.taking(sessions),
+            cwd=root,
+            drive=self.drive,
+            heartbeat=loop.heartbeat,
+        )
+        entry_executor = loop.restored(
+            EntryLoopExecutor(
+                agents,
+                row=row,
+                repo_root=root,
+                state_dir="state",
+                branch="feat_x",
+                notes=loop.notes,
+                findings=findings,
+                documents=sessions.return_document,
+                narrate=self.drive.narrate,
+                review=loop.review,
+                heartbeat=loop.say_heartbeat,
+            )
+        )
+        entry_functions = EntryLoopFunctions(
+            row,
+            repo_root=root,
+            state_dir="state",
+            branch="feat_x",
+            commit_wrapper=self._wrapper,
+            push_script=self.root / "bin" / "push-branch.sh",
+            observations=observations,
+            narrate=self.drive.narrate,
+            notes=loop.notes,
+            on_committed=on_committed,
+            leave_out=loop.files.leave_out_file,
+            picked=loop.picked,
+        )
+        loop.remember(entry_functions, entry_executor)
+        functions = GuardedLoopFunctions(
+            entry_functions,
+            loop.files,
+            loop.notes,
+            repo_root=root,
+            state_dir="state",
+            branch="feat_x",
+            index=row.index.format(state_dir="state", branch="feat_x"),
+            clean=self.clean,
+            narrate=self.drive.narrate,
+            generator=row.generator,
+        )
+        loop.walk_moves()
+        executor = self.drive.wrap(entry_executor)
+        signals = self.drive.signals(FileRunSignals(root, "state"))
+        file_counter = FileDispatchCounter(root, "state")
+        if not loop.resumes:
+            file_counter.reset()
+        counter = self.drive.counter(file_counter)
+        limits = self.drive.limits(planning_limits())
+        if isinstance(entry, ContinueLoop):
+            exit_ = await continue_run(
+                walker,
+                executor,
+                signals=signals,
+                counter=counter,
+                sink=sessions,
+                limits=limits,
+                failure_outcome="error",
+                undelivered_limit=UNDELIVERED_LIMIT,
+                outcome=entry.outcome,
+                functions=functions,
+                call_sink=sessions,
+            )
+        else:
+            exit_ = await start_run(
+                walker,
+                executor,
+                signals=signals,
+                counter=counter,
+                sink=sessions,
+                limits=limits,
+                failure_outcome="error",
+                undelivered_limit=UNDELIVERED_LIMIT,
+                entry=entry.entry,
+                functions=functions,
+                call_sink=sessions,
+            )
+        return LoopOutcome(
+            "run",
+            exit=exit_,
+            sessions=sessions,
+            consumed=loop.consumed(),
+            review_questions=() if loop.review is None else loop.review.questions(),
+        )
+
+    # --- the session, its agents and the user -----------------------------------------------------
+
+    def goes_out(self, node: str) -> str:
+        """The prompt of the agent that goes out, at `node`."""
+        agent = self.call()
+        assert isinstance(agent, PendingAgent), (agent, self.refusal)
+        assert agent.node == node
+        return agent.prompt
+
+    def refuses(self) -> str:
+        assert self.ends().kind == "parked"
+        assert self.refusal is not None
+        return self.refusal
+
+    def gives(self, node: str, **document: object) -> None:
+        self.write(f"state/scratch/flow-walker-feat_x/{node}.md", return_block(document))
+
+    def reviews_architecture(self) -> None:
+        self.write(_ARCH, _review_text())
+        self.write(_ARCH_FINDING, "### 1. fix\n")
+        self.gives("generate", outcome="FAIL", findings_file=_ARCH, must_fix_count=1)
+
+    def reviews_code(self, node: str = "generate", note: str = "", **more: object) -> None:
+        self.write(_CODE, _review_text(note))
+        self.write(_CODE_FINDING, "### 1. fix\n")
+        self.gives(
+            node,
+            outcome="returned",
+            index_path=_CODE,
+            findings_dir=_CODE_FOLDER,
+            finding_count=1,
+            **more,
+        )
+
+    def meta_reviews(self, number: int = 0, outcome: str = "PASS") -> None:
+        rel = f"{_META}review_{number}.md"
+        self.write(rel, f"meta {number}\n")
+        more: dict[str, object] = {"must_fix_count": 1} if outcome == "FAIL" else {}
+        self.gives("meta", outcome=outcome, findings_file=rel, **more)
+
+    def last_commit(self) -> list[str]:
+        return git(self.root, "show", "--format=", "--name-only", "HEAD").splitlines()
+
+    def left_out(self) -> str:
+        return self.read("state/.flow_walker_state/task_files/feat_x.leave-out")
+
+    def unit(self) -> str | None:
+        record = TaskFilesStore(self.root, "state", "feat_x").read()
+        assert record is not None
+        return record.unit
+
+
+def _review_text(note: str = "") -> str:
+    return (
+        f"# Review\n{note}\n### 1. fix\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        "1. [ ] **Finding 1** — fix _(layer: general)_\n"
+    )
+
+
+@pytest.fixture
+def arch(tmp_path: Path) -> _Review:
+    return _Review(tmp_path, ARCHITECTURE_ROW, "task_architecture_review", ("A2g", "A2f"))
+
+
+@pytest.fixture
+def code(tmp_path: Path) -> _Review:
+    return _Review(tmp_path, CODE_REVIEW_ROW, "task_branch_review", ("Bg", "Bm", "C"))
+
+
+def _undo_text(unit: str, paths: str) -> str:
+    return (
+        f"{unit} is done again from the start, and its part cannot be taken out of these files, "
+        f"which hold changes of yours too or go through a git filter: {paths}. Take that part out, "
+        "then answer. What the files hold when you answer is taken as yours."
+    )
+
+
+def _commit_text(unit: str, paths: str) -> str:
+    return (
+        f"the commit of {unit} takes these files whole, and they hold changes of yours too: "
+        f"{paths}. Commit your own part or take it out, then answer. What the files hold when you "
+        "answer goes into that commit."
+    )
+
+
+def _review_changed_text(unit: str, paths: str) -> str:
+    return (
+        f"{unit} writes its index and its findings again, and these files of it hold changes of "
+        f"yours that no commit holds: {paths}. Commit them, or move away a file that no commit "
+        "holds, then answer."
+    )
+
+
+def test_a_reviewer_and_an_implementer_go_out_as_their_own_units(arch: _Review) -> None:
+    arch.write("a.txt", "mine\n")
+    agent = arch.call()
+    assert isinstance(agent, PendingAgent), (agent, arch.refusal)
+    assert (agent.node, agent.agent) == ("generate", "architecture-reviewer")
+    assert agent.heartbeat == "[A2 · arch-review · iter 0] → architecture-reviewer"
+    assert arch.unit() == "the architecture review"
+    assert arch.said == []
+
+    arch.reviews_architecture()
+    assert arch.goes_out("implement") == (
+        f"Implement 1. fix from {_ARCH_FINDING}.\n"
+        "layer: general\nlayers[].path: .\nlayers[].conventions: g.md"
+    )
+    assert arch.unit() == "Item 1"
+    assert arch.last_commit() == [_ARCH, _ARCH_FINDING, _LEDGER]
+    assert arch.left_out() == "a.txt\0"
+
+    arch.implements(b="fixed\n")
+    assert isinstance(arch.ends().exit, End)
+    assert arch.committed("fix: Architecture review finding 1 — fix") == ["b.txt", _ARCH]
+    assert arch.status() == [" M a.txt"]
+    assert "- [x] A2g. Review\n- [x] A2f. Review\n" in arch.read(_LEDGER)
+
+
+def test_a_reviews_other_lines_are_notes_and_its_heartbeat_is_not(code: _Review) -> None:
+    code.goes_out("generate")
+    code.reviews_code(carried_over=1, skipped_covered=2, skipped_stale=3)
+    code.goes_out("meta")
+    assert code.said == [
+        "B: Pass 2 reconciliation: carried_over 1, skipped_covered 2, skipped_stale 3"
+    ]
+    assert code.unit() == "the code review"
+
+
+def test_no_reviewer_goes_out_over_a_prompt_that_was_not_screened(arch: _Review) -> None:
+    arch.write(_PROMPT, "# Task, edited\n")
+    with pytest.raises(PromptEdited):
+        arch.call()
+    assert arch.drive.pending() == ()
+
+
+@pytest.mark.parametrize("path", [_ARCH, _ARCH_FINDING], ids=["index", "finding"])
+def test_a_change_of_the_users_in_the_reviews_files_refuses_every_time(
+    arch: _Review, path: str
+) -> None:
+    arch.write(path, "mine\n")
+    text = _review_changed_text("the architecture review", path)
+    assert arch.refuses() == text
+    arch.write(path, "mine, edited\n")
+    assert arch.refuses() == text
+    assert arch.read(path) == "mine, edited\n"
+    assert arch.copies() == {}
+    assert not (arch.root / "state/.flow_walker_state/task_architecture_review").exists()
+
+    arch.commit(path)
+    arch.goes_out("generate")
+    assert arch.read(path) == "mine, edited\n"
+
+
+def test_an_interrupted_review_is_put_back_and_the_users_files_stay(arch: _Review) -> None:
+    arch.write("b.txt", "mine\n")
+    prompt = arch.goes_out("generate")
+    arch.reviews_architecture()
+    arch.write("a.txt", "the reviewer's\n")
+    arch.forget()
+    assert arch.goes_out("generate") == prompt
+    assert arch.status() == [" M b.txt"]
+    assert arch.read("a.txt") == "a\n"
+    assert arch.copies() == {
+        "a.txt": "the reviewer's\n",
+        _ARCH: _review_text(),
+        _ARCH_FINDING: "### 1. fix\n",
+    }
+    [folder] = (arch.root / "state/scratch/set-aside-feat_x").iterdir()
+    assert arch.said == [
+        "the architecture review is done again from the start: put back a.txt, "
+        f"{_ARCH}, {_ARCH_FINDING}; what they held is kept in "
+        f"state/scratch/set-aside-feat_x/{folder.name}"
+    ]
+
+
+def test_a_file_an_interrupted_review_shares_is_asked_about_once(arch: _Review) -> None:
+    arch.write(".gitattributes", "*.big filter=lfs\n")
+    arch.commit(".gitattributes")
+    arch.write("a.txt", "mine\n")
+    arch.goes_out("generate")
+    arch.reviews_architecture()
+    arch.write("a.txt", "mine and the reviewer's\n")
+    arch.write("new.big", "the reviewer's\n")
+    arch.forget()
+    assert arch.refuses() == _undo_text("the architecture review", "a.txt, new.big")
+    # Nothing is put back before the answer.
+    assert arch.read(_ARCH) == _review_text()
+    assert arch.copies() == {}
+
+    arch.goes_out("generate")
+    assert arch.status() == [" M a.txt", "?? new.big"]
+    assert arch.read("a.txt") == "mine and the reviewer's\n"
+    assert arch.copies() == {_ARCH: _review_text(), _ARCH_FINDING: "### 1. fix\n"}
+    arch.reviews_architecture()
+    arch.goes_out("implement")
+    assert arch.last_commit() == [_ARCH, _ARCH_FINDING, _LEDGER]
+    assert arch.left_out() == "a.txt\0new.big\0"
+
+
+def test_an_index_edited_at_a_question_is_asked_about_as_shared_then_as_the_users(
+    code: _Review,
+) -> None:
+    code.goes_out("generate")
+    code.reviews_code(questions=["Which cache?"])
+    code.commits_are_refused()
+    code.asks_at("commit_questions")
+    code.write(_CODE, "mine and the reviewer's\n")
+    code.write("a.txt", "mine\n")
+    code.answers()
+    assert code.refuses() == _undo_text("the code review", _CODE)
+    for text in ("mine\n", "mine, edited\n"):
+        code.write(_CODE, text)
+        code.write("a.txt", text)
+        assert code.refuses() == _review_changed_text("the code review", _CODE)
+        assert code.drive.consumed() == ()
+    assert code.copies() == {_CODE_FINDING: "### 1. fix\n"}
+    code.commit(_CODE)
+    code.goes_out("generate")
+    assert code.drive.consumed() == (1,)
+    assert code.status() == [" M a.txt"]
+
+
+def test_an_interrupted_reviews_meta_review_is_committed_with_the_next_one(code: _Review) -> None:
+    mine = f"{_META}notes.md"
+    code.write(mine, "mine\n")
+    code.goes_out("generate")
+    code.reviews_code()
+    code.goes_out("meta")
+    code.meta_reviews(0)
+    code.forget()
+    code.goes_out("generate")
+    assert code.read(f"{_META}review_0.md") == "meta 0\n"
+    assert code.copies() == {_CODE: _review_text(), _CODE_FINDING: "### 1. fix\n"}
+    assert code.status() == [f"?? {mine}", f"?? {_META}review_0.md"]
+
+    code.reviews_code()
+    assert "\niteration: 1" in code.goes_out("meta")
+    code.meta_reviews(1)
+    code.goes_out("implement")
+    assert code.committed("chore: add code review for feat_x") == [
+        _CODE,
+        _CODE_FINDING,
+        _LEDGER,
+        f"{_META}review_0.md",
+        f"{_META}review_1.md",
+    ]
+    assert code.left_out() == f"{mine}\0"
+    assert code.status() == [f"?? {mine}"]
+
+
+@pytest.mark.parametrize(
+    ("rel", "at_the_answer"),
+    [
+        (_CODE, _review_text("mine")),
+        (_CODE_FINDING, "mine\n"),
+        (f"{_META}review_0.md", "mine\n"),
+    ],
+    ids=["index", "finding", "meta"],
+)
+def test_a_file_both_changed_is_asked_about_once_at_a_reviews_commit(
+    code: _Review, rel: str, at_the_answer: str
+) -> None:
+    code.write("a.txt", "mine\n")
+    code.goes_out("generate")
+    code.reviews_code()
+    # Changed by both too, but no review's commit takes it.
+    code.write("a.txt", "mine and the reviewer's\n")
+    code.goes_out("meta")
+    code.meta_reviews()
+    code.commits_are_refused()
+    assert "this commit is refused" in code.asks_at("commit_review")
+    code.write(rel, at_the_answer)
+    code.write(f"{_CODE_FOLDER}notes.md", "mine\n")
+    code.commits_work()
+    code.answers()
+    assert _commit_text("the code review", rel) in code.asks_at("commit_review", 2)
+    assert code.subjects()[-1] == _PLANT
+    code.answers(number=2)
+    code.goes_out("implement")
+    assert code.drive.consumed() == (1, 2)
+    assert code.committed("chore: add code review for feat_x") == [
+        _CODE,
+        _CODE_FINDING,
+        _LEDGER,
+        f"{_META}review_0.md",
+    ]
+    assert git(code.root, "show", f"HEAD:{rel}") == at_the_answer
+    assert code.left_out() == f"{_CODE_FOLDER}notes.md\0"
+    assert code.status() == [" M a.txt", f"?? {_CODE_FOLDER}notes.md"]
+
+
+def test_a_file_both_changed_is_asked_about_before_the_questions_are_committed(
+    code: _Review,
+) -> None:
+    notes = f"{_META}notes.md"
+    code.write(notes, "mine\n")
+    code.goes_out("generate")
+    code.reviews_code(questions=["Which cache?"])
+    code.write(notes, "mine and the reviewer's\n")
+    assert _commit_text("the code review", notes) in code.asks_at("commit_questions")
+    assert code.subjects()[-1] == _PLANT
+    # The questions were the parked call's alone, so the review starts over.
+    code.answers()
+    code.goes_out("generate")
+    assert code.read(notes) == "mine and the reviewer's\n"
+    assert code.status() == [f"?? {notes}"]
+    code.reviews_code(questions=["Which cache?"])
+    assert "Which cache?" in code.asks_at("questions_push", 2)
+    assert code.last_commit() == [_CODE, _CODE_FINDING]
+    assert code.left_out() == f"{notes}\0"
+
+
+def test_a_reviews_commit_without_its_generator_is_refused(arch: _Review) -> None:
+    loop = arch.loop()
+    functions = GuardedLoopFunctions(
+        _NeverRun(),
+        loop.files,
+        loop.notes,
+        repo_root=arch.root,
+        state_dir="state",
+        branch="feat_x",
+        index=_ARCH,
+        clean=arch.clean,
+        narrate=arch.said.append,
+    )
+    loop.walker.start("generate")
+    step = loop.walker.next("PASS")
+    assert isinstance(step, Call), step
+    assert asyncio.run(functions.run(step)) == Failed(
+        "agent",
+        "the files could not be checked for your changes: "
+        "commit_review on a row without a review generator",
+    )
+
+
+def test_a_finding_is_guarded_as_a_task_over_the_reviews_index(arch: _Review) -> None:
+    arch.goes_out("generate")
+    arch.reviews_architecture()
+    arch.write("a.txt", "mine\n")
+    arch.goes_out("implement")
+    arch.write("b.txt", "half done\n")
+    arch.forget()
+    arch.write(_ARCH, _review_text("mine"))
+    question = arch.asks_at("pick")
+    assert f"{_ARCH} has changes that no commit holds. Commit it, then answer." in question
+    arch.commit(_ARCH)
+    arch.answers()
+    arch.goes_out("implement")
+    assert arch.copies() == {"b.txt": "half done\n"}
+    assert arch.said[-1].startswith("Item 1 is done again from the start: put back b.txt; ")
+
+    arch.write("c.txt", "fixed\n")
+    arch.implements(a="mine and the agent's\n")
+    question = arch.asks_at("commit", 2)
+    assert _commit_text("Item 1", "a.txt") in question
+
+
+# --- a review's questions and its state -----------------------------------------------------------
+
+_ANSWER_PROMPT: Final = (
+    "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the per-finding "
+    "files in state/code_reviews/feat_x_code_review/ per the answers to your questions. Park "
+    "answer: state/clarifications/feat_x/question_1.md + state/clarifications/feat_x/answer_1.md."
+)
+
+
+def test_a_review_answer_is_used_only_once_a_commit_lands_after_its_delivery(
+    code: _Review,
+) -> None:
+    code.write("a.txt", "mine\n")
+    code.goes_out("generate")
+    code.reviews_code(questions=["Which cache?"])
+    question = code.asks_at("questions_push")
+    assert f"Review park: {_CODE}\n" in question
+    assert "Which cache?" in question
+    assert code.last_commit() == [_CODE, _CODE_FINDING]
+    assert code.left_out() == "a.txt\0"
+    assert code.unit() is None
+
+    code.answers("The shared cache.\n")
+    assert code.goes_out("answer") == _ANSWER_PROMPT
+    assert code.drive.consumed() == ()
+    assert json.loads(code.read(_RECORD))["row_state"] == {
+        "picked": None,
+        "notes": {"clauses": [], "without_work": False},
+        "clauses": {"kept": None, "park_point": None},
+        "review": {"memory": None, "answers": [1]},
+    }
+    code.write("state/scratch/flow-walker-feat_x/answer.md", "I could not finish.")
+    assert code.goes_out("answer") == _ANSWER_PROMPT
+    assert code.drive.consumed() == ()
+    code.reviews_code("answer", f"Park answer consumed: {_CLARIFICATIONS}/answer_1.md")
+    code.goes_out("meta")
+    assert code.drive.consumed() == ()
+    code.meta_reviews()
+    code.goes_out("implement")
+    assert code.drive.consumed() == (1,)
+    assert code.status() == [" M a.txt"]
+
+
+def test_an_answered_push_failure_of_the_questions_is_used_when_the_walk_starts(
+    code: _Review,
+) -> None:
+    set_push_stdout(code.records, _HOLD)
+    code.goes_out("generate")
+    code.reviews_code(questions=["Which cache?"])
+    assert ".github/workflows/ci.yml" in code.asks_at("questions_push")
+    set_push_stdout(code.records, pushed("feat_x"))
+    code.answers()
+    prompt = code.goes_out("generate")
+    assert "Park answer" not in prompt
+    assert code.drive.consumed() == (1,)
+
+
+def test_a_failed_meta_reviews_file_reaches_a_revision_in_a_later_call(code: _Review) -> None:
+    code.goes_out("generate")
+    code.reviews_code()
+    code.goes_out("meta")
+    code.meta_reviews(outcome="FAIL")
+    prompt = code.goes_out("revise")
+    assert f"{_META}review_0.md" in prompt
+    assert json.loads(code.read(_RECORD))["row_state"]["review"] == {
+        "memory": f"{_META}review_0.md",
+        "answers": [],
+    }
+    code.write("state/scratch/flow-walker-feat_x/revise.md", "I could not finish.")
+    assert code.goes_out("revise") == prompt
+
+
+@pytest.mark.parametrize(
+    ("review", "cause"),
+    [
+        (None, "the review's keys are not memory and answers"),
+        ({"memory": None}, "the review's keys are not memory and answers"),
+        (
+            {"memory": " ", "answers": []},
+            "the review memory's findings file is neither a path nor null",
+        ),
+        (
+            {"memory": None, "answers": {}},
+            "the review answers' delivered pairs are not a list",
+        ),
+    ],
+)
+def test_a_reviews_state_that_does_not_decode_is_refused(
+    code: _Review, review: object, cause: str
+) -> None:
+    code.goes_out("generate")
+    record = json.loads(code.read(_RECORD))
+    record["row_state"]["review"] = review
+    code.write(_RECORD, json.dumps(record))
+    code.reviews_code()
+    with pytest.raises(ValueError) as raised:
+        code.call()
+    assert str(raised.value) == (
+        f"the terminal record's state of 'task_branch_review' does not decode: {cause}"
+    )
+
+
+def test_a_check_before_a_review_that_raises_refuses_and_names_no_machine_path(
+    arch: _Review,
+) -> None:
+    loop = arch.loop()
+    (arch.root / ".git").rename(arch.root.parent / "moved")
+    refusal = loop.prepare_review(clean=arch.clean, narrate=arch.said.append)
+    assert refusal is not None
+    assert refusal.startswith("the files could not be checked for your changes: git ")
+    assert str(arch.root.parent) not in refusal

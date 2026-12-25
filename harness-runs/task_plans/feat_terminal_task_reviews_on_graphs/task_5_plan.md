@@ -36,3 +36,12 @@
 - A state of the implementation row, and one of a review row, each restored in a new object; every wrong shape refused.
 - That file's cases for the implementation row keep their expected values, but for the reworded causes.
 - `test_terminal_implementation_users_changes.py` asserts the same new wording of the three causes, each literal written out as the **Work:** list gives it. Its diff changes only those literals.
+
+**Deviations from plan:**
+
+- `prepare_review` calls `restarted(kept)` only when a meta-review file is kept, and `closed()` when nothing of the review is left. With the unit kept open, a file the user edits again between a refusal and the next call counts as changed by both, and the question would blame the review for it. The next hand-out records the same `users` either way. With a meta-review file kept, such an edit is still asked about once.
+- **Assumption:** a meta-review file of an interrupted review that the user changed too is not kept as the run's: it counts as the user's and stays out of the commit, since nothing asks about it before the review starts. Reversible: one line of `_put_back`.
+- **Assumption:** `GuardedLoopFunctions` takes `generator`, `None` by default, because its caller `loop_run.py` is Task 6's. A review's commit without it is refused. Reversible: Task 6 passes `generator=row.generator` and may make it required.
+- A file asked about at `commit_questions` is not committed as it is by the next call. An answered park there starts the review over (`host/loop_entry.py` → `decide_loop_entry`), so `prepare_review` takes the file as the user's.
+- The row-state literal of the implementation row in `test_terminal_loop.py` gains `"review": None`, as the state does.
+- The review cases of `test_terminal_loop.py` compose the drive themselves, because `run_entry_loop` refuses a review row in a terminal until Task 6.

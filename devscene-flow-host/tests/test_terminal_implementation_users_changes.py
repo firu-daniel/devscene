@@ -376,7 +376,7 @@ def test_a_file_the_implementer_changed_too_is_asked_about_once(
     assert (
         f"the commit of Task 1 takes these files whole, and they hold changes of yours too: {_BASE}"
         ". Commit your own part or take it out, then answer. What the files hold when you answer "
-        "goes into the task's commit."
+        "goes into that commit."
     ) in _question(action)
     _assert_left(run, commits=[], files={**_PLANTED, _BASE: _BOTH_PARTS}, status=[f" M {_BASE}"])
 
@@ -445,9 +445,7 @@ def test_a_story_index_edited_by_hand_is_asked_about_before_the_next_implementer
 
     action = _drive(run, [], replies=["The shared cache.\n"] if blocked else [])
 
-    assert (
-        f"the story index {STORY} has changes that no commit holds. Commit it, then answer."
-    ) in _question(action)
+    assert f"{STORY} has changes that no commit holds. Commit it, then answer." in _question(action)
     assert _agents(run) == agents
     _assert_left(
         run,
@@ -530,7 +528,7 @@ def test_an_edit_at_a_question_is_asked_about_in_a_file_the_agent_touched(
 
     assert (
         "Task 1 is done again from the start, and its part cannot be taken out of these files, "
-        f"which hold changes of yours too or go through a git filter: {_BASE}. Take the task's "
+        f"which hold changes of yours too or go through a git filter: {_BASE}. Take that "
         "part out, then answer. What the files hold when you answer is taken as yours."
     ) in _question(action)
     assert _agents(run) == [IMPLEMENTER, SCREEN_REVIEWER]
