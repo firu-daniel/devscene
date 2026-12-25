@@ -308,7 +308,7 @@ def _run(
 ) -> tuple[int, str]:
     table = PHASE_TABLES[invocation.engine]
     setup = SETUP_TABLES[invocation.engine]
-    graphs = {phase.flow: _graph(invocation.flows, phase) for phase in setup + table}
+    graphs = {phase.flow: phase_graph(invocation.flows, phase) for phase in setup + table}
     state_dir = read_config(invocation.worktree).state_dir
     wrapper = commit_wrapper_path(invocation.main_repo)
     scratch = Path(tempfile.mkdtemp(prefix=PROGRAM + "."))
@@ -317,7 +317,7 @@ def _run(
             _drive(invocation, setup, table, graphs, state_dir, wrapper, scratch, narrator)
         )
     finally:
-        _remove_scratch(scratch)
+        remove_scratch(scratch)
 
 
 async def _drive(
@@ -406,7 +406,7 @@ async def _drive(
     return answer(outcome)
 
 
-def _graph(flows: Path, phase: Phase) -> FlowGraph:
+def phase_graph(flows: Path, phase: Phase) -> FlowGraph:
     path = graph_file(flows, phase)
     if not path.is_file():
         raise FileNotFoundError(f"no planning graph at {path}")
@@ -419,7 +419,7 @@ def _graph(flows: Path, phase: Phase) -> FlowGraph:
     return graph
 
 
-def _remove_scratch(scratch: Path) -> None:
+def remove_scratch(scratch: Path) -> None:
     with contextlib.suppress(OSError):
         for entry in scratch.iterdir():
             with contextlib.suppress(OSError):

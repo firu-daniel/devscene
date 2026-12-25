@@ -29,3 +29,13 @@
 
 - `test_terminal_run.py`, over the planted repository of the docs drive suites, each action asserted as literal lines: the first `run` handing out the screen's reviewer; a full pass to `done`; every `stopped` reason; a held push asked, answered and gone on from; an unsafe checklist, unchanged and then edited; a missing checklist as exit `2`; a stale step, a missing return file and a changed walk as exit `1` with every file unchanged; two calls at once; and a prompt containing `action: done`, which stays inside its block.
 - `test_arguments.py`: each new refusal, and the old ones unchanged.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/src/devscene_flow_host/commands/run_driver.py`, not a listed target: `_graph` and `_remove_scratch` are now `phase_graph` and `remove_scratch`, so `terminal_run.py` uses them instead of a copy. Nothing else in it changes.
+- `then:` commands leave out `--flows` and `--main-repo`: Task 12's `flow-walker.sh` appends both from where it stands. A caller of `main` without that script, as Task 10's stand-in is, adds them itself.
+- **Assumption:** a value with a `$` in any flag of the two verbs is a usage refusal, since a quoted `then:` command would otherwise hold one; reversible, one check in `arguments.py`.
+- **Assumption:** the drive is given no `HARNESS_JOB_DEADLINE_EPOCH`, since the plan lists no `budget` reason and only a GitHub job has a deadline; reversible, one filter in `terminal_run.py`.
+- **Assumption:** the run driver's drive-end commit of the run reports record is not made, since no agent of a docs run adds to that record; a record another run left uncommitted stays as it is. Reversible, one call.
+- **Assumption:** `note:` lines carry no phase prefix, `summary:` is an absolute path, and the screen's heartbeat, which no headless drive prints, says `iter 0`; reversible, texts only.
+- *Two calls at once* is tested with the lock held by the test's own process, not by a second process.

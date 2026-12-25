@@ -1,10 +1,13 @@
 """The rule this file exists to enforce: `parse` reads a command line as `flow-walker.sh` →
 `# --- Arguments` reads it — the four verbs, each verb's flags plus the added `--flows`, the value
 checks in bash's order — and refuses with bash's exact text, without the `flow-walker: ` prefix.
+`run` and `returned`, which bash never had, take the `docs` engine alone, and all their flags are
+required.
 
-Every expected text is a literal written from `cli/templates/scripts/flow-walker.sh`'s argument
-section and header `USAGE`, never taken from the output of the code under test. Resolving paths and
-the exit status are `commands/flow_walker.py`'s and not covered here.
+Every expected text is a literal, written for the four verbs from
+`cli/templates/scripts/flow-walker.sh`'s argument section and header `USAGE`, for the other two from
+the task plan's rules, never taken from the output of the code under test. Resolving paths and the
+exit status are `commands/flow_walker.py`'s and not covered here.
 """
 
 from typing import Final
@@ -93,6 +96,95 @@ def test_current_parses() -> None:
 def test_check_round_file_parses() -> None:
     assert parse(["check-round-file", "--findings", "r/f.md"]) == Invocation(
         command="check-round-file", findings="r/f.md"
+    )
+
+
+# --- run and returned -----------------------------------------------------------------------------
+
+_TERMINAL: Final = {
+    "--engine": "docs",
+    "--branch": "feat_x",
+    "--plugin-dir": "/p",
+    "--main-repo": "/m",
+    "--flows": "/m/bin/flows",
+}
+
+
+def _terminal(verb: str, **changed: str | None) -> list[str]:
+    """`verb` with every flag; a flag, spelled with `_`, is changed, or left out when `None`."""
+    values: dict[str, str | None] = dict(_TERMINAL)
+    if verb == "returned":
+        values["--step"] = "0a1b2c3d"
+    values.update({"--" + name.replace("_", "-"): value for name, value in changed.items()})
+    argv = [verb]
+    for flag, value in values.items():
+        if value is not None:
+            argv += [flag, value]
+    return argv
+
+
+def _refusal(argv: list[str]) -> str:
+    with pytest.raises(UsageError) as raised:
+        parse(argv)
+    return str(raised.value)
+
+
+@pytest.mark.parametrize("verb", ["run", "returned"])
+@pytest.mark.parametrize("value", [None, ""], ids=["left-out", "empty"])
+@pytest.mark.parametrize("flag", ["engine", "branch", "plugin-dir", "main-repo", "flows"])
+def test_each_flag_of_a_terminal_verb_is_required(verb: str, value: str | None, flag: str) -> None:
+    argv = _terminal(verb, **{flag.replace("-", "_"): value})
+    assert _refusal(argv) == f"missing required flag --{flag}"
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (_terminal("returned", step=None), "missing required flag --step"),
+        (_terminal("run", step="0a1b2c3d"), "'--step' is not a flag of 'run'"),
+        (_terminal("run", flow="x"), "'--flow' is not a flag of 'run'"),
+        (_terminal("returned", outcome="PASS"), "'--outcome' is not a flag of 'returned'"),
+        (["start", "--engine", "docs"], "'--engine' is not a flag of 'start'"),
+        (["run", "--engine"], "--engine requires a value"),
+        (_terminal("run", branch="a\nb"), "the value of --branch carries a newline"),
+        (_terminal("run", branch="a$b"), "the value of --branch carries a '$'"),
+        (_terminal("returned", plugin_dir="/$p"), "the value of --plugin-dir carries a '$'"),
+        (_terminal("run", engine="other"), "unknown engine 'other'"),
+        (
+            _terminal("run", engine="task"),
+            "the 'task' engine is not yet run with 'run': only 'docs' is",
+        ),
+        (
+            _terminal("returned", engine="user_review"),
+            "the 'user_review' engine is not yet run with 'returned': only 'docs' is",
+        ),
+    ],
+)
+def test_each_refusal_of_a_terminal_verb(argv: list[str], message: str) -> None:
+    assert _refusal(argv) == message
+
+
+def test_a_dollar_sign_is_kept_in_a_step_verbs_branch() -> None:
+    assert parse(["current", *_WALK, "--branch", "a$b"]).branch == "a$b"
+
+
+def test_the_terminal_verbs_parse() -> None:
+    assert parse(_terminal("run")) == Invocation(
+        command="run",
+        branch="feat_x",
+        flows="/m/bin/flows",
+        engine="docs",
+        plugin_dir="/p",
+        main_repo="/m",
+    )
+    assert parse(_terminal("returned")) == Invocation(
+        command="returned",
+        branch="feat_x",
+        flows="/m/bin/flows",
+        engine="docs",
+        plugin_dir="/p",
+        main_repo="/m",
+        step="0a1b2c3d",
     )
 
 
