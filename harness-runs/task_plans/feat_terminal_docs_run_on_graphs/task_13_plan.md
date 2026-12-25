@@ -26,3 +26,9 @@
 - `git diff` of the two graphs shows one changed line each, the `description`.
 - `git grep -nE 'No session walks this graph' -- cli/templates/scripts/flows` has no hit in the two docs catalog graphs, and still has its hits in the graphs of the other flows.
 - Each command an adopter may run sits in its own fenced block.
+
+**Deviations from plan:**
+
+- `docs_catalog_setup.graph.json`: the same `description` also opened with "the run driver walks it to take the run from …", which names one reader only. It now says "it takes the run from …". The description is still the one changed line.
+- `cli/templates/scripts/README.md`: beyond the verbs and the second reader, its statements on who runs `write-docs`, `put-back` and `prompt-injection-screen.sh` in a docs catalog run were corrected too, because they named the session or the run driver alone.
+- `docs_catalog/README.md`: the example entry carries no reference-implementation hint, since an adopter with `phases.parity` off has none. A bullet says when an entry may carry it.
