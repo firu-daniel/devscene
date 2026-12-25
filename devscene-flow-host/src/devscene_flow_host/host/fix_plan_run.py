@@ -69,12 +69,13 @@ from devscene_flow_host.host.planning_entry import (
 from devscene_flow_host.host.planning_executor import PlanningExecutor
 from devscene_flow_host.host.planning_run import LOST_WALK_NARRATION, graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
-from devscene_flow_host.host.row_walk import FirstDispatchExecutor, KillSwitchSignals
+from devscene_flow_host.host.row_walk import FirstDispatchExecutor
 from devscene_flow_host.host.run_control import (
     MAX_CONCURRENT_DISPATCHES,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     kill_switch_present,
     planning_limits,
 )

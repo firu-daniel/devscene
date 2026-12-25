@@ -9,12 +9,13 @@
 # get past it. The containment that holds is the permission profile, the guard
 # hooks, the protected-branch refusals and the sandbox (`docs/sandbox-record.md`).
 #
-# WHO RUNS IT. The orchestrating session, as
+# WHO RUNS IT. The flow host's setup row, on every headless run and on a task
+# run or a docs catalog run typed in a terminal: it runs `plan`, `park` and
+# `verdict` as one fixed argument vector and parses their output
+# (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`). And the
+# session of a user-review round started from a terminal, as
 # `bash <scriptsDir>/prompt-injection-screen.sh <verb> …` from the repository
-# root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`;
-# and, under script-driven planning, the run driver's setup row, which runs
-# `plan`, `park` and `verdict` as one fixed argument vector and parses their
-# output (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`).
+# root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`.
 # It runs the MAIN checkout's copy, never a run copy's: a run copy's scripts are
 # writable from inside the sandbox it screens for. It needs no network, runs
 # sandboxed, and is never a `sandbox.excludedCommands` entry.
@@ -125,8 +126,8 @@
 #
 #   READERS OF THESE STRINGS — a rename here is an edit there, byte for byte:
 #   the `Raised by:` line (PIS_RAISED) is keyed on by
-#   plugin/instructions/task_plan_writing_instructions_autonomous.md (Override 2(a),
-#   Consume-then-archive), plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md
+#   devscene-flow-host/src/devscene_flow_host/host/planning_entry.py (the task
+#   engine), plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md
 #   (Override 2(a)) and plugin/instructions/clarification_digest_instructions.md
 #   (`## The entry format`), and written by hand on a halt per
 #   plugin/instructions/prompt_injection_screen.md; the re-ask heading is keyed
@@ -137,10 +138,9 @@
 #   fail-closed, by devscene-flow-host/src/devscene_flow_host/host/screen_calls.py,
 #   which mirrors the `Raised by:` line as SCREEN_ORIGIN.
 #
-# VERDICT — parse prompt-injection-reviewer's return, which the orchestrator,
-# or the run driver's setup row, wrote to <verdict-file>, for the one file
-# <path>. Fails closed: only the exact
-# SAFE object passes. The file holds either the reply alone or the whole `Agent`
+# VERDICT — parse prompt-injection-reviewer's return, which the caller (WHO
+# RUNS IT) wrote to <verdict-file>, for the one file <path>. Fails closed: only
+# the exact SAFE object passes. The file holds either the reply alone or the whole `Agent`
 # result it came in; a whole result — optional tools-used lines, then an
 # optional harness notice line after them, both ahead of the frame, the
 # `[Subagent hand-back]` frame line, the reply indented by two spaces, an

@@ -30,6 +30,7 @@ from devscene_flow_host.records.branch_artifacts import (
     SKEPTIC_INDEX,
     STORY_PATH,
     TASK_PLAN_PATH,
+    TASK_PROMPT,
 )
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
@@ -132,7 +133,7 @@ CODE_REVIEW_ROW: Final = LoopRow(
         review_entry=BRANCH_REVIEW_ENTRIES[0],
         tokens=(
             ("story_path", STORY_PATH),
-            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+            ("task_prompt_path", TASK_PROMPT),
             ("per_task_findings_root", "{state_dir}/task_plan_point_reviews/{branch}_task_plan/"),
             ("code_review_path", CODE_REVIEW_INDEX),
             ("code_review_findings_dir", _CODE_REVIEW_FINDINGS),
@@ -176,7 +177,7 @@ SKEPTIC_REVIEW_ROW: Final = LoopRow(
         review_entry=SKEPTIC_REVIEW_ENTRIES[0],
         tokens=(
             ("story_path", STORY_PATH),
-            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+            ("task_prompt_path", TASK_PROMPT),
             ("code_review_path", CODE_REVIEW_INDEX),
             ("skeptic_review_path", SKEPTIC_INDEX),
             ("skeptic_review_findings_dir", _SKEPTIC_FINDINGS),

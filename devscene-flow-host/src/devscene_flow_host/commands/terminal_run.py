@@ -1,6 +1,7 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run. Each runs the engine until it needs an agent or an answer,
-or until the run ends, and returns the one action to print.
+in a terminal drives a docs catalog run, or a task run up to its committed plan. Each runs the
+engine until it needs an agent or an answer, or until the drive ends, and returns the one action to
+print.
 
 The rule:
 - Both hold the record's `lock()` for the whole call.
@@ -8,20 +9,31 @@ The rule:
   parks and, with a question still open, answers `ask` with nothing driven.
 - `returned` asks `host/terminal_record.py` → `refusal_of`, whose cause is a `TerminalRefusal` with
   nothing changed. This module makes no check of its own.
-- The drive is `run_engine` with a new `TerminalDrive`, then `end_drive` with `users_checkout` set.
-  It binds no observations. It is given no job deadline, which only a GitHub job has.
-- The pairs that were answered when the drive began are archived whatever it ended in, agents needed
-  included. A fault archives nothing.
+- The drive is `run_engine` with a new `TerminalDrive`. It binds no observations. It is given no job
+  deadline, which only a GitHub job has.
+  - On `docs` it runs the engine's whole table, then `end_drive` with `users_checkout` set.
+  - On `task` it runs the setup row and the planning row alone, while `graph_files` covers the whole
+    table, as the ledger's graph hash does. `commit_run_reports` follows every end but agents needed
+    and a fault. `end_drive` never runs, since the session goes on with the run.
+- A drive archives its answers whatever it ended in, agents needed included. A fault archives
+  nothing.
+  - On `docs`, the pairs that were answered when the drive began.
+  - On `task`, exactly `TerminalDrive.consumed()`: the session reads a pair another phase raised
+    later, and a writer has used its pair only once it returned.
 - The text is one `note: <line>` per narrated line, then one action, each a `key: value` line:
   - `action: dispatch`; per agent `node:`, `agent: <plugin>:<agent>`, `heartbeat:` with its dispatch
     number, `return_file:` and `prompt: <<` followed by a token, the prompt's lines, and the token
     alone on a line; then `then:`, the `returned` command. The token is random per call, so no
-    prompt can end its own block. One newline is added after each prompt.
+    prompt can end its own block. One newline is added after each prompt. On `task` the heartbeat's
+    iteration is `PendingAgent.iteration`.
   - `action: ask`; per open question `question:` and `answer_file:`; then `then:`, the `run`
     command.
   - `action: stopped`; `reason:`; `go_on:`, one sentence naming the file to delete or edit, if any,
-    and the command to type; for `unsafe`, its `question:` lines.
-  - `action: done`; `summary:` when `HEAD` holds the run's section.
+    and the command to type; for `unsafe`, its `question:` lines, the file being the checklist on
+    `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
+    `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
+  - `action: done`; on `docs`, `summary:` when `HEAD` holds the run's section; on `task`, `next:`
+    with the ledger's first open entry, when one is open.
   Every path is absolute.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
@@ -30,8 +42,8 @@ The rule:
 Deliberately not covered:
 - The exit statuses and the stderr line: `commands/flow_walker.py`'s.
 - The notes of a call that ends in a fault: they are not printed.
-- An uncommitted run reports record another run left: no agent of a docs catalog run adds to it, so
-  it is not committed here, where the run driver's last commit would take it.
+- An uncommitted run reports record another run left before a docs catalog run: no agent of that run
+  adds to it, so it is not committed here, where the run driver's last commit would take it.
 """
 
 import asyncio
@@ -48,14 +60,26 @@ from typing import Final
 from graphscene import DispatchNode, FlowGraph
 
 from devscene_flow_host.commands.arguments import RETURNED_COMMAND, RUN_COMMAND, Invocation
-from devscene_flow_host.commands.run_driver import STOP_WORDS, phase_graph, remove_scratch
+from devscene_flow_host.commands.run_driver import (
+    NEXT_LINE,
+    STOP_WORDS,
+    phase_graph,
+    remove_scratch,
+)
+from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.drive_end import end_drive
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, table_graph_files
+from devscene_flow_host.host.phases import (
+    PHASE_TABLES,
+    PLANNING_PHASE,
+    SETUP_TABLES,
+    Phase,
+    table_graph_files,
+)
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -65,6 +89,7 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
 )
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
+from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, PendingAgent, TerminalDrive
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
@@ -74,11 +99,11 @@ from devscene_flow_host.host.terminal_questions import (
 )
 from devscene_flow_host.host.terminal_record import TerminalRecordStore, refusal_of, return_file
 from devscene_flow_host.host.time_budget import DEADLINE_ENV
-from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
-from devscene_flow_host.records.ledger import DOCS_ENGINE
+from devscene_flow_host.records.ledger import DOCS_ENGINE, TASK_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.run_reports import (
@@ -91,11 +116,21 @@ from devscene_flow_host.records.text import encodable_line
 WALKER_SCRIPT: Final = "flow-walker.sh"
 NOTE_LINE: Final = "note: {line}"
 UNSAFE_REASON: Final = "unsafe"
+GRAPH_CHANGE_REASON: Final = "graph-change"
 GO_ON: Final = "Type {command} to go on."
 GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
-_COMMAND: Final = REENTRY_COMMANDS[DOCS_ENGINE]
+# The rows a terminal drives of each engine's table.
+_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
+    DOCS_ENGINE: PHASE_TABLES[DOCS_ENGINE],
+    TASK_ENGINE: (PLANNING_PHASE,),
+}
+# The file each engine's screen reads.
+_SCREENED_FILES: Final[Mapping[str, str]] = {
+    DOCS_ENGINE: DOCS_CHECKLIST,
+    TASK_ENGINE: TASK_PROMPT,
+}
 _TOKEN_BYTES: Final = 8
 
 
@@ -105,6 +140,7 @@ class TerminalRefusal(Exception):
 
 def terminal_call(invocation: Invocation, repo_root: Path) -> str:
     call = _Call(
+        engine=_given(invocation.engine),
         repo_root=repo_root,
         state_dir=read_config(repo_root).state_dir,
         branch=_given(invocation.branch),
@@ -121,7 +157,7 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
                 repo_root=repo_root,
                 state_dir=call.state_dir,
                 branch=call.branch,
-                reentry_command=_COMMAND,
+                reentry_command=call.reentry_command,
             )
             if cause is not None:
                 raise TerminalRefusal(cause)
@@ -136,8 +172,9 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
 
 @dataclass(frozen=True)
 class _Call:
-    """One call's places; every path is absolute."""
+    """One call's engine and places; every path is absolute."""
 
+    engine: str
     repo_root: Path
     state_dir: str
     branch: str
@@ -145,12 +182,16 @@ class _Call:
     main_repo: Path
     flows: Path
 
+    @property
+    def reentry_command(self) -> str:
+        return REENTRY_COMMANDS[self.engine]
+
     def halted(self) -> bool:
         signals = FileRunSignals(self.repo_root, self.state_dir)
         return kill_switch_present(self.main_repo) or signals.stop_requested()
 
     def drive(self) -> str:
-        rows = SETUP_TABLES[DOCS_ENGINE] + PHASE_TABLES[DOCS_ENGINE]
+        rows = SETUP_TABLES[self.engine] + _TABLES[self.engine]
         graphs = {phase.flow: phase_graph(self.flows, phase) for phase in rows}
         run = (self.repo_root, self.state_dir, self.branch)
         answered = [pair.index for pair in read_answered_pairs(*run)]
@@ -164,11 +205,13 @@ class _Call:
             outcome = None
         finally:
             remove_scratch(scratch)
-        archive_answered(*run, answered)
+        archive_answered(*run, terminal.consumed() if self.engine == TASK_ENGINE else answered)
         if outcome is None:
             action = self._dispatch(terminal.pending(), graphs)
         else:
             action = self._ended(outcome)
+            if outcome.kind == "graph_stop" and outcome.detail is not None:
+                narrated.append(outcome.detail)
         notes = [
             NOTE_LINE.format(line=encodable_line(" ".join(line.splitlines()))) for line in narrated
         ]
@@ -177,7 +220,7 @@ class _Call:
     async def _driven(
         self, terminal: TerminalDrive, graphs: Mapping[str, FlowGraph], scratch: Path
     ) -> EngineOutcome:
-        setup, table = SETUP_TABLES[DOCS_ENGINE], PHASE_TABLES[DOCS_ENGINE]
+        setup = SETUP_TABLES[self.engine]
         environ = {name: value for name, value in os.environ.items() if name != DEADLINE_ENV}
         outcome = await run_engine(
             EngineRequest(
@@ -195,11 +238,11 @@ class _Call:
                 venv=Path(sys.prefix) if sys.prefix != sys.base_prefix else None,
                 scratch=scratch,
                 observations=Observations(),
-                engine=DOCS_ENGINE,
-                table=table,
+                engine=self.engine,
+                table=_TABLES[self.engine],
                 setup=setup,
                 graphs=graphs,
-                graph_files=table_graph_files(self.flows, setup + table),
+                graph_files=table_graph_files(self.flows, setup + PHASE_TABLES[self.engine]),
                 narrator=lambda _prefix: terminal.narrate,
                 run_reports=RunReportsTarget(
                     repo_root=self.repo_root,
@@ -215,6 +258,13 @@ class _Call:
                 terminal=terminal,
             )
         )
+        if self.engine == TASK_ENGINE:
+            not_committed = await commit_run_reports(
+                commit_wrapper_path(self.main_repo), self.repo_root, self.state_dir, self.branch
+            )
+            if not_committed is not None:
+                terminal.narrate(not_committed)
+            return outcome
         return await end_drive(
             outcome,
             worktree=self.repo_root,
@@ -232,7 +282,7 @@ class _Call:
     def ask(self) -> list[str]:
         questions = questions_to_ask(self.repo_root, self.state_dir, self.branch)
         if not questions:
-            raise ValueError(NO_OPEN_QUESTION.format(command=_COMMAND))
+            raise ValueError(NO_OPEN_QUESTION.format(command=self.reentry_command))
         lines = ["action: ask"]
         for question in questions:
             lines += [
@@ -248,7 +298,6 @@ class _Call:
         if record is None:
             raise ValueError("an agent is needed and the terminal record cannot be read")
         plugin = read_plugin_name(self.plugin_dir)
-        progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch)
         # The agents handed out by this call were the last ones counted.
         before = FileDispatchCounter(self.repo_root, self.state_dir).total() - len(agents)
         token = secrets.token_hex(_TOKEN_BYTES)
@@ -261,7 +310,7 @@ class _Call:
             lines += [
                 f"node: {agent.node}",
                 f"agent: {plugin}:{agent.agent}",
-                f"heartbeat: {agent_heartbeat(agent.node, node, progress)}  (#{number})",
+                f"heartbeat: {self._heartbeat(agent, node)}  (#{number})",
                 f"return_file: {path}",
                 f"prompt: <<{token}",
                 agent.prompt,
@@ -269,32 +318,49 @@ class _Call:
             ]
         return [*lines, f"then: {self._command(RETURNED_COMMAND, '--step', record.step)}"]
 
+    def _heartbeat(self, agent: PendingAgent, node: DispatchNode) -> str:
+        if self.engine == TASK_ENGINE:
+            return node.heartbeat.replace("{iteration}", str(agent.iteration))
+        progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch)
+        return agent_heartbeat(agent.node, node, progress)
+
     def _ended(self, outcome: EngineOutcome) -> list[str]:
         if outcome.kind == "handed_off":
-            return self._done()
+            return self._done(outcome.next_entry)
         if outcome.kind == "park":
             unsafe = unsafe_parks(self.repo_root, self.state_dir, self.branch)
             if not unsafe:
                 return self.ask()
-            checklist = DOCS_CHECKLIST.format(state_dir=self.state_dir, branch=self.branch)
+            screened = _SCREENED_FILES[self.engine].format(
+                state_dir=self.state_dir, branch=self.branch
+            )
             return [
-                *_stopped(UNSAFE_REASON, GO_ON_AFTER_EDITING, self.repo_root / checklist),
+                *self._stopped(UNSAFE_REASON, GO_ON_AFTER_EDITING, self.repo_root / screened),
                 *(f"question: {self.repo_root / park.question}" for park in unsafe),
             ]
         if outcome.kind == "graph_stop":
+            if self.engine == TASK_ENGINE:
+                return self._stopped(GRAPH_CHANGE_REASON, GO_ON)
             raise ValueError(outcome.detail or "the run's graphs have changed")
         reason = STOP_WORDS[outcome.kind]
         state = self.repo_root / self.state_dir
         if outcome.kind == "kill_switch":
             main_state = self.main_repo / read_config(self.main_repo).state_dir
-            return _stopped(reason, GO_ON_AFTER_DELETING, main_state / KILL_SWITCH_FILE)
+            return self._stopped(reason, GO_ON_AFTER_DELETING, main_state / KILL_SWITCH_FILE)
         if outcome.kind == "stop":
-            return _stopped(reason, GO_ON_AFTER_DELETING, state / STOP_FILE)
+            return self._stopped(reason, GO_ON_AFTER_DELETING, state / STOP_FILE)
         if outcome.kind == "pause":
-            return _stopped(reason, GO_ON_AFTER_DELETING, state / PAUSE_FILE)
-        return _stopped(reason, GO_ON)
+            return self._stopped(reason, GO_ON_AFTER_DELETING, state / PAUSE_FILE)
+        return self._stopped(reason, GO_ON)
 
-    def _done(self) -> list[str]:
+    def _stopped(self, reason: str, go_on: str, path: Path | None = None) -> list[str]:
+        sentence = go_on.format(path=path, command=self.reentry_command)
+        return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
+
+    def _done(self, next_entry: str | None) -> list[str]:
+        if self.engine == TASK_ENGINE:
+            following = [] if next_entry is None else [NEXT_LINE.format(entry=next_entry)]
+            return ["action: done", *following]
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         if text is None or not holds_section(text, DOCS_CATALOG_HEADING):
@@ -307,17 +373,12 @@ class _Call:
                 "bash",
                 str(self.flows.parent / WALKER_SCRIPT),
                 verb,
-                *("--engine", DOCS_ENGINE),
+                *("--engine", self.engine),
                 *("--branch", self.branch),
                 *("--plugin-dir", str(self.plugin_dir)),
                 *more,
             ]
         )
-
-
-def _stopped(reason: str, go_on: str, path: Path | None = None) -> list[str]:
-    sentence = go_on.format(path=path, command=_COMMAND)
-    return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
 
 
 def _text(lines: Sequence[str]) -> str:

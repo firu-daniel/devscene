@@ -40,6 +40,12 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.records.branch_artifacts import (
+    ARCHITECTURE_PLAN_REVIEWS,
+    PARITY_PLAN_REVIEWS,
+    TASK_PLAN_REVIEWS,
+    UI_TEST_PLAN_REVIEWS,
+)
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_files
@@ -73,18 +79,17 @@ NO_FIX_PROBLEM: Final = "A unit was closed without a fix"
 ROUNDS_THRESHOLD: Final = 3
 NOT_DERIVED_LINE: Final = "D: closing observation '{problem}' not derived: {cause}"
 
-_UI_TEST_PLAN_REVIEWS: Final = "{state_dir}/ui_test_plan_reviews/{branch}/"
 # The gates of the plan's round, which share its round numbers.
 _PLAN_ROUND_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "the plan's business parity review": "{state_dir}/business_parity_reviews/{branch}/",
-        "the plan's architecture review": "{state_dir}/architecture_reviews/{branch}/",
-        "the plan review": "{state_dir}/task_plan_reviews/{branch}/",
+        "the plan's business parity review": PARITY_PLAN_REVIEWS,
+        "the plan's architecture review": ARCHITECTURE_PLAN_REVIEWS,
+        "the plan review": TASK_PLAN_REVIEWS,
     }
 )
 # Each plan reviewer's name in an evidence line, with its folder's `loop_path` template.
 PLAN_REVIEW_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
-    {**_PLAN_ROUND_FOLDERS, "the UI-test plan review": _UI_TEST_PLAN_REVIEWS}
+    {**_PLAN_ROUND_FOLDERS, "the UI-test plan review": UI_TEST_PLAN_REVIEWS}
 )
 # The words each row's unit commits open their label with.
 _LABEL_WORDS: Final[Mapping[str, str]] = MappingProxyType(
@@ -161,7 +166,7 @@ def _review_rounds(run: _Run) -> ClosingEntry | None:
     ]
     rounds = [
         ("the plan", len(review_numbers(plan_files))),
-        ("the UI-test plan", must_fix_count(run.files(run.path(_UI_TEST_PLAN_REVIEWS)))),
+        ("the UI-test plan", must_fix_count(run.files(run.path(UI_TEST_PLAN_REVIEWS)))),
     ]
     for row in LOOP_ROWS.values():
         if row.generator is not None and row.generator.meta is not None:

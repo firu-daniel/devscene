@@ -32,6 +32,11 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
   pairs is an extend and takes `round_resume`'s resume, so its counter begins at 0; a start with
   none is a rebuild and takes its entry and resume from `rebuild_resume`, which carries the loop
   budget over from the round files.
+`resumed_entry` is the entry of a call typed in a terminal that brings the returns of the agents an
+earlier call handed out: the saved `Dispatch` or `DispatchSet` continued with `outcome=None`, with
+the writer pairs when its first node declares `prompts`. It asks neither the ledger nor whether the
+step is usable, since those agents have already answered it. Any other saved step is a `ValueError`,
+and so is a walk the store cannot read.
 `answered_function_park` holds when the saved step is an `Interrupt` at a `FunctionNode` and
 `answered_function_interrupt` holds for it — the drive start's `keep_walk`; `answered_park` is
 that `Interrupt` when it holds, else `None`, for any graph. `planning_resolved`
@@ -110,6 +115,8 @@ STORY_INDEX_PATH: Final = "story_index"
 PHASE_G_ORIGIN: Final = "Phase G"
 UI_WRITER_AGENT: Final = "ui-tests-plan-writer"
 UI_REVIEWER_AGENT: Final = "ui-tests-plan-reviewer"
+
+NOTHING_TO_RESUME: Final = "the saved walk of '{flow}' waits for no agent"
 
 _P1: Final = PLANNING_ENTRIES[0]
 _P2: Final = PLANNING_ENTRIES[1]
@@ -226,10 +233,7 @@ def decide_planning_entry(
             if pairs:
                 return ContinueWalk(action.resume_outcome, pairs)
         else:
-            first = _first_node(action)
-            node = None if first is None else graph.nodes.get(first)
-            writer = isinstance(node, DispatchNode) and node.prompts is not None
-            return ContinueWalk(None, pairs if writer else ())
+            return _continued(graph, action, pairs)
 
     entry = _start_entry(repo_root, state_dir, branch, graph, marks, pairs, ui_pairs)
     if pairs:
@@ -237,6 +241,23 @@ def decide_planning_entry(
     else:
         entry, resume = rebuild_resume(graph, walker.host, repo_root, state_dir, branch, entry)
     return StartWalk(entry, resume, pairs, lost_walk)
+
+
+def resumed_entry(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> ContinueWalk:
+    action = current_step(walker, repo_root, branch).action
+    if not isinstance(action, (Dispatch, DispatchSet)):
+        raise ValueError(NOTHING_TO_RESUME.format(flow=walker.graph.flow))
+    pairs, _ = _writer_pairs(walker.graph, read_answered_pairs(repo_root, state_dir, branch))
+    return _continued(walker.graph, action, pairs)
+
+
+def _continued(
+    graph: FlowGraph, action: Dispatch | DispatchSet, pairs: tuple[AnsweredPair, ...]
+) -> ContinueWalk:
+    first = _first_node(action)
+    node = None if first is None else graph.nodes.get(first)
+    writer = isinstance(node, DispatchNode) and node.prompts is not None
+    return ContinueWalk(None, pairs if writer else ())
 
 
 def _resolved(mark: PlanningMark) -> bool:

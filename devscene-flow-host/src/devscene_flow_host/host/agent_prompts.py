@@ -39,11 +39,11 @@ from devscene_flow_host.host.prompt_variants import (
 )
 from devscene_flow_host.host.reviewers import review_iteration, round_of_gate, round_of_writer
 from devscene_flow_host.host.revision_findings import RevisionFindingsStore
+from devscene_flow_host.records.branch_artifacts import TASK_PROMPT
 from devscene_flow_host.records.clarifications import AnsweredPair, read_pair_text
 from devscene_flow_host.records.digest_keys import UNTRUSTED_END_MARKER
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 
-PROMPT_PATH_TEMPLATE: Final = "{state_dir}/task_prompts/{branch}_task_prompt.md"
 PROMPT_PATH_TOKEN: Final = "<prompt_path>"
 STATE_DIR_TOKEN: Final = "<state_dir>"
 BRANCH_TOKEN: Final = "<branch>"
@@ -140,7 +140,7 @@ class CorePromptBuilder:
                     f"a revision of '{dispatch.node}' is due and no findings file is recorded"
                 )
 
-        prompt_path = PROMPT_PATH_TEMPLATE.format(state_dir=self._state_dir, branch=self._branch)
+        prompt_path = TASK_PROMPT.format(state_dir=self._state_dir, branch=self._branch)
         text = block.replace(PROMPT_PATH_TOKEN, prompt_path)
         text = text.replace(STATE_DIR_TOKEN, self._state_dir)
         text = text.replace(BRANCH_TOKEN, self._branch)

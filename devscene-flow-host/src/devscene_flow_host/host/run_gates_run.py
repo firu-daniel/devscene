@@ -26,7 +26,7 @@ The rule:
   drive neither publishes nor restores here.
 - The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT)`,
   wrapped in `GateFixBoundary`, as its boundary and a `TimeBudget` over `read_deadline(environ)`,
-  wrapped in `host/row_walk.py` → `KillSwitchSignals` over the main checkout; a
+  wrapped in `host/run_control.py` → `KillSwitchSignals` over the main checkout; a
   `FileDispatchCounter` never reset, created at `0` when its file is absent; `planning_limits()`;
   `call_failures.FAILURE_OUTCOME`; a `NodeSessions` as launch, call, usage and stream sink, closed
   in a `finally`.
@@ -182,7 +182,6 @@ from devscene_flow_host.host.row_walk import (
     NO_NODE,
     UNBOUND_EXIT,
     FirstDispatchExecutor,
-    KillSwitchSignals,
     act_on_halt,
     open_park_nodes,
     park_once,
@@ -193,6 +192,7 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import STILL_PARKED_LINE, StopKind, act_on_exit

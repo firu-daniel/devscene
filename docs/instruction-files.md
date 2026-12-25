@@ -38,7 +38,6 @@ These rules hold for every shared module:
 
 - `plugin/docs/AUTONOMOUS_FLOW.md`
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 
 ### `plugin/instructions/probe_route.md`
 
@@ -131,10 +130,11 @@ A mode fork that supplies a core's `<terminal_handoff>` value is not a sixth act
 
 ### `plugin/instructions/terminal_walk.md`
 
-This list is not closed: a flow whose session walks its graphs through `flow-walker.sh run` joins it, as the task and user-review flows will. This document is not an entry.
+This list is not closed: a flow whose session walks its graphs through `flow-walker.sh run` joins it, as the user-review flow will. This document is not an entry.
 
 - `plugin/docs/AUTONOMOUS_FLOW.md`
 - `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 
 ### `plugin/instructions/commit_calls.md`
 
@@ -172,7 +172,6 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 - `plugin/instructions/task_plan_writing_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 - `plugin/instructions/user_review_fixes_instructions_autonomous.md`
 - `plugin/instructions/review_files.md`
@@ -199,7 +198,6 @@ This list is for the heading `## Dispatch blocks` and the three under it: `### T
 
 This list is not closed, and a new citer still joins it. It leaves out this document, the code that cites a step by number ([section 8](#8-the-prompt-injection-screen) lists it), the watcher and the tests that only name the file as one a launch needs, and the research folders under `docs/`.
 
-- `plugin/commands/branch-start-plan-autonomous.md`
 - `plugin/commands/branch-start-user-review-fix-autonomous.md`
 - `plugin/instructions/autonomous_pause_and_ledger.md`
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`
@@ -270,7 +268,6 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 - `plugin/instructions/mention_reading.md`
 - `plugin/instructions/qa_test_instructions.md`
 - `plugin/instructions/task_plan_implementation_instructions.md`
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/task_plan_writing_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
@@ -288,9 +285,11 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 `plugin/instructions/mode_contract.md` defines how a mode-free core and a thin fork per mode compose. A core leaves named bindings open and each fork supplies their values. The notes here are for changing a core, a fork or the set of bindings.
 
-The autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks, and an agent reads from a fork only a contract that the fork owns for every flow, such as `## Ask-vs-assume policy`.
+The three autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. In a task run that starts once the plan is committed, because the flow host does the planning. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
 
 The families are numbered: 1 is the orchestrator loop, 2 task-plan writing, 3 user-review fixing and 4 user-review fix-plan writing.
+
+Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while a task run typed in a terminal is planned, and the two contracts of class (i-b) below.
 
 ### When to mint a binding — rule (3)
 
@@ -334,34 +333,36 @@ A flow whose family has no core resolves its path placeholders from the `## Setu
 
 This is the closed list of fork-to-fork citations that are kept on purpose. Do not "fix" one that is on it. **A fork-to-fork citation that none of the three classes covers is a Must Fix:** classify it here or remove it.
 
-**Class (i): sections cited by an `Override <n>` label.** A family-neutral core has no Overrides, so it cannot carry the label.
+**Class (i): a section cited by an `Override <n>` label.** A family-neutral core has no Overrides, so it cannot carry the label.
 
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`, cited as `Override 2(a)`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`, cited as `Override 2(a)`
 
-*Reason.* The label is what blocks moving these sections to a core. Other files name them as `Override 2(a)` without the heading, so a move has to rewrite each of those sites and cannot only repoint them:
+*Reason.* The label is what blocks moving this section to a core. These files name it as `Override 2(a)`, so a move has to rewrite each of them and cannot only repoint it:
 
-- `plugin/instructions/autonomous_pause_and_ledger.md` §1.7 names the planner's section. It also cites that section by file and heading, and that citation only needs repointing.
-- `plugin/instructions/plan_orchestration_instructions_autonomous.md`, under ``### `<escalate>` — the clarification reroute``, names the planner's section.
-- `cli/templates/scripts/prompt-injection-screen.sh` names the label in comments only. No script parses it.
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`, which gives the file and the heading beside the label.
+- `cli/templates/scripts/prompt-injection-screen.sh` and its copy `scripts/prompt-injection-screen.sh`, in a comment only. No script parses it.
 
-The fix-plan fork's section and the planner's mirror each other and move together.
+These files cite the section by its heading, so a move only repoints them:
 
-**Class (i-b): shared autonomous-only contracts that could move to a family-neutral core.**
+- `plugin/instructions/autonomous_pause_and_ledger.md` §1.7
+- `plugin/commands/branch-start-user-review-fix-autonomous.md`, step 6
+- `cli/test/run-gates-park-answer.test.mjs`, which reads the section by that heading
 
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`, cited by the other three autonomous forks
+**Class (i-b): shared autonomous-only contracts that could move to a family-neutral core.** The file that holds them is not a fork, but the autonomous forks cite it as they would cite one.
+
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`, cited by the fix-plan fork
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`, cited by all three autonomous forks
 
 *Reason.* Each is one contract that every autonomous flow shares, so it keeps one owner. No script parses either heading:
 
 - A comment in `cli/templates/scripts/prompt-injection-screen.sh` names the channel's file and heading, so a move repoints it.
 - What the watcher does depend on is the artifact path: the names `question_<n>.md` and `answer_<n>.md` and their shared index. Changing those breaks its park and resume detection.
 
-To move either section, find every citer with a repo-wide grep at that time. No list of them is closed. The set includes at least `plugin/commands/branch-answer.md`, `plugin/commands/branch-start-plan-autonomous.md` and `plugin/docs/AUTONOMOUS_FLOW.md`; the last two also say that the planning fork owns these contracts, which a move makes false. Documents that do not ship cite the channel too, such as `docs/watcher.md` → `## 4. Pausing, parking and the usage gate` and `.claude/context/plugin.md`. Carry the heading text across byte-identical: a move only repoints citers, while a rename strands them.
+To move either section, find every citer with a repo-wide grep at that time. No list of them is closed. The set includes at least `plugin/commands/branch-answer.md`, `plugin/instructions/clarification_digest_instructions.md`, `plugin/agents/layer-implementer.md` and `plugin/docs/AUTONOMOUS_FLOW.md`; the last one also says which file holds these contracts, which a move makes false. Documents that do not ship cite the channel too, such as `docs/watcher.md` → `## 4. Pausing, parking and the usage gate` and `.claude/context/plugin.md`. Carry the heading text across byte-identical: a move only repoints citers, while a rename strands them.
 
 **Class (ii): autonomous-only coordination facts that no core can state.**
 
-- The sentences in which the four autonomous forks tell each other which fork owns which commit point or ledger range.
+- The sentences in which the three autonomous forks tell each other which fork owns which commit point or ledger range.
 
 *Reason.* They describe one mode's forks to each other, and rule (3) keeps that in the fork.
 
@@ -427,7 +428,7 @@ Step 5's rule that a landed commit is never repaired is the one statement of it 
 
 ## 4. The ledger and the pause protocol
 
-`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
+`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a task run typed in a terminal the flow host keeps them until the plan is committed, and the orchestration fork from there on. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
 
 ### Who parses the templates
 
@@ -474,7 +475,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - It holds no checkbox, so the scan for the first `[ ]` cannot take one of its lines for an entry.
 - It records both switches when the ledger is written, so a later reader does not derive a `[-]`'s cause from a configuration or a prompt that has changed since. `remote-skipped: none` is written out to tell a run where QA can run from one where nobody recorded it.
 - The completion check compares only the `phases:` line with the live configuration, because the `remote-skipped:` line has no live counterpart.
-- The `graph-hash` line is the digest of the run driver's graphs. Only the run driver, `devscene-run-driver`, writes it, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
+- The `graph-hash` line is the digest of the graphs the flow host walks. Only the flow host writes it, on a headless run and while it plans a task run typed in a terminal, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
 
 ### Creating, flipping and checking the ledger
 
@@ -485,7 +486,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - **The calls name the main checkout's `commit-on-branch.sh`** because the unattended profile runs that copy outside the sandbox; the run copy's own scripts stay inside it, where a commit cannot move the main checkout's branch. The profile's literal `allow` entry is the call's only grant, so a call with a shell expansion matches nothing. The scripts' side is [`cli.md`](cli.md) §6.
 - **An `[x]` over a phase that never ran is worse than an open entry**, because it destroys the one record that tells a real completion from a false one.
 - **The completion check does not pass through the ask-vs-assume policy.** That policy asks whether a decision can be undone. Whether the run may call itself done is the decision this check takes away from the fork. The check only reads, so it costs no dispatch and adds no commit point, and its failure leaves a clean tree.
-- **Flips, creation and the planning forks' round and pause commits are commit points.** A new one joins `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`.
+- **Flips, creation and the fix-plan fork's round and pause commits are commit points.** A new one joins `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`.
 
 ### The docs target list
 
@@ -514,7 +515,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - **`touch` and `rm` are not on the profile's allow list**, so a run writes the ack with `Write` or `echo`, and the files are removed by the watcher on a headless run and by the user in a flow typed in a terminal.
 - **A permission rule over an absolute path starts with `//`.** A single `/` is resolved against the settings file's root and matches nothing. `Read` and `Edit` rules both work this way, `Edit` covers the `Write` tool, and a `Write` path rule is never consulted.
 - **An overload pause ignores the tree state** because the commit that would clean the tree waits on a dispatch that also fails. It is safe: an entry is ticked only by its commit, so a stray edit belongs to a unit still marked `[ ]`, which the resumed run does again.
-- **A planning fork commits its round before an overload pause.** Otherwise the next session would review the committed round beside newer drafts.
+- **The fix-plan fork commits its round before an overload pause**, as the flow host does while it plans a task run. Otherwise the next session would review the committed round beside newer drafts.
 - **A verdict whose commit did not land is earned again.** Repeating one test is the price of never marking a test passed on an uncommitted claim.
 - **No local run resumes itself after an overload**, because an outage has no reset time to wait for, unlike a usage limit.
 
@@ -642,12 +643,12 @@ There are two exclusions:
 
 ## 8. The prompt-injection screen
 
-The screen is the first step of every autonomous engine. On a headless run and on every docs catalog run, one typed in a terminal included, the flow host runs it. In a task or user-review flow started from a terminal, the session runs it from `plugin/instructions/prompt_injection_screen.md`. The reviewer's dispatch block there is every route's.
+The screen is the first step of every autonomous engine. On a headless run, and on a docs catalog run or a task run typed in a terminal, the flow host runs it. In a user-review round started from a terminal, the session runs it from `plugin/instructions/prompt_injection_screen.md`. The reviewer's dispatch block there is every route's.
 
 - **What it does not read:** repository content, anything the run writes, the lessons ledger and mention comments.
 - **The supervised and semi-autonomous flows do not run it.** An `UNSAFE` park sends a person there, and a person approves each step.
 - **The user-review engine runs it before its check for a clean tree.** An edit to a committed screened file is then screened and committed, and does not stop the engine as a modified file.
-- **A halt of step 0 parks in the docs engine too.** The flow host writes the question on both routes, and a run typed in a terminal asks it there. That engine's missing-checklist route writes none, so without the park a person would have nothing to act on. A session that runs the screen itself writes no question: it reports the halt to its user and ends.
+- **A halt of step 0 parks in the docs engine too.** Where the flow host runs the screen it writes the question, and a run typed in a terminal asks it there. That engine's missing-checklist route writes none, so without the park a person would have nothing to act on. A session that runs the screen itself writes no question: it reports the halt to its user and ends.
 - **An answer to a screen park is never asked again**, because it decides nothing. An old "proceed" answer would otherwise be screened and asked again at every later launch.
 - **The number of new or changed files bounds its dispatches**, because it runs before the engine resets its dispatch counter.
 - **A run already compromised could forge the record and the park.** Both sit in the run's own writable tree.

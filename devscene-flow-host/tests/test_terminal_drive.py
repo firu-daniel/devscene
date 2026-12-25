@@ -2,7 +2,9 @@
 `AgentsNeeded` when it needs an agent and goes on, in a call with a new drive, with that agent's
 return. The attempts, the overload count, STOP, PAUSE and the dispatch count come out as in one
 headless run; a set is handed out whole and only its failed members go out again; a step never sees
-an earlier step's result; and the record names what was uncommitted at each hand-out.
+an earlier step's result; and the record names what was uncommitted at each hand-out. One return is
+one run report however many calls replay it, a call's used answers are kept once each, and an
+abandoned step leaves nothing to the next one.
 
 Each call builds everything anew over a repository planted under `tmp_path`, as a process would, and
 `PD_BACKOFF_SECS` is `0` throughout. No agent and no script is started: a test writes the return
@@ -42,6 +44,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.claude_executor import SessionUsage
+from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import (
     FileDispatchCounter,
@@ -63,6 +66,7 @@ from session_events import return_block
 
 _BRANCH: Final = "feat_x"
 _RECORD: Final = "state/.flow_walker_state/terminal_runs/feat_x.json"
+_REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 _RETURNS: Final = "state/scratch/flow-walker-feat_x"
 _UNREADABLE: Final = "I could not finish."
 _OVERLOADED: Final = "API Error: 529 Overloaded"
@@ -71,13 +75,14 @@ _SCHEMA: Final[Mapping[str, object]] = {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
     "required": ["outcome"],
-    "properties": {"outcome": {"enum": ["done", "more", "accepted", "rejected"]}},
+    "properties": {"outcome": {"enum": ["done", "more", "accepted", "rejected", "returned"]}},
 }
 _DRAFT: Final = PendingAgent("draft", "drafter", "Do draft as drafter.\n")
 _CHECK: Final = PendingAgent("check", "checker", "Do check as checker.\n")
 _LINT: Final = PendingAgent("lint", "linter", "Do lint as linter.\n")
 _LICENSE: Final = PendingAgent("license", "licenser", "Do license as licenser.\n")
 _SIZE: Final = PendingAgent("size", "sizer", "Do size as sizer.\n")
+_PLAN: Final = PendingAgent("plan", "task-plan-writer", "Do plan as task-plan-writer.\n")
 
 
 def _load(flow: str, start: str, nodes: Mapping[str, object]) -> FlowGraph:
@@ -92,6 +97,7 @@ def _load(flow: str, start: str, nodes: Mapping[str, object]) -> FlowGraph:
                     "more": {},
                     "accepted": {"verdict": "pass"},
                     "rejected": {"verdict": "fail"},
+                    "returned": {"verdict": "pass"},
                     "error": {"held": True},
                 },
                 "bindings": {
@@ -157,6 +163,27 @@ def _round() -> FlowGraph:
     )
 
 
+def _reporting_round() -> FlowGraph:
+    """A writer beside a gate, so that a failed gate replays the writer's result."""
+    return _load(
+        "reporting",
+        "checks",
+        {
+            "plan": _node("task-plan-writer", {"returned": "checks", "rejected": "checks"}),
+            "lint": _node("linter", {"accepted": "checks", "rejected": "checks"}),
+            "checks": {
+                "kind": "round",
+                "parallel": True,
+                "gates": ["plan", "lint"],
+                "outcomes": {
+                    "accepted": {"to": "finished"},
+                    "rejected": {"binding": "<halt>", "reason": "failed"},
+                },
+            },
+        },
+    )
+
+
 class _Notes:
     """Every record the walk took, as `(node, outcome, detail)`."""
 
@@ -198,13 +225,21 @@ class _Sink:
 class _Run:
     """One planted run; `call` is one process of it."""
 
-    def __init__(self, tmp_path: Path, graph: FlowGraph, *, concurrent: int = 5) -> None:
+    def __init__(
+        self, tmp_path: Path, graph: FlowGraph, *, concurrent: int = 5, reports: bool = False
+    ) -> None:
         self.root = tmp_path / "repo"
         self.log = tmp_path / "logs" / "run.log"
         self.graph = graph
         self.notes = _Notes()
         self.lines: list[str] = []
+        self.returns: Mapping[str, Mapping[str, object]] = {}
         self._concurrent = concurrent
+        self._reports = (
+            RunReportsTarget(repo_root=self.root, state_dir="state", branch=_BRANCH, needles=())
+            if reports
+            else None
+        )
         self.root.mkdir()
         git(self.root, "init", "-q", "-b", _BRANCH)
         config = {"defaultBranch": "main", "stateDir": "state", "scriptsDir": "tools"}
@@ -226,9 +261,11 @@ class _Run:
     def outcome(self, node: str, outcome: str) -> None:
         self.answer(node, return_block({"outcome": outcome}))
 
-    def call(self) -> RunExit | tuple[PendingAgent, ...]:
+    def call(self, *, abandon: bool = False) -> RunExit | tuple[PendingAgent, ...]:
         self.lines.clear()
         self.drive = TerminalDrive(self.root, "state", _BRANCH, narrate=self.lines.append)
+        if abandon:
+            self.drive.abandon()
         return asyncio.run(self._call())
 
     async def _call(self) -> RunExit | tuple[PendingAgent, ...]:
@@ -244,9 +281,11 @@ class _Run:
             narrate=drive.narrate,
             backoff_seconds=limits.backoff_seconds,
             undelivered_limit=3,
+            run_reports=self._reports,
+            returns=self.returns,
         )
         self.sink = _Sink(self.sessions)
-        agents = ("drafter", "checker", "linter", "licenser", "sizer")
+        agents = ("drafter", "checker", "linter", "licenser", "sizer", "task-plan-writer")
         inner = TerminalExecutor(
             contracts={agent: AgentContract(agent, (), _SCHEMA) for agent in agents},
             prompt_builder=lambda d: f"Do {d.node} as {d.agent}.\n",
@@ -558,6 +597,95 @@ def test_a_clean_tree_names_no_path(tmp_path: Path) -> None:
     run = _Run(tmp_path, _steps())
     run.call()
     assert run.record()["users_paths"] == []
+
+
+def test_a_return_is_reported_once_however_often_it_is_replayed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _reporting_round(), reports=True)
+    assert run.call() == (_PLAN, _LINT)
+    assert not (run.root / _REPORTS).exists()
+    run.answer("plan", return_block({"outcome": "returned", "corpus_staleness": ["stale-rule: a"]}))
+    expected = {
+        "reports": {"task-plan-writer": {"returns": 1, "corpus_staleness": ["stale-rule: a"]}}
+    }
+    for _ in range(2):
+        run.answer("lint", _UNREADABLE)
+        assert run.call() == (_LINT,)
+        assert json.loads((run.root / _REPORTS).read_bytes()) == expected
+    run.outcome("lint", "accepted")
+    assert isinstance(run.call(), End)
+    assert json.loads((run.root / _REPORTS).read_bytes()) == expected
+
+
+def test_a_gates_return_adds_no_report(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _round(), reports=True)
+    run.call()
+    for gate in ("lint", "license", "size"):
+        run.outcome(gate, "accepted")
+    assert isinstance(run.call(), End)
+    assert not (run.root / _REPORTS).exists()
+
+
+def test_with_no_target_a_writers_return_writes_no_record(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _reporting_round())
+    run.call()
+    run.outcome("plan", "returned")
+    run.outcome("lint", "accepted")
+    assert isinstance(run.call(), End)
+    assert not (run.root / _REPORTS).exists()
+
+
+def test_an_earlier_calls_returns_are_answered_beside_this_calls(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.sessions.return_documents() == {}
+    run.returns = {"check": {"outcome": "more"}}
+    run.outcome("draft", "done")
+    run.call()
+    assert run.sessions.return_document("check") == {"outcome": "more"}
+    assert run.sessions.return_documents() == {
+        "check": {"outcome": "more"},
+        "draft": {"outcome": "done"},
+    }
+    assert run.returns == {"check": {"outcome": "more"}}
+
+
+def test_the_used_answers_are_kept_once_each_in_first_seen_order(tmp_path: Path) -> None:
+    drive = TerminalDrive(tmp_path, "state", _BRANCH, narrate=print)
+    assert drive.consumed() == ()
+    drive.note_consumed([3, 1])
+    drive.note_consumed([1, 2, 3])
+    assert drive.consumed() == (3, 1, 2)
+    drive.abandon()
+    assert drive.consumed() == (3, 1, 2)
+
+
+def test_an_abandoned_step_leaves_nothing_to_the_next_one(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.answer("draft", _UNREADABLE)
+    assert run.call() == (_DRAFT,)
+    assert run.counted() == "2\n"
+    assert run.call(abandon=True) == (_DRAFT,)
+    assert run.record()["handed_out"] == [
+        {"node": "draft", "agent": "drafter", "results": [], "waiting": True}
+    ]
+    assert run.counted() == "3\n"
+
+
+def test_abandoning_a_step_touches_no_file(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    run.outcome("draft", "done")
+    record = (run.root / _RECORD).read_bytes()
+    assert run.drive.pending() == (_DRAFT,)
+    run.drive.abandon()
+    assert run.drive.pending() == ()
+    resumed = TerminalDrive(run.root, "state", _BRANCH, narrate=run.lines.append)
+    assert resumed.resumes("steps") is True
+    resumed.abandon()
+    assert resumed.resumes("steps") is False
+    assert (run.root / _RECORD).read_bytes() == record
+    assert (run.root / _RETURNS / "draft.md").is_file()
 
 
 @pytest.mark.parametrize(

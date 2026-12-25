@@ -57,9 +57,9 @@ from devscene_flow_host.host.row_walk import (
     ASK_BINDING,
     NO_NODE,
     UNBOUND_EXIT,
-    KillSwitchSignals,
     act_on_halt,
 )
+from devscene_flow_host.host.run_control import KillSwitchSignals
 from devscene_flow_host.host.run_exits import (
     ASK_EVIDENCE,
     ASK_PROBLEM,

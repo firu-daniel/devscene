@@ -6,10 +6,8 @@
  * loop and re-entry: the walker reproduces the round routing
  * `plugin/instructions/task_plan_writing_instructions_core.md` → `## The walker — routing is its,
  * judgement is yours` hands it — and, for re-entry through `--entry`, that file's `## Setup (once per
- * session)` step 6 and `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
- * `## Override 2 — resumability` and `## Override 5` — and every expected action is a literal
- * written here, citing its sentence by heading and quoted substring, never read out of the walker's
- * graph.**
+ * session)` step 6 — and every expected action is a literal written here, citing its sentence by
+ * heading and quoted substring, never read out of the walker's graph.**
  *
  * **`start` resets the loop counter** and renders its entry with the `initial` prompt — a fresh
  * write, an **extend**, a **review** of a draft and a **skip** past a loop alike. The core opens
@@ -163,8 +161,8 @@ function uiReview(index, i) {
   ];
 }
 
-// A round in which no gate recorded `FAIL` closes `PASS` and leaves the task-plan loop; Override 5
-// flips `P1` "when the core's `## Loop` converges".
+// A round in which no gate recorded `FAIL` closes `PASS` and leaves the task-plan loop, and
+// the walker prints `ledger: P1` for it.
 const TO_UI_LOOP = [{ start: true }, RETURNED, ...gates(0)];
 const LEFT_TASK_PLAN_LOOP = [closed(0, 'PASS'), ['ledger', 'P1']];
 
@@ -228,8 +226,8 @@ test('(1) a no_ui writer return skips the UI reviewer and flips P2', { skip: SKI
     wait('architecture_review PASS', ['plan_review']),
     uiWriter(0, undefined, LEFT_TASK_PLAN_LOOP),
     // `### 1`, "No-UI short-circuit": "**skip the `ui-tests-plan-reviewer` dispatch and the rest of
-    // this loop entirely** … fall through to `## Convergence`"; Override 5 flips `P2` when the loop
-    // "short-circuits on `no_ui: true`".
+    // this loop entirely** … fall through to `## Convergence`"; the walker prints `ledger: P2`
+    // for a loop that ends on `no_ui`.
     terminal('no_ui', [['ledger', 'P2']]),
   ]);
   assert.ok(!has(actions, 'node', 'ui_review'), 'a no_ui return dispatched the UI reviewer');
@@ -240,8 +238,8 @@ test('(2) with phases.qa false the UI loop never runs and P2 is never flipped', 
   const actions = await run(dir, TO_UI_LOOP);
 
   // `## UI-test-plan write loop`: "Skip this loop unless `phases.qa` is `true` … fall straight
-  // through to `## Convergence`, which reports the loop as not run". Override 5: "Never flip a `P2`
-  // seeded `[-]` at creation", which is how `phases.qa` being `false` seeds it.
+  // through to `## Convergence`, which reports the loop as not run". The walker prints no
+  // `ledger: P2` for a loop it skips.
   assert.deepEqual(actions.at(-1), terminal('qa-phase-off', [...LEFT_TASK_PLAN_LOOP, ['skip', 'ui_writer skipped']]));
   assert.ok(!has(actions, 'ledger', 'P2'), 'a UI loop phases.qa switched off flipped P2');
   assert.ok(!has(actions, 'node', 'ui_writer'), 'a UI loop phases.qa switched off dispatched its writer');
@@ -350,7 +348,7 @@ test('(7) re-entry past a converged task-plan loop dispatches the UI-test writer
   const dir = await fixture(t, { parity: false, qa: true });
   const actions = await run(dir, [{ start: true, entry: 'ui_writer' }]);
 
-  // Override 5, resume-from-ledger: "on re-entry, if `P1` is `[x]` skip the task-plan loop".
+  // `## Setup (once per session)` step 6: "**skip** gives `ui_writer`".
   assert.deepEqual(actions, [uiWriter(0)]);
 });
 
@@ -358,8 +356,8 @@ test('(8) re-entry with planning resolved prints the hand-off immediately', { sk
   const dir = await fixture(t, { parity: false, qa: true });
   const actions = await run(dir, [{ start: true, entry: 'convergence' }]);
 
-  // Override 5: "if all three `## Planning` entries are **resolved** … fall straight through to
-  // implementation (`<terminal_handoff>`)". This walk recorded no gate, so it reports none.
+  // `## Setup (once per session)` step 6: "or `convergence` when the UI-test-plan loop is also done
+  // or does not run". This walk recorded no gate, so it reports none.
   assert.deepEqual(actions, [
     [
       ['action', 'binding'],

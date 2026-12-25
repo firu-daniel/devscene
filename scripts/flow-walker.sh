@@ -29,12 +29,13 @@
 #   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>]
 #   bash <scripts_dir>/flow-walker.sh current --flow <flow> --branch <branch>
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings <path>
-#   bash <main checkout>/<scripts_dir>/flow-walker.sh run      --engine docs --branch <branch> --plugin-dir <dir>
-#   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine docs --branch <branch> --plugin-dir <dir> --step <token>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh run      --engine <docs|task> --branch <branch> --plugin-dir <dir>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
 #
-#   `run` and `returned` are called by the session of a docs catalog run typed in
-#   a terminal, and by nothing else: the main checkout's copy of this script,
-#   from the root of the checkout the run is in. `run` starts the run, or goes on
+#   `run` and `returned` are called by the session of a run typed in a terminal —
+#   a docs catalog run (`docs`), or a task run up to its committed plan (`task`) —
+#   and by nothing else: the main checkout's copy of this script, from the root
+#   of the checkout the run is in. `run` starts the run, or goes on
 #   from the files on disk. `returned` goes on once every agent of the last
 #   `action: dispatch` has answered and each answer is in its `return_file:`;
 #   its <token> is the one in that action's `then:`. <dir> is the plugin's root.
@@ -149,10 +150,13 @@
 #   ask       action: ask / per open question question: <path> and
 #             answer_file: <path> / then: <the `run` command>
 #   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
-#             undelivered|stop|kill-switch / go_on: <one sentence: the file to
-#             delete or edit, if any, and the command to type> / for `unsafe`,
-#             question: <path> per question
-#   done      action: done / summary: <path>, when `HEAD` holds the run's section
+#             undelivered|stop|kill-switch|graph-change (`task` only: the user
+#             answered `stop` to changed graphs) / go_on: <one sentence: the
+#             file to delete or edit, if any, and the command to type> / for
+#             `unsafe`, question: <path> per question
+#   done      action: done / for `docs`, summary: <path>, when `HEAD` holds the
+#             run's section; for `task`, next: <the ledger's first open entry>,
+#             when one is open
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
@@ -167,10 +171,10 @@
 #      outside the flow's entries, an unresolvable phase flag); `next` or
 #      `current` with no saved walk (a re-entry's "no saved walk"); no
 #      `<this script's dir>/flows/<flow>.graph.json`; for `run` and `returned`,
-#      an `--engine` other than `docs`, a value carrying a `$`, or another call
-#      for the branch still running; for `returned`, no agents handed out, a
-#      <token> that is not the last one, another run that went on in between, or
-#      an absent return file
+#      an `--engine` other than `docs` or `task`, a value carrying a `$`, or
+#      another call for the branch still running; for `returned`, no agents
+#      handed out, a <token> that is not the last one, another run that went on
+#      in between, or an absent return file
 #   2  a fault: not inside a git repository; a graph that does not load or
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's

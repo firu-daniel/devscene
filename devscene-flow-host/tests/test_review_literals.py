@@ -7,9 +7,7 @@ and package data stay byte-equal to the plugin documents that own them, for both
 Per row:
 1. The row's `generator.questions_origin` occurs backticked in
    `plugin/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every
-   one parks`, and in the sentence of
-   `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2` → (a)
-   that keeps such a pair away from every writer dispatch.
+   one parks`.
 2. `records/review_park.py` → `REVIEW_PARK_PREFIX` + `<index path>` occurs in the core's same
    section, the string its lookup is run for, on a line naming the row's own index placeholder.
 3. `host/loop_templates/review_revision.md`, rendered with the row's values, occurs in the row's
@@ -50,16 +48,12 @@ from devscene_flow_host.records.review_park import (
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _CORE = "plugin/instructions/plan_orchestration_instructions_core.md"
-_AUTONOMOUS = "plugin/instructions/task_plan_writing_instructions_autonomous.md"
 _BRANCH_REVIEWER = "plugin/agents/branch-reviewer.md"
 _SKEPTIC_REVIEWER = "plugin/agents/skeptic-reviewer.md"
 
 _QUESTIONS_HEADING = "## Review questions — every one parks"
 _B2_HEADING = "### B.2 Meta-review the review plan"
 _C22_HEADING = "### C2.2 Meta-review the skeptic review"
-_OVERRIDE_2_HEADING = "## Override 2 — resumability"
-_OVERRIDE_2A_LEAD = "- **(a) "
-_EXCLUSION_MARK = "is NOT appended to any writer dispatch"
 _REDISPATCH_LEAD = "**Re-dispatch with answers.**"
 _PARK_ANSWER_CLAUSE = " Park answer:"
 _PARK_LINE = REVIEW_PARK_PREFIX + "<index path>"
@@ -110,7 +104,7 @@ Texts = Mapping[str, str]
 def _read_owners() -> dict[str, str]:
     return {
         relative: (_REPO_ROOT / relative).read_text(encoding="utf-8")
-        for relative in (_CORE, _AUTONOMOUS, _BRANCH_REVIEWER, _SKEPTIC_REVIEWER)
+        for relative in (_CORE, _BRANCH_REVIEWER, _SKEPTIC_REVIEWER)
     }
 
 
@@ -196,31 +190,15 @@ def _origin(row: _Row) -> str:
 
 def _agreement_1(row: _Row, texts: Texts) -> list[str]:
     origin = f"`{_origin(row)}`"
-    found: list[str] = []
     try:
         if origin not in _section(texts[_CORE], _QUESTIONS_HEADING, _CORE):
-            found.append(
+            return [
                 f"host/loop_rows.py {row.name} questions_origin {origin} not in {_CORE} → "
                 f"{_QUESTIONS_HEADING}"
-            )
+            ]
     except _Missing as missing:
-        found.append(str(missing))
-    try:
-        override = _section(texts[_AUTONOMOUS], _OVERRIDE_2_HEADING, _AUTONOMOUS)
-        bullet = _paragraph(override, _OVERRIDE_2A_LEAD, _AUTONOMOUS)
-        sentences = [
-            sentence
-            for sentence in bullet.split("**")
-            if _EXCLUSION_MARK in sentence and "origin" in sentence
-        ]
-        if not any(origin in sentence for sentence in sentences):
-            found.append(
-                f"host/loop_rows.py {row.name} questions_origin {origin} not in {_AUTONOMOUS} → "
-                f"{_OVERRIDE_2_HEADING} → (a)'s exclusion sentence"
-            )
-    except _Missing as missing:
-        found.append(str(missing))
-    return found
+        return [str(missing)]
+    return []
 
 
 def _agreement_2(row: _Row, texts: Texts) -> list[str]:
@@ -290,7 +268,7 @@ _ROW_PARAMS = [pytest.param(row, id=row.name) for row in _ROWS]
 
 
 @pytest.mark.parametrize("row", _ROW_PARAMS)
-def test_1_the_questions_origin_is_the_cores_and_override_2as(row: _Row) -> None:
+def test_1_the_questions_origin_is_the_cores(row: _Row) -> None:
     assert _agreement_1(row, _OWNERS) == []
 
 
@@ -316,14 +294,6 @@ _MUTATIONS: list[tuple[str, _Row, Agreement, str, str, str]] = [
         _CODE,
         _agreement_1,
         _CORE,
-        "`Phase B review questions`",
-        "`Phase B review questionz`",
-    ),
-    (
-        "code-1-override-2a",
-        _CODE,
-        _agreement_1,
-        _AUTONOMOUS,
         "`Phase B review questions`",
         "`Phase B review questionz`",
     ),
@@ -380,14 +350,6 @@ _MUTATIONS: list[tuple[str, _Row, Agreement, str, str, str]] = [
         _SKEPTIC,
         _agreement_1,
         _CORE,
-        "`Phase C2 review questions`",
-        "`Phase C2 review questionz`",
-    ),
-    (
-        "skeptic-1-override-2a",
-        _SKEPTIC,
-        _agreement_1,
-        _AUTONOMOUS,
         "`Phase C2 review questions`",
         "`Phase C2 review questionz`",
     ),

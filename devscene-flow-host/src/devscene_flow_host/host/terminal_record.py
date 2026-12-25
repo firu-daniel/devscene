@@ -49,6 +49,8 @@ from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import SCRATCH_DIRECTORY
 
 TERMINAL_RUNS_DIRECTORY: Final = "terminal_runs"
+# What a row raises, as a `ValueError`, for a `row_state` it cannot read back.
+BAD_ROW_STATE: Final = "the terminal record's state of '{flow}' does not decode: {cause}"
 _VERSION: Final = 1
 _VERSION_KEY: Final = "version"
 _STEP_BYTES: Final = 4

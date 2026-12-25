@@ -15,6 +15,8 @@ The rule:
 - `kill_switch_present` is `<stateDir>/AUTONOMOUS_STOP` existing in the **main** checkout, its
   `stateDir` read from that checkout's `devscene.config.json`, as `pd_main` read
   `hr_state_path "$PD_MAIN_REPO" AUTONOMOUS_STOP`.
+- `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
+  `kill_switch_present(main_repo)`; `halted_by`, `time_stop` and `pause_requested` pass through.
 - `FileDispatchCounter` keeps its total in `<stateDir>/.dispatch_counter` as one decimal line.
   `reset` writes `0\\n`, as `pd_main` did at each drive; `increment` writes `total + 1` whole,
   through a temporary file in the same directory and `os.replace`, and returns it. A missing or
@@ -122,6 +124,26 @@ class FileRunSignals:
 
 def kill_switch_present(main_repo: Path) -> bool:
     return (main_repo / read_config(main_repo).state_dir / KILL_SWITCH_FILE).exists()
+
+
+class KillSwitchSignals:
+    def __init__(self, inner: FileRunSignals, main_repo: Path) -> None:
+        self._inner = inner
+        self._main_repo = main_repo
+
+    @property
+    def halted_by(self) -> HaltedBy | None:
+        return self._inner.halted_by
+
+    @property
+    def time_stop(self) -> str | None:
+        return self._inner.time_stop
+
+    def stop_requested(self) -> bool:
+        return self._inner.stop_requested() or kill_switch_present(self._main_repo)
+
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        return self._inner.pause_requested(pending)
 
 
 class FileDispatchCounter:

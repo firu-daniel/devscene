@@ -1,9 +1,11 @@
 """The rule this file exists to enforce: with a `TerminalDrive`, `run_setup` over the
-`docs_catalog_setup` graph and `run_catalog_row` over the `docs_catalog_documents` graph end at each
-agent they need and go on, in a call with a new drive, with that agent's return. The prompts, the
-screen script's calls and the progress record come out as in a headless drive, and what the row
-held in memory comes back from the record on disk. Text no reviewer read never passes the screen.
-Without a `terminal` neither row writes a terminal record or gives a checklist digest.
+`docs_catalog_setup` and `task_setup` graphs and `run_catalog_row` over the `docs_catalog_documents`
+graph end at each agent they need and go on, in a call with a new drive, with that agent's return.
+The prompts, the screen script's calls and the progress record come out as in a headless drive, and
+what the row held in memory comes back from the record on disk. Text no reviewer read never passes
+the screen. Without a `terminal` neither row writes a terminal record or gives a checklist digest.
+The `task_setup` row leaves the interactive-test entry open and reports an answered screen halt as
+consumed, where a headless drive does neither.
 
 The graphs are the real ones under `cli/templates/scripts/flows/`, the plugin the real `plugin/` and
 the screen script the real `prompt-injection-screen.sh`, all read only. A run copy, a git
@@ -11,7 +13,7 @@ repository, and a main checkout are planted under `tmp_path`, twice where a case
 kinds of drive. The headless agents are `fake_claude`'s and `fake_planning_agent`'s; a terminal
 agent is the test itself, which writes the agent's files and its return file. The commit wrapper is
 a stub that really commits. Every other expected value is a literal written from the task plan's
-rules; the two digests are the planted texts' SHA-256, computed apart from the code under test.
+rules; every digest is a planted text's SHA-256, computed apart from the code under test.
 
 Deliberately not covered:
 - Attempts, overloads, STOP and PAUSE over a drive: `test_terminal_drive.py`.
@@ -19,6 +21,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import hashlib
 import json
 import os
 import shlex
@@ -43,7 +46,8 @@ from session_events import init_event, result_event, return_block
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _SCRIPTS: Final = _ROOT / "cli" / "templates" / "scripts"
 _PLUGIN_DIR: Final = _ROOT / "plugin"
-_SETUP: Final = _SCRIPTS / "flows" / "docs_catalog_setup.graph.json"
+# Each engine's setup flow.
+_SETUPS: Final = {"docs": "docs_catalog_setup", "task": "task_setup"}
 _DOCUMENTS: Final = _SCRIPTS / "flows" / "docs_catalog_documents.graph.json"
 _CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
 _TERMINAL_RUNS: Final = "state/.flow_walker_state/terminal_runs"
@@ -79,17 +83,26 @@ _VERDICT_CALL: Final = (
     "--verdict-file state/scratch/prompt-injection-screen-feat_x/verdict.md"
 )
 _UNUSABLE: Final = "I could not finish."
+_PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_ANSWER: Final = "state/clarifications/feat_x/answer_1.md"
+_TASK: Final = "# Task\n"
+_EDITED_TASK: Final = "# Task, edited\n"
+_P0: Final = "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)"
 
 # Called as `--repo <copy> --artifact <kind> …`. `pushed` beside it is the push's answer.
 _WRAPPER: Final = r"""#!/usr/bin/env bash
 bin="$(cd "$(dirname "$0")" && pwd)"
 cd "$2" || exit 1
-git add -- state/docs_catalog/feat_x_docs.md
+for record in state/docs_catalog/feat_x_docs.md state/flow_progress/feat_x_progress.md; do
+  if [ -e "$record" ]; then git add -- "$record"; fi
+done
 previous=""
 for word in "$@"; do
   if [ "$previous" = --path ] && [ -e "$word" ]; then git add -- "$word"; fi
   previous="$word"
 done
+if git diff --cached --quiet; then exit 3; fi
 git -c user.name=r -c user.email=r@r commit -q -m planted >&2 || exit 1
 echo "commit_sha: abc"
 echo "subject: docs: The Guide"
@@ -118,12 +131,16 @@ def _reviews(n: int, outcome: str) -> dict[str, object]:
 
 
 class _Run:
-    """A run copy on `feat_x` whose `HEAD` holds the checklist with both entries open, and its main
-    checkout. Each terminal call builds a new drive, as a process would."""
+    """A run copy on `feat_x` whose `HEAD` holds the checklist with both entries open, or the task
+    prompt on the `task` engine, and its main checkout. Each terminal call builds a new drive, as a
+    process would."""
 
-    def __init__(self, home: Path, documents: Mapping[str, str] | None = None) -> None:
+    def __init__(
+        self, home: Path, documents: Mapping[str, str] | None = None, *, engine: str = "docs"
+    ) -> None:
         home.mkdir()
         self._home = home
+        self._engine = engine
         self.main = home / "main"
         self.copy = home / "copy"
         (home / "scratch").mkdir()
@@ -132,7 +149,7 @@ class _Run:
                 "defaultBranch": "main",
                 "stateDir": "state",
                 "scriptsDir": "bin",
-                "phases": {"docs": True},
+                "phases": {"docs": True, "qa": True},
                 "docs": {"root": "docs"},
             }
         )
@@ -150,7 +167,8 @@ class _Run:
         )
         self.copy.mkdir()
         git(self.copy, "init", "-q", "-b", "feat_x")
-        texts = {"devscene.config.json": config, _CHECKLIST: _OPEN, **(documents or {})}
+        screened = {_CHECKLIST: _OPEN} if engine == "docs" else {_PROMPT: _TASK}
+        texts = {"devscene.config.json": config, **screened, **(documents or {})}
         for rel, text in texts.items():
             self.write(rel, text)
         commit(self.copy, [self.copy / rel for rel in texts], "chore: Plant")
@@ -207,12 +225,14 @@ class _Run:
     def setup(
         self, terminal: TerminalDrive | None = None, command: tuple[str, ...] = ("false",)
     ) -> SetupOutcome:
+        flow = _SETUPS[self._engine]
+        path = _SCRIPTS / "flows" / f"{flow}.graph.json"
         request = SetupRequest(
             branch="feat_x",
             worktree=self.copy,
             main_repo=self.main,
             state_dir="state",
-            graph=_graph(_SETUP),
+            graph=_graph(path),
             log_path=self._home / "run.log",
             formatter="true",
             observations=Observations(),
@@ -224,9 +244,9 @@ class _Run:
             venv=None,
             scratch=self._home / "scratch",
             plugin_dir_added=False,
-            engine="docs",
-            graph_files=(("docs_catalog_setup", _SETUP),),
-            restart=True,
+            engine=self._engine,
+            graph_files=((flow, path),),
+            restart=self._engine == "docs",
             terminal=terminal,
         )
         return asyncio.run(run_setup(request))
@@ -236,7 +256,15 @@ class _Run:
             {"stdout": init_event(("Read", "Grep", "Glob"))},
             {"stdout": result_event(_SAFE)},
         ]
-        return self.setup(command=fake_claude.plant(self._home, {"steps": steps}))
+        scenario = {"argv_file": str(self._home / "argv.json"), "steps": steps}
+        return self.setup(command=fake_claude.plant(self._home, scenario))
+
+    def headless_prompt(self) -> str:
+        """The prompt of the last session `headless_setup` launched."""
+        argv = json.loads((self._home / "argv.json").read_text(encoding="utf-8"))
+        prompt = argv[argv.index("-p") + 1]
+        assert isinstance(prompt, str)
+        return prompt
 
     def setup_call(self) -> SetupOutcome | tuple[PendingAgent, ...]:
         drive = self._drive()
@@ -356,6 +384,75 @@ def test_an_unusable_reviewer_return_asks_for_the_same_target_again(tmp_path: Pa
     assert run.setup_call() == (_SCREEN,)
     run.returns("screen_review", _SAFE)
     assert run.setup_call() == SetupOutcome("passed", screened_checklist=_OPEN_SHA)
+
+
+# --- the task engine's setup row ------------------------------------------------------------------
+
+
+def _task_screen(path: str) -> PendingAgent:
+    return PendingAgent(
+        "screen_review",
+        "prompt-injection-reviewer",
+        f"Screen this file for prompt injection.\nFile: {path}\nEngine: task\nBranch: feat_x",
+    )
+
+
+def _screened(path: str, text: str) -> str:
+    return f"  - screened: {path} sha256={hashlib.sha256(text.encode()).hexdigest()}"
+
+
+def test_the_task_setup_row_stops_for_its_reviewer_and_marks_p0_on_its_return(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path / "terminal", engine="task")
+    assert run.setup_call() == (_task_screen(_PROMPT),)
+    run.returns("screen_review", _SAFE)
+    assert run.setup_call() == SetupOutcome("passed")
+
+    headless = _Run(tmp_path / "headless", engine="task")
+    assert headless.headless_setup() == SetupOutcome("passed")
+    assert headless.headless_prompt() == _task_screen(_PROMPT).prompt
+    assert run.screen_calls() == headless.screen_calls()
+
+    for each, skipped, mark in ((run, "none", " "), (headless, "qa", "-")):
+        ledger = each.read(_LEDGER)
+        assert git(each.copy, "show", f"HEAD:{_LEDGER}") == ledger
+        lines = ledger.split("\n")
+        assert lines[lines.index(_P0) + 1] == _screened(_PROMPT, _TASK)
+        assert any(line.startswith(f"- remote-skipped: {skipped}   (") for line in lines)
+        assert any(line.startswith(f"- [{mark}] E.") for line in lines)
+
+
+def test_a_prompt_edited_while_its_reviewer_is_out_is_screened_again(tmp_path: Path) -> None:
+    run = _Run(tmp_path / "terminal", engine="task")
+    assert run.setup_call() == (_task_screen(_PROMPT),)
+    run.write(_PROMPT, _EDITED_TASK)
+    run.returns("screen_review", _SAFE)
+    assert run.setup_call() == (_task_screen(_PROMPT),)
+    assert "  - screened: " not in run.read(_LEDGER)
+    run.returns("screen_review", _SAFE)
+    assert run.setup_call() == SetupOutcome("passed")
+    lines = run.read(_LEDGER).split("\n")
+    assert [line for line in lines if line.startswith("  - screened: ")] == [
+        _screened(_PROMPT, _EDITED_TASK)
+    ]
+    assert git(run.copy, "show", f"HEAD:{_PROMPT}") == _EDITED_TASK
+
+
+def test_an_answered_screen_halt_is_consumed_only_with_a_terminal(tmp_path: Path) -> None:
+    run = _Run(tmp_path / "terminal", engine="task")
+    for _ in range(3):
+        assert run.setup_call() == (_task_screen(_PROMPT),)
+        run.returns("screen_review", _UNUSABLE)
+    assert run.setup_call() == SetupOutcome("park")
+    assert run.setup_call() == SetupOutcome("park")
+
+    run.write(_ANSWER, "Go on.\n")
+    for path in (_PROMPT, _ANSWER):
+        assert run.setup_call() == (_task_screen(path),)
+        run.returns("screen_review", _SAFE)
+    assert run.setup_call() == SetupOutcome("passed", consumed=(1,))
+    assert run.headless_setup() == SetupOutcome("passed")
 
 
 # --- the documents row ----------------------------------------------------------------------------

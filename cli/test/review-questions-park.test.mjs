@@ -35,7 +35,6 @@ const FILES = {
   SKEPTIC: read('plugin/agents/skeptic-reviewer.md'),
   TASK_FORK: read('plugin/instructions/plan_orchestration_instructions_autonomous.md'),
   SEMI_FORK: read('plugin/instructions/plan_orchestration_instructions_semi_autonomous.md'),
-  PLANNING_FORK: read('plugin/instructions/task_plan_writing_instructions_autonomous.md'),
 };
 
 const CODE_FORM =
@@ -76,10 +75,10 @@ function includes(sec, literal) {
   assert.ok(sec.text.includes(literal), `${sec.where}: "${literal}" not found`);
 }
 
-/** A copy of `files` with one literal in one file replaced; asserts the replacement happened. */
+/** A copy of `files` with every occurrence of one literal in one file replaced; asserts there was one. */
 function flipped(files, key, from, to) {
   assert.ok(files[key].text.includes(from), `${files[key].rel}: flip source "${from}" not found`);
-  return { ...files, [key]: { ...files[key], text: files[key].text.replace(from, to) } };
+  return { ...files, [key]: { ...files[key], text: files[key].text.replaceAll(from, to) } };
 }
 
 function checkForms(f) {
@@ -110,7 +109,6 @@ function checkLiveAndMarker(f) {
 function checkOrigins(f) {
   const sites = [
     section(f.CORE, CORE_PARKS),
-    section(f.PLANNING_FORK, '## Override 2 — resumability'),
     section(f.TASK_FORK, '### `<escalate>` — the clarification reroute'),
   ];
   for (const sec of sites) {
@@ -150,9 +148,9 @@ const CASES = [
     bad: (f) => flipped(f, 'BRANCH', `${MARKER} `, 'Park answers consumed: '),
   },
   {
-    name: '(c) both review-question origins are named by the core, the planning fork and the autonomous fork',
+    name: '(c) both review-question origins are named by the core and the autonomous fork',
     check: checkOrigins,
-    bad: (f) => flipped(f, 'PLANNING_FORK', ORIGINS[1], 'Phase C2 reviewer questions'),
+    bad: (f) => flipped(f, 'TASK_FORK',ORIGINS[1], 'Phase C2 reviewer questions'),
   },
   {
     name: '(d) the Review park line is bound by the core and the autonomous fork, and every <ask> row exists',

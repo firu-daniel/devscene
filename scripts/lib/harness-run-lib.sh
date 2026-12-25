@@ -6457,9 +6457,8 @@ hr_push_held() {
 # only carrier.
 #
 # THE PLANNING PATHS ARE A MIRROR of the contracts that write and stage them:
-# `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
-# `## Override 3` and `## Override 4` staging lists and
-# `## Override 6 — commit each plan-review round`'s per-round staging list, and
+# `<scripts_dir>/lib/unit-commit-lib.sh` → `ucl_artifact`, the kinds
+# `plan-round`, `ui-test-plan` and `task-plan`, and
 # `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`, and
 # the folder a user-review fix's reviews go to. A path added there is an edit
 # to `hr_remote_planning_paths`. The user-review fix folder and a round's

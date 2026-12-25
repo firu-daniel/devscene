@@ -6,9 +6,11 @@ function node shares.
 The rule:
 - Every commit goes through `commit_artifact` with `push=False`; the push is the `push_branch`
   node the graph routes each commit's `committed` to.
-- `commit_plan_round` is Override 6 of
-  `plugin/instructions/task_plan_writing_instructions_autonomous.md`, as `pd_act` →
-  `prl_round_commit` makes it (`cli/templates/scripts/lib/planning-driver-lib.sh`): the last
+- This module owns which artifact kind each planning commit is and which entry its `--flip` ticks,
+  as the next three bullets state; each kind's subject and paths are
+  `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`'s.
+- `commit_plan_round` is `pd_act` → `prl_round_commit`
+  (`cli/templates/scripts/lib/planning-driver-lib.sh`): the last
   `RoundPassage` in `Call.passed` gives the number, and `commit_round` makes the round's
   `plan-round --round <n>` commit, with `--flip <args.flip>` when the node gives one, then clears
   the kept revision findings. `last_round` is that number. A call carrying no `RoundPassage` is

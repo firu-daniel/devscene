@@ -46,8 +46,7 @@ from devscene_flow_host.host.claude_executor import SessionUsage
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.row_walk import KillSwitchSignals
-from devscene_flow_host.host.run_control import FileRunSignals
+from devscene_flow_host.host.run_control import FileRunSignals, KillSwitchSignals
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.time_budget import TimeBudget
 from devscene_flow_host.host.ui_test_plan_exits import (
