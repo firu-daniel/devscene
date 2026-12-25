@@ -30,3 +30,7 @@
 - `test_engine_run.py`: the drive with a terminal over both rows; a resumed implementation row; an edited prompt; an `A` ticked on disk only, committed as `chore: Flow progress A for <branch>`; a later entry ticked on disk only, left alone with no commit.
 - With every task ticked and `A` resolved, a review index and a findings file that a later step left uncommitted are byte for byte as they were after `run`.
 - A headless drive's cases in `test_engine_run.py` do not change.
+
+**Deviations from plan:**
+
+- The plan asks that a later entry ticked on disk only is left alone with no commit. The tick is left alone, but the setup row's `commit_ledger` runs on every fresh drive and takes the ledger as it is on disk, so the tick lands in a `chore: Add flow-progress ledger for <branch>` commit. No `Flow progress` commit is made for it. `test_a_later_entry_ticked_on_disk_alone_stays_ticked` asserts this. Changing it means changing the setup row, which is outside this task's targets.

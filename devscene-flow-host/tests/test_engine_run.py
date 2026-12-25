@@ -191,7 +191,12 @@ narrated and screened again, the saved planning walk kept: a committed round is 
 partly answered set goes out again whole. With planning resolved the drive hands off at the first
 open entry, or at none. The run reports commit follows the task-plan commit although an earlier call
 recorded the report, a used answer is noted on the drive when agents are needed, and the partial
-commit of a pause leaves the user's files alone.
+commit of a pause leaves the user's files alone. With the implementation row in its table, the call
+that commits the plan hands out the first task, a call that brings a task's return goes straight to
+that row, and the drive hands off at the first open entry after `A`. A task prompt edited while the
+implementer is out is screened once its task is committed, and the next task then goes out. An `A`
+ticked on disk alone is opened again and lands as its own commit; a later entry ticked so stays
+ticked, and no `Flow progress` commit is made for it.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
@@ -239,7 +244,8 @@ review for feat_x`. A STOP that lands mid-row is planted by the narrator, on the
 names. No planning node session starts: the agent command is `false`, never launched,
 except in the loop and review rows' cases, where every node session is
 `fake_planning_agent.py`. The terminal task run's cases run the real screen script, play its agents
-by writing their return files, and commit through a wrapper whose subject is its arguments. Every
+by writing their return files, and commit through a wrapper whose subject is its arguments, but for
+a task's and the ledger's commits, which the wrapper above makes. Every
 expected value is a literal written from the task plan's contract, never taken from the code
 under test.
 
@@ -5074,10 +5080,25 @@ _COMMIT_BY_KIND: Final = (
 )
 
 
+# Ahead of the two above: a task's and the ledger's commits are `_WRAPPER`'s.
+_PLANTED_WRAPPER: Final = "commit-units-and-ledger.sh"
+_HAND_OVER: Final = (
+    'case "$4" in\n'
+    f'  task | ledger | ledger-flip) exec bash "$(dirname "$0")/{_PLANTED_WRAPPER}" "$@" ;;\n'
+    "esac\n"
+)
+_TWO_TASKS: Final = (
+    "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Task 1** — t1 _(layer: general)_\n"
+    "2. [ ] **Task 2** — t2 _(layer: general)_\n"
+)
+_FLIPPED_A: Final = "chore: Flow progress A for feat_x"
+
+
 class _TaskRun:
     """A task run typed in a terminal over the real graphs and screen script, with no ledger yet
-    and `phases.qa` off. The test plays the session and its agents. Each call builds a new drive,
-    as a process would, and `steps` names what that call ran, in order."""
+    and `phases.qa` off. The test plays the session and its agents. Each call builds a new drive
+    over `table`, as a process would, and `steps` names what that call ran, in order."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -5088,6 +5109,7 @@ class _TaskRun:
         (self.root / _LEDGER).unlink()
         config = json.loads(self.read("devscene.config.json"))
         config["phases"]["qa"] = False
+        config["layers"] = [{"name": "general", "path": ".", "conventions": "g.md"}]
         self.write("devscene.config.json", json.dumps(config))
         self.write(
             ".gitignore",
@@ -5095,8 +5117,10 @@ class _TaskRun:
         )
         planted = ("devscene.config.json", ".gitignore", _PROMPT)
         commit(self.root, [self.root / rel for rel in planted], "fixture: the task")
+        by_kind = _HAND_OVER + return_block(_LEDGER, _records(tmp_path)) + _COMMIT_BY_KIND
+        self.write(f"bin/{_PLANTED_WRAPPER}", _WRAPPER)
         for name, body in (
-            ("commit-on-branch.sh", return_block(_LEDGER, _records(tmp_path)) + _COMMIT_BY_KIND),
+            ("commit-on-branch.sh", by_kind),
             ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN_SCRIPT))} "$@"\n'),
         ):
             script = self.root / "bin" / name
@@ -5104,11 +5128,13 @@ class _TaskRun:
             script.chmod(0o755)
         self.log: list[str] = []
         self.steps: list[str] = []
+        self.table: tuple[Phase, ...] = (PLANNING_PHASE,)
         for name, label in (
             ("held_push_paths", "held-push check"),
             ("run_setup", "setup"),
             ("check_graphs", "gate"),
             ("run_planning", "planning"),
+            ("run_entry_loop", "implementation"),
         ):
             self._spy_on(monkeypatch, name, label)
         self.drive = _terminal(self.root)
@@ -5146,7 +5172,7 @@ class _TaskRun:
         self.drive = _terminal(self.root)
         rows = SETUP_TABLES["task"] + PHASE_TABLES["task"]
         request = replace(
-            _request(self._tmp_path, self.root, self.log),
+            _request(self._tmp_path, self.root, self.log, table=self.table),
             graph_files=table_graph_files(_FLOWS, rows),
             run_reports=_reports_target(self.root),
             terminal=self.drive,
@@ -5167,14 +5193,15 @@ class _TaskRun:
         self.returns("screen_review", {"outcome": "SAFE"})
 
     def writer_returns(self) -> None:
-        self.write(_STORY_FILE, "# Story\n")
-        self.write("state/task_plans/feat_x/task_1_plan.md", "### Task 1\n")
+        self.write(_STORY_FILE, _TWO_TASKS)
+        for k in ("1", "2"):
+            self.write(f"state/task_plans/feat_x/task_{k}_plan.md", f"### Task {k} — t{k}\n")
         document: dict[str, object] = {
             "outcome": "returned",
             "story_file": _STORY_FILE,
             "task_files_dir": "state/task_plans/feat_x/",
-            "tasks_count": 1,
-            "story_points_total": 1,
+            "tasks_count": 2,
+            "story_points_total": 2,
             "corpus_staleness": ["stale-rule: a rule"],
         }
         self.returns("plan_writer", document)
@@ -5193,6 +5220,30 @@ class _TaskRun:
         assert self.call() == ["plan_writer"]
         self.writer_returns()
         assert self.call() == list(_TASK_GATES)
+
+    def at_the_first_task(self) -> None:
+        """The drive over both rows, its plan committed and Task 1's implementer out."""
+        self.table = _LOOP_TABLE
+        self.at_the_gates()
+        for node in _TASK_GATES:
+            self.gate_returns(node)
+        assert self.call() == ["implement"]
+
+    def implemented(self) -> None:
+        self.returns("implement", {"outcome": "implemented"})
+
+    def handed_out(self) -> str:
+        """The first line of the prompt that goes out."""
+        [agent] = self.drive.pending()
+        return agent.prompt.split("\n")[0]
+
+    def ticks_on_disk(self, entry: str) -> str:
+        """The ledger's text with `entry` ticked, which no commit holds."""
+        ledger = self.read(_LEDGER)
+        assert f"- [ ] {entry}. " in ledger
+        ticked = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        self.write(_LEDGER, ticked)
+        return ticked
 
 
 @pytest.fixture
@@ -5278,6 +5329,79 @@ def test_a_set_partly_answered_when_the_prompt_changed_goes_out_again_whole(
     assert task_run.call() == ["screen_review"]
     task_run.is_screened()
     assert task_run.call() == list(_TASK_GATES)
+
+
+def test_a_terminal_drive_over_both_rows_hands_off_after_a(task_run: _TaskRun) -> None:
+    task_run.at_the_first_task()
+    assert task_run.steps == ["planning", "held-push check", "implementation"]
+    assert task_run.handed_out() == (
+        "Implement Task 1 — t1 from state/task_plans/feat_x/task_1_plan.md."
+    )
+    before = len(task_run.subjects())
+
+    task_run.implemented()
+    assert task_run.call() == ["implement"]
+    assert task_run.steps == ["implementation"]
+    assert task_run.handed_out() == (
+        "Implement Task 2 — t2 from state/task_plans/feat_x/task_2_plan.md."
+    )
+
+    task_run.implemented()
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
+    assert task_run.steps == ["implementation", "held-push check"]
+    assert task_run.log[-3:] == [
+        _PLANNING_RESOLVED,
+        _IMPL_RESOLVED,
+        "[run-drive] hand-off: next A2g",
+    ]
+    assert task_run.subjects()[before:] == ["feat: Task 1", "feat: Task 2", _FLIPPED_A]
+
+
+def test_a_prompt_edited_while_the_implementer_is_out_is_screened_before_the_next_task(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_first_task()
+    task_run.implemented()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["implementation", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+    assert "feat: Task 1" in task_run.subjects()
+
+    task_run.is_screened()
+    assert task_run.call() == ["implement"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "implementation"]
+    assert task_run.handed_out().startswith("Implement Task 2 ")
+    assert task_run.subjects().count("feat: Task 1") == 1
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_an_a_ticked_on_disk_alone_lands_as_its_own_commit(task_run: _TaskRun) -> None:
+    task_run.at_the_first_task()
+    task_run.write(_STORY_FILE, _TWO_TASKS.replace("[ ]", "[x]"))
+    commit(task_run.root, [task_run.root / _STORY_FILE], "fixture: both tasks")
+    ticked = task_run.ticks_on_disk("A")
+    TerminalRecordStore(task_run.root, "state", _BRANCH).clear()
+    before = len(task_run.subjects())
+
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
+    assert task_run.subjects()[before:] == [_FLIPPED_A]
+    assert git(task_run.root, "show", f"HEAD:{_LEDGER}") == ticked
+
+
+def test_a_later_entry_ticked_on_disk_alone_stays_ticked(task_run: _TaskRun) -> None:
+    task_run.at_the_first_task()
+    for _ in range(2):
+        task_run.implemented()
+        outcome = task_run.call()
+    assert outcome == EngineOutcome("handed_off", next_entry="A2g")
+    ticked = task_run.ticks_on_disk("A2g")
+    before = len(task_run.subjects())
+
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2f")
+    assert task_run.read(_LEDGER) == ticked
+    # The setup row's own ledger commit, which takes the file as it is on disk.
+    assert task_run.subjects()[before:] == ["chore: Add flow-progress ledger for feat_x"]
 
 
 def test_a_prompt_edited_and_screened_in_one_call_runs_the_setup_row_and_the_table_again(

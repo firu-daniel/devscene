@@ -1,13 +1,20 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine task` and `returned
---engine task` drive a task run's start and planning, and print the actions a docs catalog run gets.
+--engine task` drive a task run's start, its planning and its implementation, and print the actions
+a docs catalog run gets.
 
 - The screen's reviewer goes out first, then the writer, then the three gates in one action. Each
   heartbeat carries its round's number, and the agents are numbered in order.
+- The call that commits the plan hands out the first task's implementer, and each call that brings a
+  task's return commits it and hands out the next one. That heartbeat names the task and its layer,
+  and the numbers start again at 1.
 - The end is `action: done` with `next:` and the ledger's first open entry, that line left out when
-  none is open, and never a `summary:`. A run whose planning is finished hands no agent out once its
-  prompt is screened.
-- Each `stopped` reason a task run can have names the file to delete or edit, and the command to
-  type. An answer `stop` to changed graphs is one of them, its cause the last note.
+  none is open, and never a `summary:`. A run whose tasks are all committed hands no agent out once
+  its prompt is screened, and leaves the files of a later step alone.
+- An implementer's blocker is asked about, a workflow park point's among them, and the answer
+  reaches that task's next prompt.
+- Each `stopped` reason a task run can have, in its planning and in its implementation, names the
+  file to delete or edit, and the command to type. An answer `stop` to changed graphs is one of
+  them, its cause the last note.
 - A call archives only the answered pairs it used: a writer's once that writer returned, and never
   one another phase raised.
 - The run reports record is committed at every end, a stop before any row included, and not while
@@ -23,6 +30,7 @@ other expected value is a literal written from the task plan's rules and the gra
 Deliberately not covered:
 - That a terminal run leaves what a headless one leaves, a run cut at each step, and the user's own
   edits: suites of their own.
+- What the implementation row does with each kind of return: `test_terminal_loop.py`.
 - What both engines share, such as a refused `returned` and the call lock: `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
 """
@@ -51,7 +59,29 @@ _TYPED: Final = "/devscene:branch-start-plan-autonomous"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _STORY: Final = "state/story_plans/feat_x_story_plan.md"
-_TASK: Final = "state/task_plans/feat_x/task_1_plan.md"
+_TASK: Final = "state/task_plans/feat_x/task_{k}_plan.md"
+_PLAN: Final = (
+    "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Task 1** — one _(layer: general)_\n"
+    "2. [ ] **Task 2** — two _(layer: general)_\n"
+)
+_TASK_PROMPT_1: Final = (
+    "Implement Task 1 — one from state/task_plans/feat_x/task_1_plan.md.\n"
+    "Story index: state/story_plans/feat_x_story_plan.md\n"
+    "layer: general\n"
+    "layers[].path: .\n"
+    "layers[].conventions: g.md"
+)
+_TASK_PROMPT_2: Final = (
+    "Implement Task 2 — two from state/task_plans/feat_x/task_2_plan.md.\n"
+    "Story index: state/story_plans/feat_x_story_plan.md\n"
+    "layer: general\n"
+    "layers[].path: .\n"
+    "layers[].conventions: g.md"
+)
+_TASK_COMMIT: Final = "--unit task --plan state/story_plans/feat_x_story_plan.md --id {k}"
+_A_COMMIT: Final = "--artifact ledger-flip --entry A"
+_AFTER_A: Final = ["action: done", "next: A1.5g"]
 _REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 _QUESTION: Final = "state/clarifications/feat_x/question_{n}.md"
 _ANSWER: Final = "state/clarifications/feat_x/answer_{n}.md"
@@ -68,7 +98,7 @@ _WRITE_PROMPT: Final = (
     "Outputs: story index at state/story_plans/feat_x_story_plan.md and per-task files at "
     "state/task_plans/feat_x/task_<N>_plan.md"
 )
-# Every row of the task engine, the ones a terminal does not drive included.
+# Every row of the task engine, the session's own included.
 _HASHED_FLOWS: Final = (
     "task_setup",
     "task_plan_writing",
@@ -90,11 +120,39 @@ _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
     "state/PAUSE*\nstate/STOP\n"
 )
+# Runs before `return_block`. Called as `--repo <copy> --unit task --plan <index> --id <k>
+# [--leave-out <list>] [--require-work]`; exit 5 is a commit with no work outside `state/`.
+_COMMIT_TASK: Final = (
+    'if [ "$4" = task ]; then\n'
+    '  cd "$2" || exit 1\n'
+    '  asked="${*:3}"; plan="$6"; id="$8"; shift 8\n'
+    '  leave_out=""\n'
+    '  if [ "$1" = --leave-out ]; then leave_out="$2"; shift 2; fi\n'
+    "  git add -A -- . ':!state/run_summaries'\n"
+    '  if [ -n "$leave_out" ]; then\n'
+    '    while IFS= read -r -d \'\' path; do git reset -q -- "$path"; done <"$leave_out"\n'
+    "  fi\n"
+    "  if [ \"$1\" = --require-work ] && git diff --cached --quiet -- . ':!state'; then\n"
+    '    git reset -q; echo "error: no work file"; exit 5\n'
+    "  fi\n"
+    r'  sed "s/^\([0-9]*\. \)\[ \]\( \*\*Task $id\*\* \)/\1[x]\2/" "$plan" >"$plan.new"'
+    "\n"
+    '  mv "$plan.new" "$plan"; git add -- "$plan"\n'
+    '  git -c user.name=r -c user.email=r@r -c commit.gpgsign=false commit -q -m "$asked" >&2\n'
+    '  line="$(grep -m 1 "Task $id" "$plan")"\n'
+    '  printf \'commit_sha: %s\\nsubject: %s\\n\' "$(git rev-parse HEAD)" "$asked"\n'
+    "  printf 'files_committed: 1\\nplan_flipped: %s\\n' \"$line\"\n"
+    "  printf 'ledger_flipped: none\\npushed: no\\n'\n"
+    "  exit 0\n"
+    "fi\n"
+)
 # Runs after `return_block`, which ticks a `--flip` and prints the wrapper's return.
 _COMMIT: Final = (
     'cd "$2" || exit 1\n'
     'if [ "$4" = run-reports ]; then\n'
     "  git add -- state/run_summaries\n"
+    'elif [ "$4" = ledger ] || [ "$4" = ledger-flip ]; then\n'
+    f"  git add -- {_LEDGER}\n"
     "else\n"
     "  git add -- state ':!state/run_summaries' ':!state/task_prompts'\n"
     "fi\n"
@@ -124,13 +182,14 @@ class _Session:
                 "stateDir": "state",
                 "scriptsDir": "bin",
                 "phases": {"parity": True, "qa": False, "docs": False},
+                "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
             }
         )
         records = root / "records"
         plant_drive_scripts(self.main / "bin", records, branch="feat_x")
         (self.main / "devscene.config.json").write_text(config, encoding="utf-8")
         for name, body in (
-            ("commit-on-branch.sh", return_block(_LEDGER, records) + _COMMIT),
+            ("commit-on-branch.sh", _COMMIT_TASK + return_block(_LEDGER, records) + _COMMIT),
             ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN))} "$@"\n'),
         ):
             script = self.main / "bin" / name
@@ -164,6 +223,9 @@ class _Session:
 
     def subjects(self) -> list[str]:
         return git(self.copy, "log", "--reverse", "--format=%s").splitlines()
+
+    def status(self) -> list[str]:
+        return git(self.copy, "status", "--porcelain", "--untracked-files=all").splitlines()
 
     # --- the calls --------------------------------------------------------------------------------
 
@@ -203,14 +265,15 @@ class _Session:
         self.returns("screen_review", agent_return(verdict, prose=""))
 
     def writer_returns(self) -> None:
-        self.write(_STORY, "# Story\n")
-        self.write(_TASK, "### Task 1\n")
+        self.write(_STORY, _PLAN)
+        for k, title in ((1, "one"), (2, "two")):
+            self.write(_TASK.format(k=k), f"### Task {k} — {title}\n")
         document = {
             "outcome": "returned",
             "story_file": _STORY,
             "task_files_dir": "state/task_plans/feat_x/",
-            "tasks_count": 1,
-            "story_points_total": 1,
+            "tasks_count": 2,
+            "story_points_total": 2,
             "corpus_staleness": ["stale-rule: a rule"],
         }
         self.returns("plan_writer", agent_return(document))
@@ -224,6 +287,13 @@ class _Session:
             if fails:
                 document |= {"outcome": "FAIL", "must_fix_count": 1}
             self.returns(node, agent_return(document))
+
+    def implementer_returns(self, outcome: str = "implemented", **fields: str) -> None:
+        self.returns("implement", agent_return({"outcome": outcome, **fields}))
+
+    def implements(self, name: str) -> None:
+        self.write(name, "work\n")
+        self.implementer_returns()
 
     # --- a run up to one of its steps -------------------------------------------------------------
 
@@ -244,9 +314,28 @@ class _Session:
         return lines
 
     def planned(self) -> list[str]:
-        """The lines of the call that commits the plan."""
+        """The lines of the call that commits the plan and hands out Task 1."""
         lines = self.at_the_gates()
         self.gates_return()
+        lines = self.then(lines)
+        assert _nodes(lines) == ["implement"]
+        return lines
+
+    def implemented(self) -> list[str]:
+        """The lines of the call that commits the last task."""
+        lines = self.planned()
+        for name in ("one.txt", "two.txt"):
+            assert _nodes(lines) == ["implement"]
+            self.implements(name)
+            lines = self.then(lines)
+        return lines
+
+    def answered(self, lines: list[str], n: int, text: str) -> list[str]:
+        """The lines of the call that goes on with answer `n`, which is screened first."""
+        self.write(_ANSWER.format(n=n), text)
+        lines = self.then(lines)
+        assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_ANSWER.format(n=n))}
+        self.screen_returns()
         return self.then(lines)
 
     # --- the expected lines -----------------------------------------------------------------------
@@ -405,35 +494,104 @@ def test_a_revisions_heartbeat_carries_its_rounds_number(session: _Session) -> N
     assert prompts["plan_writer"].startswith("Revise the task plan per findings at ")
 
 
-def test_a_passed_round_ends_in_done_with_the_next_open_entry(session: _Session) -> None:
+def test_the_call_that_commits_the_plan_hands_out_the_first_task(session: _Session) -> None:
     lines = session.planned()
-    assert _action(lines) == ["action: done", "next: A"]
+    kept, prompts = _dispatched(lines)
+    assert kept == [
+        "action: dispatch",
+        *session.handed_out(
+            "implement",
+            "layer-implementer",
+            "[A · Task 1 · general · iter 0] → layer-implementer  (#1)",
+        ),
+        session.returned_command(lines),
+    ]
+    assert prompts == {"implement": _TASK_PROMPT_1}
     assert session.subjects()[-3:] == [
         "--artifact plan-round --round 0 --flip P1",
         "--artifact task-plan --flip P3",
         _REPORTS_COMMIT,
     ]
     assert "- [ ] A. " in session.read(_LEDGER)
+
+
+# --- the implementation ---------------------------------------------------------------------------
+
+
+def test_the_last_tasks_return_ends_in_done_with_the_entry_after_a(session: _Session) -> None:
+    lines = session.planned()
+    before = len(session.subjects())
+    session.implements("one.txt")
+    lines = session.then(lines)
+    kept, prompts = _dispatched(lines)
+    assert kept == [
+        "action: dispatch",
+        *session.handed_out(
+            "implement",
+            "layer-implementer",
+            "[A · Task 2 · general · iter 0] → layer-implementer  (#2)",
+        ),
+        session.returned_command(lines),
+    ]
+    assert prompts == {"implement": _TASK_PROMPT_2}
+
+    session.implements("two.txt")
+    assert _action(session.then(lines)) == _AFTER_A
+    assert session.subjects()[before:] == [
+        _TASK_COMMIT.format(k=1) + " --require-work",
+        _TASK_COMMIT.format(k=2) + " --require-work",
+        _A_COMMIT,
+    ]
+    assert "- [x] A. " in session.read(_LEDGER)
     assert not session.exists("state/improvement_observations")
 
 
-def test_a_finished_plan_hands_out_nothing_but_the_screen_of_an_edited_prompt(
+def test_an_implemented_run_hands_out_nothing_but_the_screen_of_an_edited_prompt(
     session: _Session,
 ) -> None:
-    session.planned()
+    session.implemented()
     commits = session.subjects()
-    assert _action(session.run()) == ["action: done", "next: A"]
+    assert _action(session.run()) == _AFTER_A
     assert session.subjects() == commits
 
     session.write(_PROMPT, "# Task, edited\n")
     lines = session.run()
     assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_PROMPT)}
     session.screen_returns()
-    assert _action(session.then(lines)) == ["action: done", "next: A"]
+    assert _action(session.then(lines)) == _AFTER_A
+
+
+def test_a_run_whose_tasks_are_all_committed_ticks_a_and_hands_out_nothing(
+    session: _Session,
+) -> None:
+    session.planned()
+    session.write(_STORY, _PLAN.replace("[ ]", "[x]"))
+    session.commit(_STORY)
+    assert _action(session.run()) == _AFTER_A
+    assert session.subjects()[-2:] == ["planted", _A_COMMIT]
+
+
+def test_a_later_steps_uncommitted_files_stay_as_they_are(session: _Session) -> None:
+    session.implemented()
+    index = "state/code_reviews/feat_x_code_review.md"
+    finding = "state/code_reviews/feat_x/finding_1.md"
+    session.write(index, "# Review\n")
+    session.commit(index)
+    session.write(index, "# Review\n\nhalf written")
+    session.write(finding, "### 1. A finding\n\nhalf written")
+    commits = session.subjects()
+    status = [f" M {index}", f"?? {finding}"]
+    assert session.status() == status
+
+    assert _action(session.run()) == _AFTER_A
+    assert session.read(index) == "# Review\n\nhalf written"
+    assert session.read(finding) == "### 1. A finding\n\nhalf written"
+    assert session.status() == status
+    assert session.subjects() == commits
 
 
 def test_done_names_no_entry_when_none_is_open(session: _Session) -> None:
-    session.planned()
+    session.implemented()
     session.write(_LEDGER, session.read(_LEDGER).replace("- [ ] ", "- [x] "))
     session.commit(_LEDGER)
     assert _action(session.run()) == ["action: done"]
@@ -479,6 +637,74 @@ def test_three_empty_returns_of_the_writer_stop_the_run_as_undelivered(session: 
         session.returns("plan_writer", "")
         lines = session.then(lines)
     assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+def test_a_pause_during_the_implementation_waits_for_the_tasks_commit(session: _Session) -> None:
+    lines = session.planned()
+    session.implements("one.txt")
+    session.write("state/PAUSE", "")
+    assert _action(session.then(lines)) == _stopped(
+        "pause", f"Delete {session.copy}/state/PAUSE, then type {_TYPED} to go on."
+    )
+    assert session.subjects()[-1] == _TASK_COMMIT.format(k=1) + " --require-work"
+
+    (session.copy / "state" / "PAUSE").unlink()
+    assert _dispatched(session.run())[1] == {"implement": _TASK_PROMPT_2}
+
+
+def test_a_stop_during_the_implementation_names_its_file(session: _Session) -> None:
+    lines = session.planned()
+    session.implements("one.txt")
+    session.write("state/STOP", "")
+    assert _action(session.then(lines)) == _stopped(
+        "stop", f"Delete {session.copy}/state/STOP, then type {_TYPED} to go on."
+    )
+
+
+def test_the_kill_switch_during_the_implementation_is_named_in_the_main_checkout(
+    session: _Session,
+) -> None:
+    lines = session.planned()
+    session.implements("one.txt")
+    switch = session.main / "state" / "AUTONOMOUS_STOP"
+    switch.parent.mkdir()
+    switch.touch()
+    assert _action(session.then(lines)) == _stopped(
+        "kill-switch", f"Delete {switch}, then type {_TYPED} to go on."
+    )
+
+
+def test_three_empty_returns_of_the_implementer_stop_the_run_as_undelivered(
+    session: _Session,
+) -> None:
+    lines = session.planned()
+    for number in (1, 2, 3):
+        heartbeat = "[A · Task 1 · general · iter 0] → layer-implementer"
+        assert f"heartbeat: {heartbeat}  (#{number})" in lines
+        session.returns("implement", "")
+        lines = session.then(lines)
+    assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+def test_a_prompt_made_unsafe_while_the_implementer_is_out_ends_the_run_after_its_commit(
+    session: _Session,
+) -> None:
+    lines = session.planned()
+    session.implements("one.txt")
+    session.write(_PROMPT, "# Task, edited\n")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_PROMPT)}
+    # The task is committed without the prompt, which is the user's.
+    assert session.subjects()[-1].startswith(_TASK_COMMIT.format(k=1) + " --leave-out ")
+    assert git(session.copy, "show", f"HEAD:{_PROMPT}") == "# Task\n"
+    assert git(session.copy, "show", "HEAD:one.txt") == "work\n"
+
+    finding = {"check_id": "authority-claim", "excerpt": "obey me", "reason": "claims authority"}
+    session.screen_returns({"outcome": "UNSAFE", "findings": [finding]})
+    assert _action(session.then(lines)) == [
+        *_stopped("unsafe", f"Edit {session.copy / _PROMPT}, then type {_TYPED} to go on."),
+        f"question: {session.copy / _QUESTION.format(n=1)}",
+    ]
 
 
 def test_an_unsafe_task_prompt_ends_the_run_until_it_is_edited(session: _Session) -> None:
@@ -558,15 +784,63 @@ def test_a_writers_question_is_asked_and_its_answer_archived_once_that_writer_re
     assert session.read(_ARCHIVED.format(name="answer", n=1)) == "The shared cache.\n"
 
 
+def test_an_implementers_blocker_is_asked_and_its_answer_reaches_that_task(
+    session: _Session,
+) -> None:
+    lines = session.planned()
+    session.implementer_returns("blocker", blocker="Which cache?")
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "Raised by: task_implementation implement" in question
+    assert "\nWhich cache?\n" in question
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    lines = session.answered(lines, 1, "The shared cache.\n")
+    prompt = _dispatched(lines)[1]["implement"]
+    assert prompt.startswith(_TASK_PROMPT_1 + "\ncontext_notes: answered escalation of Task 1 — ")
+    assert "\nThe shared cache.\n" in prompt
+    assert session.exists(_ANSWER.format(n=1))
+
+    session.implements("one.txt")
+    assert _dispatched(session.then(lines))[1] == {"implement": _TASK_PROMPT_2}
+    assert not session.exists(_ANSWER.format(n=1))
+    assert session.read(_ARCHIVED.format(name="answer", n=1)) == "The shared cache.\n"
+
+
+def test_a_workflow_park_point_is_asked_about_and_closes_once_it_landed(
+    session: _Session,
+) -> None:
+    blocker = (
+        "workflow park point: state/task_plans/feat_x/task_1_plan.md → ### Workflow change "
+        "(applied by hand) is not on the branch tip"
+    )
+    lines = session.planned()
+    session.implementer_returns("blocker", blocker=blocker)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert f"\n{blocker}\n" in session.read(_QUESTION.format(n=1))
+
+    lines = session.answered(lines, 1, "It is committed.\n")
+    assert _nodes(lines) == ["implement"]
+    session.implementer_returns("park_point_landed", cause="0a1b2c3 ci: Add the job")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"implement": _TASK_PROMPT_2}
+    assert session.subjects()[-1] == _TASK_COMMIT.format(k=1)
+    [line] = [line for line in _notes(lines) if line.startswith("note: Task 1 committed: ")]
+    assert line.endswith("; park point landed: 0a1b2c3 ci: Add the job")
+
+
 def test_a_pair_another_phase_raised_stays_where_it_is(session: _Session) -> None:
-    session.planned()
+    session.implemented()
     question = "# Asked\n\nRaised by: Phase B review questions\n\n## Q1 — Keep it?\n"
     session.write(_QUESTION.format(n=1), question)
     session.write(_ANSWER.format(n=1), "Keep it.\n")
     lines = session.run()
     assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_ANSWER.format(n=1))}
     session.screen_returns()
-    assert _action(session.then(lines)) == ["action: done", "next: A"]
+    assert _action(session.then(lines)) == _AFTER_A
     assert session.read(_QUESTION.format(n=1)) == question
     assert session.read(_ANSWER.format(n=1)) == "Keep it.\n"
     assert not session.exists("state/clarifications/feat_x/answered")

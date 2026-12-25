@@ -138,15 +138,22 @@ reports commit on the way, leaves no outcome to carry it. A `docs` drive differs
   documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
   interrupt no question was written for. The docs progress record keeps the work done on the entry.
 A `task` drive with a `terminal` differs in this:
+- Its table is the planning row and the implementation row. Every row after the ledger's `A` is the
+  session's, which runs it from its own instructions.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
-- `PromptEdited` out of the planning row is narrated as `PROMPT_EDITED_NARRATION` with
+- One that resumes no row and finds a ledger opens the tick of `A` again when no commit holds it
+  (`host/fix_item_entry.py` → `reopen_uncommitted_tick`), before step 3's gate: the gate and the
+  setup row commit the ledger as it is on disk, and the tick must land in its own commit. A later
+  entry's uncommitted tick is the session's and stays.
+- `PromptEdited` out of either table row is narrated as `PROMPT_EDITED_NARRATION` with
   `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and runs the setup row and the
   table again in the same call. The planning row's saved walk is kept, so nothing its round
   committed is repeated; a set that was partly answered goes out again whole.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
+  Since both rows are resolved by then, that entry comes after `A`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
@@ -343,6 +350,7 @@ from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
     DOCS_ENTRY,
     FIX_PLANNING_ENTRIES,
+    IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -732,6 +740,8 @@ async def _run_start(
             reopen_uncommitted_tick(worktree, state_dir, branch)
             interrupted, unfinished = _left_by_an_earlier_drive(request, state_dir)
             request = replace(request, fix_unfinished=unfinished)
+        elif request.terminal is not None:
+            reopen_uncommitted_tick(worktree, state_dir, branch, (IMPLEMENTATION_ENTRY,))
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped, request
@@ -1095,6 +1105,7 @@ async def _drive_loop(
             row=row,
             run_reports=request.run_reports,
             fix_items=fix_items,
+            terminal=request.terminal,
         )
     )
     kind = await act_on_loop_exit(

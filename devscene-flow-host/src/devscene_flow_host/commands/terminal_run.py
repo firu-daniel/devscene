@@ -1,7 +1,7 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run, or a task run up to its committed plan. Each runs the
-engine until it needs an agent or an answer, or until the drive ends, and returns the one action to
-print.
+in a terminal drives a docs catalog run, or a task run until its tasks are implemented. Each runs
+the engine until it needs an agent or an answer, or until the drive ends, and returns the one action
+to print.
 
 The rule:
 - Both hold the record's `lock()` for the whole call.
@@ -12,7 +12,8 @@ The rule:
 - The drive is `run_engine` with a new `TerminalDrive`. It binds no observations. It is given no job
   deadline, which only a GitHub job has.
   - On `docs` it runs the engine's whole table, then `end_drive` with `users_checkout` set.
-  - On `task` it runs the setup row and the planning row alone, while `graph_files` covers the whole
+  - On `task` it runs the setup row, the planning row and the implementation row, and hands off once
+    the ledger's `A` is ticked; every row after it is the session's. `graph_files` covers the whole
     table, as the ledger's graph hash does. `commit_run_reports` follows every end but agents needed
     and a fault. `end_drive` never runs, since the session goes on with the run.
 - A drive archives its answers whatever it ended in, agents needed included. A fault archives
@@ -24,8 +25,9 @@ The rule:
   - `action: dispatch`; per agent `node:`, `agent: <plugin>:<agent>`, `heartbeat:` with its dispatch
     number, `return_file:` and `prompt: <<` followed by a token, the prompt's lines, and the token
     alone on a line; then `then:`, the `returned` command. The token is random per call, so no
-    prompt can end its own block. One newline is added after each prompt. On `task` the heartbeat's
-    iteration is `PendingAgent.iteration`.
+    prompt can end its own block. One newline is added after each prompt. The heartbeat is
+    `PendingAgent.heartbeat` where the row set one; else, on `task`, the graph node's with
+    `PendingAgent.iteration`.
   - `action: ask`; per open question `question:` and `answer_file:`; then `then:`, the `run`
     command.
   - `action: stopped`; `reason:`; `go_on:`, one sentence naming the file to delete or edit, if any,
@@ -33,7 +35,7 @@ The rule:
     `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
     `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
   - `action: done`; on `docs`, `summary:` when `HEAD` holds the run's section; on `task`, `next:`
-    with the ledger's first open entry, when one is open.
+    with the ledger's first open entry, which comes after `A`, when one is open.
   Every path is absolute.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
@@ -74,6 +76,7 @@ from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import (
+    IMPLEMENTATION_PHASE,
     PHASE_TABLES,
     PLANNING_PHASE,
     SETUP_TABLES,
@@ -124,7 +127,7 @@ NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {comm
 # The rows a terminal drives of each engine's table.
 _TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
     DOCS_ENGINE: PHASE_TABLES[DOCS_ENGINE],
-    TASK_ENGINE: (PLANNING_PHASE,),
+    TASK_ENGINE: (PLANNING_PHASE, IMPLEMENTATION_PHASE),
 }
 # The file each engine's screen reads.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
@@ -319,6 +322,8 @@ class _Call:
         return [*lines, f"then: {self._command(RETURNED_COMMAND, '--step', record.step)}"]
 
     def _heartbeat(self, agent: PendingAgent, node: DispatchNode) -> str:
+        if agent.heartbeat:
+            return agent.heartbeat
         if self.engine == TASK_ENGINE:
             return node.heartbeat.replace("{iteration}", str(agent.iteration))
         progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch)
