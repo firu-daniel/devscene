@@ -10,6 +10,8 @@ at a time:
 - a change in the run's way: a story index edited while only the reviewers are out, one written by
   hand before the first run, and a review file edited while the run waits at a writer's question.
   The run asks before the commit, and goes on once the user committed the file or moved it away;
+- a story index edited while a UI-test agent is out, before a call that is killed: the command typed
+  again still asks before the commit;
 - an edited review file when the run is paused: no partial commit is made;
 - an edited task prompt, before the run and while an agent is out, found safe, and found unsafe,
   which ends the run whatever is replied.
@@ -48,6 +50,8 @@ from task_planning_run import (
     REVISION_NOTE,
     STORY,
     TASK,
+    UI_REVIEWER,
+    UI_WRITER,
     AgentAnswer,
     Script,
     TaskPlanningRun,
@@ -57,8 +61,9 @@ from task_planning_run import (
     passes,
     review_file,
     writes_plan,
+    writes_ui_tests,
 )
-from terminal_docs_run import Action, drive_session
+from terminal_docs_run import Action, drive_session, drive_session_until_killed
 
 _TYPED: Final = "/devscene:branch-start-plan-autonomous"
 # In every text the user writes, and in none of the run's.
@@ -152,9 +157,10 @@ class _Checkout:
         monkeypatch: pytest.MonkeyPatch,
         *,
         main_checkout: bool,
+        qa: bool = False,
         committed: Mapping[str, str] | None = None,
     ) -> None:
-        self.run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
+        self.run = TaskPlanningRun(tmp_path, monkeypatch, qa=qa, main_checkout=main_checkout)
         assert (self.run.main_repo == self.run.copy) == main_checkout
         for relative, text in (committed or {}).items():
             self.run.write(relative, text)
@@ -179,9 +185,9 @@ class _Checkout:
         assert outcome.uncommitted == tuple(status)
         assert outcome.files == dict(files)
         mine = [_MY_COMMIT] if _MY_COMMIT in [subject for subject, _ in commits] else []
-        assert self._commits_adding_the_mark() == mine
+        assert self.commits_adding_the_mark() == mine
 
-    def _commits_adding_the_mark(self) -> list[str]:
+    def commits_adding_the_mark(self) -> list[str]:
         """The subjects of the commits a line of the user's was added in, the prompt left out."""
         found = []
         for sha in git(self.run.copy, "log", "--reverse", "--format=%H").splitlines():
@@ -438,6 +444,34 @@ def test_a_review_file_edited_while_the_run_waits_at_a_question_is_asked_about(
         status=_assert_kept(checkout, acts, _PLAN_0, _MY_REVIEW),
         files={**_files_after_round_1(returns=2), _PLAN_0: kept},
     )
+
+
+@_in_every_checkout
+@pytest.mark.parametrize("out", [5, 6], ids=["ui-test-writer-out", "ui-test-reviewer-out"])
+def test_a_story_index_edited_before_a_killed_call_is_asked_about_by_the_next(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: int, main_checkout: bool
+) -> None:
+    checkout = _Checkout(tmp_path, monkeypatch, main_checkout=main_checkout, qa=True)
+    run = checkout.run
+    script = {
+        **_ROUND_0_PASSES,
+        UI_WRITER: [writes_ui_tests()],
+        UI_REVIEWER: [passes(UI_REVIEWER)],
+    }
+    run.kill_at_commit("ui-test-plan", landed=True)
+    drive_session_until_killed(
+        run,
+        "task",
+        answers_in_a_terminal(script),
+        while_out={out: lambda: run.write(STORY, _MY_STORY)},
+    )
+
+    action = _drive(checkout, {})
+
+    assert _ASKED.format(path=STORY) in _question(action)
+    assert checkout.agents() == [SCREEN_REVIEWER, PLAN_WRITER, *_GATES, UI_WRITER, UI_REVIEWER]
+    assert run.read(STORY) == _MY_STORY
+    assert checkout.commits_adding_the_mark() == []
 
 
 # --- a pause --------------------------------------------------------------------------------------

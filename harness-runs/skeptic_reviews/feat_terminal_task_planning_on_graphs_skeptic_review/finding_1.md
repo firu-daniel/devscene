@@ -59,3 +59,7 @@ The documented limits do not cover this. `planning_files.py`, `devscene-flow-hos
    - `docs/cli.md`, **Changing routes.** Replace "counts every uncommitted plan and review file as the run's and commits it without asking" with "counts every uncommitted plan and review file as the run's and commits it without asking, except one that an earlier session already found to be yours".
 
 Run only the test files this fix edits.
+
+**Deviations from plan:**
+
+- `docs/cli.md`, **Changing routes.** The next sentence, "A headless run that takes over in a run copy does the same", is reworded too: it now says the headless run commits every such file with no exception. A headless run never reads the record (`planning_run.py` → `run_planning`, `if terminal is None`), so "does the same" would have promised the new exception falsely.

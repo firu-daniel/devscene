@@ -159,7 +159,9 @@ def test_a_record_with_no_saved_walk_is_recorded(run: _Run) -> None:
     assert run.users(start) == (_PLAN_REVIEW,)
 
 
-def test_after_a_record_of_another_walk_every_file_is_the_runs(run: _Run) -> None:
+def test_after_a_record_of_another_walk_only_the_recorded_users_files_stay_the_users(
+    run: _Run,
+) -> None:
     run.write(_STORY, "mine\n")
     run.handed_out()
     assert run.record().users == (_STORY,)
@@ -167,7 +169,7 @@ def test_after_a_record_of_another_walk_every_file_is_the_runs(run: _Run) -> Non
     run.write(_TASK, "the headless run's\n")
     start = run.start()
     assert start.situation == "other_route"
-    assert run.users(start) == ()
+    assert run.users(start) == (_STORY,)
 
 
 def test_a_record_made_before_any_walk_is_another_routes_once_one_is_saved(run: _Run) -> None:

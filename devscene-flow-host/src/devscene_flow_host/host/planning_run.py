@@ -53,9 +53,11 @@ With a `terminal`, in a run typed in a terminal whose session starts the agents,
 - `GuardedPlanningFunctions` stands before `PlanningFunctions`.
 - No prompt is built while the task prompt on disk is not one the ledger's `screened:` lines hold:
   `PromptEdited` passes instead of `AgentsNeeded`. A return that is owed is taken first.
-- When `AgentsNeeded` passes, `vouch` is called with the nodes going out, then `hold`. At every
-  other end, an exception included, `vouch` is called with none: a walk that moved past its record
-  would read as a headless run's, and the user's files as the run's.
+- `vouch` is called once before the walk moves, with the record's `out`, so a call killed later
+  leaves a record that names the user's files. When `AgentsNeeded` passes, `vouch` is called with
+  the nodes going out, then `hold`. At every other end, an exception included, `vouch` is called
+  with none: a walk that moved past its record would read as a headless run's, and every file the
+  record does not name as the user's would count as the run's.
 - The row's state is `{"returns": …, "appended": …}`: every agent's last return document, and the
   node and indices of the answered pairs its prompt carried. A state that does not decode is a
   `ValueError` worded `BAD_ROW_STATE`.
@@ -398,6 +400,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     def users_files(kind: str) -> tuple[str, ...]:
         return users_planning_files(worktree, state_dir, branch, start, kind=kind, taken=call.taken)
 
+    # A call killed after the walk moved leaves this record, which still names the user's files.
+    await vouch_for(() if start.record is None else start.record.out)
     try:
         outcome = await _run_walk(request, call)
     except AgentsNeeded:

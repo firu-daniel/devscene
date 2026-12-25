@@ -168,9 +168,13 @@ def drive_in_terminal_until_killed(
 
 
 def drive_session_until_killed(
-    run: PlantedRun, engine: str, answers: Mapping[str, list[ScriptedAnswer]]
+    run: PlantedRun,
+    engine: str,
+    answers: Mapping[str, list[ScriptedAnswer]],
+    *,
+    while_out: Mapping[int, Callable[[], None]] | None = None,
 ) -> None:
-    session = _Session(run, engine, answers)
+    session = _Session(run, engine, answers, while_out=while_out or {})
     action = session.drive(lambda argv: _call_in_a_process(run, argv))
     assert action is None, f"no call was killed: {action}"
 

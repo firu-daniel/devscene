@@ -14,7 +14,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Keep the user's plan-file edits the user's after a killed call _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Keep the user's plan-file edits the user's after a killed call _(layer: devscene-flow-host, general)_
 
 ---
 

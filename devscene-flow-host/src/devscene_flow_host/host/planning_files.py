@@ -10,10 +10,11 @@ The rule:
   started or continued and passes its answer on. What the call itself then does to the walk changes
   no judgement.
 - The three situations:
-  - `recorded`: a file in the record's `users` is the user's, whoever writes it since. Any other is
-    the run's when its digest is the recorded one, or when a node of the record's `out` or of
-    `taken` writes it, and else the user's.
-  - `other_route`: a headless run went on in between, so every file is the run's.
+  - `recorded`: a file in the record's `users` is the user's, whoever writes it since, here and in
+    `other_route`. Any other is the run's when its digest is the recorded one, or when a node of
+    the record's `out` or of `taken` writes it, and else the user's.
+  - `other_route`: the walk moved with no record of it, by a headless run or a killed call, so every
+    file is the run's but those the record's `users` names.
   - `unknown`: neither a record nor a saved walk, so every file is the user's.
 - A file that is `HEAD`'s, in the form git stores it, is nobody's change and is never named.
 - Branch `b`'s record is
@@ -38,6 +39,8 @@ Deliberately not covered:
   about once.
 - A file of the user's that they committed while its agent was out and the agent then changed: it is
   asked about once more.
+- A file the record names as the user's, which a headless run committed and then changed again: it
+  is asked about once more.
 - A changed mode alone on a file whose digest is recorded: the file stays the run's.
 - Asking the user, and the commits made after a walk stopped: the caller's.
 """
@@ -316,14 +319,14 @@ def _judged(
             continue
         # Read once, so the digest recorded is the one that was judged.
         digest = _digest(repo_root / rel, state)
-        if start.situation == "other_route":
+        if record is not None and rel in record.users:
+            is_runs = False
+        elif start.situation == "other_route":
             is_runs = True
         elif start.situation == "unknown" or record is None:
             is_runs = False
         else:
-            is_runs = rel not in record.users and (
-                record.files.get(rel) == digest or _is_under(rel, written)
-            )
+            is_runs = record.files.get(rel) == digest or _is_under(rel, written)
         if is_runs:
             files[rel] = digest
         else:
