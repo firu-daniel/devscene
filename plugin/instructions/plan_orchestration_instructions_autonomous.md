@@ -42,7 +42,12 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 
 When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`). Three cases escalate without consulting it: the Phase-D completion check of canonical-doc `### 1.8` (`## Override G` below), a workflow park point (**A workflow park point.** below), and a `layer-implementer` blocker, which that agent returns only after applying the policy itself (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**). In those cases, and when the policy says *ask*, tear down the Phase E dev server if it is running, then stop and surface every question or blocker to the user **live** and verbatim, with whatever the core's site names. Write no file. Once they reply, go on from the point that stopped.
 
-A question and answer pair a parked run left under `<state_dir>/clarifications/<branch>/` returns through the planner's Override 2(a) (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`), except the pairs that case leaves out, a pair whose question file names an origin that opens `Phase G` (**The Phase G answer lookup.** below), and a pair whose question file names the origin `Phase B review questions` or `Phase C2 review questions` (**A review question.** below).
+**A pair a parked run left.** A question and answer pair under `<state_dir>/clarifications/<branch>/` is read only by the step its question's origin names. `question_<n>.md` names it in its title, its `Raised by: ` line or its `Origin: ` line, and one file can carry two: the first case below that matches any of them decides. Leave every pair where it is.
+
+- **An origin that opens `Phase G`** — G.0 reads it (**The Phase G answer lookup.** below). Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.
+- **`Phase B review questions` or `Phase C2 review questions`** — the answer re-dispatch reads it (**A review question.** below).
+- **`task_implementation` or another row of the task engine** (`task_parity_review`, `task_run_gates`, …) — it belongs to the unit or step it names. Never pass it to another.
+- **Any other origin**, the prompt-injection screen's included — no step of this fork reads it.
 
 **A workflow park point.** A `` `layer-implementer.blocker` `` that opens `workflow park point: ` (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.**) always stops the flow. Surface live, and write no file:
 
@@ -187,9 +192,10 @@ At **Phase D**, after the Override D statistics commit and **before** Override J
 - **Best-effort — never a gate.** Log any failure and go on.
 - **One write per run**, at this single point.
 - **Skip the write when this session observed nothing and the branch has no tracked intake file**, flipping `Do` alone. With the file already tracked, still enter the step.
-- **The plan's corpus staleness is one observation.** When this run's `` `task-plan-writer.corpus_staleness` `` held at least one entry (absent or empty means none), write it as **one** `tooling-gap` entry, however many entries the field carried. It is exempt from the module's rule-3 cap. By type:
+- **The plan's corpus staleness is one observation.** Read it from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `task-plan-writer` → `corpus_staleness`, never from a return. An absent file, an absent key or an empty array means none. When it holds at least one entry, this session has observed it: write **one** `tooling-gap` entry, however many entries the array holds. It is exempt from the module's rule-3 cap. On Override L's fallback arm, take the plan writer's part of the core's **Corpus staleness** bullet from the same place, and never say that this session did not see the return. By type:
   - `stale-rule` — `evidence` names the invalidated conventions document and the rule this branch's work falsified; `cost this run` names the follow-up restatement owed.
   - `undescribed-layer` — `evidence` names the directory and the code it holds; `cost this run` names the supervised remedy owed: a `/devscene:analyze` run answered `skip` for every already-filled document, never `--yes`.
+- **A `note:` line of the planning calls** that names a retry, a refused return or a failed push is an observation of this run.
 - **Each dispositioned unit is one observation**, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. This fork supplies its two inputs:
   - **the detail-file roots** — `<task_files_dir>`, and the findings folders and test files of the reviews listed below;
   - **the readiness index and unit token** — `<story_path>` with `Task K`; each review index below with `Finding K`; `<ui_test_index>` with `Test K`.
@@ -266,15 +272,11 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
 
 `gate` marks a point where a refusal stops the run. On any other point, the cited heading states what a refusal does.
 
-**Task flow**, in run order; a point marked *both flows* belongs to the user-review-fix flow too:
+**Task flow**, in run order; a point marked *both flows* belongs to the user-review-fix flow too, and so does a re-screened input edit, which that flow's session commits at launch before any other commit (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4, `gate`):
 
 - On a branch the watcher prepared, the watcher's own commit of the copied prompt — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
-- A re-screened input edit, at launch before any other commit of the session, in all three autonomous engines — `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4. `gate`
-- The flow-progress ledger: its creation at Setup and every flip (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
-- Each plan-review round — `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 6 — commit each plan-review round`. `gate`
-- The round so far, before a planning pause is honoured — the same file → `## Override 5 — pause/resume + flow-progress ledger (planning half)`. `gate`: a planning pause never honours a dirty tree.
-- The UI-test plan, at convergence — the same file → `## Override 3 — commit the UI-test plan after it converges`.
-- The task plan, at convergence — the same file → `## Override 4 — commit the task plan after it converges`.
+- Planning, from a re-screened input edit to the task plan, the ledger's creation and its `P0` to `P3` flips included: one point, made by the flow host before this fork starts. Commit none of it here.
+- Every later flip of the flow-progress ledger (*both flows*; in the user-review-fix flow, its creation, its re-seed and every flip) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
 - The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
 - The run reports record, `<state_dir>/run_summaries/<branch>_reports.json`, after a Phase B or C2 reviewer return and again before the run summary — `## Override L`.
 - The docs target list and the documents, in Phase D before the branch statistics (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.

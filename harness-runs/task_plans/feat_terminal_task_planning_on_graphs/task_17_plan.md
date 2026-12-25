@@ -21,3 +21,8 @@
 - `git grep -nE "task_plan_writing_instructions_autonomous" -- plugin/instructions/plan_orchestration_instructions_autonomous.md` names `## Ask-vs-assume policy` alone.
 - Both review-question origins, `Phase G test-fix-plan-writer` and the no-read sentence stand in the reroute section.
 - `run_reports.md` still states the file, the call, the commit and the best-effort rule for the reviewers.
+
+**Deviations from plan:**
+
+- The reroute section says where a question file names its origin and that the first matching case decides. The flow host writes a review park as the title `Phase B review questions` with a `Raised by: task_branch_review …` line, and a Phase G park as an `Origin: Phase G …` line under a `task_run_gates` raiser, so the plan's cases overlap without an order.
+- The re-screened input edit was listed once, in the task flow's list, for every engine. The task flow's part is now inside the flow host's one point; the user-review round's part moved to that list's lead sentence, because the user-review list itself does not change.

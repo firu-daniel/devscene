@@ -13,7 +13,7 @@
 
 ## Recording a report
 
-1. **Which returns.** Every `task-plan-writer` return whose `outcome` is `returned`, with or without `corpus_staleness`. Every `branch-reviewer` return whose `outcome` is `returned`, and every `skeptic-reviewer` return whose `outcome` is `PASS` or `FAIL`, that carries `corpus_staleness`. No other return is recorded.
+1. **Which returns.** Every `branch-reviewer` return whose `outcome` is `returned`, and every `skeptic-reviewer` return whose `outcome` is `PASS` or `FAIL`, that carries `corpus_staleness`. No other return is recorded.
 2. **The file.** Write the return object — the JSON object `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` step 2 parses, not the `Agent` result around it — verbatim with the file tool to `<repo_root>/<state_dir>/scratch/run-report-<agent>.json`, replacing any earlier file of that name.
 3. **The report.** Run `bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/run-report-<agent>.json` as one plain foreground command, every value spelled literally.
 4. **The commit.** On exit `0` (`recorded: <agent> <n>`), issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact run-reports --push` once, alone, with `<MAIN_REPO>` and `<repo_root>` written as the literal absolute paths they resolve to and no `$` anywhere in the command.
