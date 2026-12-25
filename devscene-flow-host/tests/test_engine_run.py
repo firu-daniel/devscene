@@ -174,6 +174,16 @@ the setup row's prefix before it runs, the STOP naming `/devscene:branch-start-d
 leaving the checklist byte for byte; the setup row is handed `restart`; an answered
 `docs_catalog_setup` park is in `consumed`; and a park holds nothing.
 
+With a `terminal` whose record says which row's agents are out, that row is the first to run, and
+neither the kill switch nor a STOP, a held-push check or a tick opened again comes before it, while
+a worktree on another branch is still refused. A resumed setup row is followed by a documents row
+started without its saved walk; a resumed documents row keeps it and is handed the record's
+checklist digest, and every other documents row the digest its setup row passed. An edited checklist
+is narrated, its uncommitted tick opened, the setup row run again and the documents row's walk
+discarded, with the docs progress record left as it is, also when the documents row had resumed; and
+with no `terminal` it propagates. A row that needs agents passes its exception on with no reports
+commit. A `terminal` on the `task` or the `user_review` engine is a `ValueError`.
+
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -273,6 +283,9 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
+from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive
+from devscene_flow_host.host.terminal_record import HandOut, TerminalRecord, TerminalRecordStore
+from devscene_flow_host.host.users_changes import ChecklistEdited
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
@@ -4772,6 +4785,252 @@ def test_a_documents_row_that_does_not_hand_off_ends_the_drive_with_its_kind(
     assert outcome == EngineOutcome(kind, consumed=(1, 2))
     assert log[-2:] == [_SETUP_PASSED, "[catalog-drive] fake docs row ran"]
     assert (root / _COUNTER).read_text(encoding="utf-8") == "7\n"
+
+
+_DOCS_PROGRESS: Final = "state/.flow_walker_state/docs_progress/feat_x.json"
+_REOPENED_ANOTHER: Final = (
+    "[run-drive] checklist: opened again, since no commit holds its tick: - [ ] Another document"
+)
+_CHECKLIST_CHANGED: Final = (
+    "[run-drive] checklist: changed since it was screened; it is screened again before the run "
+    "goes on"
+)
+
+
+def _terminal(root: Path, flow: str | None = None) -> TerminalDrive:
+    """A drive over a record whose agent for `flow` is still out, or over no record."""
+    if flow is not None:
+        TerminalRecordStore(root, "state", _BRANCH).write(
+            TerminalRecord(
+                step="0a1b2c3d",
+                flow=flow,
+                handed_out=(HandOut("a_node", "an-agent", (), True),),
+                row_state={},
+                checklist="the record's digest",
+                users_paths=(),
+                walk=None,
+                progress=None,
+            )
+        )
+    return TerminalDrive(root, "state", _BRANCH, narrate=lambda line: None)
+
+
+def _fake_docs_rows(
+    monkeypatch: pytest.MonkeyPatch, root: Path, documents: list[RowOutcome | Exception]
+) -> list[str]:
+    """Plants a saved documents walk and replaces both rows and the held-push check, each logging
+    itself. The n-th setup row passes with `screen <n>` as its digest; the documents row answers
+    `documents` in order, and saves its walk again before it raises."""
+    walk = root / _DOCUMENTS_WALK
+    walk.parent.mkdir(parents=True, exist_ok=True)
+    walk.write_text("a saved walk\n", encoding="utf-8")
+    order: list[str] = []
+    screens: list[str] = []
+    answers = iter(documents)
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        assert request.restart
+        screens.append(f"screen {len(screens) + 1}")
+        order.append(f"setup, terminal: {request.terminal is not None}")
+        return SetupOutcome("passed", screened_checklist=screens[-1])
+
+    async def row(request: RowRequest) -> RowOutcome:
+        order.append(f"documents, walk: {walk.exists()}, checklist: {request.screened_checklist}")
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            walk.write_text("a walk at an interrupt\n", encoding="utf-8")
+            raise answer
+        return answer
+
+    async def no_held_push(*_: object, confirm: bool = False) -> tuple[str, ...]:
+        order.append("held-push check")
+        return ()
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "run_catalog_row", row)
+    monkeypatch.setattr(engine_run, "held_push_paths", no_held_push)
+    return order
+
+
+def _terminal_request(
+    tmp_path: Path, root: Path, log: list[str], flow: str | None = None
+) -> EngineRequest:
+    return replace(_docs_run_request(tmp_path, root, log), terminal=_terminal(root, flow))
+
+
+def test_a_fresh_terminal_drive_hands_the_documents_row_the_setup_rows_digest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    order = _fake_docs_rows(monkeypatch, root, [RowOutcome("handed_off")])
+
+    outcome = _run(_terminal_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off")
+    assert order == [
+        "held-push check",
+        "setup, terminal: True",
+        "held-push check",
+        "documents, walk: False, checklist: screen 1",
+        "held-push check",
+    ]
+
+
+def test_a_resumed_setup_row_is_followed_by_a_documents_row_started_fresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / _CHECKLIST).write_text(_TICKED_CHECKLIST, encoding="utf-8")
+    order = _fake_docs_rows(monkeypatch, root, [RowOutcome("handed_off")])
+    log: list[str] = []
+
+    outcome = _run(_terminal_request(tmp_path, root, log, _DOCS_SETUP_FLOW))
+
+    assert outcome == EngineOutcome("handed_off")
+    assert order == [
+        "setup, terminal: True",
+        "held-push check",
+        "documents, walk: False, checklist: screen 1",
+        "held-push check",
+    ]
+    assert log == [_HANDOFF_DONE]
+    assert (root / _CHECKLIST).read_text(encoding="utf-8") == _TICKED_CHECKLIST
+
+
+def test_a_resumed_documents_row_runs_first_and_keeps_its_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / _CHECKLIST).write_text(_TICKED_CHECKLIST, encoding="utf-8")
+    order = _fake_docs_rows(monkeypatch, root, [RowOutcome("handed_off")])
+    log: list[str] = []
+
+    outcome = _run(_terminal_request(tmp_path, root, log, _DOCUMENTS_FLOW))
+
+    assert outcome == EngineOutcome("handed_off")
+    assert order == [
+        "documents, walk: True, checklist: the record's digest",
+        "held-push check",
+    ]
+    assert log == [_HANDOFF_DONE]
+    assert (root / _CHECKLIST).read_text(encoding="utf-8") == _TICKED_CHECKLIST
+    assert drive_record(_records(tmp_path)) == []
+
+
+@pytest.mark.parametrize("signal", ["STOP", "AUTONOMOUS_STOP"])
+@pytest.mark.parametrize(
+    ("flow", "first"),
+    [
+        (_DOCS_SETUP_FLOW, "setup, terminal: True"),
+        (_DOCUMENTS_FLOW, "documents, walk: True, checklist: the record's digest"),
+    ],
+    ids=["setup", "documents"],
+)
+def test_a_stop_present_on_a_resumed_drive_reaches_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, signal: str, flow: str, first: str
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / "state" / signal).write_text("", encoding="utf-8")
+    order = _fake_docs_rows(monkeypatch, root, [RowOutcome("stop")])
+    log: list[str] = []
+
+    outcome = _run(_terminal_request(tmp_path, root, log, flow))
+
+    assert outcome == EngineOutcome("stop")
+    assert order[0] == first
+    assert log == []
+
+
+def test_a_resumed_drive_on_another_branch_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    git(root, "checkout", "-q", "-b", "feat_y")
+    order = _fake_docs_rows(monkeypatch, root, [])
+
+    fault = _fault(_terminal_request(tmp_path, root, [], _DOCUMENTS_FLOW))
+
+    assert fault == "the worktree is on branch 'feat_y', not 'feat_x'"
+    assert order == []
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["fresh", "resumed"])
+def test_an_edited_checklist_is_screened_again_and_the_documents_row_starts_fresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resumed: bool
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    progress = root / _DOCS_PROGRESS
+    progress.parent.mkdir(parents=True)
+    progress.write_text("the work on the current entry\n", encoding="utf-8")
+    order = _fake_docs_rows(
+        monkeypatch, root, [ChecklistEdited("edited"), RowOutcome("handed_off")]
+    )
+    log: list[str] = []
+    request = _terminal_request(tmp_path, root, log, _DOCUMENTS_FLOW if resumed else None)
+    (root / _CHECKLIST).write_text(_TICKED_CHECKLIST, encoding="utf-8")
+
+    outcome = _run(request)
+
+    assert outcome == EngineOutcome("handed_off")
+    start = ["held-push check", "setup, terminal: True", "held-push check"]
+    first = (
+        ["documents, walk: True, checklist: the record's digest"]
+        if resumed
+        else [*start, "documents, walk: False, checklist: screen 1"]
+    )
+    assert order == [
+        *first,
+        "setup, terminal: True",
+        "held-push check",
+        f"documents, walk: False, checklist: screen {1 if resumed else 2}",
+        "held-push check",
+    ]
+    # A fresh drive opens the tick at its start, a resumed one only once the edit is found.
+    assert log == (
+        [_CHECKLIST_CHANGED, _REOPENED_ANOTHER, _HANDOFF_DONE]
+        if resumed
+        else [_REOPENED_ANOTHER, _CHECKLIST_CHANGED, _HANDOFF_DONE]
+    )
+    assert (root / _CHECKLIST).read_text(encoding="utf-8") == _OPEN_CHECKLIST
+    assert progress.read_text(encoding="utf-8") == "the work on the current entry\n"
+
+
+def test_an_edited_checklist_with_no_terminal_propagates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    _fake_docs_rows(monkeypatch, root, [ChecklistEdited("edited")])
+
+    with pytest.raises(ChecklistEdited):
+        _run(_docs_run_request(tmp_path, root, []))
+
+
+def test_agents_needed_passes_the_engine_with_no_reports_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    needed = AgentsNeeded("a_node needs its agent 'an-agent'")
+    _fake_docs_rows(monkeypatch, root, [needed])
+    commits = _fake_row_commits(monkeypatch)
+    request = _terminal_request(tmp_path, root, [], _DOCUMENTS_FLOW)
+
+    with pytest.raises(AgentsNeeded) as caught:
+        _run(replace(request, run_reports=_reports_target(root)))
+
+    assert caught.value is needed
+    assert commits == _RowCommits([], [])
+
+
+@pytest.mark.parametrize("engine", ["task", "user_review"])
+def test_a_terminal_on_another_engine_is_refused(tmp_path: Path, engine: str) -> None:
+    root = _plant(tmp_path)
+    log: list[str] = []
+    request = replace(_request(tmp_path, root, log), engine=engine, terminal=_terminal(root))
+
+    assert _fault(request) == f"the '{engine}' engine does not run in a terminal"
+
+    assert log == []
+    assert _wrapper_calls(root) == []
 
 
 def _refuse_the_docs_steps(monkeypatch: pytest.MonkeyPatch) -> None:

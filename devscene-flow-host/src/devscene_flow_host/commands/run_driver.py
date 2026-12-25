@@ -40,18 +40,11 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Then, on every engine and only when the drive handed off, three steps
-in this order: `held_push_paths`, since those two commits' pushes may be held and no row follows to
-notice; the end-of-run step; and, only when that step passed, `held_push_paths` again, for the
-fixes it committed. Either check finding a held push asks for it through `park_held_push`, narrated
-under `DRIVE_NARRATION`, and answers `stopped: park`, the first with no end-of-run check run; after
-a step that parked, the next drive's start finds the held push. A check's `PushPointError` is a
-fault. STOP and PAUSE are not read here. The step, `run_end_of_run_step`, runs the configured
-end-of-run checks, so they cover the files those two commits land and, on the `docs` engine, the
-section of the run summary the documents row committed. `passed` answers the hand-off, `park`
-answers `stopped: park`, each with the step's `consumed` added to the engine's without duplicates.
-**Nothing that writes a file on the branch may run after the step**: the one file written after it
-is a held push's question, under the ignored clarifications directory. Narration is appended to
+back to its bytes at `HEAD`. Then, on every engine, `host/drive_end.py` → `end_drive`, whose
+end-of-run checks cover the files those two commits land and, on the `docs` engine, the section of
+the run summary the documents row committed. The outcome it returns is the one answered; its
+held-push checks narrate under `DRIVE_NARRATION`, and their `PushPointError` is a fault.
+**Nothing that writes a file on the branch may run after `end_drive`.** Narration is appended to
 `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
 whose `write_ledger` node creates the ledger on a fresh drive and which creates none on the `docs`
 engine, `[catalog-drive] ` for that engine's documents row, `[plan-drive] ` for the planning row,
@@ -70,6 +63,7 @@ a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
 - Reading any record: `records`'.
+- The steps after a hand-off and their order: `host/drive_end.py`'s.
 - What the end-of-run step checks, fixes, commits and asks: `host/end_of_run_step.py`'s.
 - When a push is held, and the question's text: `host/held_push.py`'s.
 """
@@ -80,7 +74,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, TextIO
@@ -88,7 +82,7 @@ from typing import Final, TextIO
 from graphscene import FlowGraph, GraphError, load_graph_file
 
 from devscene_flow_host.host.commit_points import CommitPointError, commit_wrapper_path
-from devscene_flow_host.host.end_of_run_step import EndOfRunRequest, run_end_of_run_step
+from devscene_flow_host.host.drive_end import end_drive
 from devscene_flow_host.host.engine_run import (
     DRIVE_NARRATION,
     NEXT_DONE,
@@ -96,7 +90,6 @@ from devscene_flow_host.host.engine_run import (
     EngineRequest,
     run_engine,
 )
-from devscene_flow_host.host.held_push import held_push_paths, park_held_push
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
@@ -400,50 +393,17 @@ async def _drive(
         )
         if not_committed is not None:
             drive(not_committed)
-    if outcome.kind == "handed_off":
-        outcome = await _park_if_push_held(outcome, invocation, state_dir, drive)
-    if outcome.kind == "handed_off":
-        outcome = await _end_of_run(
-            outcome,
-            EndOfRunRequest(
-                worktree=invocation.worktree,
-                main_repo=invocation.main_repo,
-                state_dir=state_dir,
-                branch=invocation.branch,
-                environ=os.environ,
-                narrate=narrator(END_OF_RUN_NARRATION),
-            ),
-        )
-        if outcome.kind == "handed_off":
-            outcome = await _park_if_push_held(outcome, invocation, state_dir, drive)
-    return answer(outcome)
-
-
-async def _park_if_push_held(
-    outcome: EngineOutcome,
-    invocation: Invocation,
-    state_dir: str,
-    narrate: Callable[[str], None],
-) -> EngineOutcome:
-    paths = await held_push_paths(invocation.main_repo, invocation.worktree, narrate)
-    if not paths:
-        return outcome
-    park_held_push(
-        repo_root=invocation.worktree,
+    outcome = await end_drive(
+        outcome,
+        worktree=invocation.worktree,
+        main_repo=invocation.main_repo,
         state_dir=state_dir,
         branch=invocation.branch,
-        paths=paths,
-        narrate=narrate,
+        environ=os.environ,
+        drive_narrate=drive,
+        checks_narrate=narrator(END_OF_RUN_NARRATION),
     )
-    return EngineOutcome("park", consumed=outcome.consumed)
-
-
-async def _end_of_run(outcome: EngineOutcome, request: EndOfRunRequest) -> EngineOutcome:
-    step = await run_end_of_run_step(request)
-    consumed = tuple(dict.fromkeys((*outcome.consumed, *step.consumed)))
-    if step.kind == "park":
-        return EngineOutcome("park", consumed=consumed)
-    return replace(outcome, consumed=consumed)
+    return answer(outcome)
 
 
 def _graph(flows: Path, phase: Phase) -> FlowGraph:

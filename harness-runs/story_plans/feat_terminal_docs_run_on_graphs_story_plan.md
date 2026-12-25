@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_gr
 4. [x] **Task 4** — Let the setup row and the documents row stop for an agent and go on _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 5** — Protect the user's own changes in a terminal docs run _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Keep the end-of-run fixes apart from the user's changes _(layer: devscene-flow-host)_ _(points: 15)_
-7. [ ] **Task 7** — Continue a docs drive in the engine and share the drive's end _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Continue a docs drive in the engine and share the drive's end _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Ask a park in the terminal and archive its answer _(layer: devscene-flow-host)_ _(points: 10)_
 9. [ ] **Task 9** — Add the `run` and `returned` verbs to `devscene-flow-walker` _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Hold a terminal run equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_

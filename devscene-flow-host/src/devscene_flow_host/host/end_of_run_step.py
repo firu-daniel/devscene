@@ -36,7 +36,7 @@ The rule:
   - A record found at the start is a fix cut short, by either route, and is finished as above.
 
 Deliberately not covered:
-- When a drive runs the step and what its command prints: `commands/run_driver.py`'s.
+- When a drive runs the step: `host/drive_end.py`'s. What its command prints: the command's.
 - An observation of a failed push: the observations file is already committed.
 - An uncommitted edit already in such a settled filtered file when the drive started: it is recorded
   with the file, so it is neither committed nor asked about.
