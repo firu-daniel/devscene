@@ -20,7 +20,7 @@ The behaviour the task prompt asks for is in place. `planning_driver_run` accept
 2. [x] **Finding 1** — Correct the docs command's sentence on what the prompt-injection screen parks on _(layer: plugin)_
 3. [x] **Finding 2** — Correct who issues the gate launcher in the generated permission profile's notes _(layer: cli, general)_
 4. [x] **Finding 3** — Say when the watcher runs the run-analytics script in the two script READMEs _(layer: cli)_
-5. [ ] **Finding 4** — Say that a dropped filename picks an engine, not an engine command _(layer: cli, general)_
+5. [x] **Finding 4** — Say that a dropped filename picks an engine, not an engine command _(layer: cli, general)_
 6. [ ] **Finding 5** — Correct who parks on a launcher refusal in the sandbox record _(layer: general)_
 7. [ ] **Finding 6** — Stop attributing question files to a terminal session in the flow host and the watcher document _(layer: devscene-flow-host, general)_
 
