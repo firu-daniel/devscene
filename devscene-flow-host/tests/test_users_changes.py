@@ -317,6 +317,16 @@ def test_a_ticked_entrys_document_is_not_the_rows(tmp_path: Path) -> None:
     assert run.changes() == ()
 
 
+@pytest.mark.parametrize("rel", [_NEEDS_REVIEW, _GAPS])
+def test_an_edited_register_is_not_the_rows_once_every_entry_is_ticked(
+    tmp_path: Path, rel: str
+) -> None:
+    run = _Run(tmp_path, {_CHECKLIST: _ALL_TICKED, rel: "- kept\n"})
+    run.write(rel, "- kept\n- mine\n")
+    assert run.changes() == ()
+    assert run.read(rel) == "- kept\n- mine\n"
+
+
 @pytest.mark.parametrize("step", ["open", "failed"])
 def test_a_half_written_document_is_the_runs(tmp_path: Path, step: str) -> None:
     run = _Run(tmp_path, {_GUIDE: "# Committed\n"})

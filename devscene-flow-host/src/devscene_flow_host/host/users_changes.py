@@ -4,9 +4,9 @@ checklist changed after it was screened.
 
 The rule:
 - `users_changes` looks only at the paths the documents row would put back or commit: the document
-  of every open entry, the `INDEX`'s when its entry is open, `needs_review.md`, `parity_gaps.md`,
-  the review folder of the first open entry, and the branch's run summary. Any other changed file is
-  neither named nor touched.
+  of every open entry, the `INDEX`'s when its entry is open, `needs_review.md` and `parity_gaps.md`
+  while an entry is open, the review folder of the first open entry, and the branch's run summary.
+  Any other changed file is neither named nor touched.
 - A changed path is the user's unless the docs progress record and `HEAD` show it to be the run's:
   - the record's document at step `open` or `failed`, and at a later step while its digest is the
     record's;
@@ -98,6 +98,8 @@ def users_changes(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
     def is_users(rel: str) -> bool:
         if rel in documents:
             return record is None or not _is_records_document(repo_root, record, rel)
+        if rel in (needs_review, parity_gaps) and not documents:
+            return False
         if rel == needs_review:
             return not _is_saved_needs_review(repo_root, record, rel, state_dir, branch)
         if rel == parity_gaps:
