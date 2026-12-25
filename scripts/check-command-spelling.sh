@@ -59,16 +59,6 @@ EXEMPTIONS=(
   'docs/outer-loop-verification.md|contains|| `task` | `/branch-start-plan-autonomous` |'
   'docs/outer-loop-verification.md|contains|| `user_review` | `/branch-start-user-review-fix-autonomous` |'
   'docs/outer-loop-verification.md|contains|| `docs` | `/branch-start-docs-autonomous` |'
-  # (c) the self-adopted watcher, whose template spells no command any more. The change that
-  # re-renders it (`init --force`) removes these lines and must drop these entries with them.
-  'scripts/autonomous-watcher.sh|contains|#   "/branch-start-plan-autonomous": exit 0'
-  'scripts/autonomous-watcher.sh|contains|#     `/branch-start-plan-autonomous`. The instructions'
-  'scripts/autonomous-watcher.sh|line|ENGINE_COMMAND_TASK="/branch-start-plan-autonomous"'
-  'scripts/autonomous-watcher.sh|line|ENGINE_COMMAND_USER_REVIEW="/branch-start-user-review-fix-autonomous"'
-  'scripts/autonomous-watcher.sh|line|ENGINE_COMMAND_DOCS="/branch-start-docs-autonomous"'
-  'scripts/autonomous-watcher.sh|line|#   <branch>_task_prompt.md   -> /branch-start-plan-autonomous'
-  'scripts/autonomous-watcher.sh|line|#   <branch>_review[_<n>].md  -> /branch-start-user-review-fix-autonomous'
-  'scripts/autonomous-watcher.sh|line|#   <branch>_docs.md          -> /branch-start-docs-autonomous'
 )
 
 findings=0
