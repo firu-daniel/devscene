@@ -35,7 +35,7 @@
  * files and the end-of-run step's put-back of workflow files, and
  * `cli/templates/scripts/autonomous-watcher.sh`, for {@link PUSH_URL_SECRET} and
  * {@link GIT_TOKEN_SECRET} only: its `SESSION_ENV_STRIP_EXTRA` names them as variables it strips
- * from the engine session's environment. The watcher still reaches GitHub only through
+ * from the environment of the sessions the run driver starts. The watcher still reaches GitHub only through
  * `remote-run.sh`, and the GitHub-route text only through the library's `hr_github_answer_route`
  * and `hr_github_resume_route`.
  *

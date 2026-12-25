@@ -32,9 +32,9 @@
 # is located by `session_id` (a resume's `#<N>` stripped) and `agentId` only; the
 # project slug is the glob's `*`, never derived. A token outside `A-Za-z0-9_-`
 # is skipped. A run without them — a later job on a fresh runner, or removed
-# transcripts — records `null` tokens rather than stream figures. The engine
-# launch in the watcher's `spawn_engine` carries no `--no-session-persistence`;
-# only `remote-run.sh`'s mention session sets it.
+# transcripts — records `null` tokens rather than stream figures. The sessions
+# the run driver starts carry no `--no-session-persistence`; only
+# `remote-run.sh`'s mention session sets it.
 #
 # GATE ROUNDS. The lane is `<state_dir>/test_run_logs/<sanitized branch>/`,
 # resolved by the library's one owner of that path, `hr_test_run_lane_dir
@@ -65,17 +65,19 @@
 # entries reach the mode through a file (`--slurpfile known`), as the rounds do.
 # A failure on this path is one stderr line and never stops the sessions.
 #
-# NODE SESSIONS. The planning driver appends each planning node session's
-# stream to the run's stream file, so that file holds engine and node sessions
-# alike. Which is which comes only from the driver's manifest,
+# NODE SESSIONS. The run driver starts every agent session of a headless run and
+# appends each one's stream to the run's stream file. An engine session is one
+# the watcher started itself, before 2026-12-25, and an older stream file may
+# hold some. Which is which comes only from the driver's manifest,
 # `${stream%.stream.jsonl}.planning/node-sessions.jsonl` — one
 # `{"session_id", "seq", "node"}` line per reaped node session, written by
 # the run driver `devscene-run-driver` in the shipped
 # `devscene-flow-host` package, which the watcher launches — read when it is a
 # regular, non-symlink file and the stream's name ends `.stream.jsonl`. A line that is
 # not such an object is skipped. Its entries reach mode `sessions` as
-# `--slurpfile nodes`, each node as `<seq>-<node>`; without the file every new
-# session is an engine session. A manifest jq cannot read is an exit 1.
+# `--slurpfile nodes`, each node as `<seq>-<node>`. A session no manifest names
+# is still counted as an engine session; without the file every new one is.
+# A manifest jq cannot read is an exit 1.
 #
 # WORK INTERVALS. The watcher appends one line per launch event to
 # `${stream%.stream.jsonl}.work-intervals.jsonl`: `{"event":"start","at":"<UTC>"}`
@@ -94,8 +96,8 @@
 # WHERE IT STOPS. It writes those two files in the named checkout and nothing
 # else: it commits nothing, pushes nothing, notifies nothing and never touches
 # the stream. It reads the agent runner's sub-agent transcripts, never writes
-# there. The watcher commits the result after each session, and outside a job
-# pushes it.
+# there. The watcher commits the result after each launch of the run driver ends,
+# and outside a job pushes it.
 #
 # THE MERGE. A recorded session or round is never rewritten, reordered or
 # re-derived: new records are appended in stream order, new rounds in the order

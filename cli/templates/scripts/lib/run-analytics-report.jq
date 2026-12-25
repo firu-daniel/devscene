@@ -23,7 +23,9 @@
 # each round record as its mode `rounds` states it, each gate-log entry as its
 # mode `gate_logs` states it. A session record without `network_refusals`
 # predates the refusal scan; one without `kind` predates schema 4 and is an
-# engine session. A schema other than 1, 2, 3 or 4 is an error naming it; so is
+# engine session. An engine session is one the watcher started itself, before
+# 2026-12-25, or any other the run driver's manifest does not name.
+# A schema other than 1, 2, 3 or 4 is an error naming it; so is
 # a schema-1 document carrying `rounds`, a schema-1 or schema-2 one carrying
 # `gate_logs`, or a schema-2, 3 or 4 one whose `rounds` (or, on schema 3 and 4,
 # `gate_logs`) is not an array, or one whose `work_intervals` is present and not
