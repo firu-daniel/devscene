@@ -21,3 +21,8 @@
 - `git grep -n 'docs' -- plugin/instructions/prompt_injection_screen.md` shows only the reviewer's block line and what applies to every engine.
 - Steps 0 to 6 keep their numbers.
 - Every statement about a task run, a user-review round or a headless run in `AUTONOMOUS_FLOW.md` reads as before.
+
+**Deviations from plan:**
+
+- `prompt_injection_screen.md` step 5 loses its split by engine with the docs bullet: the one remaining bullet, which named the task and user-review engines, is now a plain sentence. Nothing it asks for changed.
+- One sentence about a docs catalog run on either route is narrowed in `AUTONOMOUS_FLOW.md`: "There is no clarification channel either" now says that its agents have none. The flow host does park such a run, and the new paragraph beside it says that the user is asked live.
