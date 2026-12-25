@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_planning_
 16. [x] **Task 16** — Take the task run's start out of the shared session modules _(layer: plugin)_ _(points: 20)_
 17. [x] **Task 17** — Give the implementation half what it needs after the flow host's planning _(layer: plugin)_ _(points: 15)_
 18. [x] **Task 18** — Cut the task run's command and planning instructions to the session's part _(layer: plugin)_ _(points: 20)_
-19. [ ] **Task 19** — Leave the planning core to semi-autonomous planning and the prompts _(layer: plugin)_ _(points: 15)_
+19. [x] **Task 19** — Leave the planning core to semi-autonomous planning and the prompts _(layer: plugin)_ _(points: 15)_
 20. [ ] **Task 20** — Say in the plugin's flow documents how a typed task run runs _(layer: plugin)_ _(points: 15)_
 21. [ ] **Task 21** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 22. [ ] **Task 22** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
