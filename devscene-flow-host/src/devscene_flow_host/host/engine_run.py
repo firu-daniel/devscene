@@ -147,19 +147,20 @@ setup row commit the ledger as it is on disk, and each tick must land in its own
 - In each row's index, through `host/set_aside.py` → `reopen_index_ticks`. An index that differs
   from `HEAD` in more than ticks is read as it is on disk.
 A `task` drive with a `terminal` differs in this:
-- Its table is the planning row and the implementation row. Every row after the ledger's `A` is the
-  session's, which runs it from its own instructions.
+- Its table is the planning row, the implementation row and the four review rows. Every row after
+  the ledger's `C2f` is the session's, which runs it from its own instructions.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
-- `PromptEdited` out of either table row, or out of `require_screened_prompt` before the hand-off
-  of a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The
-  drive then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same
-  call. The planning row's saved walk is kept, so nothing its round committed is repeated; a set
-  that was partly answered goes out again whole.
+- `PromptEdited` out of a table row, or out of `require_screened_prompt` before the hand-off of a
+  pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive
+  then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same call.
+  The planning row's saved walk is kept, so nothing its round committed is repeated; a set that was
+  partly answered goes out again whole. A review whose commit has not landed starts over whole,
+  since its reviewers read the prompt.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
-  Since both rows are resolved by then, that entry comes after `A`.
+  Since every row is resolved by then, that entry comes after `C2f`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
