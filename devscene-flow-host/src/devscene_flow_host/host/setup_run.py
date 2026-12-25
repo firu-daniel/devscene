@@ -85,7 +85,10 @@ The rule:
     its path the node's `launch_result` detail, with no question written;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`: no setup graph binds one.
 - `consumed` is the indices, ascending, of every answered pair whose `setup_origin` names the
-  graph's flow, whenever a walk ran.
+  graph's flow, whenever a walk ran. With a `terminal` it also holds every answered pair whose
+  origin starts with `screen_calls.SCREEN_ORIGIN`: the screen has run again, so such an answer has
+  nothing left to do. Without one it leaves them out, since the run driver prints `consumed`.
+- `SetupFunctions` skips the interactive tests only without a `terminal`.
 
 Deliberately not covered:
 - Pins: the engine's, after setup. The ledger is the setup graph's own `write_ledger` node's.
@@ -304,7 +307,8 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
     consumed = tuple(
         pair.index
         for pair in pairs
-        if (origin := setup_origin(pair)) is not None and origin[0] == graph.flow
+        if ((origin := setup_origin(pair)) is not None and origin[0] == graph.flow)
+        or (terminal is not None and (pair.raised_by or "").startswith(SCREEN_ORIGIN))
     )
 
     outcome: str | None = None
@@ -381,6 +385,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             graph_files=request.graph_files,
             remote_skipped=request.remote_skipped,
             interrupted_paths=request.interrupted_paths,
+            skips_interactive_tests=terminal is None,
         )
         executor = _executor(request, sessions, screen_state)
         if terminal is not None:

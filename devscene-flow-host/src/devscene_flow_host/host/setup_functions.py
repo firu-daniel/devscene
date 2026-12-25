@@ -23,10 +23,12 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `write_round_ledger` with the same three values, an empty `graph_files` being the same
   `RecordError`. It answers `Completed(WRITTEN_OUTCOME)` when that wrote or replaced the ledger,
   and `Completed(PRESENT_OUTCOME)` when the ledger is already this round's.
-- `write_ledger`, for either engine and whether the ledger was written or found, then calls
-  `host/ledger_skips.py` → `skip_interactive_tests`, whatever `remote_skipped` holds: every drive is
-  headless, so an open interactive-test entry is marked skipped. The outcome does not say whether it
-  changed the ledger; `commit_ledger` follows either one and commits the change.
+- With `skips_interactive_tests`, which a headless drive sets, `write_ledger`, for either engine and
+  whether the ledger was written or found, then calls `host/ledger_skips.py` →
+  `skip_interactive_tests`, whatever `remote_skipped` holds, so an open interactive-test entry is
+  marked skipped. Without it, as in a run typed in a terminal, that entry stays open, and one a
+  headless drive marked skipped stays skipped. The outcome does not say whether the ledger was
+  changed; `commit_ledger` follows either one and commits the change.
 - `commit_ledger` is one `--artifact ledger` commit without `--push`. A non-`None`
   `landed_wrong_reason` answers `Completed(LANDED_WRONG_OUTCOME, <reason>)`, else
   `Completed(COMMITTED_OUTCOME)`, an exit-3 nothing-to-commit included.
@@ -143,6 +145,7 @@ class SetupFunctions:
         graph_files: Sequence[tuple[str, Path]] = (),
         remote_skipped: Sequence[str] = (),
         interrupted_paths: Sequence[str] = (),
+        skips_interactive_tests: bool = True,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -152,6 +155,7 @@ class SetupFunctions:
         self._graph_files = tuple(graph_files)
         self._remote_skipped = tuple(remote_skipped)
         self._interrupted_paths = tuple(interrupted_paths)
+        self._skips_interactive_tests = skips_interactive_tests
         self._screen = ScreenFunctions(
             repo_root=repo_root,
             main_repo=main_repo,
@@ -203,9 +207,10 @@ class SetupFunctions:
 
     async def _write_ledger(self) -> NodeResult:
         written = await self._ensure_ledger()
-        await asyncio.to_thread(
-            skip_interactive_tests, self._repo_root, self._state_dir, self._branch, self._engine
-        )
+        if self._skips_interactive_tests:
+            await asyncio.to_thread(
+                skip_interactive_tests, self._repo_root, self._state_dir, self._branch, self._engine
+            )
         return Completed(WRITTEN_OUTCOME if written else PRESENT_OUTCOME)
 
     async def _ensure_ledger(self) -> bool:

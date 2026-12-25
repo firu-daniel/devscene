@@ -21,3 +21,7 @@
 
 - `test_setup_functions.py`: with the flag false and `phases.qa` on, the new ledger has `E` `[ ]` and `remote-skipped: none`; with it true, the existing expectations hold; a ledger that already has `E` `[-]` is unchanged either way.
 - `test_terminal_rows.py`, over the real `task_setup` graph: the row hands out the reviewer with the prompt a headless drive sends, passes on its return, and leaves `P0` `[x]` with the prompt's `screened:` line; a prompt edited while its reviewer is out is screened again; an answered screen halt is in `consumed`.
+
+**Deviations from plan:**
+
+- `host/ledger_skips.py` is not a target, but its docstring also said that every drive is headless. That clause is removed; no code there changed.

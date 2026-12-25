@@ -3,7 +3,8 @@
 `Completed("missing", <that path relative to the repository root>)` otherwise; `write_ledger`
 answers `present` over an existing ledger without hashing, touching only an open interactive-test
 entry, which it marks skipped for either engine, whatever remote-skipped ids it is given, on a
-ledger found or freshly written alike; it refuses an empty
+ledger found or freshly written alike, and leaves open with `skips_interactive_tests` false; it
+refuses an empty
 `graph_files` as `Failed("agent")`, and otherwise writes the ledger with the worktree's phases, the
 given remote-skipped ids and the graph files' digest, answering `written`; `commit_ledger` makes
 one `--artifact ledger` commit without `--push`, exit 3 being `committed`, a contradicting return
@@ -207,6 +208,8 @@ def _ledger_host(
     graph_files: Sequence[tuple[str, Path]],
     remote_skipped: Sequence[str] = (),
     engine: str = "task",
+    *,
+    skips_interactive_tests: bool = True,
 ) -> SetupFunctions:
     return SetupFunctions(
         repo_root=tmp_path / "worktree",
@@ -217,6 +220,7 @@ def _ledger_host(
         engine=engine,
         graph_files=graph_files,
         remote_skipped=remote_skipped,
+        skips_interactive_tests=skips_interactive_tests,
     )
 
 
@@ -243,6 +247,18 @@ def test_write_ledger_over_an_absent_ledger_writes_it(tmp_path: Path) -> None:
     assert any(line.startswith("- [-] A1.5g.") for line in lines)
     assert any(line.startswith("- [-] E.") for line in lines)
     assert any(line.startswith("- [ ] P2.") for line in lines)
+
+
+def test_a_new_ledger_keeps_its_interactive_test_entry_open_without_the_skip(
+    tmp_path: Path,
+) -> None:
+    _plant_worktree(tmp_path / "worktree", {"parity": False, "qa": True})
+    host = _ledger_host(tmp_path, _plant_graphs(tmp_path / "flows"), skips_interactive_tests=False)
+
+    assert _run(host, "write_ledger") == Completed("written")
+    lines = _ledger_lines(tmp_path)
+    assert lines[4].startswith("- remote-skipped: none   (")
+    assert any(line.startswith("- [ ] E.") for line in lines)
 
 
 def test_write_ledger_over_a_present_ledger_is_present_and_untouched(tmp_path: Path) -> None:
@@ -310,6 +326,18 @@ def test_a_resolved_interactive_test_entry_leaves_the_ledger_byte_identical(
     text = template.format(skipped="none", mark=mark)
     ledger = _plant(worktree, _LEDGER, text)
     host = _ledger_host(tmp_path, _plant_graphs(tmp_path / "flows"), engine=engine)
+
+    assert _run(host, "write_ledger") == Completed("present")
+    assert ledger.read_bytes() == text.encode("utf-8")
+
+
+@pytest.mark.parametrize("skips", [True, False])
+def test_an_entry_a_headless_run_skipped_stays_skipped(tmp_path: Path, skips: bool) -> None:
+    worktree = tmp_path / "worktree"
+    _plant_worktree(worktree, {"parity": False, "qa": True})
+    text = _TASK_LEDGER.format(skipped="qa", mark="-")
+    ledger = _plant(worktree, _LEDGER, text)
+    host = _ledger_host(tmp_path, _plant_graphs(tmp_path / "flows"), skips_interactive_tests=skips)
 
     assert _run(host, "write_ledger") == Completed("present")
     assert ledger.read_bytes() == text.encode("utf-8")

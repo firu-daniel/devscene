@@ -2,7 +2,7 @@
 this run will not do.
 
 The rule:
-- `skip_interactive_tests` is for a headless run, which every drive is. When the engine's
+- `skip_interactive_tests` is for a headless run. When the engine's
   interactive-test entry (`host/ledger_creation.py` → `SEEDED_BY_REMOTE`) is open, it rewrites its
   mark to `[-]` and makes the last `- remote-skipped:` line name `qa`: `none` becomes `qa`, a list
   without it gains `,qa`. With no such line it adds one, after the last `- phases:` line or else the
