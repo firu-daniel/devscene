@@ -7,6 +7,12 @@
       ],
       "returns": 2
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md, the rule \"A call to a main-checkout wrapper … carries no `$` at all\", cites for the launcher \"the `<gate_launcher>` row of `plugin/instructions/plan_orchestration_instructions_autonomous.md`\". This branch removed that row, and only the run driver issues `launch-sandboxed-gates.sh` now (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`). Follow-up: a supervised restatement of that citation, by hand edit or `/devscene:analyze conventions`."
+      ],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/conventions.md → ## Shell assets: it cites the `<gate_launcher>` row of plugin/instructions/plan_orchestration_instructions_autonomous.md for the launcher's no-`$` rule, and Task 7 removes that binding. The restatement would cite the launcher's own header in cli/templates/scripts/launch-sandboxed-gates.sh, whose only caller is the run driver. Follow-up: a supervised `/devscene:analyze conventions` run or a hand edit.",
