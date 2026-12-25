@@ -28,8 +28,10 @@ with no meta-review and a generating entry still `[ ]`, and otherwise ticks the 
 false after `begin_unit`, true again after each `report_implemented` and false after the
 `report_reviewed` that follows it; notes restored from their `state()` through JSON keep the
 clauses, in order, and whether the commit needs work, and any other state is a `ValueError` naming
-the wrong part; a restored `picked` keeps `pick`'s guard across two instances, and `commit_entry`
-passes on what `leave_out` answers, asked once per commit and never by `pick_entry`;
+the wrong part; a restored `picked` keeps `pick`'s guard across two instances, and `commit_entry`,
+`commit_review` and `commit_questions` each pass on what `leave_out` answers, no flag on `None`,
+asked once per commit, never by `pick_entry` and never by a review commit refused for an absent
+index;
 `UnitBoundary` answers only
 at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
 the call allowance alone when nothing is open, and at `generate` with one dispatch and one call,
@@ -622,6 +624,31 @@ def test_commit_entry_asks_for_the_leave_out_list_once_and_passes_it_on(tmp_path
     ]
 
 
+@pytest.mark.parametrize(
+    ("answer", "flag"), [(None, ""), ("state/left", " --leave-out state/left")]
+)
+def test_a_review_rows_commit_entry_passes_on_the_leave_out_answer(
+    tmp_path: Path, answer: str | None, flag: str
+) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — t _(layer: cli)_"))
+    asked: list[str] = []
+
+    def leave_out() -> str | None:
+        asked.append("asked")
+        return answer
+
+    functions = _functions(
+        _FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes(), leave_out=leave_out
+    )
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert asked == ["asked"]
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_item --plan {_INDEX_REL} --id 1"
+        f" --findings state/fixes/item_1/{flag} --require-work"
+    ]
+
+
 # --- commit_entry's severity prefix -------------------------------------------------------------
 
 _SEVERITY_ROW = replace(_FINDING_ROW, severity_prefix=True)
@@ -1063,6 +1090,38 @@ def test_commit_questions_refuses_an_absent_index(tmp_path: Path) -> None:
         "commit_questions at 'park_commit': no state/reviews/feat_x_code_review.md to commit",
     )
     assert not (wrapper.parent / "calls.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("answer", "flag"), [(None, ""), ("state/left", " --leave-out state/left")]
+)
+@pytest.mark.parametrize(
+    ("function", "flip"), [("commit_review", " --flip Bg"), ("commit_questions", "")]
+)
+def test_a_reviews_own_commit_asks_for_the_leave_out_list_once_and_passes_it_on(
+    tmp_path: Path, function: str, flip: str, answer: str | None, flag: str
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_meta_ledger(root, " ")
+    asked: list[str] = []
+
+    def leave_out() -> str | None:
+        asked.append("asked")
+        return answer
+
+    functions = _functions(
+        _META_ROW, root, wrapper, narrated=[], notes=UnitNotes(), leave_out=leave_out
+    )
+
+    assert isinstance(_run(functions, _call("node", function)), Failed)
+    assert asked == []
+    _plant_code_review_index(root)
+    assert _run(functions, _call("node", function)) == Completed("committed")
+    assert asked == ["asked"]
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_CODE_REVIEW_REL}{flag}"
+        f" --extra {_META_FOLDER_REL}{flip}"
+    ]
 
 
 def test_flip_meta_entry_refuses_a_row_with_no_meta_review(tmp_path: Path) -> None:

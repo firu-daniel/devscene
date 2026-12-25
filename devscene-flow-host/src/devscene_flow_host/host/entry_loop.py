@@ -39,8 +39,7 @@ The rule:
   `Failed("agent", "check_review_limit at '<node>': row <row> has no review limit")`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
   `id`, the rendered findings folder when the row has one, and `require_work` from
-  `UnitNotes.require_work`. It asks the `leave_out` callable once, right before the call, and
-  passes its answer on: the commit's leave-out list, or `None`, the default, for none.
+  `UnitNotes.require_work`.
   On a row whose `severity_prefix` is `True` it first reads the entry's
   severity with `read_fix_severity`, and for `should` alone passes `prefix`: the detail file's
   `read_commit_type`, or `chore` when the file states none. Any other severity, or none, passes no
@@ -56,6 +55,10 @@ The rule:
   `UnitNotes.drain()` clause appended verbatim after `; `, in that order, then `commit type not
   stated: chore` when the prefix was that default. A `committed` outcome first calls the
   `on_committed` callback with the unit's `park_unit`, a no-op by default.
+- `commit_entry`, `commit_review` and `commit_questions` each ask the `leave_out` callable once,
+  right before the wrapper call, and pass its answer on: the commit's leave-out list, or `None`,
+  the default, for none. No other function asks it, and neither does a call that fails before the
+  wrapper runs.
 - `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
   `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
   ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
@@ -591,6 +594,7 @@ class EntryLoopFunctions:
             plan=index,
             flip=generator.review_entry,
             extra=self._meta_folder(generator),
+            leave_out=self._leave_out(),
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=generator.review_entry))
         if outcome.outcome == COMMITTED_OUTCOME:
@@ -618,6 +622,7 @@ class EntryLoopFunctions:
             plan=index,
             flip=None,
             extra=self._meta_folder(generator),
+            leave_out=self._leave_out(),
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
         if outcome.outcome == COMMITTED_OUTCOME:

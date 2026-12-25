@@ -12,14 +12,15 @@ the last stdout `error: ` line's cause or `no message`; and leaves no child behi
 the caller's check finds the commit landed, which is `None`, and raises the second refusal;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
-only when given, then `--prefix` only when given, then `--leave-out` only when given and for a
-`task` alone, `--require-work` last and only when asked, and never `--push`, maps
+only when given, then `--prefix` only when given, then `--leave-out` only when given, for a `task`
+and a `review_item` alike, `--require-work` last and only when asked, and never `--push`, maps
 its exits as `commit_artifact` does and exit `5` to a `CommitNoWorkError`,
 reads `staged:` and `index_sync:`, and refuses an unknown unit before any child runs;
 `unit_landed_wrong_reason` names a missing `commit_sha:` and an untick, and nothing for a ticked or
 already-ticked entry;
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
-`--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
+`--leave-out` only when given, then `--extra` only when given, then `--flip` only when given, never
+`--push` or `--id`, and maps exits
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
 line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C`, the
 docs entry `Dd`, the branch-statistics entry `Ds`, the improvement-observations entry `Do`, the
@@ -633,12 +634,28 @@ def test_a_leave_out_list_is_passed_before_require_work(tmp_path: Path) -> None:
     ]
 
 
-def test_a_leave_out_list_for_a_review_item_is_refused_before_any_child(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("leave_out", "flag"), [(None, ""), ("devscene/left", "\t--leave-out\tdevscene/left")]
+)
+def test_a_review_item_passes_a_leave_out_list_only_when_given(
+    tmp_path: Path, leave_out: str | None, flag: str
+) -> None:
     wrapper = _plant_wrapper(tmp_path)
-    with pytest.raises(ValueError) as caught:
-        _unit(wrapper, _worktree(tmp_path), "review_item", leave_out="devscene/left")
-    assert str(caught.value) == "commit_unit takes leave_out for task alone, not 'review_item'"
-    assert not (wrapper.parent / "calls.log").exists()
+    worktree = _worktree(tmp_path)
+    _unit(
+        wrapper,
+        worktree,
+        "review_item",
+        unit_id="2",
+        findings="r/item_2",
+        prefix="chore",
+        require_work=True,
+        leave_out=leave_out,
+    )
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
+        f"\t--findings\tr/item_2\t--prefix\tchore{flag}\t--require-work"
+    ]
 
 
 def test_a_unit_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:
@@ -1167,6 +1184,30 @@ def test_a_review_file_call_with_extra_and_flip_passes_extra_before_flip(tmp_pat
     )
     assert _calls(wrapper) == [
         f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}"
+        f"\t--extra\t{_META_FOLDER}\t--flip\tBg"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("leave_out", "flag"), [(None, ""), ("devscene/left", "\t--leave-out\tdevscene/left")]
+)
+def test_a_review_file_call_passes_a_leave_out_list_only_when_given(
+    tmp_path: Path, leave_out: str | None, flag: str
+) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    asyncio.run(
+        commit_review_file(
+            wrapper,
+            worktree,
+            plan=_REVIEW_INDEX,
+            flip="Bg",
+            extra=_META_FOLDER,
+            leave_out=leave_out,
+        )
+    )
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}{flag}"
         f"\t--extra\t{_META_FOLDER}\t--flip\tBg"
     ]
 
