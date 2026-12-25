@@ -29,3 +29,13 @@
 - *Another route* with a task open over a record whose `unit` is `null`: after `save()`, a new `TaskFiles` still finds the task open, and `to_undo()` still names what its agent left.
 - A record of a session's hand-out beside a walk rewritten with the same bytes is *another route*.
 - The docstring's list *"What cannot be told apart"* names: an edit made while the implementer is out; one made between a session that ended while an implementer was out, or a call killed after the task was picked and before its hand-out was saved, and the next typed command; and one made before a session takes over from a headless run that stopped inside a task.
+
+**Deviations from plan:**
+
+- `ask` refreshes the fingerprint of the asked paths alone, not of every path of `runs`. A path of the task's that the user edited and was not asked about would otherwise pass as the run's.
+- A path in `asked` is judged before `runs`. With its fingerprint refreshed it would otherwise count as the run's in `to_undo()`, and what the user was told is theirs would be undone.
+- `closed()` also empties `runs` and `asked`, which belong to the closed task.
+- `TaskFiles.unit` is a read-only property the plan does not name: Task 6 needs to know whether a task is open and which one.
+- **Assumption:** in *another route went on*, `asked` starts empty, so a shared file is asked about again. Reversible: one assignment, and asking twice loses nothing.
+- **Assumption:** a committed story index that cannot be read is a `RecordError` out of `TaskFiles(…)`, not "no task open". Reversible: one `except`.
+- For Task 6: an unchanged file with a `filter` attribute whose stored form differs from the disk's (Git LFS) is always in `uncommitted_changes`. With no record beside a walk that stands inside a task, `to_undo()` names it, and Task 3's `set_aside` refuses such a path.
