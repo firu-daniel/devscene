@@ -290,9 +290,10 @@ from devscene_flow_host.host.phases import (
     Phase,
     table_graph_files,
 )
-from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, PromptEdited
+from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
+from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive

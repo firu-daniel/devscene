@@ -286,7 +286,6 @@ from devscene_flow_host.host.planning_run import (
     PlanningKind,
     PlanningOutcome,
     PlanningRequest,
-    PromptEdited,
     run_planning,
 )
 from devscene_flow_host.host.push_points import HELD_PUSH_RAISER, HeldPushError
@@ -321,6 +320,7 @@ from devscene_flow_host.host.run_reports import (
 )
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
+from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest

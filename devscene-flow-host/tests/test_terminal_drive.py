@@ -4,7 +4,7 @@ return. The attempts, the overload count, STOP, PAUSE and the dispatch count com
 headless run; a set is handed out whole and only its failed members go out again; a step never sees
 an earlier step's result; and the record names what was uncommitted at each hand-out. One return is
 one run report however many calls replay it, a call's used answers are kept once each, and an
-abandoned step leaves nothing to the next one.
+abandoned step leaves nothing to the next one. An agent carries the heartbeat its row gives.
 
 Each call builds everything anew over a repository planted under `tmp_path`, as a process would, and
 `PD_BACKOFF_SECS` is `0` throughout. No agent and no script is started: a test writes the return
@@ -21,7 +21,7 @@ Deliberately not covered:
 import asyncio
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Final
@@ -686,6 +686,33 @@ def test_abandoning_a_step_touches_no_file(tmp_path: Path) -> None:
     assert resumed.resumes("steps") is False
     assert (run.root / _RECORD).read_bytes() == record
     assert (run.root / _RETURNS / "draft.md").is_file()
+
+
+@pytest.mark.parametrize(
+    ("heartbeat", "registered"),
+    [(lambda dispatch: f"[Task 3] → {dispatch.agent}", "[Task 3] → drafter"), (None, "")],
+    ids=["given", "not-given"],
+)
+def test_an_agent_carries_the_heartbeat_its_row_gives(
+    tmp_path: Path, heartbeat: Callable[[Dispatch], str] | None, registered: str
+) -> None:
+    drive = TerminalDrive(tmp_path, "state", _BRANCH, narrate=print)
+
+    class _NoUsage:
+        def record(self, usage: SessionUsage) -> None:
+            pytest.fail("no return was taken")
+
+    executor = TerminalExecutor(
+        contracts={"drafter": AgentContract("drafter", (), _SCHEMA)},
+        prompt_builder=lambda dispatch: "Do it.",
+        usage_sink=_NoUsage(),
+        cwd=tmp_path,
+        drive=drive,
+        heartbeat=heartbeat,
+    )
+    with pytest.raises(AgentsNeeded):
+        asyncio.run(executor.run(Dispatch("draft", "drafter", None, {}, None, None, (), ())))
+    assert [agent.heartbeat for agent in drive.pending()] == [registered]
 
 
 @pytest.mark.parametrize(

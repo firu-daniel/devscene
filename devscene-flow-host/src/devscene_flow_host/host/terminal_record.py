@@ -23,7 +23,7 @@ The rule:
 Deliberately not covered:
 - An `OSError` other than a missing file, and `RefusalStore`'s `TimeoutError`: both propagate.
 - A headless run started while a call is running: it does not take the call lock. What it changed is
-  seen by the digests at the next call.
+  seen by `place_digests` at the next call.
 - Removing a finished branch's file, beyond the caller's `clear`, and its `.lock`, which stays.
 """
 
@@ -44,7 +44,7 @@ from graphscene import Completed, Failed, FailureClass
 from devscene_flow_host.host.docs_progress import docs_progress_path, document_digest
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.screen_calls import branch_fold
-from devscene_flow_host.host.store import STATE_DIRECTORY, walk_state_path
+from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import SCRATCH_DIRECTORY
 
@@ -103,7 +103,8 @@ class TerminalRecord:
 
     `checklist` is the SHA-256 of the checklist bytes the run may commit. `users_paths` are the
     paths that were uncommitted when the agents went out. `walk` and `progress` are `place_digests`'
-    answer at that moment.
+    answer at that moment: `walk` is the saved walk's `saved_walk_stamp`, `progress` the docs
+    progress file's SHA-256.
     """
 
     step: str
@@ -148,10 +149,10 @@ def forget_return(path: Path) -> None:
 def place_digests(
     repo_root: Path, state_dir: str, branch: str, flow: str
 ) -> tuple[str | None, str | None]:
-    """The SHA-256 of the flow's saved walk and of the docs progress file, `None` for an absent
-    one."""
+    """The `saved_walk_stamp` of the flow's walk and the SHA-256 of the docs progress file, `None`
+    for an absent one."""
     return (
-        document_digest(walk_state_path(repo_root, state_dir, branch, flow)),
+        saved_walk_stamp(repo_root, state_dir, branch, flow),
         document_digest(docs_progress_path(repo_root, state_dir, branch)),
     )
 
