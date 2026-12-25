@@ -20,3 +20,7 @@
 **Verification:**
 
 - `test_terminal_questions.py`: an unsafe park and a halted screen told apart by their `Raised by:` line, both written as their real writers write them; a held push, a failed call and an end-of-run question all asked; two open questions in order; retiring leaves the question's bytes unchanged; archiving a pair, a half-missing pair, and one whose name is taken in `answered/`.
+
+**Deviations from plan:**
+
+- **Assumption:** when one file of an answered pair would be overwritten in `answered/`, its partner is left at the top level too. Moving the question alone would put it beside another question's answer, and moving the answer alone would open the question again. Reversible: it is one check in `terminal_questions.py` → `_archive`.
