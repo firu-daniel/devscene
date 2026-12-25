@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_implement
 13. [x] **Task 13** — Bring the shipped script texts in line _(layer: cli)_ _(points: 8)_
 14. [x] **Task 14** — Cut the command and the session's part to what the session does _(layer: plugin)_ _(points: 15)_
 15. [x] **Task 15** — Start the orchestration instructions at the reviews _(layer: plugin)_ _(points: 15)_
-16. [ ] **Task 16** — Say in the plugin's flow documents who implements a typed run _(layer: plugin)_ _(points: 10)_
+16. [x] **Task 16** — Say in the plugin's flow documents who implements a typed run _(layer: plugin)_ _(points: 10)_
 17. [ ] **Task 17** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 18. [ ] **Task 18** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 8)_
 19. [ ] **Task 19** — Document how a typed run implements its plan _(layer: general)_ _(points: 20)_
