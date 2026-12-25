@@ -8,6 +8,13 @@ status:
 - A STOP (`stop_file` or `Halt("stop")`) narrates `LOOP_STOP_LINE`, observes `LOOP_STOP_PROBLEM`
   and is `stop`.
 - `parked` narrates `STILL_PARKED_LINE`, writes no park and is `park`.
+- `users_files`, a review a drive in a terminal could not start over the user's changes, parks
+  raised by `COMMIT_REVIEW`, titled `LOOP_USERS_FILES_TITLE`, its body
+  `loop_templates/users_files_park.md` with the outcome's `refusal`. It observes
+  `LOOP_USERS_FILES_PROBLEM` and is `park`. That node is a function node of every graph with a
+  generator, so an open question holds the run, and an answered one is used once the review starts
+  and is no agent's note. An outcome with no `refusal`, or a row with no `generator`, is a
+  `ValueError`.
 - `Halt("pause")` with no `time_stop` writes the pause under `LOOP_PAUSE_PHASE` and
   `LOOP_NEXT_STEP`, narrates `PAUSED_LINE`, observes `LOOP_PAUSE_PROBLEM` and is `pause`. With a
   `time_stop` it is the same pause under `LOOP_BUDGET_PHASE`, `LOOP_NEXT_STEP` then `; ` and the
@@ -77,6 +84,7 @@ from graphscene import (
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME, function_failure_park
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
+    COMMIT_REVIEW,
     GENERATE_NODE,
     LIMIT_NODE,
     META_NODE,
@@ -96,6 +104,7 @@ from devscene_flow_host.host.loop_prompts import (
     ESCALATION_PARK_TEMPLATE,
     REFUSED_PARK_TEMPLATE,
     REVIEW_LIMIT_TEMPLATE,
+    USERS_FILES_PARK_TEMPLATE,
     loop_template,
     render_loop_template,
 )
@@ -157,6 +166,7 @@ LOOP_UNDELIVERED_NEXT_STEP: Final = (
 
 LOOP_ESCALATION_TITLE: Final = "{row} loop escalated at {node} ({reason})"
 LOOP_REFUSED_TITLE: Final = "{row} loop walk refused a step"
+LOOP_USERS_FILES_TITLE: Final = "{row} loop could not start {unit}"
 LOOP_NO_OPEN_UNIT: Final = "no open entry of `{index}`"
 LOOP_SUMMARY: Final = "\nsummary: {summary}\n"
 LOOP_QUOTE: Final = "\n`{node}` {what}:\n\n~~~~text\n{text}\n~~~~\n"
@@ -177,6 +187,7 @@ LOOP_LANDED_WRONG_PROBLEM: Final = "A commit that landed wrong parked the {row} 
 LOOP_ESCALATE_PROBLEM: Final = "A walker escalation parked the {row} loop"
 LOOP_REFUSED_PROBLEM: Final = "The {row} loop walk refused a step"
 LOOP_REVIEW_QUESTIONS_PROBLEM: Final = "A reviewer's questions parked the run driver"
+LOOP_USERS_FILES_PROBLEM: Final = "A check for the user's changes parked the {row} loop"
 LOOP_REVIEW_PARK_LINE: Final = REVIEW_PARK_PREFIX + "{index}\n\n"
 LOOP_REVIEW_QUESTIONS_NOT_CAPTURED: Final = (
     "The reviewer `{agent}` returned questions, but they were not captured in this session.\n"
@@ -259,6 +270,8 @@ class _Actor:
             nodes = ", ".join(outcome.pending_nodes)
             self._narrate(STILL_PARKED_LINE.format(branch=self._branch, nodes=nodes))
             return "park"
+        if outcome.kind == "users_files":
+            return await self._users_files()
         exit_ = outcome.exit
         if isinstance(exit_, End):
             return self._done()
@@ -528,6 +541,24 @@ class _Actor:
                 reason = result.detail or None
             return LOOP_FAILURE_QUOTE, reason
         return None
+
+    async def _users_files(self) -> StopKind:
+        row, generator, refusal = self._row.row, self._row.generator, self._outcome.refusal
+        if generator is None or refusal is None:
+            raise ValueError(f"row {row} has no refused review, yet its outcome is 'users_files'")
+        unit = generator.label
+        body = (
+            render_loop_template(
+                loop_template(USERS_FILES_PARK_TEMPLATE),
+                {"row": row, "unit": unit, "refusal": refusal},
+            )
+            + "\n"
+        )
+        await self._park(
+            self._raised_by(COMMIT_REVIEW), LOOP_USERS_FILES_TITLE.format(row=row, unit=unit), body
+        )
+        self._observe(FLOW_EFFICIENCY, LOOP_USERS_FILES_PROBLEM, refusal, PARKED_COST)
+        return "park"
 
     async def _refused(self, refused: Refused) -> StopKind:
         row = self._row.row

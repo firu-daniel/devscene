@@ -31,3 +31,9 @@
 - A question about the user's files, answered with the files still there, is asked again; answered once they are committed, the reviewer goes out with a prompt that holds nothing of it.
 - `test_loop_exits.py`: the park's whole text, raiser and title.
 - A drive without a terminal takes no new branch: `clear_stale_review` runs where it ran.
+
+**Deviations from plan:**
+
+- `host/loop_prompts.py` changes too, though no target names it: it holds the `Final` of every park template, so the new one's name is there, and its docstring counted two park bodies where there are now three.
+- The review cases of `test_terminal_loop.py` that composed the drive themselves now go through `run_entry_loop`, so a call that starts a walk also notes `publish: pushed`. The case of a held push at `questions_push` holds the push after the hand-out, since the start publishes first.
+- `test_terminal_loop.py` has one case of a drive without a terminal, an index left on disk before `generate`. The other headless entries, `answer` among them, are `test_loop_run.py`'s, which this task does not edit: deferred to the Run gates phase.

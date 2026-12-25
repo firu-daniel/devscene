@@ -10,9 +10,9 @@ The rule:
   `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
   `<findings_file>` the `FindingsMemory` entry for that layer, or with none
-  `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s two park
+  `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s three park
   bodies are `escalation_park.md`, with `review_limit.md` and a row's `park_note` file inside it,
-  and `refused_park.md`, and `host/loop_answers.py`'s notes are
+  `refused_park.md` and `users_files_park.md`, and `host/loop_answers.py`'s notes are
   `answered_escalation.md`, each rendered the same way. A fix iteration
   with neither findings file, a reviewer dispatch on a row with no findings folder, no open
   entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
@@ -192,6 +192,7 @@ ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
 ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
 REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 REVIEW_LIMIT_TEMPLATE: Final = "review_limit.md"
+USERS_FILES_PARK_TEMPLATE: Final = "users_files_park.md"
 FIX_ITEM_NOTE_TEMPLATE: Final = "fix_item_note.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"

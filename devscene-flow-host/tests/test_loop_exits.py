@@ -20,7 +20,8 @@ readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on
 whose generator has a `questions_origin`, a `<review_ask>` interrupt writes one question file under
 that origin carrying the `Review park:` line and every captured question verbatim, or a
 not-captured sentence; a `Stop` at `meta` names the review; and a PAUSE pending `answer` names the
-reviewer's dispatch. The same interrupt on a row with no question park is a `ValueError`. On the
+reviewer's dispatch. The same interrupt on a row with no question park is a `ValueError`. A review
+the user's changes hold back is a question raised by `commit_review`, quoting the refusal. On the
 fix row every escalation park carries the row's note before its question, and a `cap` stop at
 `limit` or `review` with a `failed_review` also carries the `Review limit:` line, which
 `parse_review_limit` reads back; a `cap` stop at `advance` does not, and a task row's parks carry
@@ -221,6 +222,7 @@ class _Run:
         review_questions: tuple[str, ...] = (),
         failed_review: FailedReview | None = None,
         round_line: str | None = None,
+        refusal: str | None = None,
     ) -> StopKind:
         outcome = LoopOutcome(
             kind,
@@ -230,6 +232,7 @@ class _Run:
             time_stop=time_stop,
             review_questions=review_questions,
             failed_review=failed_review,
+            refusal=refusal,
         )
         kind_ = asyncio.run(
             act_on_loop_exit(
@@ -938,6 +941,53 @@ def test_a_review_ask_on_a_row_with_no_question_park_is_a_value_error(tmp_path: 
     run = _Run(tmp_path, row=ARCHITECTURE_ROW, graph_file=_ARCH_GRAPH)
     with pytest.raises(ValueError, match="has no review question park"):
         run.act(_REVIEW_ASK, review_questions=("Why?",))
+    assert run.no_park()
+
+
+# --- A review the user's changes hold back -----------------------------------------------------
+
+
+def test_a_review_held_back_by_the_users_files_is_asked_about(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    refusal = f"these files hold changes of yours: {_LEFT_INDEX}. Commit them, then answer."
+    assert run.act(None, kind="users_files", refusal=refusal) == "park"
+    assert run.question(1) == (
+        "# A2 loop could not start the architecture review\n"
+        "\n"
+        "Raised by: task_architecture_review commit_review (script-driven planning)\n"
+        "\n"
+        "The A2 loop could not start the architecture review:\n"
+        "\n"
+        "```text\n"
+        "these files hold changes of yours: "
+        "state/architecture_branch_reviews/feat_x_arch_review.md. Commit them, then answer.\n"
+        "```\n"
+        "\n"
+        "## Q1 — Can the architecture review start now?\n"
+        "\n"
+        "Answering has the files checked again, and the architecture review starts once nothing "
+        "holds it back. No agent reads the answer.\n"
+    )
+    assert run.origin(1) == "commit_review"
+    assert escalation_unit(run.question(1), "A2") is None
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A check for the user's changes parked the A2 loop",
+            refusal,
+            "planning parked",
+        )
+    ]
+
+
+@pytest.mark.parametrize(("generator_row", "refusal"), [(True, None), (False, "a refusal")])
+def test_a_held_back_review_without_its_text_or_its_review_is_a_value_error(
+    tmp_path: Path, generator_row: bool, refusal: str | None
+) -> None:
+    run = _Run(tmp_path, generator_row=generator_row)
+    with pytest.raises(ValueError, match="has no refused review"):
+        run.act(None, kind="users_files", refusal=refusal)
     assert run.no_park()
 
 

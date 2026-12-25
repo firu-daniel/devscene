@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_reviews_o
 3. [x] **Task 3** — Tell the user's files from a review's _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Let a review's memory pass between two calls _(layer: devscene-flow-host)_ _(points: 10)_
 5. [x] **Task 5** — Keep the user's files safe around a review _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Let a review row stop for its agents and go on _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — Let a review row stop for its agents and go on _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Take back a tick that no commit holds, on both routes _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Drive the four review rows from a terminal _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Carry the planted task run on to the reviews _(layer: devscene-flow-host)_ _(points: 20)_

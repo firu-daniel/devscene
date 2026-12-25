@@ -69,8 +69,14 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
 
 With `LoopRequest.terminal` set, in a run typed in a terminal whose session starts the agents, these
-differ. A row with a `generator`, or `fix_items`, is a `ValueError` with it.
+differ, for a row with a `generator` as for one without. `fix_items` with it is a `ValueError`.
 - One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk.
+- Where step 5 runs `clear_stale_review`, which would discard the user's edits,
+  `TerminalLoop.prepare_review` runs instead. What it refuses is `kind="users_files"` with the text
+  as `refusal`: no walk moved, no agent is out and no answer is used.
+- `ReviewMemory` and `ReviewAnswers` are `TerminalLoop.review` and `.review_answers`, restored in a
+  call that resumes the row.
+- The executor's `heartbeat` is `TerminalLoop.say_heartbeat`; its other lines go to `narrate`.
 - A drive that `resumes` the flow takes `resumed_loop_entry`, with no kill switch, STOP, counter
   reset or publish before it. Any other runs `publish_landed` alone, never `prepare_drive`, whose
   restore would remove the user's files, and then `decide_loop_entry`.
@@ -80,12 +86,13 @@ differ. A row with a `generator`, or `fix_items`, is a `ValueError` with it.
   `kind="kill_switch"`.
 - `GuardedLoopFunctions` stands before `EntryLoopFunctions`.
 - `AgentsNeeded` passes after `TerminalLoop.hold`; every other end, an exception included, is
-  `TerminalLoop.end`. `consumed` is `TerminalLoop.consumed`, which goes to
-  `TerminalDrive.note_consumed` where an exception ends the call.
+  `TerminalLoop.end`. `consumed` is `TerminalLoop.consumed`, the review pairs a landed commit used
+  among them, which goes to `TerminalDrive.note_consumed` where `AgentsNeeded` or another exception
+  ends the call.
 
 Deliberately not covered:
-- Acting on the exit, the review-question park from `review_questions` included:
-  `act_on_loop_exit`.
+- Acting on the exit, the review-question park from `review_questions` and the question a
+  `users_files` refusal becomes included: `act_on_loop_exit`.
 - Running the row inside a drive: `host/engine_run.py`'s row adapter.
 - Whether an earlier drive left a fix unfinished: the caller's, in `FixItems.unfinished`.
 - Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
@@ -187,10 +194,10 @@ from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 
-LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
+LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "users_files", "run"]
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
-NOT_IN_A_TERMINAL: Final = "row {row}: a review generator or fix items do not run in a terminal"
+NOT_IN_A_TERMINAL: Final = "row {row}: fix items do not run in a terminal"
 _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
@@ -230,14 +237,14 @@ class LoopRequest:
     terminal: TerminalDrive | None = None
 
     def __post_init__(self) -> None:
-        if self.terminal is not None and (
-            self.row.generator is not None or self.fix_items is not None
-        ):
+        if self.terminal is not None and self.fix_items is not None:
             raise ValueError(NOT_IN_A_TERMINAL.format(row=self.row.row))
 
 
 @dataclass(frozen=True)
 class LoopOutcome:
+    """`refusal` is the one-line text of a `users_files` outcome, `None` on any other."""
+
     kind: LoopKind
     exit: RunExit | None = None
     sessions: NodeSessions | None = None
@@ -246,6 +253,7 @@ class LoopOutcome:
     consumed: tuple[int, ...] = ()
     review_questions: tuple[str, ...] = ()
     failed_review: FailedReview | None = None
+    refusal: str | None = None
 
 
 async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
@@ -333,9 +341,16 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         and isinstance(entry, StartLoop)
         and entry.entry in (GENERATE_NODE, ANSWER_NODE)
     ):
-        clear_stale_review(
-            row, repo_root=worktree, state_dir=state_dir, branch=branch, narrate=request.narrate
-        )
+        if call is None:
+            clear_stale_review(
+                row, repo_root=worktree, state_dir=state_dir, branch=branch, narrate=request.narrate
+            )
+        else:
+            refusal = await asyncio.to_thread(
+                call.prepare_review, clean=_path_cleaner(request), narrate=request.narrate
+            )
+            if refusal is not None:
+                return LoopOutcome("users_files", refusal=refusal)
     plugin_dir = request.plugin_dir
     findings = FindingsMemory()
     notes = UnitNotes() if call is None else call.notes
@@ -360,13 +375,16 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
     record_pick, record_commit = open_fix_callbacks(worktree, state_dir, branch)
     review = ReviewMemory() if generator is not None else None
     review_answers: ReviewAnswers | None = None
-    answer_pairs: Callable[[], Sequence[ReviewParkPair]] = _no_pairs
-    if generator is not None and generator.questions_origin is not None:
+    if call is not None:
+        review, review_answers = call.review, call.review_answers
+    elif generator is not None and generator.questions_origin is not None:
         index = loop_path(row.index, state_dir=state_dir, branch=branch)
         review_answers = ReviewAnswers(
             pending_review_answers(worktree, state_dir, branch, index), generator.label
         )
-        answer_pairs = review_answers.deliver
+    answer_pairs: Callable[[], Sequence[ReviewParkPair]] = (
+        _no_pairs if review_answers is None else review_answers.deliver
+    )
 
     def on_picked(label: str) -> None:
         if request.fix_items is not None:
@@ -455,9 +473,10 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         notes=notes,
         findings=findings,
         documents=sessions.return_document,
-        narrate=request.narrate if call is None else call.say_heartbeat,
+        narrate=request.narrate,
         review=review,
         reviews=reviews,
+        heartbeat=None if call is None else call.say_heartbeat,
     )
     entry_functions = EntryLoopFunctions(
         row,
@@ -489,12 +508,9 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
             state_dir=state_dir,
             branch=branch,
             index=loop_path(row.index, state_dir=state_dir, branch=branch),
-            clean=machine_path_cleaner(
-                worktree=str(worktree),
-                main_repo=str(request.main_repo),
-                home=request.environ.get("HOME"),
-            ),
+            clean=_path_cleaner(request),
             narrate=request.narrate,
+            generator=generator,
         )
         call.walk_moves()
 
@@ -612,6 +628,14 @@ async def start_fix_drive(
     await publish_landed(push_script, worktree, narrate, observations)
     observations.note_restore(None)
     return False
+
+
+def _path_cleaner(request: LoopRequest) -> Callable[[str], str]:
+    return machine_path_cleaner(
+        worktree=str(request.worktree),
+        main_repo=str(request.main_repo),
+        home=request.environ.get("HOME"),
+    )
 
 
 def _nothing_left_out() -> str | None:
