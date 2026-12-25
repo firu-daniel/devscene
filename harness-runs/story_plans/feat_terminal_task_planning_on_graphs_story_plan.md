@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_planning_
 13. [x] **Task 13** — Let the plugin corpus checks admit the cut planning instructions _(layer: cli)_ _(points: 15)_
 14. [x] **Task 14** — Bring the other shipped comments and state-directory READMEs in line _(layer: cli)_ _(points: 10)_
 15. [x] **Task 15** — Document the terminal task run in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-16. [ ] **Task 16** — Take the task run's start out of the shared session modules _(layer: plugin)_ _(points: 20)_
+16. [x] **Task 16** — Take the task run's start out of the shared session modules _(layer: plugin)_ _(points: 20)_
 17. [ ] **Task 17** — Give the implementation half what it needs after the flow host's planning _(layer: plugin)_ _(points: 15)_
 18. [ ] **Task 18** — Cut the task run's command and planning instructions to the session's part _(layer: plugin)_ _(points: 20)_
 19. [ ] **Task 19** — Leave the planning core to semi-autonomous planning and the prompts _(layer: plugin)_ _(points: 15)_
