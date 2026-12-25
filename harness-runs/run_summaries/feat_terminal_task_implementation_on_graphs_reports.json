@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md says that `run` and `returned` drive the task engine up to its committed plan; they now drive it until every task is implemented and the ledger's `A` is ticked. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit that restates it.",
+        "stale-rule: .claude/context/plugin.md says that the session of a task run typed in a terminal commits nothing until the plan is committed; it now commits nothing until every task is committed and `A` is ticked. Follow-up: `/devscene:analyze plugin` or a hand edit that restates it."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/plugin.md → `## Cores, forks and the single-owner rule` says that the session of a task run typed in a terminal commits nothing until the plan is committed. After this branch the flow host also makes every task's commit and the tick of `A`, so the session commits nothing until the plan is implemented. Restate it by a supervised `/devscene:analyze plugin` run or a hand edit.",
