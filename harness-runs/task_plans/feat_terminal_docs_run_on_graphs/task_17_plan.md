@@ -31,3 +31,11 @@
 - `git diff` shows no changed line inside the fenced blocks under the two kept headings.
 - Reading the two files alone, a session can name its first command and what to do for each of the four actions, and finds no instruction to tick, commit, push, screen or count.
 - `git grep -nE 'step [0-9]' -- plugin/agents/docs-writer.md plugin/agents/docs-reviewer.md` has no hit that names a step of the docs flow.
+
+**Deviations from plan:**
+
+- The token lists around the prompt blocks are reworded, not kept byte for byte: they cited loop steps that are gone and told the session to fill the blocks. The headings and every fenced block are unchanged.
+- The instruction file drops its own `phases.docs` gate line; the command file, its one caller, keeps the gate.
+- **Assumption:** on `done` with no `summary:` line, the session says that the run's summary section is not committed. The plan does not cover that case; it is reversible, being one sentence.
+- **Assumption:** a value of the first command that holds a space goes in single quotes, as the printed `then:` commands quote it. It is reversible, being one sentence.
+- Two citations outside this layer are now stale and are not edited here: `devscene-flow-host/src/devscene_flow_host/host/setup_functions.py` (module docstring, "step 4's") and `.claude/context/plugin.md` (the commit-step bullet's two headings).

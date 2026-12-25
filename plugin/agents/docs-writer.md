@@ -34,7 +34,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 Three dispatch shapes reach you. **Never decorate, translate or reorder the argument names and the return field names below.**
 
-**Catalog (`mode: catalog`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop`, once per checklist entry:
+**Catalog (`mode: catalog`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `### The write dispatch`, and on a fix round → `### The revision dispatch`:
 
 ```
 mode: catalog, doc_type (feature|concept), doc_title, doc_slug, entry (the hint blob), output_path

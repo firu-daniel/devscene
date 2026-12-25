@@ -29,7 +29,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 Two dispatch shapes reach you. **Never decorate, translate or reorder the argument names and the return field names below.** Write your findings to exactly the `findings_path` you were handed, never to one you compute yourself.
 
-**Catalog (`mode: catalog`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop`, step 2:
+**Catalog (`mode: catalog`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `### The review dispatch`:
 
 ```
 mode: catalog, doc_path, entry (the same hint blob the writer started from)
