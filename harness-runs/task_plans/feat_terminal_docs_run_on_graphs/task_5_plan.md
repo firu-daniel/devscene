@@ -33,3 +33,11 @@
 - `test_users_changes.py`, over `run_catalog_row` with a new `TerminalDrive` per call and the record `hold` wrote, never a planted one: the user has an untracked draft in the docs tree, at a path no entry names, when `docs-writer` goes out, and its answer names that draft. The attempt fails, the draft's bytes stay on disk, and one line says it was not put back. The same case with a tracked document the user had edited keeps the edit. A file the agent itself created after it went out, and named, is put back as today.
 - In every asked case, the file's bytes are the user's and no commit was made.
 - `test_docs_documents_dispatch.py`: one new case for a refused put-back; the others pass unchanged.
+
+**Deviations from plan:**
+
+- `host/docs_files.py`, not a target, was changed too: the byte computation of `append_needs_review` and `append_parity_gaps` moved into `with_needs_review`, `with_parity_gaps` and `gap_line`, so `users_changes` compares a register with what the save would write instead of holding a second copy of that rule. What the two functions write is unchanged.
+- `GuardedCatalogFunctions` is in `host/catalog_run.py`, beside `CatalogFunctions` and the function names it guards; `ChecklistEditLatch` and `ChecklistEdited` are in `host/users_changes.py`.
+- **Assumption:** when the uncommitted changes cannot be read, the guarded function also answers `Failed("agent", …)` and the run asks. Reversible: one `except` branch.
+- **Assumption:** a put-back is also refused for a folder that holds a path of `users_paths`. Reversible: one expression in `_executor`.
+- **Assumption:** the document of an open entry outside `docs.root` is not looked at, since the row refuses such an entry and touches nothing. Reversible: one condition in `_open_work`.

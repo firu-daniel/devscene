@@ -6,8 +6,10 @@ The rule:
   those functions with; `executor`, which builds its executor over the drive's `NodeSessions`;
   `pause_phase`; `already_parked`, a template over `{node}`;
   `reentry_command`, the command the STOP line names, `REENTRY_COMMANDS[TASK_ENGINE]` when not
-  given; `worked_in_this_drive`, false when not given; and `terminal_entry`, the ledger entry a
-  failed completion check's park names as open, `RUN_COMPLETE_ENTRY` when not given.
+  given; `worked_in_this_drive`, false when not given; `terminal_entry`, the ledger entry a
+  failed completion check's park names as open, `RUN_COMPLETE_ENTRY` when not given; and
+  `before_acting`, called after the held-push check and before the exit is acted on, so an exception
+  it raises leaves the row with nothing written for the exit.
 - The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
   as none, decided in this order:
   - any node of the graph in `host/row_walk.py` → `open_park_nodes` is `park`: `run_exits.
@@ -194,6 +196,7 @@ async def run_single_row(
     reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
     worked_in_this_drive: bool = False,
     terminal_entry: str = RUN_COMPLETE_ENTRY,
+    before_acting: Callable[[], None] | None = None,
 ) -> RowOutcome:
     graph = request.graph
     worktree = request.worktree
@@ -310,6 +313,8 @@ async def run_single_row(
         sessions.close()
 
     raise_after_held_push(exit_, latch)
+    if before_acting is not None:
+        before_acting()
     kind = await _act(
         request,
         walker,

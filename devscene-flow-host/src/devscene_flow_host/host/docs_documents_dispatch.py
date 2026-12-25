@@ -18,8 +18,8 @@ after it loses nothing, and no answer of an agent faults the run.
     `cause`. `undelivered` is returned as it came, with nothing recorded.
   A `cause` is also one `FAILED_LINE`.
 - A refused `doc_path` that is a document of the docs tree goes back to `HEAD`, or is deleted when
-  untracked, so no later commit takes it. A failure to do so is one `NOT_PUT_BACK_LINE`, and the
-  refusal stays as it is.
+  untracked, so no later commit takes it. A path `may_put_back` refuses stays as it is. That, and a
+  failure to put a document back, is one `NOT_PUT_BACK_LINE`, and the refusal stays as it is.
 - The executor reads only a target's `slug` and `path`, so a docs catalog run can hand it a state of
   its own. `phase` opens each of its own lines; the heartbeat is the graph's.
 - With `keep_gaps`, the `parity_gaps` of an accepted `written` answer are added to the record's
@@ -64,6 +64,7 @@ from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, ren
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_targets import DocsTarget
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.survey_range import SurveyRange
 from devscene_flow_host.records.text import encodable_line
@@ -77,6 +78,7 @@ TARGET_LINE: Final = "{phase}: docs target {slug}: {path}"
 NOTE_LINE: Final = "{phase}: docs {node} of {slug} note: {note}"
 FAILED_LINE: Final = "{phase}: docs {node} of {slug} failed: {cause}"
 NOT_PUT_BACK_LINE: Final = "{phase}: docs {node} of {slug}: '{path}' was not put back: {cause}"
+CHANGED_BEFORE_CAUSE: Final = "it was already uncommitted when the agent went out"
 _WRITTEN_DOCUMENT_LINE: Final = "- {slug} · {action} · {path}"
 
 _Target = TypeVar("_Target")
@@ -174,6 +176,7 @@ class DocsDocumentsExecutor:
         observations: Observations,
         phase: str = "D",
         keep_gaps: bool = False,
+        may_put_back: Callable[[str], bool] = lambda rel: True,
     ) -> None:
         self._inner = inner
         self._graph = graph
@@ -186,6 +189,7 @@ class DocsDocumentsExecutor:
         self._observations = observations
         self._phase = phase
         self._keep_gaps = keep_gaps
+        self._may_put_back = may_put_back
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
         )
@@ -288,8 +292,11 @@ class DocsDocumentsExecutor:
             if rel is None:
                 return
             docs_root = read_config(self._repo_root).docs_root
-            if docs_root is not None and in_docs_root(rel, docs_root):
-                put_back(self._repo_root, rel)
+            if docs_root is None or not in_docs_root(rel, docs_root):
+                return
+            if not self._may_put_back(rel):
+                raise RecordError(CHANGED_BEFORE_CAUSE)
+            put_back(self._repo_root, rel)
         except Exception as error:
             self._narrate(
                 NOT_PUT_BACK_LINE.format(

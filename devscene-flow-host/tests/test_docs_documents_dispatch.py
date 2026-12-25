@@ -4,7 +4,8 @@ record held at each call, the same for a retry, and refuses when a value is not 
 `DocsDocumentsExecutor` has each answer in the progress record before it returns, keeps the record's
 step on every refused answer, and neither raises nor keeps or logs a text UTF-8 cannot encode,
 whatever an agent returned. A document of the docs tree that a refused answer names is back at
-`HEAD`, or deleted when new, and a file outside that tree is left alone.
+`HEAD`, or deleted when new, unless `may_put_back` refuses it, and a file outside that tree is left
+alone.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy, a git
 repository, and the main checkout are planted under `tmp_path`. Every expected text is a literal
@@ -281,6 +282,7 @@ class _Stub:
 class _Options(TypedDict, total=False):
     phase: str
     keep_gaps: bool
+    may_put_back: Callable[[str], bool]
 
 
 @dataclass(frozen=True)
@@ -558,6 +560,31 @@ def test_a_named_document_that_cannot_be_put_back_is_logged_and_still_refused(
     assert run.lines() == [
         "D: docs write of guide: 'docs/guides.md' was not put back: "
         "docs/guides.md: docs/guides.md is a symbolic link",
+        f"D: docs write of guide failed: {cause}",
+    ]
+
+
+@pytest.mark.parametrize("path", ["docs/draft.md", "docs/setup.md"], ids=["new", "committed"])
+def test_a_named_document_that_may_not_be_put_back_stays_as_it_is(
+    tmp_path: Path, path: str
+) -> None:
+    run = _Run(tmp_path, "write")
+    (run.copy / path).write_text("the user's\n", encoding="utf-8")
+    cause = f"the answer names '{path}', not 'docs/guide.md'"
+    asked: list[str] = []
+
+    def refuse(rel: str) -> bool:
+        asked.append(rel)
+        return False
+
+    answer = {"doc_path": f"{run.copy}/{path}"}
+    assert run.run(Completed("written"), answer, may_put_back=refuse) == Failed("infra", cause)
+    assert asked == [path]
+    assert (run.copy / path).read_text(encoding="utf-8") == "the user's\n"
+    assert run.record() == replace(_OPEN, cause=cause)
+    assert run.lines() == [
+        f"D: docs write of guide: '{path}' was not put back: "
+        "it was already uncommitted when the agent went out",
         f"D: docs write of guide failed: {cause}",
     ]
 
