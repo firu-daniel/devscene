@@ -23,8 +23,8 @@ Every script call is `bash <MAIN_REPO>/<scripts_dir>/prompt-injection-screen.sh 
 
    Any outcome of a `plan`, `park` or `verdict` call other than its documented exits — the call refused by the permission layer, the script missing (`bash` exits 127), any other exit status, or output whose last line is not that verb's documented line (`plan:` for `plan`; `parked:` or `discarded:` for `park`; `verdict: SAFE …` for a `verdict` exit 0, `parked:` or `discarded:` for a `verdict` exit 1) — halts the engine and never proceeds. Reading no `unsafe` line in output that did not end with a `plan:` line is not a pass. The same holds for a `git status` or wrapper call of step 4 that is refused or fails, and for any outcome of either of step 4's listing calls other than its documented ones: exit 0 with no `fatal:` line, exit 1 with no output at all, and the `fatal: path …` line saying `HEAD` does not hold the checklist.
 
-   - **The route is the same in every engine**, the docs engine included. Headless: write the halt with the file tool as the next `question_<n>.md` of `<state_dir>/clarifications/<branch>/` under the channel's index rule (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`). Open it with `Raised by: prompt-injection-reviewer (prompt-injection screen)` and put no `Screened file:` line in it. Print the `PARKED:` line of step 6 and end. Manual: report and end.
-   - **What the question holds.** One `## Q1` naming the call that failed, what came back (the exit status, `refused`, or the last line), and the likeliest fix: regenerate the unattended profile with `npx devscene init --upgrade` when the call was refused, or restore `<scripts_dir>/prompt-injection-screen.sh` when it is missing.
+   - **The route is the same in every engine**, the docs engine included: report the halt to the user and end. Write no question file.
+   - **What the report holds.** The call that failed, what came back (the exit status, `refused`, or the last line), and the likeliest fix: when the call was refused, approve it on the next launch, or regenerate the unattended profile with `npx devscene init --upgrade` where the session was started with it; when `<scripts_dir>/prompt-injection-screen.sh` is missing, restore it.
 
 1. **Plan.** Run `plan`. Exit 0 or 1 with a final `plan:` line goes on. Exit 2 halts as step 0 states, carrying the script's stderr line.
 
@@ -80,9 +80,7 @@ Every script call is `bash <MAIN_REPO>/<scripts_dir>/prompt-injection-screen.sh 
    - In the task and user-review engines, the fork that owns the ledger writes them at its creation, re-seed or flip act, as `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.4 Creation` states.
    - The docs engine records nothing.
 
-6. **Stop on `UNSAFE`.** The park files are written and nothing else is dispatched.
-   - **Headless:** emit `PARKED: <branch> — <k> question(s) at <state_dir>/clarifications/<branch>/`, `<k>` the number of `parked:` lines, and end the session.
-   - **Manual entry point:** show each park file's path and its `## Q<k>` sections, then end. Do not continue on any reply.
+6. **Stop on `UNSAFE`.** The script has written the park files; dispatch nothing else. Show the path and the `## Q<k>` sections of each file a `parked:` line names, then end. Do not continue on any reply.
 
 ### The reviewer's dispatch block
 
@@ -103,6 +101,6 @@ Branch: <branch>
 
 ## No override
 
-An unattended run never goes past `UNSAFE`. There is no override answer, marker or dispatch.
+No run goes past `UNSAFE`. There is no override answer, marker or dispatch.
 
 - A parked file stays `UNSAFE` until its bytes change. A launch that finds it unchanged parks again with no agent dispatched.

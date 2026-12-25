@@ -25,3 +25,9 @@
 - `git grep -nE '[Hh]eadless|launch prompt|PARKED:|resume prompt' -- plugin/instructions/task_plan_writing_instructions_autonomous.md plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md plugin/instructions/prompt_injection_screen.md` has no hits.
 - In `## Override 2 — resumability` of both forks these stay byte for byte: the sentences that keep Phase G, review-question and screen answers from the writer, the driver origins (`user_review_…`), and the sentence opening "Before Phase D, never open, quote or summarise".
 - A branch parked by the driver during planning and then answered: the text leads a terminal session to the pair and into the writer's next prompt.
+
+**Deviations from plan:**
+
+- Case (c) of `## Override 2 — resumability` in both forks now appends the pending pairs case (a) admits. A writer may ask before it writes any plan, and case (a) needs the story index or the fix-plan index, so without this the last verification bullet fails for that park. The driver's own fresh start already carries the pairs (`devscene-flow-host/src/devscene_flow_host/host/planning_entry.py`).
+- The screen's step 0 names two fixes for a refused call: approve it on the next launch, or `npx devscene init --upgrade` where the session was started with the unattended profile, because a session typed in a terminal does not load that profile by default.
+- The screen's `## No override` now says "No run goes past `UNSAFE`", so that it binds a session typed in a terminal.
