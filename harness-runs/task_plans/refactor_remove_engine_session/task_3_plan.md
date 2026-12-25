@@ -27,3 +27,9 @@
 - `git diff -U0 HEAD -- cli/templates/scripts/autonomous-watcher.sh` changes only comment lines.
 - `grep -nE 'engine session|ENGINE_COMMAND|launch_prompt|handoff_prompt|session_exec|engine_pipeline|THE RUN DRIVER STARTED|launch prompt|/branch-start' cli/templates/scripts/autonomous-watcher.sh` has no hits.
 - Every function, argument position and registry field a changed comment names exists in the file.
+
+**Deviations from plan:**
+
+- The Work list names only the `run driver` REPRO entry. Five more described a prompt the watcher no longer writes: `the prompt` is removed, and `a resume`, `a pause`, `a stall` and `a job` now state what the stub shows. `a flag` lost its reference to the removed entry.
+- The comments on the raw stream (header of the staleness watchdog and of the usage gate, `check_stalled_runs`, `usage_read_run`) also changed: `devscene-flow-host/src/devscene_flow_host/host/node_sessions.py` → `NodeSessions._record_usage` appends a session's events to `<log>.stream.jsonl` once the session has ended, not on every event.
+- The `run driver` entry's outcome was observed, not only read: a scratch probe ran the real driver from a `createWatcherFixture` repository with `a launch`'s stub. It showed three `--agent devscene:prompt-injection-reviewer` calls, the record `parked` with `driver_stop_kind` `park`, `engine_pid` equal to `pid`, and `question_1.md` titled `The prompt-injection screen halted`. The entry's own command line was not run as written.
