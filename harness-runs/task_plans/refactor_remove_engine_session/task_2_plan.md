@@ -31,3 +31,8 @@
 - `grep -nE 'ENGINE_COMMAND|launch_prompt|handoff_prompt|session_exec|engine_pipeline|session_flags_lead|THE RUN DRIVER STARTED' cli/templates/scripts/autonomous-watcher.sh` finds hits in comments only, each owned by Task 3.
 - The one place the agent CLI's name is passed on is the driver's call, after `--`.
 - `bash -n cli/templates/scripts/autonomous-watcher.sh` exits 0.
+
+**Deviations from plan:**
+
+- The direct `bash -n cli/templates/scripts/autonomous-watcher.sh` call was refused by the permission mode ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). The claim rests on `bash scripts/typecheck.sh`, whose `check-shell-parse` step reported 134 files checked with `/bin/bash` 3.2.57 and 0 failed, and on the two suites, which source the written script.
+- The comment above `spawn_engine` was changed where it names argument positions, with the signature, so that Task 3 does not start from a false one. The rest of that block stays Task 3's.
