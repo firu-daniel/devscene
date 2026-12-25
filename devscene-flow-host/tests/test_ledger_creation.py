@@ -68,8 +68,8 @@ _ALL_OFF_LEDGER = (
     "- phases: parity=false, qa=false, docs=false"
     "   (from devscene.config.json, read at this write; an unset flag is false)\n"
     "- remote-skipped: none"
-    "   (from the launch prompt's headless-run clause, read at this write;"
-    " `none` for a session started from a terminal)\n"
+    "   (written by the run driver of a headless run, read at this write;"
+    " `none` for a flow started from a terminal)\n"
     "- graph-hash: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
     "\n"
     "## Planning\n"
@@ -121,8 +121,8 @@ _ROUND_2_LEDGER = (
     "- phases: parity=false, qa=false, docs=false"
     "   (from devscene.config.json, read at this write; an unset flag is false)\n"
     "- remote-skipped: none"
-    "   (from the launch prompt's headless-run clause, read at this write;"
-    " `none` for a session started from a terminal)\n"
+    "   (written by the run driver of a headless run, read at this write;"
+    " `none` for a flow started from a terminal)\n"
     "- graph-hash: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
     "\n"
     "## Fix planning\n"
@@ -242,7 +242,7 @@ def test_a_remote_skipped_qa_seeds_e_and_never_p2() -> None:
         remote_skipped=("qa",),
         digest=_DIGEST,
     )
-    assert "- remote-skipped: qa   (from the launch prompt's" in rendered
+    assert "- remote-skipped: qa   (written by the run driver" in rendered
     assert "- phases: parity=true, qa=true, docs=true   (from" in rendered
     marks = _marks(rendered)
     assert marks["E"] == "-"

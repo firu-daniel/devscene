@@ -36,8 +36,7 @@ goes by the saved step, never by whether the walk is finished: a `Stop` is saved
 Deliberately not covered:
 - Acting on the decision, and the prompt an answered start sends.
 - Returning a half-written plan to `HEAD`: `host/fix_plan_run.py`'s, before a start at the round.
-- A park an engine session raised while it planned the fixes itself: `records/fix_plan_parks.py`
-  never returns it.
+- The prompt-injection screen's park: `records/fix_plan_parks.py` never returns it.
 - Whether `interrupted_paths` is asked at all: the caller's, only while `R1` or `R2` is open.
 """
 

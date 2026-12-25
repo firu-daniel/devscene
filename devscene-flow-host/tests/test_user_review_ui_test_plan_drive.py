@@ -7,8 +7,8 @@ ending owes, and reaches the round's Run gates, or parks with the writer's own q
 - A later round's update is told that round's fix plan, and its summary reads no earlier round.
 - Questions after an edit commit that edit with `RU` open. An answer reaches the next launch's
   writer, and is printed as consumed once the update has landed.
-- A pair another round, the fixes or an engine session raised is in no writer's prompt, stays in
-  place and is never printed as consumed.
+- A pair of another round, of the fixes or of no flow is in no writer's prompt, stays in place and
+  is never printed as consumed.
 - With `phases.qa` off no writer starts.
 
 Each case runs `ui_test_plan_drive_run.py`'s planted run. Every expected subject, prompt and

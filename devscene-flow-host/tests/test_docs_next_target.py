@@ -247,7 +247,7 @@ def test_a_refused_save_is_closed(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("held", [None, "open"])
-def test_an_engine_sessions_uncommitted_tick_is_saved_as_passed(
+def test_a_terminal_sessions_uncommitted_tick_is_saved_as_passed(
     tmp_path: Path, held: str | None
 ) -> None:
     run = _Run(tmp_path, _GUIDE)
@@ -428,7 +428,7 @@ def test_a_record_of_another_target_or_survey_is_ignored(
     assert run.progress.read() == run.record("open")
 
 
-def test_a_list_an_engine_session_half_finished_goes_on_at_its_first_open_entry(
+def test_a_list_a_terminal_session_half_finished_goes_on_at_its_first_open_entry(
     tmp_path: Path,
 ) -> None:
     run = _Run(

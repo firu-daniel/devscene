@@ -1,6 +1,6 @@
 # User-review fix loop — core (mode-free)
 
-You are the **orchestrator**. Run the phases below in order, without supervision between them, by dispatching the specialist agents each phase names. You do not edit code, you do not commit, and you do not review specialist output beyond reading the contract lines they return. (The processes you run directly are the background dev server in Phase QA, whose lifecycle you own, and, in Phase G, the Run gates wrapper and the gate launcher G.1 issues before it.)
+You are the **orchestrator**. Run the phases below in order, without supervision between them, by dispatching the specialist agents each phase names. You do not edit code, you do not commit, and you do not review specialist output beyond reading the contract lines they return. (The processes you run directly are the background dev server in Phase QA, whose lifecycle you own, and, in Phase G, the Run gates wrapper.)
 
 **Context discipline.** Trust the contracts:
 
@@ -37,8 +37,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 |---|---|---|
 | `<escalate>` | `## Safety contract` step 2; `## Phase QA`; `## Stop conditions`; `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt. |
 | `<ask>` | `## Phase QA`; `## Stop conditions` | This flow's clarification path — what to do when the flow **needs an answer before it can continue**. Distinct from `<escalate>`: an answer can bring the flow back. |
-| `<park_answer_lookup>` | `## Phase G — Run gates` | The procedure that yields the complete question/answer pairs of a Phase G park naming a given `<test_fix_plan_path>` — or `none`, for a flow whose `<escalate>` writes no answer file. |
-| `<gate_launcher>` | `## Phase G — Run gates` | The launcher invocation G.1 issues before the run form — or `none`. |
+| `<park_answer_lookup>` | `## Phase G — Run gates` | The procedure that yields the complete question/answer pairs of a Phase G park naming a given `<test_fix_plan_path>` — or `none`, for a flow that reads no parked run's answers. |
 | `<repo_root>` | `## Setup` step 3; `## Phase E — QA testing` | Absolute root of the checkout this flow runs in. |
 | `<app_root>` | `## Phase E — QA testing` | The flow's app root, as your fork's table resolves it. |
 | `<per_unit_review>` | `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
@@ -130,7 +129,7 @@ After Phase A, update the UI-test plan (QA.0), then run the orchestration core's
 
 ### QA.0 Update the UI-test plan
 
-Run this step in a headless round too, and when `R4` is `[-]`. Start no dev server and no browser for it.
+Run this step also when `R4` is `[-]`. Start no dev server and no browser for it.
 
 **Augment (or, if absent, write) the UI-test plan.** Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt; heartbeat e.g. `[QA · ui-test-augment · iter 0] → ui-tests-plan-writer  (#N)`), then dispatch `ui-tests-plan-writer` with this prompt **in every case**, whether or not `<ui_test_index>` already exists on disk:
 

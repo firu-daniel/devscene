@@ -24,20 +24,19 @@ One row per binding declared in `user_review_fix_plan_writing_instructions_core.
 
 | Binding | Value for this flow |
 |---|---|
-| `<escalate>` | **Park and yield (headless) / surface live (manual).** Stated in full in ``### `<escalate>` / `<ask>` — the headless clarification reroute`` below. |
-| `<ask>` | **The same park-and-yield reroute.** Stated in full in the same subsection below. |
+| `<escalate>` | **Surface the blocker live.** Stated in full in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
+| `<ask>` | **Surface the questions live.** Stated in full in the same subsection below. |
 | `<terminal_handoff>` | **No approval gate — emit the convergence summary and fall straight through to fix implementation in the same session.** Stated in full in ``### `<terminal_handoff>` — no approval gate`` below. |
 | `<existing_artifact_decision>` | The cases of `## Override 2 — resumability` below. Never ask. |
 | `<repo_root>` | The current run copy's root, resolved as `## Resolved values` above states. Leave the core's relative `<state_dir>/…` paths as written. |
 
-### `<escalate>` / `<ask>` — the headless clarification reroute
+### `<escalate>` / `<ask>` — the clarification reroute
 
-Both bindings resolve to the **same** file-based channel and differ only in what triggers them. `<ask>` fires when the `user-review-fix-plan-writer` returns an `outcome` of `questions` (the core's step 6). `<escalate>` fires when the flow is genuinely blocked — the five-round cap step 8's round close applies, naming every gate that failed the round, the core's step 2 finding no user-review file for the branch, the writer's `outcome` of `blocker` or third return that fails the check (the core's step 6), or the `MAX_TOTAL_DISPATCHES` cap hit in `## Safety scaffolding` below. Either way you first apply the **`## Ask-vs-assume policy`** below: a question file is written only when that policy says *ask*.
+Both bindings do the same thing and differ only in what triggers them. `<ask>` fires when the `user-review-fix-plan-writer` returns an `outcome` of `questions` (the core's step 6). `<escalate>` fires when the flow is genuinely blocked — the five-round cap step 8's round close applies, naming every gate that failed the round, the core's step 2 finding no user-review file for the branch, the writer's `outcome` of `blocker` or third return that fails the check (the core's step 6), or the `MAX_TOTAL_DISPATCHES` cap hit in `## Safety scaffolding` below. Either way you first apply the **`## Ask-vs-assume policy`** below: a question or blocker is surfaced only when that policy says *ask*.
 
-The file pair, `<state_dir>/clarifications/<branch>/question_<n>.md` and `answer_<n>.md`, follows `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`.
+Stop and surface the questions or the blocker to the user live and verbatim; for the round cap, name every gate that failed the round and every findings file of the closing round. Write no file.
 
-- **Headless / watcher entry point:** write every question or blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` — naming the raising agent/gate (e.g. `user-review-fix-plan-writer`, or, for a cap hit, every gate that failed the round, such as `business-parity-reviewer gate`), for a cap hit every findings file of the closing round, and per question why it is park-worthy per the ask-vs-assume policy below and the concrete decision needed. Emit `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
-- **Manual / interactive entry point:** surface the questions or the blocker live for inline answering. Write no file.
+A question and answer pair a parked run left under `<state_dir>/clarifications/<branch>/` follows `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`, and is read as `## Override 2 — resumability` below states.
 
 **Neither binding reaches a `STOP`-file halt.**
 
@@ -62,7 +61,7 @@ This section is the `<existing_artifact_decision>` value the core's `## Flow` st
   - **Never append a screen park:** its `question_<n>.md` opens `Raised by: prompt-injection-reviewer (prompt-injection screen)` (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## Edit and resume`). Judge it from its `question_<n>.md` alone, never by reading its answer.
   - **Only excluded pairs pending:** this case does not fire; take (b), (d) or (c).
 - **(b) Fix-plan index for the active round exists and the ledger's `R1` is `[x]`.** Skip the write loop and both gates, and fall through to fix implementation.
-- **(c) No fix-plan index for the active round.** Run the core's flow **fresh from its step 5**. A round-2 review beside a round-1 fix plan is case (c).
+- **(c) No fix-plan index for the active round.** Run the core's flow **fresh from its step 5**, with every pending pair of this phase's origins (case (a)) appended to the writer's prompt between the same markers. A round-2 review beside a round-1 fix plan is case (c).
 - **(d) Fix-plan index for the active round exists, `R1` is `[ ]`, and no fix-plan pair is pending.** Resume the gate loop at the core's **step 7** — never rewrite the plan, never skip the loop — after setting the round counters:
   - `fix_round` — the highest `<k>` among the `review_<k>.md` files in `<state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/` and `<state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/`, read with an `ls` (names only, never contents), or `0` when neither holds one; moved to `<k>+1` when `<state_dir>/plan_revisions/<branch>/fix_plan_<N>_revision_<k+1>.md` exists.
   - `cap_base` — that recovered `fix_round`.
@@ -160,7 +159,7 @@ Before **every** agent dispatch (writer or either gate reviewer). For the gates'
    [fix-plan-write · iter <i>] → <agent_name>  (#<total_dispatches>)
    ```
 
-In the **headless** entry point, a `MAX_TOTAL_DISPATCHES` cap hit **parks** (write a `question_<n>.md` naming the non-convergence and the latest findings path, emit the `PARKED:` line, end the session). In the **manual** entry point, halt and tell the user.
+On a `MAX_TOTAL_DISPATCHES` cap hit, halt and tell the user, naming the non-convergence and the latest findings path.
 
 ---
 

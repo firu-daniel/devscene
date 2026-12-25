@@ -40,7 +40,7 @@ Deliberately not covered:
   unanswered, so this module never looks for one.
 - Phase skips: every graph of the table is hashed, whichever phase `phases.*` skips.
 - An `OSError` launching the wrapper, and a `RecordError` reading a record: both propagate.
-- Pushing the commit: the drive start's publish, or the engine session's next push.
+- Pushing the commit: the drive start's publish, or the next commit that pushes the branch.
 """
 
 import contextlib

@@ -83,16 +83,16 @@
  *    even this stub.
  * 10. **`CLAUDE_CONFIG_DIR` is empty unless a case passes its own**, so `hr_plugin_runtime_root_var`
  *    reads the plugin records under the fixture's `HOME`, where an inherited value would resolve the
- *    host's own plugin and start a real driver. Without `driver` that `HOME` holds none, and their
- *    absence is what keeps a launch on the stubbed engine session. With `driver: true` it holds an
+ *    host's own plugin and start a real driver. Without `driver` that `HOME` holds none, and a
+ *    launch that needs the driver is refused. With `driver: true` it holds an
  *    `installed_plugins.json` row naming a planted plugin directory with every file
  *    `autonomous-watcher.sh` → `planning_driver_ready` reads, so a launch takes the stand-in. A docs
  *    launch also needs `phases.docs` on, which its suite sets.
  * 11. **The stand-in driver runs one session per launch, and its answer follows from what that
- *    session left.** It launches the agent CLI once, with the flags in `session_exec`'s order, so a
- *    stub body, an argument assertion and the stream events work as under an engine session; the
- *    prompt is {@link STAND_IN_PROMPT}, never the watcher's. A non-zero session is exit 2 with an
- *    empty stdout. After a zero one: `stopped: pause` over a `PAUSE_ACK`, else `stopped: park` over
+ *    session left.** It launches the agent CLI once, with the flags the watcher passed after `--` and
+ *    the output flags ahead of the first `--add-dir`, so a stub body, an argument assertion and the
+ *    stream events work as under a session of the real driver; the prompt is
+ *    {@link STAND_IN_PROMPT}. A non-zero session is exit 2 with an empty stdout. After a zero one: `stopped: pause` over a `PAUSE_ACK`, else `stopped: park` over
  *    an unanswered top-level question, else `consumed:` and `next: done`. It writes no ledger,
  *    because suites assert what the watcher does when there is none.
  */
@@ -134,7 +134,6 @@ const DRIVER_PLUGIN_FILES = [
   'instructions/user_review_fix_plan_writing_instructions_core.md',
   'instructions/user_review_fixes_instructions_core.md',
   'instructions/docs_orchestration_instructions_autonomous.md',
-  'commands/branch-start-user-review-fix-autonomous.md',
 ];
 
 /** One watcher pass's bound, scaled (choice 4 in the module header). */
@@ -474,7 +473,7 @@ export async function createWatcherFixture(
   const logPath = join(dir, STATE_DIR, 'autonomous_logs', `${branch}.log`);
 
   await mkdir(recorderDir, { recursive: true });
-  // `$2` is the argument after `-p`: the watcher's launch line is `"$AGENT_CLI" -p "$launch_prompt" …`.
+  // `$2` is the argument after `-p`, which the stand-in driver passes first (choice 11).
   await writeFile(
     stubPath,
     [

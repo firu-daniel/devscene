@@ -1,4 +1,4 @@
-"""Derives a Run gates round and its arm from the tree, as a resumed engine session's G.0 does.
+"""Derives a Run gates round and its arm from the tree, as the orchestration core's G.0 does.
 
 The rule: `resolve_gate_round` applies `plugin/instructions/plan_orchestration_instructions_core.md`
 → `### G.0 Resolve the round` and its **Pending an answer.** paragraph to the values the readers

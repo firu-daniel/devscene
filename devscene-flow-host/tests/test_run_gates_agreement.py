@@ -44,7 +44,7 @@ check's planted case copies it under `tmp_path` with one literal changed, so no 
 vacuously. A mismatch is fixed in the copy that drifted, never here.
 
 Deliberately not covered:
-- Whether a live engine session prints the core's lines as written.
+- Whether a live session prints the core's lines as written.
 """
 
 import json

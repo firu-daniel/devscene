@@ -68,7 +68,7 @@ Committing unconverged plans every round, and what the remote bundle then carrie
 
 ## 2. Known tech debt
 
-Where an engine session plans a user-review round's fixes, the fix-plan loop's routing is prose, restated by hand in `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow`. That is a supervised, semi-autonomous or unattended round the run driver does not plan. The driver walks `cli/templates/scripts/flows/user_review_fix_planning.graph.json` instead, which no session walks. Moving the sessions onto a graph is a separate task, and is the precondition for giving them the resume that dispatches only the gates without a round file. No row in `ROADMAP.md` or `docs/development.md` → `## 6. The roadmap this tree defers to` carries that task yet.
+In a supervised or semi-autonomous session, and in an autonomous flow typed in a terminal, the session that plans a user-review round's fixes follows the fix-plan loop's routing as prose, restated by hand in `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow`. On a headless round the run driver walks `cli/templates/scripts/flows/user_review_fix_planning.graph.json` instead, which no session walks. Moving the sessions onto a graph is a separate task, and is the precondition for giving them the resume that dispatches only the gates without a round file. No row in `ROADMAP.md` or `docs/development.md` → `## 6. The roadmap this tree defers to` carries that task yet.
 
 ---
 

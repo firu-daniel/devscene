@@ -115,12 +115,12 @@ _AFTER_LANDING: Final = (
 @dataclass(frozen=True)
 class PlantedSection:
     """`run` is `task`, `ROUND_1` or `ROUND_2`; each entry is its mark and its text, as
-    `docs_drive_run.py` → `survey_section` takes them. `by_engine_session` gives the section the
+    `docs_drive_run.py` → `survey_section` takes them. `by_terminal_session` gives the section the
     looser layout an agent may leave."""
 
     run: str
     entries: tuple[tuple[str, str], ...]
-    by_engine_session: bool = False
+    by_terminal_session: bool = False
 
 
 @dataclass(frozen=True)
@@ -207,7 +207,7 @@ def moved(text: str, run: str = ROUND_2) -> tuple[str, str]:
     return "-", f"{text}  - cause: moved to {run}\n"
 
 
-def as_an_engine_session_writes(text: str) -> str:
+def as_a_terminal_session_writes(text: str) -> str:
     """Blank lines round the entries, and a space after an empty `hints:`."""
     return text.replace("- result: targets\n", "- result: targets\n\n").replace(
         "  - hints:\n", "  - hints: \n"
@@ -403,7 +403,9 @@ class ReviewDocsRun(ReviewCompleteRun):
             self.land({f"src/survey_{k}.py": f"survey = {k}\n"}, f"change before survey {k}")
             surveyed = git(self.copy, "rev-parse", "HEAD").strip()
             text = survey_section(section.run, surveyed, *section.entries)
-            texts.append(as_an_engine_session_writes(text) if section.by_engine_session else text)
+            texts.append(
+                as_a_terminal_session_writes(text) if section.by_terminal_session else text
+            )
             self.surveyed = (*self.surveyed, surveyed)
             self.planted_list = section_list(*texts)
             self.land({LIST: self.planted_list}, f"plant section {k}")

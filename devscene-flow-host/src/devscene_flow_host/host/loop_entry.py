@@ -13,7 +13,7 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
   itself, answered — is `ContinueLoop` with its `resume_outcome`, re-running that node alone.
   On a row with a `generator`, a park at `commit_questions` or `questions_push` is not continued:
   the reviewer's questions were captured only in the drive that parked, so it reads on to the
-  `generator` branch below, which enters B.1 as the engine session's next session does
+  `generator` branch below, which enters B.1 as a flow typed in a terminal does on a resume
   (`plan_orchestration_instructions_core.md` → `## Review questions — every one parks` →
   **A resumed session.**), and the reviewer re-derives and re-returns its questions. A
   review question resumes at `answer`, not at its own node, so this never holds for one;

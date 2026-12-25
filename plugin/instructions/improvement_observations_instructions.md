@@ -24,7 +24,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 ## Where it runs & the non-blocking rule
 
 - Run this step at **Phase D**, after the branch statistics and before the D.2 Done summary, at the point your fork's Override names.
-- **One write per run**, at that single point. This binds the engine session; when the run driver writes is `## The script-driven path — what the run driver writes`.
+- **One write per run**, at that single point. This binds this session; when the run driver writes is `## The script-driven path — what the run driver writes`.
 - **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
 - **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
 - **When the branch's intake file is already tracked, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
@@ -33,7 +33,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them.
 
-In the engine session, the ledger entry the activating Override names — `Do` in the task flow, `R5o` in the user-review-fix flow — decides what you do:
+In this session, the ledger entry the activating Override names — `Do` in the task flow, `R5o` in the user-review-fix flow — decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
 - **The entry open** — run the step as this file states. On a task run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. On a run or a round the run driver started, add no entry for an occurrence a driver section already reports.

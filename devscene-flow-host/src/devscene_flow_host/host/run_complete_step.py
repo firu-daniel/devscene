@@ -15,8 +15,8 @@ land leave the entry open.
   unresolved id, then every disagreement's `phases.<name>`, and is `INCOMPLETE_OUTCOME` with
   `completion_detail` as its detail. A `RecordError` or an `OSError` is `Failed("agent", …)`.
 - `write_run_summary` answers only `Completed`. It runs `host/summary_script.py` →
-  `write_summary` and narrates each line of the answer's section verbatim, the Done summary the
-  engine session printed. `WRITTEN_OUTCOME` is a summary on disk that differs from its bytes at
+  `write_summary` and narrates each line of the answer's section verbatim, as the run's Done
+  summary. `WRITTEN_OUTCOME` is a summary on disk that differs from its bytes at
   `HEAD`, so a summary an interrupted drive left uncommitted is committed too; otherwise
   `NOTHING_OUTCOME`. Any `Exception` is `NOT_WRITTEN_LINE`, one `silent-failure` observation and
   `NOT_WRITTEN_OUTCOME`.

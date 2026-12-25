@@ -261,21 +261,21 @@ test('a paused run: resumed as a pause resume over the ledger it had', async (t)
   assert.equal(f.record().pause_reason, 'unfinished', f.show());
 });
 
-for (const [kind, fields, expected] of [
-  ['answer', { resume_kind: 'answer', resumed_for_index: '1 2' }, ['1 2', '']],
-  ['pause', { resume_kind: 'pause', resumed_for_index: '1' }, ['', '1']],
-  ['fresh', { resume_kind: '' }, ['', '']],
+for (const [kind, fields] of [
+  ['answer', { resume_kind: 'answer', resumed_for_index: '1 2' }],
+  ['pause', { resume_kind: 'pause', resumed_for_index: '1' }],
+  ['fresh', { resume_kind: '' }],
 ]) {
-  test(`a refused ${kind} launch: spawn_engine is given that launch's arguments, and resume_kind is kept`, async (t) => {
+  test(`a refused ${kind} launch: its resume does not pass spawn_engine fresh, and resume_kind is kept`, async (t) => {
     const f = await refusedFixture(t);
     if (f === null) return;
     await f.seedRecord({ status: 'failed', launch_refused: 'the driver could not start', ...fields });
     await f.resume();
     const seen = join(f.dir, 'watcher-test', 'spawn-args');
-    const script = `. "$1" status >/dev/null\nseen="$2"\nspawn_engine() { printf '%s\\n' "\${4-}" "\${5-}" > "$seen"; }\nresume_paused_runs`;
+    const script = `. "$1" status >/dev/null\nseen="$2"\nspawn_engine() { printf 'fresh=%s\\n' "\${4-}" > "$seen"; }\nresume_paused_runs`;
     const result = await runBash(f.dir, ['-c', script, '_', f.watcherPath, seen], f.watcherEnv(), { signal: t.signal });
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-    assert.equal(readFileSync(seen, 'utf8'), `${expected.join('\n')}\n`, f.show());
+    assert.equal(readFileSync(seen, 'utf8'), 'fresh=\n', f.show());
     assert.equal(f.record().resume_kind, fields.resume_kind);
     assert.equal(f.record().status, 'running');
   });

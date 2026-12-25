@@ -25,9 +25,9 @@ script-driven path — what the run driver writes`, its keys and absent-answer l
 Deliberately not covered:
 - Reading the question files and the digest, writing the digest, and choosing `clean`: this module
   does no I/O beyond its own templates.
-- An unclosed BEGIN line outside quoted text in `existing`, which only a hand or an engine session
-  can leave: an END line for its source quoted by a later block closes it, as the rule states, and
-  the keys between them are then read as quoted.
+- An unclosed BEGIN line outside quoted text in `existing`, which only a hand or the session of a
+  flow typed in a terminal can leave: an END line for its source quoted by a later block closes it,
+  as the rule states, and the keys between them are then read as quoted.
 """
 
 import functools

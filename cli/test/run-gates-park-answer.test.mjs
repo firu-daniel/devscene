@@ -101,7 +101,7 @@ test('(c) the test-fix-plan-writer origin is named by the core G.2 and by all th
   const sites = [
     section(CORE, '### G.2 Write and review the test fix plan'),
     section(TASK_FORK, '### `<escalate>` — the clarification reroute'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the park-and-yield clarification reroute'),
+    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
     section(PLANNING_FORK, '## Override 2 — resumability'),
   ];
   for (const sec of sites) {
@@ -146,7 +146,7 @@ test('(g) every fork an orchestrator resumes through forbids opening a Phase G a
   const sites = [
     section(PLANNING_FORK, '## Override 2 — resumability'),
     section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the park-and-yield clarification reroute'),
+    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
   ];
   for (const sec of sites) {
     assert.ok(sec.text.includes(noRead), `${sec.where}: the Phase G no-read passage not found`);

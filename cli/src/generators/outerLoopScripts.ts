@@ -81,7 +81,9 @@ export interface OuterLoopScript {
    * scratch runner it executes a probe or a mutation check with, the flow walker the
    * orchestrating session steps a flow with, the test-suite runner that session grades a gate
    * round with, the prompt-injection screen that session pre-scans task data with, and the review
-   * sweep the end-of-branch reviewer runs from the main checkout. The watcher, the daemon wrappers, the remote-run
+   * sweep the end-of-branch reviewer runs from the main checkout. The one exception is the gate
+   * launcher, `true` though neither runs it: the comment above its row in {@link OUTER_LOOP_SCRIPTS}
+   * gives the reason. The watcher, the daemon wrappers, the remote-run
    * script and the worktree and cleanup scripts are run by the watcher process (or the remote job)
    * or by a person, so they are
    * `false`: the flag records which of those two runs a script, and the profile follows it so an
@@ -305,8 +307,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // Run by the orchestrating session in the Run gates phase; no `DENY_SCRIPT_BASENAMES` entry,
   // because it must be reachable.
   Object.freeze({ file: 'run-test-suite.sh', mode: 0o755, agentInvocable: true }),
-  // Run by the orchestrating session's Phase G and by the run driver's Run gates row, on every host;
-  // no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
+  // Run by the run driver's Run gates rows alone; no session's instructions issue it. `agentInvocable`
+  // stays `true` so the generated permission profile does not change. It carries no
+  // `DENY_SCRIPT_BASENAMES` entry.
   Object.freeze({ file: 'launch-sandboxed-gates.sh', mode: 0o755, agentInvocable: true, runsUnsandboxed: true }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   // No `runsUnsandboxed`: it needs no network and must stay sandboxed.

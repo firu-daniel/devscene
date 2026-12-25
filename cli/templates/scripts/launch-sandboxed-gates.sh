@@ -4,12 +4,9 @@
 # WSL2, Seatbelt through `sandbox-exec` on macOS — detached so it outlives the
 # calling Bash call, and answer `pending` once it has started.
 #
-# Used by: the Phase G binding `<gate_launcher>`
-# (`plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run
-# the gates`), issued before the run form on every autonomous fork; and the run
-# driver's Run gates row (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`),
-# which launches through it and never asks it to end a round (ENDING A
-# ROUND).
+# Used by: the run driver's Run gates rows alone
+# (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`), which launch
+# through it and never ask it to end a round (ENDING A ROUND).
 #
 # WHY IT EXISTS. On a bubblewrap host a process detached inside a sandboxed Bash
 # call did not outlive the call (`docs/sandbox-verification.md` §5 F10; BG9,
@@ -270,8 +267,7 @@
 #      `.running` or wrote `.verdict` at or after this call's start second;
 #      collect it with `run-test-suite.sh --wait <label>`
 #   4  `in-session` — the base profile's `.sandbox.enabled` is `false`, on any
-#      host; an orchestrating session issues the run form itself, and the run
-#      driver starts it itself
+#      host; the run driver then starts the run form itself
 #      (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`)
 # The supervisor exits with its sandbox's status, 143 after a `TERM`, 2 on a
 # refusal and 4 in-session, printing nothing on stdout.

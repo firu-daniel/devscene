@@ -6,8 +6,8 @@ The rule:
   `## Substitution table` over round `number`'s fix plan, its paths built from
   `records/branch_artifacts.py`'s. The index and its folder carry the round's suffix
   (`records/review_rounds.py` → `round_suffix`, whose `ValueError` propagates).
-- The findings folder carries no suffix in any round: the engine session's later steps read
-  `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`'s
+- The findings folder carries no suffix in any round: the later steps of a flow typed in a terminal
+  read `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`'s
   `<per_item_findings_root>`, which has none.
 - `park_label` carries the round, because every round has a Finding 1 and one clarification folder
   serves them all.

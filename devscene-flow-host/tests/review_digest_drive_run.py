@@ -6,7 +6,7 @@ digest of earlier blocks committed, whose commit wrapper commits only its own ca
 left open with `r5o_open`, `r5s_open` leaving `R5s` and so `R5o` open too. `R5` is as
 `complete_mark` gives it, `[x]` by default, so a drive past the digest hands off `done`.
 - `planted` is committed at `DIGEST` before the drive, `None` for no digest. `PLANTED_DIGEST` holds
-  a task run's driver block for question 1 and an engine session's block for question 2.
+  a task run's driver block for question 1 and a terminal session's block for question 2.
 - `clarify` writes question and answer files by name under the clarification directory, a name
   under `answered/` included.
 - `digest_drive` runs one drive through `statistics_drive` and returns its `DigestDrive`; with

@@ -11,7 +11,7 @@ as the branch's UI-test plan; without it the branch has none.
   `plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## Override L` states.
 
 Deliberately not covered:
-- The Done summary's own text: the engine session writes it.
+- The Done summary's own text: the session of a flow typed in a terminal writes it.
 """
 
 import re

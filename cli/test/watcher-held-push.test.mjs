@@ -247,7 +247,7 @@ test('stopped: stop over a finished ledger and an unpushed workflow commit: paus
   await f.resume();
   await f.pass();
   assert.equal(f.driverCalls(), 2, show(f));
-  assert.deepEqual(f.prompts(), [], `an engine session was launched\n${show(f)}`);
+  assert.deepEqual(f.prompts(), [], `an agent session was started, and the stubbed run driver starts none\n${show(f)}`);
   assert.equal(f.record().status, 'paused', show(f));
   await assertHeld(f, before, headResumed);
 });
@@ -256,7 +256,7 @@ for (const [kind, driver] of [
   ['stop', STOP],
   ['pause', { ...PAUSE, stdout: 'stopped: pause\nconsumed: 1' }],
 ]) {
-  test(`stopped: ${kind} over a finished ledger, then the held commits pushed by hand: the resume calls the driver again, no engine session, completed`, async (t) => {
+  test(`stopped: ${kind} over a finished ledger, then the held commits pushed by hand: the resume calls the driver again, no other agent session, completed`, async (t) => {
     const f = await heldFixture(t);
     if (f === null) return;
     await f.setDriver(driver);
@@ -272,7 +272,7 @@ for (const [kind, driver] of [
     await f.resume();
     await f.pass();
     assert.equal(f.driverCalls(), 2, show(f));
-    assert.deepEqual(f.prompts(), [], `an engine session was launched\n${show(f)}`);
+    assert.deepEqual(f.prompts(), [], `an agent session was started, and the stubbed run driver starts none\n${show(f)}`);
     assert.equal(f.record().status, 'completed', show(f));
     assert.deepEqual([f.pending(), f.handled()], [[], []], show(f));
   });

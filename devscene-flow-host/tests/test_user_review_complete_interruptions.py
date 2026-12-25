@@ -6,8 +6,8 @@ and in a job's fresh checkout of the branch.
 - STOP or the kill switch raised while `write` runs stops the drive before `commit`; the next drive
   narrates the re-run line and commits the section once with `R5` ticked in that commit.
 - A drive killed inside the commit leaves the section and an `R5` tick on disk, staged or not, its
-  walk saved or lost: the next drive reopens the tick and commits both in one commit. A section an
-  engine session left uncommitted is committed as it was left.
+  walk saved or lost: the next drive reopens the tick and commits both in one commit. A section a
+  terminal session left uncommitted is committed as it was left.
 - A PAUSE raised by the digest commit, a deadline short of a call once it lands, and an undelivered
   statistics writer each stop the drive before the step. The same deadline does not stop the `check`
   of a completion row that is its drive's first; it stops the `write` after it.
@@ -74,7 +74,7 @@ _SECTION_LINES: Final = [
 ]
 _EXTENDED: Final = f"{PLANTED_SUMMARY}\n{_SECTION}"
 _CREATED: Final = f"# Run summary — feat_x\n\n{_SECTION}"
-_BY_A_SESSION: Final = f"{PLANTED_SUMMARY}\n{_HEADING}\n\nWritten by an engine session.\n"
+_BY_A_SESSION: Final = f"{PLANTED_SUMMARY}\n{_HEADING}\n\nWritten by a terminal session.\n"
 _UPDATED: Final = "# Branch statistics\n\nstatus: post-user-review\n"
 _ASKED: Final = {"question_3.md": "Which layer?\n", "answer_3.md": "The app.\n"}
 _OVERLOADED: Final[dict[str, object]] = {
@@ -241,7 +241,7 @@ def test_a_kill_inside_the_commit_leaves_a_tick_the_next_drive_commits_with_the_
     _assert_landed(run, resumed, narrated=None if lost else _REWRITE)
 
 
-def test_a_section_an_engine_session_left_uncommitted_is_committed_as_it_was_left(
+def test_a_section_a_terminal_session_left_uncommitted_is_committed_as_it_was_left(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewCompleteRun(tmp_path, monkeypatch)

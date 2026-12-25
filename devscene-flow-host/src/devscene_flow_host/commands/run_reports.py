@@ -1,4 +1,5 @@
-"""The `devscene-run-reports` command: an engine session's call that records an agent's report.
+"""The `devscene-run-reports` command, which the session of a flow typed in a terminal calls to
+record an agent's report.
 
 The rule: the command answers by `devscene-flow-walker`'s scheme (`commands/flow_walker.py`):
 - `report <branch> <agent> <return-file>` takes `<agent>` from `REPORTERS` and `<return-file>` as a
@@ -19,7 +20,7 @@ command line, the agent included; the root, from a bare `git rev-parse --show-to
 configuration's `stateDir`; then the return file.
 
 Deliberately not covered:
-- Committing the record: the engine session commits through `--artifact run-reports`.
+- Committing the record: the calling session commits through `--artifact run-reports`.
 - The launch route and `uv`: `harness-run-lib.sh` → `hr_flow_host_exec`.
 - A dropped machine needle: its log is discarded, because `scrub_absolute_paths` still runs after.
 - Two writers of the reports record at once: a session runs `report` while no drive runs.

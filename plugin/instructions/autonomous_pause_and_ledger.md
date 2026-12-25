@@ -11,7 +11,7 @@ The `<…>` names that resolve from outside this file are declared here.
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
-| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the four pause sentinels included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
+| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the three pause files included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the project-command wrapper scripts and the outer-loop scripts live in. `commit-on-branch.sh` and `push-branch.sh` are both invoked as the main checkout's copy, `<MAIN_REPO>/<scripts_dir>/…`. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 
@@ -48,7 +48,7 @@ step writes nothing flips alone.
 
 ## Run mode
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's headless-run clause, read at this write; `none` for a session started from a terminal)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (written by the run driver of a headless run, read at this write; `none` for a flow started from a terminal)
 
 ## Planning
 - [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -83,7 +83,7 @@ step writes nothing flips alone.
 
 ## Run mode
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's headless-run clause, read at this write; `none` for a session started from a terminal)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (written by the run driver of a headless run, read at this write; `none` for a flow started from a terminal)
 
 ## Fix planning
 - [ ] R0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -111,26 +111,26 @@ entries.
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
 - `[x]` — **done**, on §1.2's terms: the phase reached an admissible outcome. It does not say which one; read
   that from the branch.
-- `[-]` — **skipped before the run began**; no artifact is owed. Set it only when the ledger is created or
-  re-seeded (§1.4), from a `phases.*` flag that is `false` or from the launch prompt's headless-run exclusion.
+- `[-]` — **skipped**; no artifact is owed. A fork sets it only when it creates or re-seeds the ledger (§1.4),
+  from a `phases.*` flag that is `false`. The run driver also sets it for a `qa` skip, on an open entry of an
+  existing ledger too.
 
 Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU`, `R4` and `R5d` may carry `[-]`; no other entry may.
 
 Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
 2. `phases.qa` → `P2` and `E` in the task-engine template, and `RU` and `R4` in the user-review-engine one.
-3. `remote-skipped: qa` → `E` and `R4` only, **never `P2` or `RU`**: the UI-test plan is what a later QA run from a
-   terminal executes, so a headless run still runs the `P2` loop, a headless round still updates the plan, and
-   each flips its entry `[x]`.
+3. `remote-skipped: qa`, which only the run driver writes → `E` and `R4` only, **never `P2` or `RU`**: the UI-test
+   plan is what a later QA run from a terminal executes.
 4. `phases.docs` → `Dd` in the task-engine template, and `R5d` in the user-review-engine one.
 
 `P1` and `R1` still flip `[x]` when `phases.parity` is `false`: a gate passed by exclusion counts as passed.
 
-`no_ui`, a `phases.*` flag and the headless-run exclusion each take their own wording in the Done summary.
+`no_ui`, a `phases.*` flag and the run driver's `qa` skip each take their own wording in the Done summary.
 
 **The `## Run mode` block.** Its lines are not entries.
 - Write both data lines even when nothing is excluded: every `phases.*` value, `false` included, and
-  `remote-skipped: none`.
+  `remote-skipped: none`. Leave a `qa` the run driver wrote there as it is.
 - `remote-skipped:` carries `devscene.config.json` → `phases` keys, today only `qa`, never entry ids such as
   `E` or `R4`. Treat a missing line as `none`.
 - Leave a `- graph-hash:` line as it is, and never write one.
@@ -152,12 +152,11 @@ review's commit.
 **Task engine — the planner fork's Setup creates the ledger once per branch.** If
 `<state_dir>/flow_progress/<branch>_progress.md` already exists, read it: never recreate or reset it, and keep
 its recorded `## Run mode` block, which governs the branch from its creation on. Otherwise read
-`devscene.config.json` and the launch prompt first, then in **one write**:
-- write the `## Run mode` block: on the `phases:` line the flags from `devscene.config.json`, on the
-  `remote-skipped:` line the phase ids the launch prompt's headless-run clause excludes, or `none` when it
-  carries no such clause;
-- seed `[-]` each entry §1.3's switch list reaches from that block — `E`, never `P2`, when the
-  `remote-skipped:` line names `qa` — and every other entry `[ ]`, except `P0` (**The screen entry.** below).
+`devscene.config.json` first, then in **one write**:
+- write the `## Run mode` block: on the `phases:` line the flags from `devscene.config.json`, and
+  `remote-skipped: none`;
+- seed `[-]` each entry §1.3's switch list reaches from a `phases.*` flag that is `false`, and every other entry
+  `[ ]`, except `P0` (**The screen entry.** below).
 
 When the run driver made the ledger, it already exists. Its `P0` may still be `[ ]`, in which case a passed
 screen flips it (**A later launch** below).
@@ -169,24 +168,13 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 - **older** header round → **re-seed**: overwrite it from the template with the new round number;
 - no ledger → **create** it from the template with the active round.
 
-**A round the run driver started** (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` →
-`## Steps`): the ledger is already the active round's, and the fix plan is already written, reviewed,
-committed and implemented, so `R1`, `R2` and `R3` are `[x]`, and `RU` is `[x]`, or `[-]` with `phases.qa`
-`false`: never flip any of them. `RG` is `[x]` when the round's Run gates passed in the driver's drive;
-otherwise it is `[ ]`, and the session's own Phase G flips it. `R5s` is `[x]` when the driver updated the
-round's statistics; otherwise it is `[ ]`, and the session's own Phase D flips it. `R5o` is `[x]` when the
-driver wrote the round's closing observations; otherwise it is `[ ]`, and the session's own Phase D flips it.
-`R5c` is `[x]` when the driver ran the round's clarification-digest step; otherwise it is `[ ]`, and the
-session's own Phase D flips it. Read the ledger, create, re-seed and screen nothing, and resume by §1.7.
-
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
 §1.7 skips the entire fix cycle, **silently voiding the round**.
 
 A create and a re-seed each write, in one write, the `## Run mode` block — the `phases:` line from
-`devscene.config.json`, the `remote-skipped:` line from **that round's** own launch prompt, never from the
-ledger being replaced — and seed the entries: `RU` and `R4` each `[-]` when `phases.qa` is `false`, `R4` also
-`[-]` when the `remote-skipped:` line names `qa`, `R5d` `[-]` when `phases.docs` is `false`, and every other
-entry from `R1` on `[ ]`.
+`devscene.config.json`, and `remote-skipped: none`, whatever the ledger being replaced holds — and seed the
+entries: `RU` and `R4` each `[-]` when `phases.qa` is `false`, `R5d` `[-]` when `phases.docs` is `false`, and
+every other entry from `R1` on `[ ]`.
 
 **Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
 every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
@@ -195,8 +183,7 @@ three, or none.** A fork never re-seeds a ledger for such an edit and never reco
 §1.8 escalates it.
 
 **The screen entry.** Run the screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) before
-every creation, re-seed and resume, except on a round the run driver started (above). It hands the owning fork
-its `SAFE` `(path, sha)` pairs.
+every creation, re-seed and resume. It hands the owning fork its `SAFE` `(path, sha)` pairs.
 - **Task engine:** the creation write lays `P0` down `[x]` with one §1.3 record line per pair.
 - **User-review engine:** the create and re-seed writes lay `R0` down `[x]` with this session's pairs **plus
   every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`.
@@ -289,8 +276,7 @@ none of its values stops the flow:
 - `yes`, or `no` (no `--push`).
 - `failed` — transient and non-blocking.
 - `gone` — the remote deleted the branch, which no later push re-creates.
-- `refused` — the push guard refused the commits to send. Do nothing about it: its record fails the run
-  through the watcher.
+- `refused` — the push guard refused the commits to send. It needs no action.
 
 **A landed commit is never repaired**, whatever is wrong with it —
 `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states the rule, which binds
@@ -363,19 +349,18 @@ Verify that the ledger is fully resolved **before** flipping the terminal entry:
 
 ## 2. Pause/resume protocol
 
-### 2.0 The four pause triggers — one protocol, four ways in
-An operator pause, a usage limit and a remote job's time budget each reach the run as `<state_dir>/PAUSE`, in a
-remote job too: honour it by §2.2. A sustained API overload is the one pause the run raises itself, by §2.5.
+### 2.0 The two pause triggers — one protocol, two ways in
+An operator pause reaches the run as `<state_dir>/PAUSE`: honour it by §2.2. A sustained API overload is the one
+pause the run raises itself, by §2.5.
 
 ### 2.1 Files — FLAT under `<state_dir>/`, machine-local (never commit them)
 | File | Role | Written by | Removed by |
 |---|---|---|---|
-| `<state_dir>/PAUSE` | **request**: pause this run | the operator or the watcher | the watcher, on resume |
+| `<state_dir>/PAUSE` | **request**: pause this run | the operator | the user, before typing the command again |
 | `<state_dir>/PAUSE_PROGRESS.md` | append-only pause note | the driving fork | never the fork |
-| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause | the driving fork, on a §2.2 or §2.5 pause | the watcher, on resume |
-| `<state_dir>/RESUME` | **trigger**: resume this run | the operator or the watcher | the watcher, on resume |
+| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause | the driving fork, on a §2.2 or §2.5 pause | never the fork |
 
-Never commit any of the four, and never create a `<state_dir>/pause/` directory.
+Never commit any of the three, and never create a `<state_dir>/pause/` directory.
 
 ### 2.2 Honoring a PAUSE (driving fork, folded into the safety contract)
 Before every Agent dispatch, **immediately after** the safety contract's `<state_dir>/STOP` check:
@@ -405,6 +390,8 @@ Before every Agent dispatch, **immediately after** the safety contract's `<state
      b. Create `<state_dir>/PAUSE_ACK` with the `Write` tool (an empty/one-char file) or
         `echo "" > <state_dir>/PAUSE_ACK`. **Never use `touch`**: it is refused.
      c. Emit a one-line `PAUSED: <branch> — <phase>` to the run log (ordinary assistant output — no shell).
+        Then tell the user to delete `<state_dir>/PAUSE`, naming its resolved path, and to type this flow's
+        command again to continue.
      d. **End the session.** Do NOT spin, poll, sleep, or re-dispatch.
 
 **A round's set.** A plan-writing fork whose next action is a set of gate dispatches runs this check
@@ -413,11 +400,10 @@ for every dispatch of the set to return. Honour it at the join: record every ret
 land the fork's per-round commit, and pause at the check before the next dispatch, where the **Planning
 artifacts only** commit exits 3. `<n>` / `<k>` is the set's round.
 
-Never delete `<state_dir>/PAUSE`, and never call `rm`: it is refused, and the watcher removes the file.
+Never delete `<state_dir>/PAUSE`, and never call `rm`: the user deletes the file.
 
 ### 2.3 Resuming
-The re-entered fork reads `PAUSE_PROGRESS.md` as a hint and resumes by §1.7. When the launch prompt says there is
-no pause note, it resumes from §1.7 alone.
+The re-entered fork reads `PAUSE_PROGRESS.md` as a hint and resumes by §1.7.
 
 - **A planning fork** continues at the interrupted dispatch, or, after a pause at a set's join (§2.2 **A round's
   set.**), at the step the join led to: the writer's revision after a `FAIL` round; after a `PASS` round, the
@@ -460,7 +446,7 @@ session survive an outage.
       `#<n>`), and **the tracked-tree state** (**Dirty-tracked tree.** below).
    b. Write `<state_dir>/PAUSE_ACK` as §2.2b states, **never** with `touch`.
    c. Emit `PAUSED: <branch> — <phase> (API overload)` to the run log. The `(API overload)` suffix tells
-      this pause apart from the others in the notification's log tail.
+      this pause apart from an operator's.
    d. **End the session**, exactly as §2.2d.
 
 **Dirty-tracked tree.** Unlike §2.2, self-pause **regardless of tree state**: the commit that would clean the tree

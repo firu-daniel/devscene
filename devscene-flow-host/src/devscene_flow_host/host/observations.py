@@ -77,8 +77,8 @@ Deliberately not covered:
   the file after the next `start`, since the record does not say what it replaced.
 - A record left by an earlier run of the same branch name: the watcher removes it when it cuts the
   branch (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`).
-- An engine session's own round block that a killed session left uncommitted: `start` drops it as
-  well, since a resumed session writes its own block again.
+- A round block that the session of a flow typed in a terminal left uncommitted: `start` drops it as
+  well, and what only that session observed is lost.
 - A round label whose text changed between two drives: it is a second block.
 """
 

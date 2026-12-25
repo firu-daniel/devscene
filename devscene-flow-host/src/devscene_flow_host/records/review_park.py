@@ -8,7 +8,7 @@ question file has a line, a trailing CR stripped, equal to `Review park: <index 
 pending when, in addition, its `answer_<n>.md` name ends no comma-separated path on a
 `Park answer consumed: ` line of the index's committed version; a missing committed index names no
 answer file. The file name is matched, never the path, since the watcher's archive moves pairs and
-`<n>` is never reused. Pairs are ascending by `<n>`. This reads as the engine session's lookup
+`<n>` is never reused. Pairs are ascending by `<n>`. This reads as the autonomous fork's lookup
 (`plugin/instructions/plan_orchestration_instructions_autonomous.md` → `<park_answer_lookup>`) and
 its pending test (`plugin/instructions/plan_orchestration_instructions_core.md` →
 `## Review questions — every one parks` → **A resumed session.**). A question file that is not
