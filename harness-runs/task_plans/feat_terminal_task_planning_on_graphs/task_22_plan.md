@@ -18,3 +18,10 @@
 
 - For each module whose list changed, the plugin files `git grep -l` finds for it are the plugin files listed.
 - `git grep -in "override 2"` over `plugin docs/instruction-files.md` names only the user-review fix-plan file's section.
+
+**Deviations from plan:**
+
+- `prompt_injection_screen.md`'s list keeps the planning file: that file still cites the module, in its clarification-channel section. Only the command left the list.
+- `git grep -l` for `untrusted_input.md` also finds `plugin/README.md`, which the list leaves out, as it did before this task. The README describes the module and points at none of its headings, and `cli/test/untrusted-input-corpus.test.mjs` fails on a listed file outside its own set.
+- The `git grep -in "override 2"` check also prints the document's own sweep command under `### Sanctioned cross-fork anchors`, which names no section.
+- The notes on the improvement observations needed no change: none of their sentences gives the session a step the flow host takes now.

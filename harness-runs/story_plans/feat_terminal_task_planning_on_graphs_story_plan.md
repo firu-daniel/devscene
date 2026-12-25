@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_planning_
 19. [x] **Task 19** — Leave the planning core to semi-autonomous planning and the prompts _(layer: plugin)_ _(points: 15)_
 20. [x] **Task 20** — Say in the plugin's flow documents how a typed task run runs _(layer: plugin)_ _(points: 15)_
 21. [x] **Task 21** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
-22. [ ] **Task 22** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
+22. [x] **Task 22** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 23. [ ] **Task 23** — Document how a task run typed in a terminal runs _(layer: general)_ _(points: 20)_
 
 ## Scope register
