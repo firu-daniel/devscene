@@ -24,7 +24,7 @@ A docs catalog run started with `/devscene:branch-start-docs-autonomous` follows
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Read an agent's return out of an `Agent` tool result _(layer: devscene-flow-host)_ _(points: 15)_
+1. [x] **Task 1** — Read an agent's return out of an `Agent` tool result _(layer: devscene-flow-host)_ _(points: 15)_
 2. [ ] **Task 2** — Keep a terminal run's place between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Hand agents out to a session and replay their results _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Let the setup row and the documents row stop for an agent and go on _(layer: devscene-flow-host)_ _(points: 20)_

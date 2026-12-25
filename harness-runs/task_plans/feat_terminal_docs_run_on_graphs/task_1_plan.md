@@ -19,6 +19,12 @@
 - [ ] `agent_reply.py`: a module docstring that states this under *"The rule:"*, says that no bash reader but the screen script's reads this form, and lists what is left out: a session's tool list and usage, which an `Agent` result does not carry.
 - [ ] `test_agent_reply.py`: literal samples, never built by the code under test. A bare reply; a framed reply with its trailer; tools-used lines at both indents; the notice before the frame and as the reply's first line; two blocks, where the last one counts; prose after the block, which is `infra`; a schema failure; a neutralized `<\` inside a string value, whose value keeps both characters; a relative `findings_file` resolved against `cwd`; an API 529 text; an empty text; and a valid return whose prose mentions `Overloaded`, which is `Completed`.
 
+**Deviations from plan:**
+
+- `session_stream.py` also makes `return_block` public and moves clause 4's marker test and reason into `overload_failure`, so `agent_reply.py` shares both instead of repeating them. Every reason text is unchanged.
+- **Assumption:** a text whose frame is present but whose shape is otherwise wrong (column-0 text in the reply, text after the trailer) is left as it stands, as `pis_unwrap_vlines` does, so it is judged `infra`. Reversible: one function decides it.
+- **Assumption:** a framed result whose reply is blank is `undelivered` like an empty text. Reversible: one condition decides it.
+
 **Verification:**
 
 - For one return block, `judge_agent_result` over a framed result and `judge_session` over a stream carrying that block give equal `result` and equal `return_document`, asserted in `test_agent_reply.py`.

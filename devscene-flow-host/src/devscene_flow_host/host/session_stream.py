@@ -26,6 +26,9 @@ carry no news: an MCP tool, and a tool of `SEARCH_TOOLS` when `init` grants `Bas
 gives a session that has `Bash` neither search tool (`docs/flow-graph-walker.md` →
 `### Not yet measured, and the hand step that measures it`).
 
+`judge_return` is clauses 6 to 10 over a reply's text, and `overload_failure` clause 4's marker test
+and its `Failed`; `host/agent_reply.py` uses both for a reply that no stream carries.
+
 `reply_text` reads the events as `judge_session` does and returns the last `result` event's
 `result` string verbatim, or `None` when there is no `result` event or its `result` is not a
 string.
@@ -139,14 +142,27 @@ def _classify(
         return Failed("undelivered", "no result event"), None
     is_error = result_event.get("is_error") is True
     text = _tostring(result_event.get("result"))
-    if is_error and any(marker in text for marker in OVERLOAD_MARKERS):
-        return Failed("undelivered", f"API error: {_oneline(text)[:_API_ERROR_LIMIT]}"), None
+    overloaded = overload_failure(text) if is_error else None
+    if overloaded is not None:
+        return overloaded, None
     subtype = result_event.get("subtype")
     if is_error or subtype != "success":
         ended = "no subtype" if subtype is None or subtype is False else _tostring(subtype)
         suffix = " with is_error" if is_error else ""
         return Failed("infra", _oneline(f"the session ended as {ended}{suffix}")), None
-    block = _return_block(result_event.get("result"))
+    return judge_return(result_event.get("result"), contract, cwd)
+
+
+def overload_failure(text: str) -> Failed | None:
+    if not any(marker in text for marker in OVERLOAD_MARKERS):
+        return None
+    return Failed("undelivered", f"API error: {_oneline(text)[:_API_ERROR_LIMIT]}")
+
+
+def judge_return(
+    text: object, contract: AgentContract, cwd: Path
+) -> tuple[NodeResult, Mapping[str, object] | None]:
+    block = return_block(text)
     if block is None:
         return Failed("infra", "the result carries no return block"), None
     try:
@@ -164,7 +180,7 @@ def _classify(
     return Completed(outcome, _detail(document.get(DETAIL_FIELD), cwd)), MappingProxyType(document)
 
 
-def _return_block(text: object) -> str | None:
+def return_block(text: object) -> str | None:
     if not isinstance(text, str):
         return None
     opened = ("\n" + text.replace("\r\n", "\n")).split(_OPEN_FENCE)
