@@ -1,0 +1,33 @@
+### Task 5 — Keep the user's files safe around a review
+
+**Goal:** `host/terminal_loop.py` serves a row with a review generator: an interrupted review is undone without touching the user's files, the user's changes in a review's own files are asked about before a reviewer could overwrite them, and a review's commits leave the user's files out.
+
+**Depends on:**
+
+- Task 3: `TaskFiles(repo_root, state_dir, branch, walker, row, *, resumes)` with `users_under(paths)`, `restarted(kept)` and `for_commit(index, within=None)`, beside `to_undo()`, `ask(paths)`, `hand_out(unit)`, `closed()` and `save()`.
+- Task 4: `state()` / `restored(…)` of `ReviewMemory` and `ReviewAnswers`.
+
+**Where this task stops.** Building the drive, and writing the question for a refusal of `prepare_review`, are Task 6's. `loop_run.py` still refuses a review row in a terminal until then.
+
+### Targets
+
+- `devscene-flow-host/src/devscene_flow_host/host/terminal_loop.py`
+- `devscene-flow-host/tests/test_terminal_loop.py`
+
+**Work:**
+
+- [ ] `TerminalLoop.prepare_review(…) -> str | None`, called before a walk starts at `generate` or `answer`, in place of the headless drive's `clear_stale_review`, which would discard the user's edits. It answers a one-line refusal, or `None`. An exception of its checks is a refusal worded by `UNCHECKED_CAUSE`. In order:
+  - With a unit open, what the interrupted review changed is put back through `set_aside`, with the note that names the files and the folder of the copies. The meta-review folder is left out of that, as in a headless run, and its files go to `restarted(kept)`. Files that hold changes of both, or that a git filter applies to, refuse once, after `ask`.
+  - A change of the user's in the review's index or findings folder refuses, every time, for as long as it stands. The text names the files and says to commit them, or to move away one no commit holds.
+  - Then `save()`, before the walk moves.
+- [ ] `GuardedLoopFunctions` at `commit_review` and `commit_questions`: a file that holds changes of both, in the index, the findings folder or the meta-review folder, refuses once and is then taken as it is. The user's files go into the leave-out list. A commit that landed closes the unit. A user who committed a file themselves changes no work demand here. The guards at `pick_entry` and `commit_entry` hold for a finding as for a task, over the row's own index; a cause that says "story index" or "the task's" is reworded to fit both.
+- [ ] The hand-out: at a review node the open unit is the generator's label, at `implement` the entry's. The prompt is built only over a screened task prompt, for a reviewer too. The heartbeat comes from Task 4's callable, so a review's other lines are notes.
+- [ ] The row's state gains `review`, holding the two states of Task 4, `null` on a row without a generator. One that does not decode is a `ValueError` worded `BAD_ROW_STATE`.
+- [ ] Answers: a pair still pending for the review's index (`records/review_park.py` → `pending_review_answers`) is not used when the walk starts. It is used once a commit of the review lands after its delivery. An answered push failure at the same node, `questions_push`, is a function node's as before. The module docstring states every rule above.
+
+**Verification:**
+
+- `test_terminal_loop.py`, with literals, over the real `task_architecture_review` and `task_branch_review` graphs and a planted repository: each refusal's text, asked once or every time as stated; what is on disk, in the copies and in the leave-out list after it; the meta-review file of an interrupted review still there and committed with the next one.
+- A review question answered, then the reviewer started again after an unusable return: the pair is in both prompts, and is used only by the call whose commit lands.
+- A state of the implementation row, and one of a review row, each restored in a new object; every wrong shape refused.
+- The file's cases for the implementation row keep their expected values, but for the reworded causes.
