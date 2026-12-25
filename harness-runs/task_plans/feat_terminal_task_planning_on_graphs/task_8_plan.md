@@ -23,3 +23,7 @@
 - Prompts are compared by their whole text. One byte more in one prompt fails a case.
 - Each case states its ending, its commit subjects and its ledger marks as literals beside the comparison, so two equal wrong runs do not pass.
 - The order of the agents of one set is compared as a set, since a headless round starts them at the same time.
+
+**Deviations from plan:**
+
+- *"The docs suites that use it do not change"* holds for their text: none of the three files that import `terminal_docs_run.py` was edited. That they still pass was not executed here, since this unit neither created nor edited them. It rests on the whole-tree typecheck and on reading the change, and is deferred to the Run gates phase.
