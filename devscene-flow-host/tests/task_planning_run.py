@@ -25,9 +25,12 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
   the real `restore-run-copy.sh`'s effect: every file outside the state directory is put back to
   `HEAD`, and the untracked ones are removed.
-- `kill_at_commit` makes the next commit of the kind named, and of its round or its task's number,
-  end the process that asked for it with `SIGKILL`, once, before anything is ticked or staged or
-  right after the commit landed.
+- `kill_at_commit` makes the next commit of the kind named, and of its round, its task's number or
+  its ledger entry, end the process that asked for it with `SIGKILL`, once: before anything is
+  ticked or staged, with `ticked` once a task's entry is ticked and nothing staged, or right after
+  the commit landed.
+- `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
+  `hold_pushes` makes the push fake hold every push the same way.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
   that phase is on, as the watcher passes it. During it alone, the wrapper writes the `STOP` file
   once a commit landed with the ledger's `A` ticked, so the drive ends where a typed run does.
@@ -84,7 +87,13 @@ from docs_catalog_drive_run import (
     Session,
     scripted_answers,
 )
-from drive_scripts import RESTORE_SCRIPT, plant_drive_scripts, run_digest
+from drive_scripts import (
+    RESTORE_SCRIPT,
+    plant_drive_scripts,
+    pushed,
+    run_digest,
+    set_push_stdout,
+)
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block
 
@@ -143,7 +152,13 @@ _IGNORED: Final = (
 )
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _DEADLINE_SECONDS: Final = 60.0
+_HOLD: Final = (
+    "push-branch.sh: holding the push: the commits to send change a file under "
+    ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
+    "push-branch.sh: held workflow path: .github/workflows/ci.yml\n"
+)
 _KILL_BEFORE: Final = "before"
+_KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`, or as `--repo <copy>
 # --unit task --plan <index> --id <k> [--leave-out <list>] [--require-work]`.
@@ -177,8 +192,10 @@ _WRAPPER: Final = (
     '  printf \'%s\\n\' "$asked" >>"$refused"; echo "error: unexpected call $asked"; exit 1\n'
     "fi\n"
     'killed=""\n'
-    f"for at in {_KILL_BEFORE} {_KILL_AFTER}; do\n"
-    '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$at $kind${number:+ $number}" ]; then\n'
+    'if [ -e "$refuses" ]; then echo "error: this commit is refused"; exit 1; fi\n'
+    f"for at in {_KILL_BEFORE} {_KILL_TICKED} {_KILL_AFTER}; do\n"
+    '  named="$at $kind${number:+ $number}${entry:+ $entry}"\n'
+    '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$named" ]; then\n'
     '    killed="$at"; rm "$kill_at"\n'
     "  fi\n"
     "done\n"
@@ -244,6 +261,7 @@ _WRAPPER: Final = (
     "  fi\n"
     "}\n"
     'if [ "$form" = --unit ]; then task; else artifact; fi\n'
+    f'if [ "$killed" = {_KILL_TICKED} ]; then kill -9 "$PPID"; exit 1; fi\n'
     "staged=()\n"
     'if [ "${#paths[@]}" -gt 0 ]; then\n'
     '  g add -- "${paths[@]}" || exit 1\n'
@@ -494,6 +512,8 @@ class TaskPlanningRun:
         self._stops = root / "stop-after-the-implementation"
         self._kill_at = root / "kill-at"
         self._restores = root / "restore-at-start"
+        self._refuses = root / "refuse-commits"
+        self._records = root / "records"
         self._scripts = 0
         self._scripted: Mapping[str, int] = {}
         self._launched: Counter[str] = Counter()
@@ -514,7 +534,7 @@ class TaskPlanningRun:
         )
         (self.main_repo / _CONFIG).write_text(config, encoding="utf-8")
         bin_dir = self.main_repo / "bin"
-        plant_drive_scripts(bin_dir, root / "records", branch=_BRANCH)
+        plant_drive_scripts(bin_dir, self._records, branch=_BRANCH)
         scripts = FLOWS.parent
         screen = shlex.quote(str(scripts / "prompt-injection-screen.sh"))
         _script(bin_dir / "prompt-injection-screen.sh", f'exec bash {screen} "$@"\n')
@@ -523,6 +543,7 @@ class TaskPlanningRun:
             "refused": self._refused,
             "stops": self._stops,
             "kill_at": self._kill_at,
+            "refuses": self._refuses,
         }
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
@@ -614,10 +635,23 @@ class TaskPlanningRun:
     def restore_at_start(self) -> None:
         self._restores.touch()
 
-    def kill_at_commit(self, kind: str, number: int | None = None, *, landed: bool) -> None:
-        """`number` is a round's, or with the kind `task` a task's."""
+    def refuse_commits(self, refused: bool = True) -> None:
+        if refused:
+            self._refuses.touch()
+        else:
+            self._refuses.unlink()
+
+    def hold_pushes(self, held: bool = True) -> None:
+        set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
+
+    def kill_at_commit(
+        self, kind: str, number: int | str | None = None, *, landed: bool, ticked: bool = False
+    ) -> None:
+        """`number` is a round's, with the kind `task` a task's, or with the kind `ledger-flip` the
+        entry's id. `ticked` is the kind `task`'s alone."""
+        assert not ticked or (kind == "task" and not landed)
         named = kind if number is None else f"{kind} {number}"
-        when = _KILL_AFTER if landed else _KILL_BEFORE
+        when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kill_at.write_text(f"{when} {named}", encoding="utf-8")
 
     def drive(self) -> tuple[int, str, str]:

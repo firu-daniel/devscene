@@ -22,3 +22,10 @@
 - Every case ends with the tasks' files, the ticks, the ledger marks and the commit subjects of the uninterrupted run. An added `chore: Record run reports for feat_x` is asserted as a literal where it occurs.
 - No task's subject and no `chore: Flow progress A for feat_x` appears twice in any case.
 - In no case does a task's commit hold a path that another task's scripted answer wrote.
+
+**Deviations from plan:**
+
+- The plan names test files only; `host/engine_run.py`, `host/task_files.py` and `tests/test_task_files.py` changed too. The new suite showed that a headless drive taking over from a session killed between a task's tick and its commit passed over that task and wiped its work, the tick staying on disk as done. The same kill at `A` put its tick into the setup row's ledger commit. The task prompt requires an interrupted task to be done again also *"when a headless run takes over from a session"*.
+- **Assumption:** the task prompt also rules out *"Any change to what a headless run does"*, so a headless drive takes such ticks back only where the task files record shows that a typed call wrote the saved walk last (`moved_the_walk_last`). Reversible: it is one branch in `_run_start`. Every other headless drive is unchanged, so a headless run killed at that point and continued headless still passes over the task.
+- No case holds a `chore: Record run reports for feat_x` commit: from a committed plan on, no agent of the run adds to that record.
+- `kill_at_commit` takes a ledger entry's id for the kind `ledger-flip`, because the setup row asks for a commit of that kind before the first task.

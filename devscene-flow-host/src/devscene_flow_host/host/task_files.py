@@ -28,6 +28,8 @@ The rule:
   about is never undone.
 - `for_commit` counts the story index as shared, or as the run's once asked about, where it would be
   the user's: the commit takes it whole.
+- `moved_the_walk_last` is whether a typed call, not a headless drive, wrote the saved walk last:
+  the record's stamp is that walk's. With no walk saved, or no record, it is `False`.
 - `save` with no task open first takes every present change as `users`, so a call killed after the
   walk moved to `implement` and before the hand-out was saved leaves a record that names them.
 
@@ -124,6 +126,12 @@ class CommitFiles:
 
 def task_files_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     return _file(repo_root, state_dir, branch, _RECORD_SUFFIX)
+
+
+def moved_the_walk_last(repo_root: Path, state_dir: str, branch: str, flow: str) -> bool:
+    stamp = saved_walk_stamp(repo_root, state_dir, branch, flow)
+    record = TaskFilesStore(repo_root, state_dir, branch).read()
+    return stamp is not None and record is not None and record.walk == stamp
 
 
 class TaskFilesStore:
