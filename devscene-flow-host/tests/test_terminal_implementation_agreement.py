@@ -389,6 +389,22 @@ def test_a_task_with_no_work_is_done_again(tmp_path: Path, monkeypatch: pytest.M
     )
 
 
+def test_a_task_with_no_work_keeps_what_it_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = "### Task 1 — one\n\nDraft 0.\n\n**Assumption:** the cache is shared\n"
+    agreed = _implemented(
+        tmp_path,
+        monkeypatch,
+        [_ONE],
+        [implements({TASK: record}), implements({"one.txt": "one\n"})],
+        prompts=[_prompt(1, "one"), _prompt(1, "one")],
+        commits=[_task(1, "one", "one.txt")[:2] + (("one.txt", STORY, TASK),)],
+        story=_ONE_CLOSED,
+    )
+    assert agreed.outcome.files[TASK] == record
+
+
 # --- a blocker ------------------------------------------------------------------------------------
 
 

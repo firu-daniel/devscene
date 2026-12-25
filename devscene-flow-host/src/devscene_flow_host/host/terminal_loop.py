@@ -22,7 +22,9 @@ The rule:
 - `GuardedLoopFunctions` makes its checks and repairs, saves `TaskFiles`, then calls the function.
   Whatever its checks refuse or raise is `Failed("agent", …)`, which the graph asks about.
   - At `pick_entry` a tick no commit holds is taken back, and any other change of the story index
-    refuses. With a task open, what it left is put back and copied aside, and it is closed.
+    refuses. With a task open, what it left is put back and copied aside, and it is closed. Where
+    the pick follows a commit of this call that found no work, nothing is put back and the task
+    stays open, as in a headless drive.
   - At `commit_entry` the user's files are left out. Where the user committed a file they were asked
     about, the commit does not demand work: the task's work may be in their commit.
   - A file that holds changes of both refuses once, naming it, and is then taken as it is: at
@@ -47,6 +49,7 @@ from devscene_flow_host.host.call_failures import function_origin
 from devscene_flow_host.host.claude_executor import AgentPromptBuilder, SessionUsage, UsageSink
 from devscene_flow_host.host.entry_loop import (
     COMMIT_ENTRY,
+    NO_WORK_OUTCOME,
     PICK_ENTRY,
     EntryLoopFunctions,
     LoopRow,
@@ -276,6 +279,7 @@ class GuardedLoopFunctions:
         self._index = index
         self._clean = clean
         self._narrate = narrate
+        self._redoes = False
 
     def provides(self, function: str) -> bool:
         return self._inner.provides(function)
@@ -290,12 +294,10 @@ class GuardedLoopFunctions:
         if refusal is not None:
             return Failed("agent", self._clean(refusal))
         result = await self._inner.run(call)
-        if (
-            call.function == COMMIT_ENTRY
-            and isinstance(result, Completed)
-            and result.outcome in (COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME)
-        ):
-            self._files.closed()
+        if call.function == COMMIT_ENTRY and isinstance(result, Completed):
+            self._redoes = result.outcome == NO_WORK_OUTCOME
+            if result.outcome in (COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME):
+                self._files.closed()
         return result
 
     def _refusal(self, function: str) -> str | None:
@@ -307,13 +309,14 @@ class GuardedLoopFunctions:
 
     def _before_pick(self) -> str | None:
         root, files = self._repo_root, self._files
+        redoes, self._redoes = self._redoes, False
         reopen_index_ticks(root, self._index)
         if self._index in uncommitted_changes(root) and not stored_as_committed(
             root, (self._index,)
         ):
             return INDEX_CHANGED_CAUSE.format(index=self._index)
         unit = files.unit
-        if unit is None:
+        if unit is None or redoes:
             return None
         undo = files.to_undo()
         kept = {*undo.shared, *filtered_paths(root, undo.runs)}

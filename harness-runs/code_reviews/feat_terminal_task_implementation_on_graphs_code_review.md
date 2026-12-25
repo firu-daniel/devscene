@@ -16,7 +16,7 @@ The typed run walks the headless run's graph with the same prompt builder, funct
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Name a hand edit of the run's own records as a case the run commits _(layer: devscene-flow-host, general)_
-2. [ ] **Finding 1** — Keep a task's files when its commit found no work and it is redone in the same call _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Keep a task's files when its commit found no work and it is redone in the same call _(layer: devscene-flow-host)_
 
 ---
 
