@@ -23,3 +23,12 @@
 - No finding's subject and no `chore: Flow progress <entry> for feat_x` of the reviews' entries appears twice, and no review is committed twice with its tick.
 - In no case does a commit hold a path another step's scripted answer wrote.
 - A run whose reviews are all finished, started again with a later step's files uncommitted, answers `done` and leaves those files as they are.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` is unchanged: Task 9 already gave it every kill, cut and script these cases need.
+- A headless drive that takes over keeps no copy of what the interrupted agent left, since `restore-run-copy.sh` removes it. So the copies under `state/scratch/` are asserted where a session goes on, and their absence where a headless drive does.
+- The kills at `Bm`, `C` and `C2f` have two points, not three: the host ticks a ledger entry before it asks for the commit, so there is no point before the tick.
+- A check that wrote its file before the cut keeps it, as Task 5 decided, so a review done again after its last check ends with one more check file than the uninterrupted run. Each such file is a literal.
+- A headless drive that takes over after `C2f` landed goes on to the gates, which the planted run cannot run. Those two cases assert that it parks there with no review, fix or tick made again.
+- **Assumption:** the parity review has no case of its own, because its graph differs from the architecture review's in names alone; reversible, as one more case.
