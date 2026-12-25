@@ -23,3 +23,9 @@
 - `git grep -n "clarification reroute" -- plugin/instructions/task_plan_writing_instructions_autonomous.md` has no hit, and every section the planning file cites, in itself or in another file, exists.
 - `git grep -n "task_plan_writing_instructions_autonomous" -- plugin` shows no citation of a removed heading outside `plugin/docs/`, which Task 20 corrects.
 - Each removed rule is one the graphs or the flow host hold, or stands in the implementation fork; none is lost that the session still acts on.
+
+**Deviations from plan:**
+
+- The command's `## How it starts` section went too, and its `## Context` was rewritten. The plan names neither, but both described the session dispatching the planning agents and asking every question itself. `plugin/instructions/terminal_walk.md` and the implementation fork state what the session does.
+- The planning file states "an agent's return is the flow host's to read" without citing `plugin/instructions/agent_return_contract.md`: that module's citer list in `docs/instruction-files.md` is checked by `cli/test/agent-return-schemas.test.mjs` and is another layer's file.
+- `.claude/context/plugin.md` → `## The sections an asset carries` still cites the planning file's removed `## What this file does NOT redefine`. Not edited: it is a conventions document outside this layer's path.
