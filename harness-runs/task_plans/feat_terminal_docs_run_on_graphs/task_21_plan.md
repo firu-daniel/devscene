@@ -24,3 +24,8 @@
 - `git grep -nE 'terminal (gets|get) none|never uses the driver' -- docs/config.md docs/watcher.md` shows no sentence that still includes a docs catalog run.
 - Every command, action, reason and file name in the new text matches `cli/templates/scripts/flow-walker.sh`'s header.
 - Nothing is stated as measured or run that was not, and no time or cost figure is given.
+
+**Deviations from plan:**
+
+- `docs/cli.md`: the new text and the corrected callers are in §5, not §6. What that file says of `flow-walker.sh`, `prompt-injection-screen.sh` and `run-summary.sh` is in §5 → **Two families land in `scriptsDir`**, and §6 names none of them.
+- `docs/watcher.md`: the rows of the two docs catalog graphs were corrected too. They said that only the run driver reads those graphs. The `run-summary.sh` row also cited a heading Task 17 removed.
