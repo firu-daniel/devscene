@@ -33,3 +33,12 @@
 - A planted round of three gates is handed out in one call. One bad return and two good ones hand out only the bad gate again, and the round then closes with all three verdicts.
 - `users_paths`, over a planted repository with one commit: with an edited tracked file and an untracked one there at the first hand-out, the record on disk names exactly those two; with a third file added before the second hand-out, the new record names all three; with a clean tree, it is `()`.
 - No case starts an agent or a script; `git`, which `hold` reads the uncommitted paths through, is the only process.
+
+**Deviations from plan:**
+
+- The plan starts a new step at the next dispatch once every handed-out node is settled. Implemented at the next set GraphScene clears, which `signals` sees by its STOP check. A set larger than `max_concurrent_dispatches` starts its last members after the first ones settle; a new step there would drop the first members' results and hand them out again without end. For a set within the limit the two are the same. A row must therefore always pass its signals through `drive.signals`.
+- The plan has `TerminalExecutor` take any return file that is present. Implemented for a file whose return the record says is owed, so a file left from an earlier run is not taken for a fresh hand-out.
+- **Assumption:** `TerminalDrive(repo_root, state_dir, branch, *, narrate)` takes the line sink once, and rows are given `drive.narrate` through the command's narrator; reversible, since only Task 9 builds a drive.
+- **Assumption:** `TerminalSessions` writes no observation and no run report, and takes no `run_reports`; reversible, since a docs run keeps no observations file and none of its agents reports.
+- **Assumption:** the attempt lines of `exhausted_attempts` carry the dispatch count (`#1`), where `NodeSessions` has its stream number; reversible, a text only.
+- That a fresh `undelivered` result waits, except the one that reaches the limit, is checked by reading only: the plan sets `PD_BACKOFF_SECS` to `0` in every case.

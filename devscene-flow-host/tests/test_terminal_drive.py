@@ -1,0 +1,600 @@
+"""The rule this file exists to enforce: a GraphScene run driven through `TerminalDrive` stops with
+`AgentsNeeded` when it needs an agent and goes on, in a call with a new drive, with that agent's
+return. The attempts, the overload count, STOP, PAUSE and the dispatch count come out as in one
+headless run; a set is handed out whole and only its failed members go out again; a step never sees
+an earlier step's result; and the record names what was uncommitted at each hand-out.
+
+Each call builds everything anew over a repository planted under `tmp_path`, as a process would, and
+`PD_BACKOFF_SECS` is `0` throughout. No agent and no script is started: a test writes the return
+file itself, and `git` is the only process. Every expected value is a literal written from the
+rules.
+
+Deliberately not covered:
+- That an `undelivered` result waits, and that the last one does not: no case waits.
+- Reading a return out of an `Agent` result: `test_agent_reply.py`.
+- The record's file, its digests and its refusals: `test_terminal_record.py`.
+- The rows over the real graphs.
+"""
+
+import asyncio
+import json
+import os
+from collections.abc import Mapping
+from dataclasses import replace
+from pathlib import Path
+from typing import Final
+
+import pytest
+from graphscene import (
+    AfterDispatch,
+    Dispatch,
+    End,
+    Executor,
+    FlowGraph,
+    Halt,
+    HookCall,
+    NodeResult,
+    RunExit,
+    Stop,
+    continue_run,
+    load_graph,
+    start_run,
+)
+
+from devscene_flow_host.host.claude_executor import SessionUsage
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.run_control import (
+    FileDispatchCounter,
+    FileRunSignals,
+    planning_limits,
+)
+from devscene_flow_host.host.session_stream import reply_text
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    PendingAgent,
+    TerminalDrive,
+    TerminalExecutor,
+    TerminalSessions,
+)
+from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.plugin_contracts import AgentContract
+from round_fixtures import commit, git
+from session_events import return_block
+
+_BRANCH: Final = "feat_x"
+_RECORD: Final = "state/.flow_walker_state/terminal_runs/feat_x.json"
+_RETURNS: Final = "state/scratch/flow-walker-feat_x"
+_UNREADABLE: Final = "I could not finish."
+_OVERLOADED: Final = "API Error: 529 Overloaded"
+_NO_BLOCK: Final = "the result carries no return block"
+_SCHEMA: Final[Mapping[str, object]] = {
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "type": "object",
+    "required": ["outcome"],
+    "properties": {"outcome": {"enum": ["done", "more", "accepted", "rejected"]}},
+}
+_DRAFT: Final = PendingAgent("draft", "drafter", "Do draft as drafter.\n")
+_CHECK: Final = PendingAgent("check", "checker", "Do check as checker.\n")
+_LINT: Final = PendingAgent("lint", "linter", "Do lint as linter.\n")
+_LICENSE: Final = PendingAgent("license", "licenser", "Do license as licenser.\n")
+_SIZE: Final = PendingAgent("size", "sizer", "Do size as sizer.\n")
+
+
+def _load(flow: str, start: str, nodes: Mapping[str, object]) -> FlowGraph:
+    return load_graph(
+        {
+            "formatVersion": 6,
+            "flow": flow,
+            "description": "A planted graph.",
+            "vocabulary": {
+                "outcomes": {
+                    "done": {},
+                    "more": {},
+                    "accepted": {"verdict": "pass"},
+                    "rejected": {"verdict": "fail"},
+                    "error": {"held": True},
+                },
+                "bindings": {
+                    "<halt>": {"primitive": "stop", "reasons": ["failed", "crash"]},
+                    "<finish>": {"primitive": "end"},
+                },
+                "predicates": {},
+                "hooks": {"note": {}},
+            },
+            "start": start,
+            "entries": [start],
+            "counters": {},
+            "paths": {},
+            "reports": [],
+            "nodes": {**nodes, "finished": {"kind": "terminal", "binding": "<finish>"}},
+        }
+    )
+
+
+def _node(agent: str, outcomes: Mapping[str, str]) -> dict[str, object]:
+    return {
+        "kind": "dispatch",
+        "agent": agent,
+        "heartbeat": f"[{{iteration}}] → {agent}",
+        "after": ["note"],
+        "outcomes": {
+            **{outcome: {"to": target} for outcome, target in outcomes.items()},
+            "error": {"binding": "<halt>", "reason": "crash"},
+        },
+    }
+
+
+def _steps() -> FlowGraph:
+    return _load(
+        "steps",
+        "draft",
+        {
+            "draft": _node("drafter", {"done": "check", "more": "draft"}),
+            "check": _node("checker", {"done": "finished"}),
+        },
+    )
+
+
+def _round() -> FlowGraph:
+    verdicts = {"accepted": "checks", "rejected": "checks"}
+    return _load(
+        "round",
+        "checks",
+        {
+            "lint": _node("linter", verdicts),
+            "license": _node("licenser", verdicts),
+            "size": _node("sizer", verdicts),
+            "checks": {
+                "kind": "round",
+                "parallel": True,
+                "gates": ["lint", "license", "size"],
+                "outcomes": {
+                    "accepted": {"to": "finished"},
+                    "rejected": {"binding": "<halt>", "reason": "failed"},
+                },
+            },
+        },
+    )
+
+
+class _Notes:
+    """Every record the walk took, as `(node, outcome, detail)`."""
+
+    def __init__(self) -> None:
+        self.taken: list[tuple[str, str, str | None]] = []
+
+    def provides(self, hook: str) -> bool:
+        return hook == "note"
+
+    async def run(self, hook: str, call: HookCall) -> None:
+        assert isinstance(call, AfterDispatch)
+        self.taken.append((call.record.node, call.record.outcome, call.record.detail))
+
+
+class _Announcing:
+    """A row's own executor around the drive's: one line before the agent and one after."""
+
+    def __init__(self, inner: Executor, drive: TerminalDrive) -> None:
+        self._inner = inner
+        self._drive = drive
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        self._drive.narrate(f"asking {dispatch.agent}")
+        result = await self._inner.run(dispatch)
+        self._drive.narrate(f"{dispatch.agent} answered")
+        return result
+
+
+class _Sink:
+    def __init__(self, sessions: TerminalSessions) -> None:
+        self._sessions = sessions
+        self.usages: list[SessionUsage] = []
+
+    def record(self, usage: SessionUsage) -> None:
+        self.usages.append(usage)
+        self._sessions.record(usage)
+
+
+class _Run:
+    """One planted run; `call` is one process of it."""
+
+    def __init__(self, tmp_path: Path, graph: FlowGraph, *, concurrent: int = 5) -> None:
+        self.root = tmp_path / "repo"
+        self.log = tmp_path / "logs" / "run.log"
+        self.graph = graph
+        self.notes = _Notes()
+        self.lines: list[str] = []
+        self._concurrent = concurrent
+        self.root.mkdir()
+        git(self.root, "init", "-q", "-b", _BRANCH)
+        config = {"defaultBranch": "main", "stateDir": "state", "scriptsDir": "tools"}
+        self.write("devscene.config.json", json.dumps(config))
+        self.write(".gitignore", "state/\n")
+        self.write("notes.md", "committed\n")
+        commit(self.root, [self.root], "one")
+        (self.root / "state").mkdir()
+        FileDispatchCounter(self.root, "state").reset()
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def answer(self, node: str, text: str) -> None:
+        self.write(f"{_RETURNS}/{node}.md", text)
+
+    def outcome(self, node: str, outcome: str) -> None:
+        self.answer(node, return_block({"outcome": outcome}))
+
+    def call(self) -> RunExit | tuple[PendingAgent, ...]:
+        self.lines.clear()
+        self.drive = TerminalDrive(self.root, "state", _BRANCH, narrate=self.lines.append)
+        return asyncio.run(self._call())
+
+    async def _call(self) -> RunExit | tuple[PendingAgent, ...]:
+        drive = self.drive
+        limits = drive.limits(
+            replace(planning_limits(), max_concurrent_dispatches=self._concurrent)
+        )
+        self.sessions = TerminalSessions(
+            drive=drive,
+            log_path=self.log,
+            formatter="no-such-formatter",
+            observations=Observations(),
+            narrate=drive.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=3,
+        )
+        self.sink = _Sink(self.sessions)
+        agents = ("drafter", "checker", "linter", "licenser", "sizer")
+        inner = TerminalExecutor(
+            contracts={agent: AgentContract(agent, (), _SCHEMA) for agent in agents},
+            prompt_builder=lambda d: f"Do {d.node} as {d.agent}.\n",
+            usage_sink=self.sink,
+            cwd=self.root,
+            drive=drive,
+        )
+        run = continue_run if drive.resumes(self.graph.flow) else start_run
+        try:
+            return await run(
+                open_walker(self.root, _BRANCH, self.graph),
+                drive.wrap(_Announcing(inner, drive)),
+                signals=drive.signals(FileRunSignals(self.root, "state")),
+                counter=drive.counter(FileDispatchCounter(self.root, "state")),
+                sink=self.sessions,
+                limits=limits,
+                failure_outcome="error",
+                undelivered_limit=3,
+                hooks=self.notes,
+            )
+        except AgentsNeeded:
+            drive.hold(self.graph.flow, {"entry": "one"}, checklist="c1")
+            return drive.pending()
+
+    def record(self) -> dict[str, object]:
+        document = json.loads((self.root / _RECORD).read_bytes())
+        assert isinstance(document, dict)
+        return document
+
+    def counted(self) -> str:
+        return (self.root / "state/.dispatch_counter").read_text(encoding="utf-8")
+
+    def next_node(self) -> str:
+        step = open_walker(self.root, _BRANCH, self.graph).current()
+        assert isinstance(step, Dispatch)
+        return step.node
+
+
+@pytest.fixture(autouse=True)
+def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def test_an_answered_agent_moves_the_walk_on(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    assert run.notes.taken == []
+    run.outcome("draft", "done")
+    assert run.call() == (_CHECK,)
+    assert run.notes.taken == [("draft", "done", None)]
+    run.outcome("check", "done")
+    assert isinstance(run.call(), End)
+    assert run.notes.taken == [("draft", "done", None), ("check", "done", None)]
+
+
+def test_a_return_is_one_usage_whose_stream_carries_the_reply(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.sink.usages == []
+    run.outcome("draft", "done")
+    run.call()
+    [usage] = run.sink.usages
+    assert (usage.node, usage.agent) == ("draft", "drafter")
+    assert usage.stream.count("\n") == 1
+    assert json.loads(usage.stream) == {
+        "type": "result",
+        "result": 'Done.\n\n```json\n{"outcome": "done"}\n```\n',
+    }
+    assert reply_text(usage.stream) == 'Done.\n\n```json\n{"outcome": "done"}\n```\n'
+    assert (usage.session_id, usage.total_cost_usd) == (None, None)
+    assert (usage.cache_creation_input_tokens, usage.cache_read_input_tokens) == (None, None)
+    assert run.sessions.return_document("draft") == {"outcome": "done"}
+    assert not (run.root / _RETURNS / "draft.md").exists()
+
+
+def test_two_unreadable_returns_then_a_good_one_succeed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    for _ in range(2):
+        run.answer("draft", _UNREADABLE)
+        assert run.call() == (_DRAFT,)
+    assert run.notes.taken == []
+    run.outcome("draft", "done")
+    assert run.call() == (_CHECK,)
+    assert run.notes.taken == [("draft", "done", None)]
+    assert run.sessions.exhausted_attempts("draft") is None
+
+
+def test_a_third_unreadable_return_is_the_nodes_error(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    for _ in range(2):
+        run.answer("draft", _UNREADABLE)
+        assert run.call() == (_DRAFT,)
+    run.answer("draft", _UNREADABLE)
+    assert isinstance(run.call(), Stop)
+    assert run.notes.taken == [
+        (
+            "draft",
+            "error",
+            "all 3 attempts failed for an infrastructure reason\n"
+            f"attempt 1 of 3: {_NO_BLOCK}\n"
+            f"attempt 2 of 3: {_NO_BLOCK}\n"
+            f"attempt 3 of 3: {_NO_BLOCK}",
+        )
+    ]
+    assert run.sessions.exhausted_attempts("draft") == (
+        3,
+        (
+            f"attempt 1 of 3 (#1): {_NO_BLOCK}",
+            f"attempt 2 of 3 (#2): {_NO_BLOCK}",
+            f"attempt 3 of 3 (#3): {_NO_BLOCK}",
+        ),
+    )
+
+
+def test_three_overloads_halt_the_run(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    for _ in range(2):
+        run.answer("draft", _OVERLOADED)
+        assert run.call() == (_DRAFT,)
+        assert "draft (drafter): undelivered, trying again: API error: " + _OVERLOADED in run.lines
+    run.answer("draft", _OVERLOADED)
+    assert run.call() == Halt("undelivered", "3 consecutive sets had an undelivered result")
+    assert run.lines == ["drafter answered"]
+    assert run.notes.taken == []
+
+
+def test_an_overload_uses_up_no_attempt(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    for text in (_UNREADABLE, _OVERLOADED, _UNREADABLE):
+        run.answer("draft", text)
+        assert run.call() == (_DRAFT,)
+    assert "draft (drafter): attempt 2 of 3 failed, trying again: " + _NO_BLOCK in run.lines
+    run.outcome("draft", "done")
+    assert run.call() == (_CHECK,)
+
+
+@pytest.mark.parametrize(("name", "reason"), [("STOP", "stop"), ("PAUSE", "pause")])
+def test_a_stop_or_pause_waits_for_the_answer_of_an_agent_already_out(
+    tmp_path: Path, name: str, reason: str
+) -> None:
+    run = _Run(tmp_path, _steps())
+    assert run.call() == (_DRAFT,)
+    run.write(f"state/{name}", "")
+    run.outcome("draft", "done")
+    halt = run.call()
+    assert isinstance(halt, Halt)
+    assert halt.reason == reason
+    assert run.notes.taken == [("draft", "done", None)]
+    assert run.next_node() == "check"
+    assert run.drive.pending() == ()
+
+
+def test_a_stop_is_honoured_before_a_failed_agent_goes_out_again(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.write("state/STOP", "")
+    run.answer("draft", _UNREADABLE)
+    assert run.call() == Halt("stop", "stop requested before a set of 1")
+    assert run.drive.pending() == ()
+
+
+def test_a_stop_is_honoured_before_the_first_agent(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.write("state/STOP", "")
+    assert run.call() == Halt("stop", "stop requested before a set of 1")
+    assert not (run.root / _RECORD).exists()
+
+
+def test_a_node_asked_for_again_by_the_next_step_starts_with_nothing(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.answer("draft", _UNREADABLE)
+    run.call()
+    run.outcome("draft", "more")
+    assert run.call() == (_DRAFT,)
+    assert run.notes.taken == [("draft", "more", None)]
+    assert run.record()["handed_out"] == [
+        {"node": "draft", "agent": "drafter", "results": [], "waiting": True}
+    ]
+    run.outcome("draft", "done")
+    assert run.call() == (_CHECK,)
+    assert run.notes.taken == [("draft", "more", None), ("draft", "done", None)]
+
+
+def test_the_counter_rises_by_one_per_hand_out(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.counted() == "1\n"
+    run.answer("draft", _UNREADABLE)
+    run.call()
+    assert run.counted() == "2\n"
+    run.outcome("draft", "done")
+    run.call()
+    assert run.counted() == "3\n"
+    run.outcome("check", "done")
+    assert isinstance(run.call(), End)
+    assert run.counted() == "3\n"
+
+
+def test_a_round_goes_out_whole_and_only_its_bad_gate_goes_out_again(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _round())
+    assert run.call() == (_LINT, _LICENSE, _SIZE)
+    assert run.counted() == "3\n"
+    run.outcome("lint", "accepted")
+    run.answer("license", _UNREADABLE)
+    run.outcome("size", "accepted")
+    assert run.call() == (_LICENSE,)
+    assert run.counted() == "4\n"
+    assert run.notes.taken == []
+    assert [
+        (item["node"], len(item["results"]), item["waiting"])
+        for item in json.loads((run.root / _RECORD).read_bytes())["handed_out"]
+    ] == [("lint", 1, False), ("license", 1, True), ("size", 1, False)]
+    run.outcome("license", "accepted")
+    assert isinstance(run.call(), End)
+    assert sorted(run.notes.taken) == [
+        ("license", "accepted", None),
+        ("lint", "accepted", None),
+        ("size", "accepted", None),
+    ]
+    assert run.counted() == "4\n"
+
+
+def test_a_gate_that_waited_for_a_slot_joins_its_siblings_step(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _round(), concurrent=2)
+    assert run.call() == (_LINT, _LICENSE)
+    run.outcome("lint", "accepted")
+    run.outcome("license", "accepted")
+    assert run.call() == (_SIZE,)
+    run.outcome("size", "accepted")
+    assert isinstance(run.call(), End)
+    assert len(run.notes.taken) == 3
+    assert run.counted() == "3\n"
+
+
+def test_a_line_already_said_is_not_repeated(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.lines == ["asking drafter"]
+    run.answer("draft", _UNREADABLE)
+    run.call()
+    assert run.lines == [
+        "drafter answered",
+        f"draft (drafter): attempt 1 of 3 failed, trying again: {_NO_BLOCK}",
+        "asking drafter",
+    ]
+    run.outcome("draft", "done")
+    run.call()
+    assert run.lines == ["drafter answered", "asking checker"]
+
+
+def test_the_sessions_write_no_file(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.answer("draft", _UNREADABLE)
+    run.call()
+    run.outcome("draft", "done")
+    run.call()
+    run.sessions.close()
+    assert not run.log.parent.exists()
+
+
+def test_the_row_state_and_the_place_come_back_until_the_step_is_over(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.drive.row_state() == {}
+    record = run.record()
+    assert (record["flow"], record["row_state"], record["checklist"]) == (
+        "steps",
+        {"entry": "one"},
+        "c1",
+    )
+    resumed = TerminalDrive(run.root, "state", _BRANCH, narrate=run.lines.append)
+    assert resumed.resumes("steps") is True
+    assert resumed.resumes("round") is False
+    assert resumed.row_state() == {"entry": "one"}
+    run.outcome("draft", "done")
+    run.call()
+    assert run.drive.resumes("steps") is False
+    assert run.record()["step"] != record["step"]
+
+
+def test_a_return_left_from_an_earlier_run_is_not_taken(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.outcome("draft", "done")
+    assert run.call() == (_DRAFT,)
+    assert not (run.root / _RETURNS / "draft.md").exists()
+
+
+def test_the_record_names_what_was_uncommitted_at_each_hand_out(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.write("notes.md", "edited\n")
+    run.write("draft one.md", "untracked\n")
+    run.call()
+    assert run.record()["users_paths"] == ["draft one.md", "notes.md"]
+    run.write("third.md", "untracked\n")
+    run.outcome("draft", "done")
+    run.call()
+    assert run.record()["users_paths"] == ["draft one.md", "notes.md", "third.md"]
+
+
+def test_a_clean_tree_names_no_path(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    assert run.record()["users_paths"] == []
+
+
+@pytest.mark.parametrize(
+    ("agents", "prompt", "error", "message"),
+    [
+        ((), "Do it.", LookupError, "draft: no agent contract for 'drafter'"),
+        (
+            ("drafter",),
+            " \n",
+            ValueError,
+            "draft: the agent prompt builder returned no agent prompt",
+        ),
+    ],
+    ids=["no-contract", "blank-prompt"],
+)
+def test_a_dispatch_that_cannot_go_out_is_refused(
+    tmp_path: Path, agents: tuple[str, ...], prompt: str, error: type[Exception], message: str
+) -> None:
+    drive = TerminalDrive(tmp_path, "state", _BRANCH, narrate=print)
+    usages: list[SessionUsage] = []
+
+    class _Usages:
+        def record(self, usage: SessionUsage) -> None:
+            usages.append(usage)
+
+    executor = drive.wrap(
+        TerminalExecutor(
+            contracts={agent: AgentContract(agent, (), _SCHEMA) for agent in agents},
+            prompt_builder=lambda dispatch: prompt,
+            usage_sink=_Usages(),
+            cwd=tmp_path,
+            drive=drive,
+        )
+    )
+    dispatch = Dispatch("draft", "drafter", None, {}, None, None, (), ())
+    with pytest.raises(error) as raised:
+        asyncio.run(executor.run(dispatch))
+    assert str(raised.value.args[0]) == message
+    assert drive.pending() == ()
+    assert usages == []
