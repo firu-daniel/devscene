@@ -6,8 +6,7 @@ The rule: `read_update_pairs` and `read_open_update_parks` are `records/round_pa
 that module's rule. No bash reader of this line exists.
 
 Deliberately not covered:
-- A park an engine session raised while it updated the plan itself: its origin names no flow, so it
-  is never returned.
+- The prompt-injection screen's park: its origin names no flow, so it is never returned.
 - Which answers the writer gets.
 - Writing a park.
 """

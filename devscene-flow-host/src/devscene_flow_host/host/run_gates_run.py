@@ -89,8 +89,7 @@ The rule:
   (`plan_orchestration_instructions_core.md` → **Which Phase G answers G.0 consumes.**); then
   `ReviewAnswers.consumed()`, the delivered pairs whose G.3 commit landed in this drive, and
   `UnitAnswers.consumed()`, the pairs whose finding's commit did (`harness-runs/lessons.md` → "An
-  answered park is archived only once the unit it rules on has landed"). A pair the engine session
-  raised for Phase G has no such origin and is left for G.0.
+  answered park is archived only once the unit it rules on has landed").
 
 Deliberately not covered:
 - The engine's row loop, its resolved check, which faults an `End` with `G` still open, the hand-off

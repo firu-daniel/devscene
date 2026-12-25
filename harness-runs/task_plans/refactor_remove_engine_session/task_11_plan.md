@@ -29,3 +29,7 @@ A branch from before this release may also hold files an engine session wrote. T
 - `git grep -n 'engine session' -- devscene-flow-host/src` has no hits.
 - `git diff -U0 HEAD -- devscene-flow-host/src` changes only docstrings and comments.
 - Each changed sentence matches what the code beside it does.
+
+**Deviations from plan:**
+
+- The plan says a session typed in a terminal can still raise a park. Since Tasks 6 and 7 it asks live and writes no question file but the prompt-injection screen's (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`). So no park or pair sentence names a terminal session. `records/fix_plan_parks.py`, `records/round_parks.py`, `records/ui_test_plan_parks.py` and `host/fix_plan_entry.py` name the screen's park, `host/fix_item_answers.py` says "any other origin", and the clauses in `host/review_gates_run.py` and `host/run_gates_run.py` are gone, their rules already listing which pairs are consumed. Task 12's wording for a planted park or pair should follow this, not "a terminal session's".

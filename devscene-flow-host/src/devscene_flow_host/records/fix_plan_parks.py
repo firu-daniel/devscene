@@ -7,8 +7,7 @@ line, a trailing CR stripped, equal to `Fix plan: <index>`. `read_fix_plan_pairs
 file. No bash reader of this line exists. The module returns values and decides nothing with them.
 
 Deliberately not covered:
-- A park an engine session raised while it planned the fixes itself: it carries no such line, so it
-  is never returned.
+- The prompt-injection screen's park: it carries no such line, so it is never returned.
 - A pair under `answered/`, which neither reader reads.
 - Whether a pair's answer is already applied: `records/fix_plan_answers.py` parses that record.
 - Writing a park.

@@ -10,8 +10,8 @@ The rule:
   - an open park of this round (`records/round_parks.py` → `read_open_round_parks` with this flow
     and the round line) is `park`: `run_exits.STILL_PARKED_LINE` is narrated over the nodes that
     raised them, by `call_failures.origin_node`, joined by `, `, and nothing runs or is written
-    (`harness-runs/lessons.md` → "A park is left only by its answer"). Another round's park, an
-    engine session's and the task run's never hold this round;
+    (`harness-runs/lessons.md` → "A park is left only by its answer"). Another round's park
+    and the task run's never hold this round;
   - a saved `Interrupt` at a `FunctionNode` of the graph, resuming at that node, is continued with
     its `resume_outcome` when `call_failures.answered_function_interrupt` holds over this round's
     pairs (`read_round_pairs`, archived ones included); otherwise it is `park` as above, over its
@@ -55,8 +55,8 @@ The rule:
   delivered pairs whose plan commit landed in this drive; then `FixItemAnswers.consumed` of
   `loop_run.pending_nodes` after a `Halt` and of `()` otherwise, so an answered fix park is kept
   until that fix's commit lands (`harness-runs/lessons.md` → "An answered park is archived only
-  once the unit it rules on has landed"). A pair the engine session raised, another round's and the
-  task run's are never consumed. It is `()` when no walk ran.
+  once the unit it rules on has landed"). Another round's pairs and the task run's are
+  never consumed. It is `()` when no walk ran.
 
 Deliberately not covered:
 - Whether the row runs, whether a row ran before it in the drive, and whether an earlier drive

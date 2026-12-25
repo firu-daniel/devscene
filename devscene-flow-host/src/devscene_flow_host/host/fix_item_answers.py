@@ -3,10 +3,9 @@ loop, handed to the one fix of the one round it names, and the pairs a drive is 
 
 The rule:
 - It takes the branch's top-level and archived answered pairs whose `Raised by: ` line opens with
-  the graph's flow and one of its nodes; a pair another graph or the engine session raised is never
-  read. A stopped run's watcher archives an answered pair whose fix has not landed, so an archived
-  pair is delivered like a top-level one. Where an index sits in both places the top-level pair is
-  taken.
+  the graph's flow and one of its nodes; a pair of any other origin is never taken. A stopped
+  run's watcher archives an answered pair whose fix has not landed, so an archived pair is delivered
+  like a top-level one. Where an index sits in both places the top-level pair is taken.
 - With `round_line`, the pairs are `records/round_parks.py` → `read_round_pairs` for that line, and
   a pair is archived when its index is not a top-level answered pair's. With `nodes`, a pair is
   kept only when `call_failures.origin_node` reads one of them from its origin.

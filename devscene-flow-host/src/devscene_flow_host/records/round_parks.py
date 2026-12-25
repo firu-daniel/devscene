@@ -11,7 +11,7 @@ files are opened, never an answer file. No bash reader of a round line exists. T
 values and decides nothing with them.
 
 Deliberately not covered:
-- A park an engine session raised: its origin names no flow, so it is never returned.
+- The prompt-injection screen's park: its origin names no flow, so it is never returned.
 - Which answers a step uses.
 - Writing a park.
 """
