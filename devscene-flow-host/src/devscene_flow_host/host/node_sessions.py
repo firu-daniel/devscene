@@ -49,10 +49,12 @@ The rule:
 - With a `RunReportsTarget`, a `Completed` `Launch` whose paired return document is not `None` is
   added to the run reports record through `host/run_reports.py` → `record_report` when its agent
   and the return document's own `outcome` are a `records/run_reports.py` → `REPORTING_OUTCOMES`
-  pair, so a return the loop re-routed as `questions` is still recorded: the
-  `CORPUS_STALENESS_KEY` list's strings, `[]` when the
-  field is absent or not a list. A `RecordError`, `OSError` or `ValueError` from it is narrated as
-  `NOT_RECORDED_PREFIX` and the flattened cause, never raised. Routing is never changed by it.
+  pair, and what it records is the `CORPUS_STALENESS_KEY` list's strings, `[]` when the field is
+  absent or not a list. A return whose result the row's executor changed after the usage was
+  recorded, such as one re-routed as `questions`, pairs with no usage and is not recorded;
+  `host/terminal_drive.py` → `TerminalSessions` keeps returns by node and records it. A
+  `RecordError`, `OSError` or `ValueError` from it is narrated as `NOT_RECORDED_PREFIX` and the
+  flattened cause, never raised. Routing is never changed by it.
 - The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
   attempts left is `flow-efficiency`; a final `Failed` — `agent`, or `infra` on the last attempt,
   which the walk records as error — is `silent-failure`. A `Failed("undelivered", …)` is the
