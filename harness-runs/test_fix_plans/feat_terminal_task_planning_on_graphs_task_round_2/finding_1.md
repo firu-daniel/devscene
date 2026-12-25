@@ -49,3 +49,8 @@ not ok 854 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's
 - [ ] Add no arm condition and no non-empty assertion: case (sb5) calls `launchClone` on the Seatbelt arm, which mounts no placeholder, and the empty list passes at once.
 - [ ] Extend the helper's doc comment to say it also waits for the placeholders to be swept.
 - [ ] Change neither the launcher nor case (n)'s assertions.
+
+**Deviations from plan:**
+
+- The named case passed in a single-file run before any edit. The unit was implemented rather than closed as already passing, because this finding states that such a pass does not clear it and `launchClone` lacked the wait.
+- Evidence downgrade: the claim that the wait removes the race was not executed. The failure did not reproduce in the single-file run, so the claim rests on reading `launchClone`, `expectedVector` and the diagnosis above; the after-run shows only that the file still passes. The Run gates phase's full suite exercises it under load.

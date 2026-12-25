@@ -794,7 +794,11 @@ async function registeredClone(t, f) {
   return { clone, protectedPath, profileFile };
 }
 
-/** Launch `clone` for `label` under `extra`, collect its pass, and return the argv the arm's stub recorded. */
+/**
+ * Launch `clone` for `label` under `extra`, collect its pass, wait for the run to end and its
+ * placeholders to be swept, and return the argv the arm's stub recorded. Without the sweep wait a
+ * later {@link expectedVector} on the same clone can predict a leftover placeholder as present.
+ */
 async function launchClone(f, clone, label, extra = {}) {
   await rm(f.record, { force: true });
   await rm(f.exited, { force: true });
@@ -804,6 +808,8 @@ async function launchClone(f, clone, label, extra = {}) {
   assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
   await f.until(() => existsSync(f.exited), 'the sandbox stub to exit');
   await f.until(() => !present(join(clone, STATE_DIR, 'test_run_logs', CLONE_BRANCH, `${label}.running`)), 'the clone run to end');
+  const placeholders = f.placeholders();
+  await f.until(() => placeholders.every((p) => !present(p)), `the sweep of ${placeholders.join(', ')}`);
   return lines(f.record);
 }
 
