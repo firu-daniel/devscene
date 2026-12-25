@@ -28,7 +28,8 @@ The rule:
 What cannot be told apart, and counts as the run's:
 - An edit of a file its agent is writing at that moment.
 - An edit made between a killed call and the next.
-- An edit made while a headless run had the branch.
+- An edit made before a session takes over from a headless run, also one made after that run
+  stopped.
 
 Deliberately not covered:
 - A hand edit of the flow-progress ledger: the ledger is the run's own record, and its documented
