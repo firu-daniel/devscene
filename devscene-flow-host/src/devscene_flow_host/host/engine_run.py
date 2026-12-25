@@ -152,10 +152,11 @@ A `task` drive with a `terminal` differs in this:
   (`host/fix_item_entry.py` → `reopen_uncommitted_tick`), before step 3's gate: the gate and the
   setup row commit the ledger as it is on disk, and the tick must land in its own commit. A later
   entry's uncommitted tick is the session's and stays.
-- `PromptEdited` out of either table row is narrated as `PROMPT_EDITED_NARRATION` with
-  `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and runs the setup row and the
-  table again in the same call. The planning row's saved walk is kept, so nothing its round
-  committed is repeated; a set that was partly answered goes out again whole.
+- `PromptEdited` out of either table row, or out of `require_screened_prompt` before the hand-off
+  of a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The
+  drive then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same
+  call. The planning row's saved walk is kept, so nothing its round committed is repeated; a set
+  that was partly answered goes out again whole.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
   Since both rows are resolved by then, that entry comes after `A`.
@@ -332,7 +333,7 @@ from devscene_flow_host.host.run_reports import (
 )
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
-from devscene_flow_host.host.screened_prompt import PromptEdited
+from devscene_flow_host.host.screened_prompt import PromptEdited, require_screened_prompt
 from devscene_flow_host.host.set_aside import reopen_index_ticks
 from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
@@ -818,6 +819,8 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
+        if request.row_ran:
+            await asyncio.to_thread(require_screened_prompt, worktree, state_dir, branch)
         return _hand_off(drive, consumed, entry)
     if entry is not None:
         owner = owning_phase(request.table, entry)

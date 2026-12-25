@@ -194,9 +194,10 @@ recorded the report, a used answer is noted on the drive when agents are needed,
 commit of a pause leaves the user's files alone. With the implementation row in its table, the call
 that commits the plan hands out the first task, a call that brings a task's return goes straight to
 that row, and the drive hands off at the first open entry after `A`. A task prompt edited while the
-implementer is out is screened once its task is committed, and the next task then goes out. An `A`
-ticked on disk alone is opened again and lands as its own commit; a later entry ticked so stays
-ticked, and no `Flow progress` commit is made for it.
+implementer is out is screened once its task is committed, and the next task then goes out. Edited
+while the last one is out, it is screened before the hand-off. An `A` ticked on disk alone is opened
+again and lands as its own commit; a later entry ticked so stays ticked, and no `Flow progress`
+commit is made for it.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
@@ -5373,6 +5374,23 @@ def test_a_prompt_edited_while_the_implementer_is_out_is_screened_before_the_nex
     assert task_run.steps == ["setup", "held-push check", "gate", "implementation"]
     assert task_run.handed_out().startswith("Implement Task 2 ")
     assert task_run.subjects().count("feat: Task 1") == 1
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_prompt_edited_while_the_last_implementer_is_out_is_screened_before_the_hand_off(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_first_task()
+    task_run.implemented()
+    assert task_run.call() == ["implement"]
+    task_run.implemented()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert _PROMPT_CHANGED in task_run.log
+    assert _FLIPPED_A in task_run.subjects()
+
+    task_run.is_screened()
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
     assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
 
 
