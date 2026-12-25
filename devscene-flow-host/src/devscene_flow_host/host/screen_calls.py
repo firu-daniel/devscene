@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
 
+from devscene_flow_host.records.branch_artifacts import SCRATCH_DIRECTORY
 from devscene_flow_host.records.config import read_config
 
 SCREEN_SCRIPT: Final = "prompt-injection-screen.sh"
@@ -112,7 +113,8 @@ def branch_fold(branch: str) -> str:
 
 
 def verdict_file_path(state_dir: str, branch: str) -> str:
-    return f"{state_dir}/scratch/prompt-injection-screen-{branch_fold(branch)}/verdict.md"
+    folder = f"prompt-injection-screen-{branch_fold(branch)}"
+    return f"{state_dir}/{SCRATCH_DIRECTORY}/{folder}/verdict.md"
 
 
 async def run_plan(script: Path, worktree: Path, branch: str, engine: str) -> ScreenPlan:

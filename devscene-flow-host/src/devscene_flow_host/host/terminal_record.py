@@ -46,6 +46,7 @@ from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.screen_calls import branch_fold
 from devscene_flow_host.host.store import STATE_DIRECTORY, walk_state_path
 from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.branch_artifacts import SCRATCH_DIRECTORY
 
 TERMINAL_RUNS_DIRECTORY: Final = "terminal_runs"
 _VERSION: Final = 1
@@ -134,7 +135,8 @@ def terminal_record_path(repo_root: Path, state_dir: str, branch: str) -> Path:
 
 def return_file(repo_root: Path, state_dir: str, branch: str, node: str) -> Path:
     """Where the session writes what `node`'s agent returned. Git ignores the directory."""
-    return repo_root / state_dir / "scratch" / f"flow-walker-{branch_fold(branch)}" / f"{node}.md"
+    folder = f"flow-walker-{branch_fold(branch)}"
+    return repo_root / state_dir / SCRATCH_DIRECTORY / folder / f"{node}.md"
 
 
 def forget_return(path: Path) -> None:

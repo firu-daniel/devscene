@@ -4,7 +4,8 @@ module uses, is the path `plugin/instructions/docs_phase_instructions.md` names;
 `PLAN_REVISIONS_FOLDER` are the paths `plugin/agents/user-review-fix-plan-writer.md` names;
 `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
-`fix_item_row`'s paths are built from them with their placeholders kept.
+`fix_item_row`'s paths are built from them with their placeholders kept; `SCRATCH_DIRECTORY` is the
+state directory's `scratch`.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -73,6 +74,10 @@ def test_the_moved_names_keep_their_values() -> None:
 
 def test_docs_targets_is_the_docs_phase_target_list_path() -> None:
     assert branch_artifacts.DOCS_TARGETS == "{state_dir}/docs_catalog/{branch}_doc_targets.md"
+
+
+def test_the_scratch_directory_keeps_its_name() -> None:
+    assert branch_artifacts.SCRATCH_DIRECTORY == "scratch"
 
 
 def test_the_lessons_and_the_plan_revisions_are_the_fix_plan_writers_paths() -> None:
