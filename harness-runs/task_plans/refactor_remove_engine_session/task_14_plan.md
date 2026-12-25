@@ -31,3 +31,9 @@
 - Re-run the story index's derivation entry A: every file it lists has a row in the register.
 - Each log line, field and function the three documents name exists in `cli/templates/scripts/autonomous-watcher.sh`.
 - Where a sentence means the session of a flow typed in a terminal, it says so.
+
+**Deviations from plan:**
+
+- The three documents already said "a flow started from a terminal", so the new sentences use that phrase instead of "typed in a terminal".
+- Sentences beside the listed ones described the watcher's own session too, and were corrected with them: who writes `<branch>.stream.jsonl` and when, what the keep-awake hold follows, which subshell removes the environment names, who runs the stream formatter, and the callers of `commit-on-branch.sh`, `flow-walker.sh`, `run-test-suite.sh` and `prompt-injection-screen.sh`.
+- Until Task 15 lands, `scripts/check-command-spelling.sh` (gate 6d) reports its three `docs/watcher.md` exemptions as stale, because the table's slash commands are gone. Task 15 drops them.
