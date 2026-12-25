@@ -10,7 +10,7 @@ Known and not raised as a finding: a headless run does not record the report of 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Say in the `devscene-run-reports` docstring that no flow's session calls it _(layer: devscene-flow-host)_
+1. [x] **Finding 2** — Say in the `devscene-run-reports` docstring that no flow's session calls it _(layer: devscene-flow-host)_
 2. [ ] **Finding 3** — Judge first-attempt convergence by the first check's result, not by the number of files _(layer: plugin)_
 3. [ ] **Finding 1** — Stop saying that every re-routed reviewer return is recorded on every route _(layer: devscene-flow-host, general)_
 
