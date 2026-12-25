@@ -48,3 +48,9 @@ The suite has the terminal-only case (`test_the_users_correction_after_a_park_is
   - a fix cut short in a headless step that resumed from its park, planted as a record with `parked=False` and a changed file: the terminal step commits that file.
 - `test_end_of_run_step.py`, `test_a_check_still_failing_parks_with_its_partial_fix_committed`: the expected record becomes `RecordedTree(run.head(), {}, parked=True)`. Every other headless case keeps its expected values.
 - `test_end_of_run_record.py`: a record with `parked=True` reads back, and a document without the key reads as `parked=False`.
+
+**Deviations from plan:**
+
+- The case of a headless fix cut short after a park does not plant its record. It parks headless, answers, and kills the resumed headless step at its commit, so `_record_once`'s rewrite to `parked=False` is tested too. It shares `_killed_at_its_commit` with the existing cut-short case.
+- The step's docstring entry on an edit made while a record exists now says "a record of a fix cut short", since a parked record no longer claims such an edit.
+- `devscene-flow-host/README.md`'s entry on the record also names when a step in the user's checkout clears it.

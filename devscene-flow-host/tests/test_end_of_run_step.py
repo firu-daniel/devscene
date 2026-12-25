@@ -5,7 +5,8 @@ read from the record, so a drive stopped between a fix and its commit loses no f
 second commit. A workflow file is put back, never committed. A file under a git filter driver, which
 the commit wrapper refuses, is owed until a person commits it, and no longer; so is a file whose
 line endings git converts, which the wrapper would store unconverted. In a checkout the user works
-in, no fix starts over an uncommitted change of the user's, and none is committed with a fix.
+in, no fix starts over an uncommitted change of the user's, and none is committed with a fix or put
+back, one made after a headless step parked included.
 
 The main checkout and the run copy are planted under `tmp_path`: the run copy a real repository, the
 checks and fixes real bash scripts, the commit wrapper a bash script that makes a real commit of its
@@ -283,7 +284,7 @@ def test_a_check_still_failing_parks_with_its_partial_fix_committed(tmp_path: Pa
     )
     assert "```\ngood\nbad\n```" in question
     assert question.count("\n## Q") == 1
-    assert run.record.read() == RecordedTree(run.head(), {})
+    assert run.record.read() == RecordedTree(run.head(), {}, parked=True)
 
 
 @pytest.mark.parametrize(
@@ -634,25 +635,76 @@ def test_the_users_correction_after_a_park_is_not_committed(tmp_path: Path) -> N
     assert list(uncommitted_changes(run.root)) == ["b.md"]
 
 
-def test_a_fix_cut_short_before_its_commit_is_committed_by_the_next_call(tmp_path: Path) -> None:
-    # The commit wrapper kills the process that called it, so the first step runs in a child.
-    run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
+def test_the_users_edits_after_a_headless_park_are_not_committed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, bad=(_NO_BAD, "true\n"))
     run.write("a.md", "bad\n")
+    run.write("notes.txt", "committed\n")
     run.commit()
+    assert run.step() == _PARK
+    run.write("a.md", "corrected by hand\n")
+    run.write("notes.txt", "edited by the user\n")
+    run.answer()
+    assert run.step(users_checkout=True) == EndOfRunOutcome("passed", (1,))
+    assert run.fix_commits() == 0
+    assert run.read("a.md") == "corrected by hand\n"
+    assert run.read("notes.txt") == "edited by the user\n"
+    assert sorted(uncommitted_changes(run.root)) == ["a.md", "notes.txt"]
+    assert run.record.read() is None
+
+
+def test_the_users_workflow_edit_after_a_headless_park_is_not_put_back(tmp_path: Path) -> None:
+    run = _Run(tmp_path, bad=("! grep -rq bad .github\n", "true\n"))
+    run.write(_WORKFLOW, "bad\n")
+    run.commit()
+    assert run.step() == _PARK
+    run.write(_WORKFLOW, "good\n")
+    run.answer()
+    assert run.step(users_checkout=True) == EndOfRunOutcome("passed", (1,))
+    assert run.read(_WORKFLOW) == "good\n"
+    assert run.calls() == 0
+
+
+def _killed_at_its_commit(run: _Run, *, users_checkout: bool) -> None:
+    """Runs the step in a child: the planted commit wrapper kills the process that calls it."""
     run.write_main("scripts/commit-on-branch.sh", "kill -9 $PPID\n")
     child = os.fork()
     if child == 0:
         try:
-            run.step(users_checkout=True)
+            run.step(users_checkout=users_checkout)
         finally:
             os._exit(0)
     _, status = os.waitpid(child, 0)
     assert os.WIFSIGNALED(status)
+    run.write_main("scripts/commit-on-branch.sh", _WRAPPER)
+
+
+def test_a_fix_cut_short_before_its_commit_is_committed_by_the_next_call(tmp_path: Path) -> None:
+    run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
+    run.write("a.md", "bad\n")
+    run.commit()
+    _killed_at_its_commit(run, users_checkout=True)
     assert run.read("a.md") == "good\n"
     assert run.fix_commits() == 0
     assert run.record.read() == RecordedTree(run.head(), {})
-    run.write_main("scripts/commit-on-branch.sh", _WRAPPER)
     assert run.step(users_checkout=True) == _PASSED
+    assert run.committed() == ["a.md"]
+    assert run.record.read() is None
+
+
+def test_a_headless_fix_cut_short_after_a_park_is_committed_in_the_users_checkout(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path, bad=(_NO_BAD, "true\n"))
+    run.write("a.md", "bad\n")
+    run.commit()
+    assert run.step() == _PARK
+    assert run.record.read() == RecordedTree(run.head(), {}, parked=True)
+    run.write_main("bin/bad-fix.sh", _FIX_BAD)
+    run.answer()
+    _killed_at_its_commit(run, users_checkout=False)
+    assert run.read("a.md") == "good\n"
+    assert run.record.read() == RecordedTree(run.head(), {}, parked=False)
+    assert run.step(users_checkout=True) == EndOfRunOutcome("passed", (1,))
     assert run.committed() == ["a.md"]
     assert run.record.read() is None
 

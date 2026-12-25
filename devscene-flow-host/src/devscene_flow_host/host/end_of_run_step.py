@@ -33,21 +33,24 @@ The rule:
     `HEAD` that is under a filter driver, which cannot be judged without running the filter.
   - A step that parks clears its record once nothing is owed, before it writes the question, so an
     edit left uncommitted while answering stays the user's and is not committed.
-  - A record found at the start is a fix cut short, by either route, and is finished as above.
+  - A record a headless step left at its question is cleared at the start, since every change after
+    it is the user's. Any other record is a fix cut short, by either route, and is finished as
+    above.
 
 Deliberately not covered:
 - When a drive runs the step: `host/drive_end.py`'s. What its command prints: the command's.
 - An observation of a failed push: the observations file is already committed.
 - An uncommitted edit already in such a settled filtered file when the drive started: it is recorded
   with the file, so it is neither committed nor asked about.
-- With `users_checkout` set, an edit the user makes while a record exists: it counts as the fix's.
+- With `users_checkout` set, an edit the user makes while a record of a fix cut short exists: it
+  counts as the fix's.
 - A `RecordError` of git and an `OSError`, which propagate; the record makes the next drive safe.
 """
 
 import asyncio
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, Literal
 
@@ -162,7 +165,11 @@ class _EndOfRunStep:
             park = unreadable_list_park(str(error))
         if not checks and park is None:
             return True
-        if await asyncio.to_thread(self._record.read) is not None:
+        recorded = await asyncio.to_thread(self._record.read)
+        if recorded is not None and recorded.parked and self._request.users_checkout:
+            # Nothing of a fix was owed at that question: every later change is the user's.
+            await asyncio.to_thread(self._clear_record)
+        elif recorded is not None:
             await asyncio.to_thread(self._settle_committed)
             await self._put_workflows_back()
         if park is None:
@@ -321,7 +328,8 @@ class _EndOfRunStep:
                 return
             now = self._tree()
             kept = {rel: found for rel, found in now.changes.items() if rel in settled}
-            self._record.write(RecordedTree(now.head, {**recorded.changes, **kept}))
+            changes = {**recorded.changes, **kept}
+            self._record.write(RecordedTree(now.head, changes, parked=recorded.parked))
 
     def _tree(self) -> RecordedTree:
         return RecordedTree(head_commit(self._worktree), uncommitted_changes(self._worktree))
@@ -349,18 +357,22 @@ class _EndOfRunStep:
     def _record_once(self) -> tuple[str, ...]:
         """The user's changed paths, with no record written, or `()` with one in place."""
         with self._store.lock():
-            if self._record.read() is None:
+            recorded = self._record.read()
+            if recorded is None:
                 tree = self._tree()
                 if self._request.users_checkout:
                     users = _users_changes(self._worktree, tree.changes)
                     if users:
                         return users
                 self._record.write(tree)
+            elif recorded.parked:
+                # A fix is about to start: killed after it, the step leaves a fix cut short.
+                self._record.write(replace(recorded, parked=False))
         return ()
 
     def _write_record(self) -> None:
         with self._store.lock():
-            self._record.write(self._tree())
+            self._record.write(replace(self._tree(), parked=True))
 
     def _clear_record(self) -> None:
         with self._store.lock():
