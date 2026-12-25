@@ -248,6 +248,14 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
    Then close with `<next_step_note>`, and stop.
 5. **When step 2 exits non-zero**, the file is not written: emit the core's `### D.2 Done summary` bullets instead, preceded by one line naming the failure and quoting its `run-summary: <cause>` stderr line. This is Override L's fallback arm.
 
+   When the ledger's `## Run mode` block carries `remote-skipped: qa`, replace the core's QA bullet with this line, and use none of that bullet's arms:
+
+   `` QA (Phase E): skipped — this run was launched headless by the watcher, locally or on GitHub Actions, and its sandboxed session cannot drive a browser (authority: the `remote-skipped:` line the run's ledger recorded). Run /devscene:branch-qa-test <branch> from a terminal session before merging. ``
+
+   Where `<ui_test_index>` does not exist, use this line instead:
+
+   `` QA (Phase E): skipped — nothing to run: the branch renders no UI, so it has no UI-test plan. ``
+
 **The reviewers' reports.** After every `branch-reviewer` return of Phase B — B.1, a B.2 re-dispatch, an answer re-dispatch — and every `skeptic-reviewer` return of Phase C2, apply `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md` → `## Recording a report`.
 
 ---
