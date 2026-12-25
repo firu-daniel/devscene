@@ -25,3 +25,9 @@
 - No line of the fork or of the ledger's module has a typed task run's session dispatch a reviewer, commit a review, fix a review's finding or tick an entry before `E`.
 - `git grep -nE "A1\.5|A2\b|Phase B\b|Phase C2?\b|run_reports" -- plugin/instructions/plan_orchestration_instructions_autonomous.md` finds only inputs read from files, resolved entries, and pairs no step reads.
 - Every heading of the three files that another plugin file, `docs/instruction-files.md` or a test under `cli/test/` cites is unchanged, and no fenced block of the core changed by a byte.
+
+**Deviations from plan:**
+
+- The second verification bullet's `git grep -nE` with `\b` prints nothing on this machine, matches included. The check was run as `grep -nE "A1\.5|A2|Phase B|Phase C|run_reports|Phases A"` instead: it finds the pairs no step reads and the fallback arm's lead sentence on Phases A to C2.
+- The cap paragraph of `## Override G` names Phase E beside Phase G, since those are the two phases of this fork that have a cap.
+- **Assumption:** `autonomous_pause_and_ledger.md` §1.6 keeps `A1.5f` in its example subject; it tells nobody to flip that entry, and `.claude/context/conventions.md` quotes the example. Reversible: one word.

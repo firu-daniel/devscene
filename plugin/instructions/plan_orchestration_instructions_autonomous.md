@@ -1,6 +1,6 @@
 # Autonomous orchestrator loop
 
-Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` Phases **A1.5 → A2 → B → C → C2 → E → G → D** verbatim by reference, with the bindings below and the overrides that follow them.
+Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` Phases **E → G → D** verbatim by reference, with the bindings below and the overrides that follow them.
 
 ---
 
@@ -28,8 +28,8 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | **Surface the blocker live.** Stated in full in the **`<escalate>` — the clarification reroute** subsection below. |
-| `<ask>` | **Surface the questions live, unconditionally.** Stated in the **A review question.** paragraph of the **`<escalate>` — the clarification reroute** subsection below. |
-| `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. For a review park, the same command takes the string `Review park: <index path>` in place of `'<test_fix_plan_path>'`, `<index path>` being the review index's repo-relative path. |
+| `<ask>` | **Not used.** The core declares it, and no phase this fork runs uses it. |
+| `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. |
 | `<repo_root>` | The **current run copy** root, never the main checkout — resolved exactly as `## Resolved values` above states, and written `$REPO_ROOT` in the paths below; the commit and push wrapper invocations spell it as the literal path it resolves to. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`off`** — the per-unit `layer-reviewer` step does **not** run between implementer and the commit step, and its `iteration >= 5` convergence cap does not apply. |
@@ -45,8 +45,8 @@ When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`$
 **A pair a parked run left.** A question and answer pair under `<state_dir>/clarifications/<branch>/` is read only by the step its question's origin names. `question_<n>.md` names it in its title, its `Raised by: ` line or its `Origin: ` line, and one file can carry two: the first case below that matches any of them decides. Leave every pair where it is.
 
 - **An origin that opens `Phase G`** — G.0 reads it (**The Phase G answer lookup.** below). Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.
-- **`Phase B review questions` or `Phase C2 review questions`** — the answer re-dispatch reads it (**A review question.** below).
-- **A later row of the task engine** (`task_parity_review`, `task_run_gates`, …) — it belongs to the unit or step it names. Never pass it to another.
+- **`Phase B review questions` or `Phase C2 review questions`, or a review row of the task engine** (`task_parity_review`, `task_architecture_review`, `task_branch_review`, `task_skeptic_review`) — no step of this fork reads it.
+- **A later row of the task engine** (`task_run_gates`, `task_docs_survey`, …) — it belongs to the unit or step it names. Never pass it to another.
 - **Any other origin**, the prompt-injection screen's included — no step of this fork reads it.
 
 **A workflow park point.** A `` `layer-implementer.blocker` `` that opens `workflow park point: ` (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.**) always stops the flow. Surface live, and write no file:
@@ -56,8 +56,6 @@ When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`$
 - that the user answers only after the push, and that an answer alone changes nothing.
 
 Once they reply, dispatch the unit again: `layer-implementer` checks the branch tip and returns the same blocker if the change is not there.
-
-**A review question.** `<ask>` surfaces every item live and verbatim, without consulting the ask-vs-assume policy, and writes no file. The user's answers go into the core's answer re-dispatch (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every one parks`) in this session. A review park a parked run left names the origin `Phase B review questions` or `Phase C2 review questions` in its question file, then the `Review park:` line. A session reaches the re-dispatch for such a park only through `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.7's resume point, `Bg` or `C2g` still `[ ]`; no other step reads the answer.
 
 **The Phase G answer lookup.** It finds only a park the run driver raised; with none, G.0 takes its other arms. Such a park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for.
 
@@ -120,9 +118,7 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 ## Override F — per-unit review off
 
-`<per_unit_review>` is bound **`off`** above, so `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step` is off for the six unit-loop substitution rows this session runs: **`C`**, **`A1.5.3`**, **`A2.3`**, **`C2.4`**, **`E.3`** and **`G.4`**.
-
-The `per_task_findings_root` passed to the `branch-reviewer` in Phase B is therefore **empty**. That is expected, not an error.
+`<per_unit_review>` is bound **`off`** above, so `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step` is off for the two unit-loop substitution rows this session runs: **`E.3`** and **`G.4`**.
 
 ---
 
@@ -130,24 +126,14 @@ The `per_task_findings_root` passed to the `branch-reviewer` in Phase B is there
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
-**Flow-progress ledger — Implementation flip points.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry, its `P0` to `P3` and `A` resolved: never create it, and flip none of those five. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.** Flip each `## Implementation` entry at its point below: edit the ledger, then issue **one** call, once, alone, in the form canonical-doc §1.6 gives it. Every entry is flipped alone except `Ds`, `Do` and `Dc`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
+**Flow-progress ledger — Implementation flip points.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry, every entry before `E`, `P0` to `C2f`, resolved: never create it, and flip none of those. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.** Flip each `## Implementation` entry at its point below: edit the ledger, then issue **one** call, once, alone, in the form canonical-doc §1.6 gives it. Every entry is flipped alone except `Ds`, `Do` and `Dc`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push
 ```
 
-`<entry-id>` is the flipped entry's id (`A1.5g`, `A1.5f`, …), and every placeholder is written as the text it resolves to. Flip:
+`<entry-id>` is the flipped entry's id (`E`, `G`, …), and every placeholder is written as the text it resolves to. Flip:
 
-- `A1.5g` — when A1.5.2's `--unit review_plan_file` commit of the `business-parity-reviewer` index has landed, on `PASS` and `FAIL` alike.
-- `A1.5f` — after `A1.5g`, once the parity findings index holds no `[ ]` entry: when A1.5's fix loop ends, or at once when the index lists none.
-- `A2g` — when A2.2's commit of the `architecture-reviewer` index has landed, on `PASS` and `FAIL` alike. An `A2g` still `[ ]` at Phase D is a phase that never ran: never resolve it by a flip.
-- `A2f` — after `A2g`, once the architecture findings index holds no `[ ]` entry: when A2's fix loop ends, or at once when the index lists none.
-- `Bg` — after **B.3**'s commit of the `branch-reviewer` code-review index, which lands only after the **B.2** meta-review returns an `outcome` of `PASS`. The commit the core's `## Review questions — every one parks` makes before a park flips nothing.
-- `Bm` — after `Bg`, never while `Bg` is `[ ]`.
-- `C` — after Phase C's fix loop has left the code-review findings index all `[x]`.
-- `C2g` — after **C2.3**'s commit of the `skeptic-reviewer` index: on `FAIL` that commit lands only after the **C2.2** meta-review returns an `outcome` of `PASS`; on a question-free `PASS` it follows the return directly. A return whose `` `skeptic-reviewer.questions` `` holds an item flips nothing, on either verdict, and neither does the commit of its index made before the park: `C2g` waits until the answer re-dispatch returns question-free (the core's `## Review questions — every one parks` → **Its return.**) and C2.3's call has committed its index.
-- `C2m` — after `C2g`, never while `C2g` is `[ ]`. On a question-free `PASS`, flip it right after `C2g`.
-- `C2f` — after `C2m`, once the skeptic findings index holds no `[ ]` entry: when C2's fix loop ends, or at once when the index lists none.
 - `E` — once Phase E is resolved, which is any of: QA passed (UI-test index all `[x]`), QA passed with only per-test-blocked tests left `[ ]` (E.2's round PASS), the **E.1 all-`[x]` short-circuit**, or the phase **skipped for want of a UI-test plan** (`no_ui` / `<ui_test_index>` absent).
 - `G` — once Phase G's wrapper prints `pass`. A cap-exhaustion or other Phase G escalation leaves it `[ ]`, and resume re-enters Phase G at `### G.0`.
 - **Phase D's five entries, in this order.** A session entering Phase D starts at the first `[ ]` one and runs no resolved step again.
@@ -159,9 +145,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 **The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For Phase D, commit it after the `Ds` step and before `Override I`.
 
-**Zero-finding rounds.** A review that ran and found nothing commits an index whose readiness list has no entry (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review`). Flip its fix entry with no fix loop: `A1.5f` / `A2f` right after its `*g`, and `C` / `C2f` right after `Bm` / `C2m`.
-
-**Meta-review / gate cap-exhaustion.** If a meta-review (`Bm` / `C2m`) or a review's fix loop exhausts its `>= 5` cap without converging, the flow **halts** with that entry still `[ ]`: do **not** flip past it, and do **not** advance to a later phase.
+**Cap exhaustion.** If Phase E or Phase G exhausts one of its caps without converging, the flow **halts** with that entry still `[ ]`: do **not** flip past it, and do **not** advance to a later phase.
 
 **Resume-from-ledger.** On **every** (re-)entry, before doing any Implementation phase work, apply canonical-doc §1.7: read the ledger, jump to the first `[ ]` Implementation entry, and **skip every `[x]` phase and every `[-]` phase** — no reviewer re-dispatch, no regeneration, no re-commit. Within the resume-point phase, resume from that phase's detail index.
 
@@ -191,16 +175,16 @@ At **Phase D**, after the Override D statistics commit and **before** Override J
 - **Best-effort — never a gate.** Log any failure and go on.
 - **One write per run**, at this single point.
 - **Skip the write when this session observed nothing and the branch has no tracked intake file**, flipping `Do` alone. With the file already tracked, still enter the step.
-- **The plan's corpus staleness is one observation.** Read it from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `task-plan-writer` → `corpus_staleness`, never from a return. An absent file, an absent key or an empty array means none. When it holds at least one entry, this session has observed it: write **one** `tooling-gap` entry, however many entries the array holds. It is exempt from the module's rule-3 cap. On Override L's fallback arm, take the plan writer's part of the core's **Corpus staleness** bullet from the same place, and never say that this session did not see the return. By type:
+- **The plan's corpus staleness is one observation.** Read it from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `task-plan-writer` → `corpus_staleness`, never from a return. An absent file, an absent key or an empty array means none. When it holds at least one entry, this session has observed it: write **one** `tooling-gap` entry, however many entries the array holds. It is exempt from the module's rule-3 cap. Write none for the `branch-reviewer` and `skeptic-reviewer` entries of that file. By type:
   - `stale-rule` — `evidence` names the invalidated conventions document and the rule this branch's work falsified; `cost this run` names the follow-up restatement owed.
   - `undescribed-layer` — `evidence` names the directory and the code it holds; `cost this run` names the supervised remedy owed: a `/devscene:analyze` run answered `skip` for every already-filled document, never `--yes`.
-- **A `note:` line of the calls that planned and implemented** that names a retry, a refused return or a failed push is an observation of this run.
+- **A `note:` line of the calls that planned, implemented and reviewed** that names a retry, a refused return or a failed push is an observation of this run.
 - **Each dispositioned unit is one observation**, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. This fork supplies its two inputs:
   - **the detail-file roots** — `<task_files_dir>`, and the findings folders and test files of the reviews listed below;
   - **the readiness index and unit token** — `<story_path>` with `Task K`; each review index below with `Finding K`; `<ui_test_index>` with `Test K`.
 
   Only on Override L's fallback arm, hand D.2 the count `N` and, per unit, its token and one-line cause.
-- **A review's questions are never written here**: `` `branch-reviewer.questions` `` and `` `skeptic-reviewer.questions` `` park instead (the core's `## Review questions — every one parks`).
+- **A review's questions are never written here**: `` `branch-reviewer.questions` `` and `` `skeptic-reviewer.questions` `` were put to the user during the reviews.
 
 **This fork's units and review artifacts (for the trip-wire diff).** A **unit** is the plan, the UI-test plan, a task, a review finding or a UI test. The roots are named by placeholder, or by the table that owns them; resolve each there, and never spell one out as a `<state_dir>/…` path.
 
@@ -208,7 +192,7 @@ At **Phase D**, after the Override D statistics commit and **before** Override J
   - **The plan-review, business-parity-review and architecture-review folders** are the plan's. Its round count is the number of distinct `<n>` among the `review_<n>.md` files across the three, never a file count (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`). A failed round is one whose files carry a `verdict: FAIL` line.
   - **The UI-test plan-review folder** is the UI-test plan's own series, never part of the plan's count.
 - **(b) The implementation-phase reviews:**
-  - **The four review indices** — `<parity_review_path>`, `<arch_review_path>`, `<code_review_path>`, `<skeptic_review_path>` — carry the round in a filename suffix (`…_review.md`, `…_review_2.md`, …), which `<parity_review_findings_dir>`, `<arch_review_findings_dir>`, `<code_review_findings_dir>` and `<skeptic_review_findings_dir>` mirror.
+  - **The four review indices** — `<parity_review_path>`, `<arch_review_path>`, `<code_review_path>`, `<skeptic_review_path>` — carry the round in a filename suffix (`…_review.md`, `…_review_2.md`, …), which `<parity_review_findings_dir>`, `<arch_review_findings_dir>`, `<code_review_findings_dir>` and `<skeptic_review_findings_dir>` mirror. Read each as `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states.
   - **The two meta folders** — `<review_plan_review_folder>` for `<code_review_path>`, `<skeptic_review_meta_folder>` for `<skeptic_review_path>` — hold one `review_<n>.md` per meta-review across every round of the branch. Count a folder only while the index it serves has no suffix; otherwise log nothing in its class.
   - **The QA round folders** — `<qa_review_findings_dir>` and its round-suffixed siblings, one folder per round, counted as the module's **round-suffixed folder** text states.
   - **The test fix plans** — `<test_fix_plan_path>`, one index per `<gate_round>`.
@@ -253,6 +237,12 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
    Then close with `<next_step_note>`, and stop.
 5. **When step 2 exits non-zero**, the file is not written: emit the core's `### D.2 Done summary` bullets instead, preceded by one line naming the failure and quoting its `run-summary: <cause>` stderr line. This is Override L's fallback arm.
 
+   Take every bullet on Phases A to C2, and the corpus-staleness bullet, from committed files, never from a return, and never say that this session did not see one:
+
+   - **Verdicts and counts** — from `<parity_review_path>`, `<arch_review_path>`, `<code_review_path>` and `<skeptic_review_path>`, each read as `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states. An index whose readiness list has no entry passed clean; otherwise the findings fixed are its `[x]` entries, counted. A review the ledger marks `[-]` keeps the core's wording for a skipped one.
+   - **Whether the code review converged on the first attempt** — from the number of `review_<n>.md` files in `<review_plan_review_folder>`: one means it did, more mean after iterations.
+   - **Corpus staleness** — from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `<agent>` → `corpus_staleness`, with `<agent>` each of `task-plan-writer`, `branch-reviewer` and `skeptic-reviewer`. With no file or no `task-plan-writer` key, say that no plan writer return reached the record, never "none reported".
+
    When the ledger's `## Run mode` block carries `remote-skipped: qa`, replace the core's QA bullet with this line, and use none of that bullet's arms:
 
    `` QA (Phase E): skipped — this run was launched headless by the watcher, locally or on GitHub Actions, and its sandboxed session cannot drive a browser (authority: the `remote-skipped:` line the run's ledger recorded). Run /devscene:branch-qa-test <branch> from a terminal session before merging. ``
@@ -260,8 +250,6 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
    Where `<ui_test_index>` does not exist, use this line instead:
 
    `` QA (Phase E): skipped — nothing to run: the branch renders no UI, so it has no UI-test plan. ``
-
-**The reviewers' reports.** After every `branch-reviewer` return of Phase B — B.1, a B.2 re-dispatch, an answer re-dispatch — and every `skeptic-reviewer` return of Phase C2, apply `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md` → `## Recording a report`.
 
 ---
 
@@ -274,14 +262,14 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
 **Task flow**, in run order; a point marked *both flows* belongs to the user-review-fix flow too, and so does a re-screened input edit, which that flow's session commits at launch before any other commit (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4, `gate`):
 
 - On a branch the watcher prepared, the watcher's own commit of the copied prompt — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
-- Planning and implementation, from a re-screened input edit to the flip of `A`, the ledger's creation, its `P0` to `P3` flips and every task's commit included: one point, made by the flow host before this fork starts. Commit none of it here.
+- Planning, implementation and the reviews, from a re-screened input edit to the flip of `C2f`, the ledger's creation, every flip up to that one, and the commits of every task, review, review fix and reviewer's report included: one point, made by the flow host before this fork starts. Commit none of it here.
 - Every later flip of the flow-progress ledger (*both flows*; in the user-review-fix flow, its creation, its re-seed and every flip) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
 - The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The run reports record, `<state_dir>/run_summaries/<branch>_reports.json`, after a Phase B or C2 reviewer return and again before the run summary — `## Override L`.
 - The docs target list and the documents, in Phase D before the branch statistics (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
 - The branch statistics, in Phase D — `### Override D`.
 - The improvement observations, in Phase D — `## Override I`.
 - The clarification digest, in Phase D — `## Override J`.
+- The run reports record, `<state_dir>/run_summaries/<branch>_reports.json`, after the `D` flip and before the run summary — `## Override L` step 1.
 - The run summary, `<state_dir>/run_summaries/<branch>.md`, the run's last commit, after the `D` flip — `## Override L` step 3.
 
 **User-review-fix flow**, in run order:
