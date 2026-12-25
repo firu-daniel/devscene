@@ -1,0 +1,8 @@
+# Architecture review — iteration 0
+
+## Should Fix
+1. **`finding_1.md` — "Apply the fix even if the named test passes before it" conflicts with the implementer's row-`G.4` check, so the fix can go unapplied.**
+   The implementer's contract (`plugin/agents/layer-implementer.md` → **The row-`G.4` check, before any edit.**) runs the test file the `**Failing test:**` line names and, when the named test passes, edits no code file and returns `already_passing`. The failure is a timing race, so a pass is likely. The bullet is right about the race and asks for no test run, and following it gives no wrong result, so it does not block. The plan alone may not settle which instruction wins: whoever runs the loop should check that the unit's commit changes `devscene-flow-host/tests/task_planning_run.py`.
+
+2. **`finding_1.md` — `_SESSIONS_TABLE` retypes an in-record literal that already has an owner.**
+   The finding has the implementer spell `seq node agent attempt result duration cost: ` again in the test-support module, while `devscene-flow-host/src/devscene_flow_host/host/observations.py` → `SESSIONS_COLUMNS` owns it. `.claude/context/devscene-flow-host.md` → `## Shared code and constants` says other modules import a record's in-record literals from the module that writes them. Here the text is only a prefix to search for, not an expected value, so the literal-expected-value rule does not require a copy. Build it from the owner: `_SESSIONS_TABLE: Final = f"- **evidence:** {SESSIONS_COLUMNS}"`, with `from devscene_flow_host.host.observations import SESSIONS_COLUMNS`. It does not block: the copy matches the owner today, and the suite already spells this line literally in `devscene-flow-host/tests/review_observations_drive_run.py`.
