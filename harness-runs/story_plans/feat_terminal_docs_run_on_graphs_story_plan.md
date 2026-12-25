@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_gr
 11. [x] **Task 11** — Prove interruptions, takeovers and the user's changes _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Hand the two verbs off in `flow-walker.sh` _(layer: cli)_ _(points: 15)_
 13. [x] **Task 13** — Bring the shipped graphs and READMEs in line _(layer: cli)_ _(points: 15)_
-14. [ ] **Task 22** — Let the plugin corpus checks admit the moved commit rules and the cut docs flow _(layer: cli)_ _(points: 10)_
+14. [x] **Task 22** — Let the plugin corpus checks admit the moved commit rules and the cut docs flow _(layer: cli)_ _(points: 10)_
 15. [ ] **Task 14** — Document the terminal run in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 16. [ ] **Task 15** — Correct who writes the docs run's records in the run-report docstrings _(layer: devscene-run-report)_ _(points: 5)_
 17. [ ] **Task 16** — Add the shared terminal-walk module and move the commit rules out of the docs flow _(layer: plugin)_ _(points: 15)_
