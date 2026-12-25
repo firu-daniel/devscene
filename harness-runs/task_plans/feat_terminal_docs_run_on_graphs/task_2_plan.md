@@ -23,3 +23,9 @@
 - The same file: with `RefusalStore`'s lock for the branch held by another open file, `write` and `clear` on a store built with `lock_timeout=0` raise `TimeoutError` and leave the file's bytes as they were; with it free, both succeed while the call lock is held.
 - The same file: `refusal_of` answers `None` for a current hand-out, and one literal line for each cause, a changed walk and a changed progress file apart; no case changes a file.
 - Every planted file sits under `tmp_path`.
+
+**Deviations from plan:**
+
+- The plan asks that everything written stays inside `terminal_runs/`. `write` and `clear` also create `RefusalStore`'s own lock file under `round_refusals/`, as `DocsProgressStore` does, so the test admits that one file and no other.
+- **Assumption:** `terminal_record.py` also exports `new_step()`, which makes the `step` token for Task 3's `hold`; reversible, since nothing calls it yet.
+- **Assumption:** with several return files absent, `refusal_of` names the first in hand-out order; reversible, since only the wording of one line depends on it.
