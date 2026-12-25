@@ -262,6 +262,22 @@ def test_an_untracked_story_index_from_before_the_writer_stays_the_users(
     assert run.record().users == ()
 
 
+def test_a_committed_file_moved_away_stays_the_users_until_it_is_committed(run: _Run) -> None:
+    run.write(_STORY, "committed\n")
+    run.commit(_STORY)
+    run.handed_out("plan_writer")
+    run.write(_STORY, "the writer's\n")
+    run.vouch(run.start(), _GATES, ("plan_writer",))
+    run.write(_STORY, "the writer's, and mine\n")
+    run.vouch(run.start(), taken=_GATES)
+    away = run.root / "my_story.md"
+    (run.root / _STORY).rename(away)
+    assert run.users(run.start()) == (_STORY,)
+    away.rename(run.root / _STORY)
+    run.commit(_STORY)
+    assert run.users(run.start()) == ()
+
+
 def test_a_deleted_file_is_judged_as_any_other(run: _Run) -> None:
     run.write(_TASK, "committed\n")
     run.write(_STORY, "committed\n")
@@ -420,7 +436,7 @@ def _refused(paths: str) -> Failed:
     return Failed(
         "agent",
         f"you have uncommitted changes in files this run would commit: {paths}. "
-        "Commit them or move them away, then answer.",
+        "Commit them, then answer. A file that no commit holds yet can be moved away instead.",
     )
 
 

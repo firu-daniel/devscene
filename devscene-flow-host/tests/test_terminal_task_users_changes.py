@@ -67,7 +67,7 @@ _MY_COMMIT: Final = "my own commit"
 _AWAY: Final = "mine/kept.md"
 _ASKED: Final = (
     "you have uncommitted changes in files this run would commit: {path}. "
-    "Commit them or move them away, then answer."
+    "Commit them, then answer. A file that no commit holds yet can be moved away instead."
 )
 
 _SOURCE: Final = "src/app.py"

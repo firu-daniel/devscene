@@ -72,7 +72,8 @@ _TASK_PLAN: Final = "--artifact task-plan --flip P3"
 _PLANT: Final = "chore: Plant"
 _GUARD_TEXT: Final = (
     "you have uncommitted changes in files this run would commit: "
-    "state/story_plans/feat_x_story_plan.md. Commit them or move them away, then answer."
+    "state/story_plans/feat_x_story_plan.md. "
+    "Commit them, then answer. A file that no commit holds yet can be moved away instead."
 )
 _IGNORED: Final = "state/.flow_walker_state/\nstate/scratch/\nstate/.dispatch_counter*\n"
 

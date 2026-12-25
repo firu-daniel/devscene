@@ -19,7 +19,7 @@ Two findings remain. Both concern a plan or review file the user changed. The te
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Give a remedy for a changed plan file that also works once the file is committed _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Give a remedy for a changed plan file that also works once the file is committed _(layer: devscene-flow-host, general)_
 2. [ ] **Finding 2** — Say what happens to the user's edits when a session and a headless run take over from each other _(layer: devscene-flow-host, general)_
 
 ---

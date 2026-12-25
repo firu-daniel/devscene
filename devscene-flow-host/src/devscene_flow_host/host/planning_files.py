@@ -91,7 +91,7 @@ from devscene_flow_host.records.text import encodable_line
 PLANNING_FILES_DIRECTORY: Final = "planning_files"
 USERS_FILES_CAUSE: Final = (
     "you have uncommitted changes in files this run would commit: {paths}. "
-    "Commit them or move them away, then answer."
+    "Commit them, then answer. A file that no commit holds yet can be moved away instead."
 )
 UNCHECKED_FILES_CAUSE: Final = "the plan files could not be checked for your changes: {cause}"
 
