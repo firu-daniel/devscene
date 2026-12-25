@@ -1,8 +1,8 @@
 ---
-description: Run the current branch's task prompt end-to-end autonomously — autonomous planning chained straight into autonomous implementation in one session, ending at "branch ready for review".
+description: Run the current branch's task prompt end-to-end autonomously — planning, implementation and reviews in one session, ending at "branch ready for review".
 ---
 
-# Scope: Run the current branch's task prompt end-to-end, autonomously (plan → implement → branch ready for review)
+# Scope: Run the current branch's task prompt end-to-end, autonomously (plan → implement → review → branch ready for review)
 
 ## Resolved values
 
@@ -22,10 +22,10 @@ description: Run the current branch's task prompt end-to-end autonomously — au
 
 ## Context
 
-This command runs planning and then implementation in one uninterrupted session, with **no** approval gate between them.
+This command runs planning, implementation and the reviews in one uninterrupted session, with **no** approval gate between them.
 
-- **Planning** is the flow host's. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **Implementation** is yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Planning and implementation** are the flow host's. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The reviews and everything after them** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -39,9 +39,9 @@ This command runs planning and then implementation in one uninterrupted session,
 
 4. **Take `<plugin_root>`**: it is `${CLAUDE_PLUGIN_ROOT}`, the path as this line shows it. A file you open with `Read` shows that token unfilled; put this path in its place there.
 
-5. **Plan.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and follow its `## The session's part`. Go on to step 6 only when it says to.
+5. **Plan and implement.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and follow its `## The session's part`. Go on to step 6 only when it says to.
 
-6. **Implement.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it, from the ledger entry step 5 ended at.
+6. **Review and finish.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it for the reviews and everything after them, from the ledger entry step 5 ended at.
 
 ## Retaining improvement observations — read before step 1
 
@@ -49,7 +49,7 @@ First read this checkout's flow-progress ledger, `<state_dir>/flow_progress/<bra
 
 Before you begin step 1, read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here — the write mechanics, the trip-wire table and the entry format are Phase-D reading, reached through the implementation fork's `Override I` (step 6).
 
-Both passages bind you from this point on, across **both** halves: what you see in the planning calls of step 5, their `note:` lines included, and the implementation of step 6. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
+Both passages bind you from this point on, across **both** parts: what you see in the planning and implementation calls of step 5, their `note:` lines included, and in the reviews and later phases of step 6. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
 
 ## Hard boundary
 
