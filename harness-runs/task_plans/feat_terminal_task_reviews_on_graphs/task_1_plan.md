@@ -24,3 +24,7 @@
 - The same file, for `review_plan_file` with `--extra` and `--flip`: a listed file in the findings folder and one in the `--extra` folder are left out, the index and the ledger land although the list names them, and a listed path that selects a filter driver does not refuse the commit.
 - The two refusal cases that today expect `--leave-out is not taken by --unit review_item` and `… review_plan_file` are gone; those for `ui_test_pass` and `--artifact` stay.
 - A call without the flag produces the commit it produced before, for every unit.
+
+**Deviations from plan:**
+
+- **Assumption:** a unit's own detail file that is listed and lies under `--findings` is not in the commit, so its `**Cause:** ` line is not copied into the commit body. The plan names no such case; the wrapper's header already limits the cause to a detail file in the stage set. Reversible: one condition in `commit-on-branch.sh` and one test case.
