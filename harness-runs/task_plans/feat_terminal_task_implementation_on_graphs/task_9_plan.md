@@ -22,3 +22,11 @@
 - Prompts are compared by their whole text, and one byte more in one prompt fails a case.
 - Each case states its commit subjects, bodies and ledger marks as literals beside the comparison, so two equal wrong runs do not pass.
 - The differences the planning suite permits, the interactive-test entry and the improvement observations, are asserted as literals here too. No other difference is allowed.
+
+**Deviations from plan:**
+
+- `test_terminal_task_agreement.py` changed too. Its comparison, its ledger-mark reader, its QA-ledger rewrite and its agent CLI on `PATH` moved to `task_planning_run.py`, so both agreement suites use one copy. No case or expected value of it changed.
+- Neither stand-in could make a file executable, so `fake_planning_agent.py`, `ScriptedAnswer` in `docs_catalog_drive_run.py` and `terminal_docs_run.py` take `executables`, as Task 8 added `deletes`. It defaults to none.
+- `LandedCommit` in `task_planning_run.py` gained `body`, so the planning suites compare commit bodies as well.
+- The interactive-test entry's difference is asserted in the case that runs from the task prompt to `A`, the only one with the QA phase on. A planted plan has that phase off, because the two routes' ledgers differ with it on.
+- **Assumption:** a return's `flags` reach neither a commit nor a state file, so the flags case also asserts the line that tells the task's commit, in the headless log and in the last call's notes. Reversible: it is one assertion in one test.

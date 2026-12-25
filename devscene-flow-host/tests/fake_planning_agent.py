@@ -18,10 +18,10 @@ relative to the working directory, to the path each existing one is copied to be
 session that ends with no result event; `denials`, how many refused calls the result reports;
 `no_return_block`, a result text with no return block; `writes`, an object of paths, relative to the
 working directory, to the text written there before answering; `deletes`, a list of such paths, each
-file removed after the writes; `review_text`, the whole text of the `review_<n>.md` a flat review
-saves, in place of the one below.
+file removed after the writes; `executables`, a list of such paths, each file then made executable;
+`review_text`, the whole text of the `review_<n>.md` a flat review saves, in place of the one below.
 Both `overloaded` and `no_result` read as `undelivered`; such a session changes only the files of
-its `writes` and `deletes`.
+its `writes`, `deletes` and `executables`.
 
 The agent is read from `--agent <plugin>:<agent>`, and its `tools:` line from
 `<--plugin-dir>/agents/<agent>.md`; the `init` event grants exactly those tools. The default
@@ -270,6 +270,9 @@ def main(arguments: list[str]) -> int:
     deletes = entry.get("deletes")
     for relative in deletes if isinstance(deletes, list) else ():
         (Path.cwd() / str(relative)).unlink()
+    executables = entry.get("executables")
+    for relative in executables if isinstance(executables, list) else ():
+        (Path.cwd() / str(relative)).chmod(0o755)
     session_id = f"fake-{agent}-{os.getpid()}"
     if not entry.get("no_init"):
         _emit(

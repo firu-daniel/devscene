@@ -11,6 +11,8 @@ a screen script that hands every call to the real one, and `drive_scripts.py`'s 
 no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all `general`.
 - `writes_plan` lists one task already `[x]`, so the run ticks `A` and no implementer goes out. With
   `tasks`, the list is those, open. `implements` is an implementer's answer.
+- `commit_plan` puts such a plan in the run copy as one commit, with the ledger of a run without the
+  QA phase at `A`, so nothing is planned or screened before the first task.
 - With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
   the rest.
 - The wrapper takes subjects, paths and both ticks from the real `unit-commit-lib.sh`. It leaves a
@@ -40,6 +42,11 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   - The improvement observations are apart from everything else, in `observations`.
   - A pair counts the same before and after it is archived, which the watcher does for a headless
     run.
+- `assert_same_outcome` compares two outcomes field by field, a prompt by its whole text and a
+  commit by its whole tree. `with_qa_skipped` is a terminal run's outcome with the ledger a headless
+  run has when the QA phase is on: `E` at `[-]` and `remote-skipped:` at `qa`, where the terminal
+  leaves `E` open and says `none`. It fails when either line is not there once.
+- `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
 - The push after the commit of `A`: a headless drive meets the `STOP` file before it.
@@ -47,16 +54,19 @@ Deliberately not covered:
 - What the real commit and restore scripts refuse: the `cli` suite's.
 """
 
+import hashlib
 import io
 import json
 import os
+import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Final, TypeAlias
 
@@ -65,6 +75,7 @@ import pytest
 import fake_claude
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
+from devscene_flow_host.host.ledger_creation import render_ledger
 from docs_catalog_drive_run import (
     FLOWS,
     SAFE,
@@ -73,7 +84,7 @@ from docs_catalog_drive_run import (
     Session,
     scripted_answers,
 )
-from drive_scripts import RESTORE_SCRIPT, plant_drive_scripts
+from drive_scripts import RESTORE_SCRIPT, plant_drive_scripts, run_digest
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block
 
@@ -107,6 +118,22 @@ _LIST_HEADING: Final = "\n## Phase 2 Readiness — Ordered Fix List\n\n"
 # How the story index of a plan with nothing left to implement ends.
 CLOSED_LIST: Final = f"{_LIST_HEADING}1. [x] **Task 1** — one _(layer: general)_\n"
 
+# Every row of the task engine, in order.
+_RUN_FLOWS: Final = (
+    "task_setup",
+    "task_plan_writing",
+    "task_implementation",
+    "task_parity_review",
+    "task_architecture_review",
+    "task_branch_review",
+    "task_skeptic_review",
+    "task_run_gates",
+    "task_docs_survey",
+    "task_branch_statistics",
+    "task_improvement_observations",
+    "task_clarification_digest",
+    "task_run_complete",
+)
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _BRANCH: Final = "feat_x"
 _CONFIG: Final = "devscene.config.json"
@@ -296,12 +323,13 @@ class HeadlessCut:
 
 @dataclass(frozen=True)
 class AgentAnswer:
-    """What one agent returns, each text it writes first, at its path in the checkout, and the files
-    it then deletes."""
+    """What one agent returns, each text it writes first, at its path in the checkout, the files it
+    then deletes, and those it makes executable."""
 
     document: Mapping[str, object]
     writes: Mapping[str, str] = field(default_factory=dict)
     deletes: Sequence[str] = ()
+    executables: Sequence[str] = ()
 
     def for_a_session(self) -> dict[str, object]:
         """An entry of `fake_planning_agent.py`, which saves a reviewer's file itself."""
@@ -309,6 +337,7 @@ class AgentAnswer:
             "return": dict(self.document),
             "writes": dict(self.writes),
             "deletes": list(self.deletes),
+            "executables": list(self.executables),
         }
         findings = self.document.get("findings_file")
         if isinstance(findings, str):
@@ -360,11 +389,12 @@ def implements(
     writes: Mapping[str, str] | None = None,
     *,
     deletes: Sequence[str] = (),
+    executables: Sequence[str] = (),
     outcome: str = "implemented",
     **fields: object,
 ) -> AgentAnswer:
     """`fields` are the return's others, such as a blocker's `blocker`."""
-    return AgentAnswer({"outcome": outcome, **fields}, dict(writes or {}), deletes)
+    return AgentAnswer({"outcome": outcome, **fields}, dict(writes or {}), deletes, executables)
 
 
 def writes_ui_tests(n: int = 0) -> AgentAnswer:
@@ -399,7 +429,7 @@ def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
     """`script` as `terminal_docs_run.py` → `drive_session` takes it, the screen's answer added."""
     planned = {
         agent: [
-            ScriptedAnswer(each.writes, return_block(each.document), each.deletes)
+            ScriptedAnswer(each.writes, return_block(each.document), each.deletes, each.executables)
             for each in answers
         ]
         for agent, answers in script.items()
@@ -409,10 +439,11 @@ def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
 
 @dataclass(frozen=True)
 class LandedCommit:
-    """`tree` is every other file of the commit's tree with its mode and blob; `ledger` the text of
-    the ledger in it."""
+    """`body` is the message after its subject, `tree` every other file of the commit's tree with
+    its mode and blob, and `ledger` the text of the ledger in it."""
 
     subject: str
+    body: str
     files: tuple[str, ...]
     tree: tuple[str, ...]
     ledger: str | None
@@ -452,6 +483,7 @@ class TaskPlanningRun:
         self.copy = root / "copy"
         self.main_repo = self.copy if main_checkout else root / "main"
         self.started: list[Session] = []
+        self._parity = parity
         self._qa = qa
         self._log = root / "run.log"
         self._agents = root / "agents"
@@ -518,6 +550,32 @@ class TaskPlanningRun:
 
     def answer(self, n: int, text: str) -> None:
         self.write(f"{PAIRS}/answer_{n}.md", text)
+
+    def commit_plan(
+        self, tasks: Sequence[PlannedTask], work: Mapping[str, str] | None = None
+    ) -> None:
+        """`work` is the files the tasks find, by path, in the same commit."""
+        assert not self._qa, "with the QA phase on, the two routes' ledgers differ"
+        digest = hashlib.sha256(self.read(PROMPT).encode("utf-8")).hexdigest()
+        ledger = render_ledger(
+            "task",
+            _BRANCH,
+            phases={"parity": self._parity, "qa": False, "docs": False},
+            remote_skipped=(),
+            digest=run_digest(FLOWS, _RUN_FLOWS),
+            screened=(f"  - screened: {PROMPT} sha256={digest}",),
+        )
+        for entry in ("P0", "P1", "P3"):
+            assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+            ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        planted = {**(work or {}), **writes_plan(tasks=tasks).writes, LEDGER: ledger}
+        for relative, text in planted.items():
+            self.write(relative, text)
+        commit(self.copy, [self.copy / relative for relative in planted], "plan")
+
+    def log(self) -> str:
+        """What the headless drives narrated."""
+        return self._log.read_text(encoding="utf-8")
 
     def assert_no_refused_commit(self) -> None:
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
@@ -670,6 +728,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
         commits.append(
             LandedCommit(
                 git(run.copy, "show", "-s", "--format=%s", sha).strip(),
+                git(run.copy, "show", "-s", "--format=%b", sha).strip(),
                 files,
                 tuple(
                     f"{blob} {path}" for blob, path in entries if path not in (LEDGER, OBSERVATIONS)
@@ -697,6 +756,45 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
         uncommitted=tuple(status.splitlines()),
         observations=tuple(observations),
     )
+
+
+def assert_same_outcome(headless: Outcome, terminal: Outcome) -> None:
+    for each in fields(Outcome):
+        expected, found = getattr(headless, each.name), getattr(terminal, each.name)
+        assert found == expected, f"the two runs differ in their {each.name}"
+
+
+def marked(ledger: str, mark: str) -> tuple[str, ...]:
+    """The entries that have `mark`, in the ledger's order."""
+    return tuple(re.findall(rf"^- \[{mark}\] (\S+)\.\s", ledger, re.MULTILINE))
+
+
+def with_qa_skipped(outcome: Outcome) -> Outcome:
+    commits = tuple(
+        each if each.ledger is None else replace(each, ledger=_as_headless(each.ledger))
+        for each in outcome.commits
+    )
+    return replace(outcome, commits=commits, ledger=_as_headless(outcome.ledger))
+
+
+def _as_headless(ledger: str) -> str:
+    for terminal, headless in (
+        ("- [ ] E. ", "- [-] E. "),
+        ("- remote-skipped: none ", "- remote-skipped: qa "),
+    ):
+        assert ledger.count(terminal) == 1, ledger
+        ledger = ledger.replace(terminal, headless)
+    return ledger
+
+
+def forbid_agent_cli(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    called = root / "called"
+    cli = root / "path" / "claude"
+    cli.parent.mkdir()
+    _script(cli, f'echo "$*" >>{shlex.quote(str(called))}\nexit 1\n')
+    monkeypatch.setenv("PATH", str(cli.parent), prepend=":")
+    assert shutil.which("claude") == str(cli)
+    return called
 
 
 def _sets(started: Sequence[Session]) -> list[list[Session]]:

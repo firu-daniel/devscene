@@ -8,9 +8,9 @@ process with `run`, then with each `then:` command, adding the `--main-repo` and
 - `read_action` reads a call's output by the grammar `commands/terminal_run.py` documents, and fails
   on any other line.
 - An agent handed out takes its next answer of `answers`: its files are written, those it deletes
-  removed, and its reply goes to the `return_file:` in the form an `Agent` result has. An agent with
-  no answer left fails the case; the screen's reviewer gives its answers in order, and its last one
-  to every later screen.
+  removed, those it names executable made so, and its reply goes to the `return_file:` in the form
+  an `Agent` result has. An agent with no answer left fails the case; the screen's reviewer gives
+  its answers in order, and its last one to every later screen.
 - The agents of one action are all started before any of them returns: each prompt goes to the run's
   `started`, as a headless session's does, and then each agent answers, in the printed order.
 - A question is answered only from `replies`, one per question in order. An `ask` with more
@@ -250,6 +250,8 @@ class _Session:
             self.run.write(relative, text)
         for relative in answer.deletes:
             (self.run.copy / relative).unlink()
+        for relative in answer.executables:
+            (self.run.copy / relative).chmod(0o755)
         if number in self.while_out:
             self.while_out[number]()
         handed.return_file.parent.mkdir(parents=True, exist_ok=True)

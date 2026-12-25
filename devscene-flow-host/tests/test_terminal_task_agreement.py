@@ -25,10 +25,8 @@ Deliberately not covered:
 - An agent that returns nothing, and a plan with a task to implement.
 """
 
-import re
-import shutil
 from collections.abc import Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -56,10 +54,14 @@ from task_planning_run import (
     Script,
     TaskPlanningRun,
     answers_in_a_terminal,
+    assert_same_outcome,
     fails,
+    forbid_agent_cli,
+    marked,
     outcome_of,
     passes,
     review_file,
+    with_qa_skipped,
     writes_plan,
     writes_ui_tests,
 )
@@ -127,47 +129,12 @@ class _Case:
         self, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> tuple[TaskPlanningRun, Action]:
         run = self.plant(root, monkeypatch)
-        called = root / "called"
-        cli = root / "path" / "claude"
-        cli.parent.mkdir()
-        cli.write_text(f'#!/bin/sh\necho "$*" >>"{called}"\nexit 1\n', encoding="utf-8")
-        cli.chmod(0o755)
-        monkeypatch.setenv("PATH", str(cli.parent), prepend=":")
-        assert shutil.which("claude") == str(cli)
+        called = forbid_agent_cli(root, monkeypatch)
         action = drive_session(
             run, "task", answers_in_a_terminal(self.script), replies=self.replies
         )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
-
-
-def _assert_equal(headless: Outcome, terminal: Outcome) -> None:
-    for each in fields(Outcome):
-        expected, found = getattr(headless, each.name), getattr(terminal, each.name)
-        assert found == expected, f"the two runs differ in their {each.name}"
-
-
-def _marked(ledger: str, mark: str) -> tuple[str, ...]:
-    return tuple(re.findall(rf"^- \[{mark}\] (\S+)\.\s", ledger, re.MULTILINE))
-
-
-def _as_headless(ledger: str) -> str:
-    """A terminal run's ledger with the QA phase on, as a headless run has it."""
-    for terminal, headless in (
-        ("- [ ] E. ", "- [-] E. "),
-        ("- remote-skipped: none ", "- remote-skipped: qa "),
-    ):
-        assert ledger.count(terminal) == 1, ledger
-        ledger = ledger.replace(terminal, headless)
-    return ledger
-
-
-def _with_qa_skipped(outcome: Outcome) -> Outcome:
-    commits = tuple(
-        each if each.ledger is None else replace(each, ledger=_as_headless(each.ledger))
-        for each in outcome.commits
-    )
-    return replace(outcome, commits=commits, ledger=_as_headless(outcome.ledger))
 
 
 def _agreed(
@@ -199,15 +166,15 @@ def _agreed(
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)
     assert not terminal_run.exists(OBSERVATIONS)
-    compared = _with_qa_skipped(terminal) if case.qa else terminal
-    _assert_equal(replace(headless, observations=()), compared)
+    compared = with_qa_skipped(terminal) if case.qa else terminal
+    assert_same_outcome(replace(headless, observations=()), compared)
 
     assert [[each.agent for each in group] for group in terminal.prompts] == [
         list(group) for group in agents
     ]
     assert [each.subject for each in terminal.commits] == list(subjects)
-    assert _marked(terminal.ledger, "x") == tuple(ticked)
-    assert _marked(terminal.ledger, "-") == tuple(skipped)
+    assert marked(terminal.ledger, "x") == tuple(ticked)
+    assert marked(terminal.ledger, "-") == tuple(skipped)
     assert terminal.uncommitted == ()
     return terminal
 
@@ -447,6 +414,6 @@ def test_one_byte_more_in_one_prompt_fails_the_comparison(
     *earlier, (first, last) = outcome.prompts
     longer = replace(outcome, prompts=(*earlier, (first, Session(last.agent, last.prompt + "."))))
 
-    _assert_equal(outcome, outcome)
+    assert_same_outcome(outcome, outcome)
     with pytest.raises(AssertionError, match="the two runs differ in their prompts"):
-        _assert_equal(outcome, longer)
+        assert_same_outcome(outcome, longer)
