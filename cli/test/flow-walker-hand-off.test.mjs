@@ -191,8 +191,15 @@ test('a symbolic link at the flat state path is not removed', { skip: SKIP }, as
   assert.equal(readFileSync(target, 'utf8'), 'step=3\n');
 });
 
+/** The engines `run` and `returned` take. */
+const TERMINAL_ENGINES = ['docs', 'task'];
+
+function engineArgs(engine, verb, ...more) {
+  return [verb, '--engine', engine, '--branch', BRANCH, '--plugin-dir', join(WORKSPACE_ROOT, 'plugin'), ...more];
+}
+
 function terminalArgs(verb, ...more) {
-  return [verb, '--engine', 'docs', '--branch', BRANCH, '--plugin-dir', join(WORKSPACE_ROOT, 'plugin'), ...more];
+  return engineArgs('docs', verb, ...more);
 }
 
 /** The walker of the checkout at `dir`, called by its full path from `cwd`. */
@@ -232,9 +239,11 @@ test('run without an environment names the provisioning script beside the walker
   const config = JSON.parse(readFileSync(join(dir, 'devscene.config.json'), 'utf8'));
   rmSync(join(dir, flowHostEnvDir(config)));
 
-  const result = await walkFrom(dir, dir, terminalArgs('run'));
-  assertRefused(dir, result);
-  assert.ok(result.stderr.includes(`bash ${join(dir, INIT_SCRIPTS_DIR)}/flow-host-provision.sh`), result.stderr);
+  for (const engine of TERMINAL_ENGINES) {
+    const result = await walkFrom(dir, dir, engineArgs(engine, 'run'));
+    assertRefused(dir, result);
+    assert.ok(result.stderr.includes(`bash ${join(dir, INIT_SCRIPTS_DIR)}/flow-host-provision.sh`), result.stderr);
+  }
 });
 
 test('run reaches the command, whose own cause names the absent checklist', { skip: SKIP }, async (t) => {
@@ -256,8 +265,14 @@ test('run and returned called from a run copy are handed the main checkout, what
   const env = await echoingUv(t);
   const added = ['--flows', join(dir, INIT_SCRIPTS_DIR, 'flows'), '--main-repo', dir];
 
-  for (const args of [terminalArgs('run'), terminalArgs('returned', '--step', 'abc'), terminalArgs('run', '--main-repo', copy)]) {
-    assert.deepEqual(handedArguments(await walkFrom(copy, dir, args, env)), [...args, ...added]);
+  for (const engine of TERMINAL_ENGINES) {
+    for (const args of [
+      engineArgs(engine, 'run'),
+      engineArgs(engine, 'returned', '--step', 'abc'),
+      engineArgs(engine, 'run', '--main-repo', copy),
+    ]) {
+      assert.deepEqual(handedArguments(await walkFrom(copy, dir, args, env)), [...args, ...added]);
+    }
   }
 });
 
@@ -278,10 +293,12 @@ test('run and returned remove a leftover flat state file', { skip: SKIP }, async
   const env = await echoingUv(t);
   const flat = await flatStatePath(dir);
 
-  for (const args of [terminalArgs('run'), terminalArgs('returned', '--step', 'abc')]) {
-    writeFileSync(flat, 'step=3\n', 'utf8');
-    handedArguments(await walkWith(dir, args, env));
-    assert.equal(existsSync(flat), false, `the flat state file survived \`${args[0]}\``);
+  for (const engine of TERMINAL_ENGINES) {
+    for (const args of [engineArgs(engine, 'run'), engineArgs(engine, 'returned', '--step', 'abc')]) {
+      writeFileSync(flat, 'step=3\n', 'utf8');
+      handedArguments(await walkWith(dir, args, env));
+      assert.equal(existsSync(flat), false, `the flat state file survived \`${args[0]} --engine ${engine}\``);
+    }
   }
 });
 
