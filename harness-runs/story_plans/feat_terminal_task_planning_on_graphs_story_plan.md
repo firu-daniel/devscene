@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_planning_
 3. [x] **Task 3** — Tell the user's edits of the plan files from the run's _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Keep the commits after a stopped walk off the user's edits _(layer: devscene-flow-host)_ _(points: 8)_
 5. [x] **Task 5** — Let the planning row stop for its agents and go on _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Drive the task engine's start and planning from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — Drive the task engine's start and planning from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Open `run` and `returned` to the task engine _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Hold a task run typed in a terminal equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Prove interruptions, stops and changes of route _(layer: devscene-flow-host)_ _(points: 20)_

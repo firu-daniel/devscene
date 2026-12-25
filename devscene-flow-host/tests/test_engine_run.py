@@ -182,7 +182,16 @@ checklist digest, and every other documents row the digest its setup row passed.
 is narrated, its uncommitted tick opened, the setup row run again and the documents row's walk
 discarded, with the docs progress record left as it is, also when the documents row had resumed; and
 with no `terminal` it propagates. A row that needs agents passes its exception on with no reports
-commit. A `terminal` on the `task` or the `user_review` engine is a `ValueError`.
+commit. A `terminal` on the `user_review` engine is a `ValueError`.
+
+On the `task` engine a drive with a `terminal` stops at the screen's reviewer; resumed there it runs
+the setup row, then the gate, then planning; resumed at the planning row it takes no push, gate or
+setup step first, and a STOP waits for the return that is owed. A task prompt edited meanwhile is
+narrated and screened again, the saved planning walk kept: a committed round is not repeated and a
+partly answered set goes out again whole. With planning resolved the drive hands off at the first
+open entry, or at none. The run reports commit follows the task-plan commit although an earlier call
+recorded the report, a used answer is noted on the drive when agents are needed, and the partial
+commit of a pause leaves the user's files alone.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
@@ -229,7 +238,8 @@ commits it with the index and its findings folder as `ucl_review_kind_subject`'s
 review for feat_x`. A STOP that lands mid-row is planted by the narrator, on the line its case
 names. No planning node session starts: the agent command is `false`, never launched,
 except in the loop and review rows' cases, where every node session is
-`fake_planning_agent.py`. Every
+`fake_planning_agent.py`. The terminal task run's cases run the real screen script, play its agents
+by writing their return files, and commit through a wrapper whose subject is its arguments. Every
 expected value is a literal written from the task plan's contract, never taken from the code
 under test.
 
@@ -242,14 +252,15 @@ Deliberately not covered:
 import asyncio
 import json
 import os
-from collections.abc import Callable
+import shlex
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import GateRecord, RoundResume, Walker, load_graph_file
+from graphscene import GateRecord, Halt, RoundResume, Walker, load_graph_file
 
 from devscene_flow_host.host import engine_run
 from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
@@ -279,6 +290,7 @@ from devscene_flow_host.host.phases import (
     Phase,
     table_graph_files,
 )
+from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, PromptEdited
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
@@ -295,12 +307,14 @@ from drive_scripts import (
     plant_drive_scripts,
     plant_run_branch,
     plant_screen_script,
+    return_block,
     run_digest,
     screen_record,
 )
 from fake_planning_agent import plant as plant_agent
 from fake_planning_agent import read_calls
-from round_fixtures import commit, git
+from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
+from session_events import return_block as agent_return
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _ROOT / "cli" / "templates" / "scripts" / "flows"
@@ -5021,15 +5035,347 @@ def test_agents_needed_passes_the_engine_with_no_reports_commit(
     assert commits == _RowCommits([], [])
 
 
-@pytest.mark.parametrize("engine", ["task", "user_review"])
-def test_a_terminal_on_another_engine_is_refused(tmp_path: Path, engine: str) -> None:
+def test_a_terminal_on_the_user_review_engine_is_refused(tmp_path: Path) -> None:
     root = _plant(tmp_path)
     log: list[str] = []
-    request = replace(_request(tmp_path, root, log), engine=engine, terminal=_terminal(root))
+    request = replace(_request(tmp_path, root, log), engine="user_review", terminal=_terminal(root))
 
-    assert _fault(request) == f"the '{engine}' engine does not run in a terminal"
+    assert _fault(request) == "the 'user_review' engine does not run in a terminal"
 
     assert log == []
+    assert _wrapper_calls(root) == []
+
+
+# --- The task engine in a terminal --------------------------------------------------------------
+
+_SCREEN_SCRIPT: Final = _ROOT / "cli" / "templates" / "scripts" / "prompt-injection-screen.sh"
+_STORY_FILE: Final = "state/story_plans/feat_x_story_plan.md"
+_REPORTS: Final = "state/run_summaries/feat_x_reports.json"
+_TASK_GATES: Final = {
+    "architecture_review": "state/architecture_reviews/feat_x/review_0.md",
+    "plan_review": "state/task_plan_reviews/feat_x/review_0.md",
+}
+_PROMPT_CHANGED: Final = (
+    "[run-drive] the task prompt changed since it was screened; it is screened again before the "
+    "run goes on"
+)
+# Commits what the kind owns under the arguments it was called with, after `return_block`'s flip.
+_COMMIT_BY_KIND: Final = (
+    'cd "$2" || exit 1\n'
+    'if [ "$4" = run-reports ]; then\n'
+    "  git add -- state/run_summaries\n"
+    "else\n"
+    "  git add -- state ':!state/run_summaries' ':!state/task_prompts'\n"
+    "fi\n"
+    'if [ "$5" = --path ]; then git add -- "$6"; fi\n'
+    "if git diff --cached --quiet; then exit 3; fi\n"
+    'git -c user.name=r -c user.email=r@r -c commit.gpgsign=false commit -q -m "${*:3}" >&2\n'
+)
+
+
+class _TaskRun:
+    """A task run typed in a terminal over the real graphs and screen script, with no ledger yet
+    and `phases.qa` off. The test plays the session and its agents. Each call builds a new drive,
+    as a process would, and `steps` names what that call ran, in order."""
+
+    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+        self._tmp_path = tmp_path
+        self.root = _plant(tmp_path)
+        (self.root / _LEDGER).unlink()
+        config = json.loads(self.read("devscene.config.json"))
+        config["phases"]["qa"] = False
+        self.write("devscene.config.json", json.dumps(config))
+        self.write(
+            ".gitignore",
+            "bin/\nstate/.flow_walker_state/\nstate/scratch/\nstate/.dispatch_counter*\n",
+        )
+        planted = ("devscene.config.json", ".gitignore", _PROMPT)
+        commit(self.root, [self.root / rel for rel in planted], "fixture: the task")
+        for name, body in (
+            ("commit-on-branch.sh", return_block(_LEDGER, _records(tmp_path)) + _COMMIT_BY_KIND),
+            ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN_SCRIPT))} "$@"\n'),
+        ):
+            script = self.root / "bin" / name
+            script.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
+            script.chmod(0o755)
+        self.log: list[str] = []
+        self.steps: list[str] = []
+        for name, label in (
+            ("held_push_paths", "held-push check"),
+            ("run_setup", "setup"),
+            ("check_graphs", "gate"),
+            ("run_planning", "planning"),
+        ):
+            self._spy_on(monkeypatch, name, label)
+        self.drive = _terminal(self.root)
+
+    def _spy_on(self, monkeypatch: pytest.MonkeyPatch, name: str, label: str) -> None:
+        real: Callable[..., Awaitable[object]] = getattr(engine_run, name)
+
+        def spy(*args: object, **kwargs: object) -> Awaitable[object]:
+            self.steps.append(label)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(engine_run, name, spy)
+
+    def write(self, rel: str, text: str) -> None:
+        path = self.root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def read(self, rel: str) -> str:
+        return (self.root / rel).read_text(encoding="utf-8")
+
+    def subjects(self) -> list[str]:
+        """The run's commits, the first made first."""
+        return git(self.root, "log", "--reverse", "--format=%s").splitlines()[2:]
+
+    def pushes(self) -> int:
+        return sum(
+            line.startswith("push-branch.sh ") for line in drive_record(_records(self._tmp_path))
+        )
+
+    def call(self) -> EngineOutcome | list[str]:
+        """The outcome, or the nodes whose agents go out."""
+        self.log.clear()
+        self.steps.clear()
+        self.drive = _terminal(self.root)
+        rows = SETUP_TABLES["task"] + PHASE_TABLES["task"]
+        request = replace(
+            _request(self._tmp_path, self.root, self.log),
+            graph_files=table_graph_files(_FLOWS, rows),
+            run_reports=_reports_target(self.root),
+            terminal=self.drive,
+        )
+        try:
+            outcome = _run(request)
+        except AgentsNeeded:
+            return [agent.node for agent in self.drive.pending()]
+        TerminalRecordStore(self.root, "state", _BRANCH).clear()
+        return outcome
+
+    def returns(self, node: str, document: dict[str, object]) -> None:
+        # The screen refuses a verdict with prose around it.
+        text = agent_return(document, prose="")
+        self.write(f"state/scratch/flow-walker-feat_x/{node}.md", text)
+
+    def is_screened(self) -> None:
+        self.returns("screen_review", {"outcome": "SAFE"})
+
+    def writer_returns(self) -> None:
+        self.write(_STORY_FILE, "# Story\n")
+        self.write("state/task_plans/feat_x/task_1_plan.md", "### Task 1\n")
+        document: dict[str, object] = {
+            "outcome": "returned",
+            "story_file": _STORY_FILE,
+            "task_files_dir": "state/task_plans/feat_x/",
+            "tasks_count": 1,
+            "story_points_total": 1,
+            "corpus_staleness": ["stale-rule: a rule"],
+        }
+        self.returns("plan_writer", document)
+
+    def gate_returns(self, node: str, *, fails: bool = False) -> None:
+        rel = _TASK_GATES[node]
+        self.write(rel, FAIL_BODY if fails else PASS_BODY)
+        document: dict[str, object] = {"outcome": "PASS", "findings_file": str(self.root / rel)}
+        if fails:
+            document |= {"outcome": "FAIL", "must_fix_count": 1}
+        self.returns(node, document)
+
+    def at_the_gates(self) -> None:
+        assert self.call() == ["screen_review"]
+        self.is_screened()
+        assert self.call() == ["plan_writer"]
+        self.writer_returns()
+        assert self.call() == list(_TASK_GATES)
+
+
+@pytest.fixture
+def task_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _TaskRun:
+    return _TaskRun(tmp_path, monkeypatch)
+
+
+def test_a_terminal_task_run_goes_on_in_the_row_that_waits_up_to_its_committed_plan(
+    task_run: _TaskRun,
+) -> None:
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["held-push check", "setup"]
+
+    task_run.is_screened()
+    assert task_run.call() == ["plan_writer"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "planning"]
+    assert task_run.log == [_SETUP_PASSED, "[plan-drive] publish: pushed"]
+
+    pushes = task_run.pushes()
+    task_run.writer_returns()
+    assert task_run.call() == list(_TASK_GATES)
+    assert task_run.steps == ["planning"]
+    assert task_run.pushes() == pushes
+
+    # The writer's report was recorded by the call before, and no call has committed it yet.
+    before = len(task_run.subjects())
+    assert "stale-rule: a rule" in task_run.read(_REPORTS)
+    for node in _TASK_GATES:
+        task_run.gate_returns(node)
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A")
+    assert task_run.steps == ["planning", "held-push check"]
+    assert task_run.log[-2:] == [_PLANNING_RESOLVED, "[run-drive] hand-off: next A"]
+    assert task_run.subjects()[before:] == [
+        "--artifact plan-round --round 0 --flip P1",
+        "--artifact task-plan --flip P3",
+        "--artifact run-reports --push",
+    ]
+
+
+def test_a_stop_on_a_resumed_planning_row_waits_for_the_return(task_run: _TaskRun) -> None:
+    assert task_run.call() == ["screen_review"]
+    task_run.is_screened()
+    assert task_run.call() == ["plan_writer"]
+    task_run.writer_returns()
+    task_run.write("state/STOP", "")
+    assert task_run.call() == EngineOutcome("stop")
+    assert task_run.steps == ["planning"]
+    assert task_run.call() == EngineOutcome("stop")
+    assert task_run.steps == []
+
+    (task_run.root / "state" / "STOP").unlink()
+    assert task_run.call() == list(_TASK_GATES)
+
+
+def test_a_prompt_edited_after_a_failed_round_is_screened_and_the_round_is_not_repeated(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_gates()
+    for node in _TASK_GATES:
+        task_run.gate_returns(node, fails=True)
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["planning", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+    walk = task_run.read(_PLANNING_WALK)
+
+    task_run.is_screened()
+    assert task_run.call() == ["plan_writer"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "planning"]
+    assert task_run.read(_PLANNING_WALK) == walk
+    [writer] = task_run.drive.pending()
+    assert writer.prompt.startswith("Revise the task plan per findings at ")
+    assert task_run.subjects().count("--artifact plan-round --round 0") == 1
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_set_partly_answered_when_the_prompt_changed_goes_out_again_whole(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_gates()
+    task_run.gate_returns("architecture_review")
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    task_run.is_screened()
+    assert task_run.call() == list(_TASK_GATES)
+
+
+def test_a_prompt_edited_and_screened_in_one_call_runs_the_setup_row_and_the_table_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path, p3=" ")
+    walk = root / _PLANNING_WALK
+    walk.parent.mkdir(parents=True)
+    walk.write_text("{}", encoding="utf-8")
+    drive = _terminal(root, _FLOW)
+    order: list[str] = []
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        order.append(f"setup, restart: {request.restart}, waits: {drive.resumes(_FLOW)}")
+        return SetupOutcome("passed", (1,))
+
+    async def planning(request: PlanningRequest) -> PlanningOutcome:
+        assert request.terminal is drive
+        order.append(f"planning, walk: {walk.read_text(encoding='utf-8')}")
+        if len(order) == 1:
+            raise PromptEdited("edited")
+        return PlanningOutcome("stop_file", consumed=(2,))
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "run_planning", planning)
+    log: list[str] = []
+
+    outcome = _run(replace(_request(tmp_path, root, log), terminal=drive))
+
+    assert outcome == EngineOutcome("stop", consumed=(1, 2))
+    assert order == ["planning, walk: {}", "setup, restart: False, waits: False", order[0]]
+    assert log[0] == _PROMPT_CHANGED
+
+
+@pytest.mark.parametrize(
+    ("a", "bg", "next_entry", "narrated"),
+    [(" ", " ", "A", "A"), ("x", " ", "Bg", "Bg"), ("x", "x", None, "done")],
+    ids=["a-open", "bg-open", "none-open"],
+)
+def test_a_resolved_plan_hands_off_at_the_first_open_entry_in_a_terminal(
+    tmp_path: Path, a: str, bg: str, next_entry: str | None, narrated: str
+) -> None:
+    root = _plant(tmp_path, a=a)
+    ledger = root / _LEDGER
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text + f"- [{bg}] Bg. Statistics plan written\n", encoding="utf-8")
+    log: list[str] = []
+
+    outcome = _run(replace(_request(tmp_path, root, log), terminal=_terminal(root)))
+
+    assert outcome == EngineOutcome("handed_off", next_entry=next_entry)
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, f"[run-drive] hand-off: next {narrated}"]
+
+
+def test_an_answer_used_before_agents_are_needed_is_noted_on_the_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path, p3=" ")
+    drive = _terminal(root)
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("passed", (3,))
+
+    async def planning(request: PlanningRequest) -> PlanningOutcome:
+        raise AgentsNeeded("a_node needs its agent 'an-agent'")
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "run_planning", planning)
+
+    with pytest.raises(AgentsNeeded):
+        _run(replace(_request(tmp_path, root, []), terminal=drive))
+
+    assert drive.consumed() == (3,)
+
+
+def test_the_planning_rows_partial_commit_leaves_the_users_files_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path, p3=" ")
+
+    async def planning(request: PlanningRequest) -> PlanningOutcome:
+        return PlanningOutcome(
+            "run",
+            exit=Halt("pause", "paused"),
+            pending_round=0,
+            pending_nodes=("plan_review",),
+            users_files=lambda kind: (f"state/{kind}.md",),
+        )
+
+    monkeypatch.setattr(engine_run, "run_planning", planning)
+    log: list[str] = []
+
+    outcome = _run(replace(_request(tmp_path, root, log), terminal=_terminal(root, _FLOW)))
+
+    assert outcome == EngineOutcome("pause")
+    assert log == [
+        "[plan-drive] not committed: you have uncommitted changes in state/plan-round-partial.md",
+        "[plan-drive] PAUSED: feat_x — planning",
+    ]
     assert _wrapper_calls(root) == []
 
 

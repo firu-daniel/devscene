@@ -123,8 +123,10 @@ On the `docs` engine the drive is steps 1 and 2, then, in this order:
   write or commit is logged and the row still hands off;
 - a hand-off at `NEXT_DONE`, narrated as step 9 narrates, since the documents row hands off only
   when no checklist entry is open.
-With a `terminal`, which on another engine is a `ValueError` worded `TERMINAL_ENGINE` before
-anything else, a `docs` drive differs in this:
+A `terminal` is taken on the `docs` and the `task` engine; on another it is a `ValueError` worded
+`TERMINAL_ENGINE` before anything else. On both, every index added to `consumed` also goes to
+`TerminalDrive.note_consumed`, since `AgentsNeeded`, which passes `run_engine` unchanged and with no
+reports commit on the way, leaves no outcome to carry it. A `docs` drive differs in this:
 - One that `resumes` a row's flow takes none of the start's steps again: no kill-switch or STOP exit
   before the returned answer is recorded, no held-push check and no box opened again. The branch
   check stays. A resumed setup row that passes goes on as above, its documents row started fresh. A
@@ -135,10 +137,21 @@ anything else, a `docs` drive differs in this:
   `DRIVE_NARRATION`, and the list above is taken again from its first item, in the same call. The
   documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
   interrupt no question was written for. The docs progress record keeps the work done on the entry.
-- `AgentsNeeded` passes `run_engine` unchanged, with no reports commit on the way.
-Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate
-to compare and no entry to pick, and a ledger file on the branch is another engine's, neither read
-nor written.
+A `task` drive with a `terminal` differs in this:
+- One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
+  The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
+  resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
+- `PromptEdited` out of the planning row is narrated as `PROMPT_EDITED_NARRATION` with
+  `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and runs the setup row and the
+  table again in the same call. The planning row's saved walk is kept, so nothing its round
+  committed is repeated; a set that was partly answered goes out again whole.
+- In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
+  `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
+- A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
+  earlier call may have written the report, so a snapshot taken before the row would hide it.
+On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
+digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
+engine's, neither read nor written.
 On every engine a non-empty `held_push_paths` raises `HeldPushError` after a setup row passes and
 after a table row ends `handed_off`; a row that stopped for another reason is returned as it is.
 `run_engine` catches that error alone, raised by a check or by a row, and stops the drive, in this
@@ -273,6 +286,7 @@ from devscene_flow_host.host.planning_run import (
     PlanningKind,
     PlanningOutcome,
     PlanningRequest,
+    PromptEdited,
     run_planning,
 )
 from devscene_flow_host.host.push_points import HELD_PUSH_RAISER, HeldPushError
@@ -300,7 +314,11 @@ from devscene_flow_host.host.run_exits import (
 )
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.run_records import write_pause
-from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
+from devscene_flow_host.host.run_reports import (
+    commit_row_reports,
+    commit_run_reports,
+    held_run_reports,
+)
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_functions import WHOLE_TREE
@@ -336,6 +354,7 @@ from devscene_flow_host.records.ledger import (
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     STATISTICS_ENTRY,
+    TASK_ENGINE,
     UI_TEST_PLAN_ENTRY,
     USER_REVIEW_ENGINE,
     USER_REVIEW_RUN_GATES_ENTRY,
@@ -356,6 +375,9 @@ REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its 
 NOT_REOPENED_NARRATION: Final = "checklist: uncommitted ticks not opened again: {reason}"
 CHECKLIST_EDITED_NARRATION: Final = (
     "checklist: changed since it was screened; it is screened again before the run goes on"
+)
+PROMPT_EDITED_NARRATION: Final = (
+    "the task prompt changed since it was screened; it is screened again before the run goes on"
 )
 TERMINAL_ENGINE: Final = "the '{engine}' engine does not run in a terminal"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
@@ -385,7 +407,8 @@ class EngineRequest:
     table, handed the UI-test plan, round Run gates, round docs, round statistics, round
     observations, round clarification-digest and round completion rows, the last owning `R5`, and
     `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
-    the documents row. `terminal` is set only in such a run, on the `docs` engine alone."""
+    the documents row. `terminal` is set only in such a run, on the `docs` or the `task`
+    engine."""
 
     branch: str
     worktree: Path
@@ -423,12 +446,15 @@ class EngineOutcome:
     unused answered pair the driver's own start did not raise; on the `task` engine, the answered
     escalations a loop row keeps for a unit, the review-question pairs still pending for the index
     of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
-    answered parks naming a finding still open, less `consumed`, ascending."""
+    answered parks naming a finding still open, less `consumed`, ascending. `next_entry` is set only
+    by a `task` drive with a `terminal` that handed off: the first ledger entry still open, `None`
+    when there is none."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
     held: tuple[int, ...] = ()
     detail: str | None = None
+    next_entry: str | None = None
 
 
 @dataclass(frozen=True)
@@ -441,7 +467,7 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
-    if request.terminal is not None and request.engine != DOCS_ENGINE:
+    if request.terminal is not None and request.engine not in (DOCS_ENGINE, TASK_ENGINE):
         raise ValueError(TERMINAL_ENGINE.format(engine=request.engine))
     consumed: list[int] = []
     try:
@@ -638,20 +664,18 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
     request.observations.start()
-    if resumed is not None:
-        return await _run_docs_rows(request, state_dir, consumed, resumed)
-
-    questions = read_open_questions(worktree, state_dir, branch)
-    if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
-        return _park_at_held_push(request, state_dir, (), consumed)
-    if not questions:
-        answered = answered_held_push(worktree, state_dir, branch)
-        _extend(consumed, answered)
-        await _raise_on_held_push(request, confirm=bool(answered))
+    if resumed is None:
+        questions = read_open_questions(worktree, state_dir, branch)
+        if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
+            return _park_at_held_push(request, state_dir, (), consumed)
+        if not questions:
+            answered = answered_held_push(worktree, state_dir, branch)
+            _extend(request, consumed, answered)
+            await _raise_on_held_push(request, confirm=bool(answered))
 
     if request.engine == DOCS_ENGINE:
-        return await _run_docs_rows(request, state_dir, consumed, None)
-    outcome = await _run_rows(request, state_dir, consumed)
+        return await _run_docs_rows(request, state_dir, consumed, resumed)
+    outcome = await _run_rows(request, state_dir, consumed, resumed)
     if outcome.kind == "park":
         return replace(outcome, held=_held(request, outcome.consumed))
     return outcome
@@ -665,11 +689,43 @@ def _resumed_flow(request: EngineRequest) -> str | None:
     return next((phase.flow for phase in rows if terminal.resumes(phase.flow)), None)
 
 
-async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int]) -> EngineOutcome:
+async def _run_rows(
+    request: EngineRequest, state_dir: str, consumed: list[int], resumed: str | None
+) -> EngineOutcome:
+    """`resumed` is the flow of the row a terminal drive goes on with, or `None`."""
+    drive = request.narrator(DRIVE_NARRATION)
+    if resumed not in [phase.flow for phase in request.table]:
+        stopped, request = await _run_start(
+            request, state_dir, drive, consumed, resumed=resumed is not None
+        )
+        if stopped is not None:
+            return stopped
+    while True:
+        try:
+            return await _run_table(request, state_dir, drive, consumed)
+        except PromptEdited:
+            if request.terminal is None:
+                raise
+            drive(PROMPT_EDITED_NARRATION)
+            request.terminal.abandon()
+            stopped, _ = await _run_setup_rows(request, state_dir, consumed, restart=False)
+            if stopped is not None:
+                return stopped
+
+
+async def _run_start(
+    request: EngineRequest,
+    state_dir: str,
+    drive: Callable[[str], None],
+    consumed: list[int],
+    *,
+    resumed: bool,
+) -> tuple[EngineOutcome | None, EngineRequest]:
+    """The outcome that stops the drive, or `None`; then the request the table runs with. With
+    `resumed`, the drive goes on in the setup row, so the gate comes after it."""
     worktree = request.worktree
     branch = request.branch
-    drive = request.narrator(DRIVE_NARRATION)
-    gated = _ledger_is_this_drives(request, state_dir)
+    gated = not resumed and _ledger_is_this_drives(request, state_dir)
     interrupted: tuple[str, ...] = ()
     if gated:
         if request.engine == USER_REVIEW_ENGINE:
@@ -678,7 +734,7 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
             request = replace(request, fix_unfinished=unfinished)
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
-            return stopped
+            return stopped, request
     elif request.engine == USER_REVIEW_ENGINE:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
 
@@ -690,7 +746,7 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
         interrupted=interrupted,
     )
     if stopped is not None:
-        return stopped
+        return stopped, request
 
     try:
         require_ledger(worktree, state_dir, branch)
@@ -699,8 +755,18 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
     if not gated:
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
-            return stopped
+            return stopped, request
+    return None, request
 
+
+async def _run_table(
+    request: EngineRequest,
+    state_dir: str,
+    drive: Callable[[str], None],
+    consumed: list[int],
+) -> EngineOutcome:
+    worktree = request.worktree
+    branch = request.branch
     ended: set[str] = set()
     index = 0
     while index < len(request.table):
@@ -718,7 +784,7 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
         result = await _committing_reports(request, runner(request, phase, state_dir))
-        _extend(consumed, result.consumed)
+        _extend(request, consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
         await _raise_on_held_push(request)
@@ -730,6 +796,8 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
 
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
+    if request.terminal is not None:
+        return _hand_off(drive, consumed, entry)
     if entry is not None:
         owner = owning_phase(request.table, entry)
         if owner is not None:
@@ -780,7 +848,7 @@ async def _run_setup_rows(
                 ),
             ),
         )
-        _extend(consumed, setup.consumed)
+        _extend(request, consumed, setup.consumed)
         if setup.kind != "passed":
             return EngineOutcome(setup.kind, consumed=tuple(consumed)), None
         screened = setup.screened_checklist
@@ -827,7 +895,7 @@ async def _run_docs_table(
 ) -> EngineOutcome:
     for phase in request.table:
         result = await _committing_reports(request, _runner(phase)(request, phase, state_dir))
-        _extend(consumed, result.consumed)
+        _extend(request, consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
         await _raise_on_held_push(request)
@@ -845,23 +913,24 @@ async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _
     target = request.run_reports
     if target is None:
         return await row
-    before = held_run_reports(target.repo_root, target.state_dir, target.branch)
+    run = (target.repo_root, target.state_dir, target.branch)
+    before = held_run_reports(*run)
     ran = await row
-    line = await commit_row_reports(
-        commit_wrapper_path(request.main_repo),
-        target.repo_root,
-        target.state_dir,
-        target.branch,
-        before,
-    )
+    wrapper = commit_wrapper_path(request.main_repo)
+    if request.terminal is not None and request.engine == TASK_ENGINE:
+        line = await commit_run_reports(wrapper, *run)
+    else:
+        line = await commit_row_reports(wrapper, *run, before)
     if line is not None:
         request.narrator(DRIVE_NARRATION)(line)
     return ran
 
 
-def _hand_off(drive: Callable[[str], None], consumed: Sequence[int]) -> EngineOutcome:
-    drive(HANDOFF_NARRATION.format(entry=NEXT_DONE))
-    return EngineOutcome("handed_off", consumed=tuple(consumed))
+def _hand_off(
+    drive: Callable[[str], None], consumed: Sequence[int], next_entry: str | None = None
+) -> EngineOutcome:
+    drive(HANDOFF_NARRATION.format(entry=next_entry or NEXT_DONE))
+    return EngineOutcome("handed_off", consumed=tuple(consumed), next_entry=next_entry)
 
 
 def _unowned_open_entry(
@@ -896,7 +965,7 @@ async def _gate(
         wrapper=commit_wrapper_path(request.main_repo),
         narrate=narrate,
     )
-    _extend(consumed, gate.consumed)
+    _extend(request, consumed, gate.consumed)
     if gate.kind == "parked":
         return EngineOutcome("park", consumed=tuple(consumed))
     if gate.kind == "stop":
@@ -953,6 +1022,7 @@ async def _act(
         narrate=narrate,
         now=datetime.now(UTC),
         reentry_command=REENTRY_COMMANDS[request.engine],
+        users_files=outcome.users_files,
     )
 
 
@@ -977,6 +1047,7 @@ async def _run_planning_row(request: EngineRequest, phase: Phase, state_dir: str
             observations=request.observations,
             narrate=narrate,
             run_reports=request.run_reports,
+            terminal=request.terminal,
         )
     )
     kind = await _act(outcome, request, graph, state_dir, narrate)
@@ -1303,10 +1374,12 @@ def _function_row_resolved(
     )
 
 
-def _extend(consumed: list[int], more: Sequence[int]) -> None:
+def _extend(request: EngineRequest, consumed: list[int], more: Sequence[int]) -> None:
     for index in more:
         if index not in consumed:
             consumed.append(index)
+    if request.terminal is not None:
+        request.terminal.note_consumed(more)
 
 
 def _unowned_fault(request: EngineRequest, entry: str) -> ValueError:
