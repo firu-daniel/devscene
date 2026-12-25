@@ -8,6 +8,8 @@ the configuration, an ignore file for the run's own state and the task prompt co
 main checkout `main`, with the same configuration, the commit wrapper below, a screen script that
 hands every call to the real one, and `drive_scripts.py`'s push and restore fakes. There is no
 ledger yet.
+- With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
+  the rest.
 - The wrapper takes subjects, paths and the ledger's tick from the real `unit-commit-lib.sh`. It
   skips a path that does not exist, ticks the entry `--flip` names unless it is ticked, leaves a
   file staged before the call out of the commit, and answers exit `3` with nothing staged.
@@ -317,6 +319,7 @@ class TaskPlanningRun:
         *,
         parity: bool = False,
         qa: bool = False,
+        main_checkout: bool = False,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -325,7 +328,7 @@ class TaskPlanningRun:
         monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
         root = tmp_path.resolve()
         self.copy = root / "copy"
-        self.main_repo = root / "main"
+        self.main_repo = self.copy if main_checkout else root / "main"
         self.started: list[Session] = []
         self._qa = qa
         self._log = root / "run.log"
@@ -340,7 +343,7 @@ class TaskPlanningRun:
         self._scripted: Mapping[str, int] = {}
         self._launched: Counter[str] = Counter()
         self._sessions_read = 0
-        for directory in (self.copy, self.main_repo, self._agents, self._scratch):
+        for directory in {self.copy, self.main_repo, self._agents, self._scratch}:
             directory.mkdir()
         config = json.dumps(
             {
@@ -368,7 +371,8 @@ class TaskPlanningRun:
         texts = {_CONFIG: config, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
         for relative, text in texts.items():
             self.write(relative, text)
-        commit(self.copy, [self.copy / relative for relative in texts], "fixture")
+        planted = [self.copy / relative for relative in texts]
+        commit(self.copy, [*planted, *([bin_dir] if main_checkout else [])], "fixture")
 
     # --- the run copy ---------------------------------------------------------------------------
 

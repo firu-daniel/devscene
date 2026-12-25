@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_planning_
 7. [x] **Task 7** — Open `run` and `returned` to the task engine _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Hold a task run typed in a terminal equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Prove interruptions, stops and changes of route _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Prove the user's changes survive, in a run copy and in the main checkout _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Prove the user's changes survive, in a run copy and in the main checkout _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Free the flow host from the planning instructions the session loses _(layer: devscene-flow-host)_ _(points: 8)_
 12. [ ] **Task 12** — Name the task engine in the shipped walker script and graphs _(layer: cli)_ _(points: 15)_
 13. [ ] **Task 13** — Let the plugin corpus checks admit the cut planning instructions _(layer: cli)_ _(points: 15)_

@@ -21,3 +21,7 @@
 
 - Each case compares the working tree, the index and every commit's files with literals.
 - The module docstring lists what cannot be told apart and is therefore not tested: an edit of a file its agent is writing at that moment, and one made between a killed call and the next.
+
+**Deviations from plan:**
+
+- **Assumption:** "the answer goes on in the same session" is played by a second `drive_session` call, which types `run` again before it gives the reply. An `ask`'s `then:` is that same `run` command, and `test_terminal_docs_users_changes.py` does the same. Reversible: test code only.
