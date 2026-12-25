@@ -28,7 +28,7 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | **Surface the blocker live.** Stated in full in the **`<escalate>` — the clarification reroute** subsection below. |
-| `<ask>` | **Not used.** The core declares it, and no phase this fork runs uses it. |
+| `<ask>` | **Surface the question live and verbatim**, without consulting the ask-vs-assume policy. Write no file, and go on once the user replies. |
 | `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. |
 | `<repo_root>` | The **current run copy** root, never the main checkout — resolved exactly as `## Resolved values` above states, and written `$REPO_ROOT` in the paths below; the commit and push wrapper invocations spell it as the literal path it resolves to. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |

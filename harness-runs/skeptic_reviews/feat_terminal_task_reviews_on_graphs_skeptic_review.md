@@ -10,7 +10,7 @@ Two Should Fix findings remain, both in the plugin's instructions. The autonomou
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Give `<ask>` a route in the autonomous fork again _(layer: plugin)_
+1. [x] **Finding 1** — Give `<ask>` a route in the autonomous fork again _(layer: plugin)_
 2. [ ] **Finding 2** — Remove the core's resume route for a parked review question, which no session can take any more _(layer: plugin, cli, devscene-flow-host, general)_
 
 ## Should Fix
