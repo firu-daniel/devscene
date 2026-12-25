@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop; `[ ]` markers elsewhere are informational only.
 
-1. [ ] **Finding 1** — Make `launchClone` wait for the placeholder sweep. _(layer: cli)_
+1. [x] **Finding 1** — Make `launchClone` wait for the placeholder sweep. _(layer: cli)_
 
 ## Must Fix
 

@@ -50,3 +50,11 @@ not ok 854 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's
 - [ ] Add no arm condition and no non-empty assertion: case (sb5) calls `launchClone` on the Seatbelt arm, which mounts no placeholder, and the empty list passes at once.
 - [ ] Extend the helper's doc comment to say it also waits for the placeholders to be swept.
 - [ ] Change neither the launcher nor case (n)'s assertions.
+
+## Already passing
+
+**Cause:** already passing in one single-file run, with no fix applied: `launchClone` still does not wait for the placeholder sweep, so the diagnosed race can recur under load
+
+- **(a)** Named test `(n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile`; file run: `cli/test/launch-sandboxed-gates.test.mjs`, once.
+- **(b)** `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs` → `ok 18 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile`. The fix site was also read: `launchClone` goes from the `` `${label}.running` `` wait straight to `return lines(f.record);`. One pass does not disprove a load-dependent race; the **Fix** above remains unapplied and applicable.
+- **(c)** No code file was edited.
