@@ -20,6 +20,11 @@
 - [ ] `docs/flow-graph-walker.md`: a new dated section, `### A task run's implementation typed in a terminal`, after the one on its start and planning. Each decision with its reason and its cost: the user's files are left out and not asked about; the record of a hand-out; shared files asked about once; an interrupted task put back with a copy; the walk's stamp in place of its digest; an answer about a commit that found no work also reaches its task, which a headless run does not do; the reviews stay the session's.
 - [ ] The same section: which statements of older entries it supersedes, the planning entry's *"From implementation on"* paragraph among them, and what no real session has shown yet, with the suites under `devscene-flow-host/tests/` and `cli/test/` that hold it until then.
 
+**Deviations from plan:**
+
+- `docs/watcher.md` had no script-table row for `flows/task_implementation.graph.json`, so one was added after the row of `flows/task_setup.graph.json`.
+- The plan says a commit or push that failed is asked about; `docs/cli.md` also says that answering repeats that step alone, because the graph's `commit` and `push` nodes resume at themselves. It also states that STOP, the kill switch and an overload leave the task uncommitted, which the plan does not list.
+
 **Verification:**
 
 - Every command an operator types stands in a fenced block, one command per line.
