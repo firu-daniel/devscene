@@ -22,3 +22,12 @@
 - Every case ends with the same plan files, ledger marks and commit subjects as the uninterrupted run, except the `plan-round-partial` commit a pause or an overload adds, asserted as a literal.
 - No subject `chore: Plan round <n> for feat_x` and no `chore: Add task plan for feat_x` appears twice in any case.
 - A call killed between a landed commit and its next step is among the cases, for the round, the UI-test plan and the task plan.
+
+**Deviations from plan:**
+
+- *"the round is committed, then the run stops"* holds for PAUSE only. GraphScene exempts a round's commit from PAUSE but asks STOP before every step (`graphscene/src/graphscene/engine/run_loop.py` → *"STOP is asked whatever the flag"*), and Task 5's `test_a_stop_waits_for_the_returns_that_are_owed` pins the same for the planning row. With STOP and the kill switch the three answers are kept, and the next call commits the round with no reviewer started again. The cases assert that.
+- *"the same … commit subjects … except the `plan-round-partial` commit"* does not hold for two more commits, each asserted as a literal at its place. `chore: Record run reports for feat_x` is also made at every stop, and by a session that finds the record uncommitted before it goes on. `chore: Add flow-progress ledger for feat_x` is made once more when a headless drive takes over from a session, since it marks `E` skipped; the ledger marks then hold `[-]` for `E`.
+- *"the same plan files"* has one addition: the UI-test plan's reviewer cut after it wrote `review_0.md` goes out again for the next free number, so `review_1.md` is there too. That number is the planning core's rule for `ui_review`.
+- A PAUSE while a round is out adds no partial commit, because the round's own commit has taken everything. The partial commit is asserted for a PAUSE while the writer is out and for the overload.
+- `devscene-flow-host/tests/terminal_docs_run.py` is edited though it is not a target: the loop that makes each call a process of its own, and `hand_back`, took a docs run only. The docs suites that use it were not run here; that they still pass rests on the typecheck and on reading, and is deferred to the Run gates phase.
+- `tests/test_terminal_task_agreement.py`, which this unit neither created nor edited, was run once, early, over the edited `task_planning_run.py`: 11 passed. The test-run rule does not allow that run, and it is no evidence for the final text of that module; the Run gates phase runs the suite.

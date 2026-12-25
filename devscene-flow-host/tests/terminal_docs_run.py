@@ -18,8 +18,8 @@ process with `run`, then with each `then:` command, adding the `--main-repo` and
   is out, once it wrote its files and before its return is there. A `SessionCut` ends the session at
   an agent and returns its `dispatch`, the agents printed before it having returned; `hand_back`
   types that action's `then:` command later.
-- `drive_in_terminal_until_killed` makes every call a process of its own, one of which must die of
-  `SIGKILL`, at a commit a `kill_at_…_commit` of the run names.
+- `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
+  own, one of which must die of `SIGKILL`, at a commit a `kill_at_…` of the run names.
 - `work_in_main_checkout` makes the run copy the main checkout too: one checkout, with the scripts
   and the configuration of the main one committed in it.
 
@@ -164,12 +164,18 @@ def drive_in_terminal_until_killed(
     docs_writer: Sequence[Scripted] = (),
     docs_reviewer: Sequence[Scripted] = (),
 ) -> None:
-    session = _Session(run, _DOCS, _answers(SAFE, docs_writer, docs_reviewer))
+    drive_session_until_killed(run, _DOCS, _answers(SAFE, docs_writer, docs_reviewer))
+
+
+def drive_session_until_killed(
+    run: PlantedRun, engine: str, answers: Mapping[str, list[ScriptedAnswer]]
+) -> None:
+    session = _Session(run, engine, answers)
     action = session.drive(lambda argv: _call_in_a_process(run, argv))
     assert action is None, f"no call was killed: {action}"
 
 
-def hand_back(run: DocsCatalogRun, action: Action) -> tuple[int, str, str]:
+def hand_back(run: PlantedRun, action: Action) -> tuple[int, str, str]:
     """The exit status, stdout and stderr of the command `action` ends in."""
     return _main(run, _argv_of(action))
 
@@ -274,7 +280,7 @@ def _main(run: PlantedRun, argv: Sequence[str]) -> tuple[int, str, str]:
     return status, out.getvalue(), err.getvalue()
 
 
-def _call_in_a_process(run: DocsCatalogRun, argv: Sequence[str]) -> Action | None:
+def _call_in_a_process(run: PlantedRun, argv: Sequence[str]) -> Action | None:
     # A killed call leaves its scratch directory behind; here it is beside the run copy.
     scratch = run.copy.parent / "terminal-scratch"
     scratch.mkdir(exist_ok=True)

@@ -9,13 +9,17 @@ main checkout `main`, with the same configuration, the commit wrapper below, a s
 hands every call to the real one, and `drive_scripts.py`'s push and restore fakes. There is no
 ledger yet.
 - The wrapper takes subjects, paths and the ledger's tick from the real `unit-commit-lib.sh`. It
-  skips a path that does not exist, ticks the entry `--flip` names, leaves a file staged before the
-  call out of the commit, and answers exit `3` with nothing staged.
+  skips a path that does not exist, ticks the entry `--flip` names unless it is ticked, leaves a
+  file staged before the call out of the commit, and answers exit `3` with nothing staged.
+- `kill_at_commit` makes the next commit of the kind and round named end the process that asked for
+  it with `SIGKILL`, once, before anything is ticked or staged or right after the commit landed.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
   that phase is on, as the watcher passes it. During it alone, the wrapper writes the `STOP` file
-  once the `task-plan` commit landed, so the drive ends with the plan committed.
-- `script` gives the agents their answers, which every later `drive` goes on taking in order. The
-  screen's reviewer answers `SAFE` each time.
+  once a commit landed with the ledger's `P3` ticked, so the drive ends with the plan committed.
+- `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
+  commit `kill_at_commit` named, or at `cut`. With a `cut` it is the first drive of its script.
+- `script` gives the agents their answers from here on, which every later `drive` goes on taking in
+  order. The screen's reviewer answers `SAFE` each time.
 - `started` is every session in launch order; a stand-in that plays the agents adds its own.
 - `outcome_of` is what a run did and left, in values two runs planted at different places share: the
   run copy's path reads `<copy>` and the main checkout's `<main>`.
@@ -27,12 +31,15 @@ ledger yet.
 Deliberately not covered:
 - The push after the plan's own commit: a headless drive meets the `STOP` file before it.
 - What each route prints or logs on the way.
+- What `restore-run-copy.sh` puts back when a headless drive starts: the fake restores nothing.
 """
 
 import io
 import json
 import os
 import shlex
+import signal
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -89,6 +96,10 @@ _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
     "state/PAUSE*\nstate/STOP\n"
 )
+_DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
+_DEADLINE_SECONDS: Final = 60.0
+_KILL_BEFORE: Final = "before"
+_KILL_AFTER: Final = "after"
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`.
 _WRAPPER: Final = (
     '. "$lib"\n'
@@ -107,18 +118,29 @@ _WRAPPER: Final = (
     "done\n"
     'case "$kind" in\n'
     "  ledger | ledger-flip | plan-round | ui-test-plan | task-plan | rescreened-input) ;;\n"
-    "  run-reports | observations) ;;\n"
+    "  plan-round-partial | run-reports | observations) ;;\n"
     '  *) printf \'%s\\n\' "$asked" >>"$refused"; echo "error: unexpected call $asked"; exit 1 ;;\n'
     "esac\n"
+    'killed=""\n'
+    f"for at in {_KILL_BEFORE} {_KILL_AFTER}; do\n"
+    '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$at $kind${round:+ $round}" ]; then\n'
+    '    killed="$at"; rm "$kill_at"\n'
+    "  fi\n"
+    "done\n"
+    f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
     'cd "$repo" || exit 1\n'
     'g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
     f'ucl_artifact "$kind" state {_BRANCH} "$round" "" "$entry" || exit 2\n'
     "flipped=none\n"
     'if [ -n "$flip" ]; then\n'
     f'  ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
-    f'  ucl_ledger_tick {LEDGER} "$UCL_LEDGER_LINENO" || exit 1\n'
-    f'  ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
-    '  flipped="$UCL_LEDGER_LINE"\n'
+    '  if [ "$UCL_LEDGER_STATE" = done ]; then\n'
+    '    flipped="already-[x]: $UCL_LEDGER_LINE — not flipped by this call"\n'
+    "  else\n"
+    f'    ucl_ledger_tick {LEDGER} "$UCL_LEDGER_LINENO" || exit 1\n'
+    f'    ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
+    '    flipped="$UCL_LEDGER_LINE"\n'
+    "  fi\n"
     f"  UCL_PATHS+=({LEDGER})\n"
     "fi\n"
     "paths=()\n"
@@ -133,7 +155,8 @@ _WRAPPER: Final = (
     "fi\n"
     'if [ "${#staged[@]}" -eq 0 ]; then echo "error: nothing to commit"; exit 3; fi\n'
     'g commit -q -m "$UCL_SUBJECT" --only -- "${staged[@]}" >&2 || exit 1\n'
-    'if [ "$kind" = task-plan ] && [ -e "$stops" ]; then : >state/STOP; fi\n'
+    f'if [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
+    f"if [ -e \"$stops\" ] && grep -q '^- \\[x\\] P3\\.' {LEDGER}; then : >state/STOP; fi\n"
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "$UCL_SUBJECT"\n'
     "printf 'files_committed: %s\\nplan_flipped: none\\n' \"${#staged[@]}\"\n"
     'printf \'ledger_flipped: %s\\npushed: %s\\n\' "$flipped" "$pushed"\n'
@@ -147,6 +170,43 @@ _RECORDER: Final = (
     "    handle.write(json.dumps(sys.argv[5:]) + '\\n')\n"
     "os.execv(sys.argv[2], sys.argv[2:])\n"
 )
+# Waits until each other session has started and each scripted one has answered, writes the cut's
+# files into the run copy, then ends its parent, the driver.
+_CUT: Final = (
+    "import json, os, shutil, signal, sys, time\n"
+    "from pathlib import Path\n"
+    "def lines(name):\n"
+    "    path = Path(name)\n"
+    "    return path.read_text(encoding='utf-8').splitlines() if path.exists() else []\n"
+    "def ready():\n"
+    "    argvs = [json.loads(line) for line in lines({sessions!r})[{before}:]]\n"
+    "    started = [argv for argv in argvs if {screen!r} not in argv]\n"
+    "    return len(started) >= {started} and len(lines({calls!r})) >= {answered}\n"
+    "deadline = time.monotonic() + {seconds}\n"
+    "while not ready():\n"
+    "    if time.monotonic() > deadline:\n"
+    "        sys.exit('the sessions the cut waits for never came')\n"
+    "    time.sleep(0.02)\n"
+    "shutil.copytree({leaving!r}, {copy!r}, dirs_exist_ok=True)\n"
+    "os.kill(os.getppid(), signal.SIGKILL)\n"
+)
+# Never answers, and ends once its driver is dead.
+_HELD: Final = (
+    "import os, time\n"
+    "parent, deadline = os.getppid(), time.monotonic() + {seconds}\n"
+    "while os.getppid() == parent and time.monotonic() < deadline:\n"
+    "    time.sleep(0.02)\n"
+)
+
+
+@dataclass(frozen=True)
+class HeadlessCut:
+    """The driver ends while `agent`'s first session past its script is out, which has by then
+    written `leaving`. Each agent of `held` was started with it and never answers."""
+
+    agent: str
+    leaving: Mapping[str, str] = field(default_factory=dict)
+    held: Sequence[str] = ()
 
 
 @dataclass(frozen=True)
@@ -270,11 +330,17 @@ class TaskPlanningRun:
         self._qa = qa
         self._log = root / "run.log"
         self._agents = root / "agents"
-        self._sessions = self._agents / "argv.jsonl"
+        self._cli = self._agents / "agent-cli"
+        self._sessions = root / "argv.jsonl"
+        self._scratch = root / "scratch"
         self._refused = root / "refused-commits.log"
         self._stops = root / "stop-after-the-plan"
+        self._kill_at = root / "kill-at"
+        self._scripts = 0
         self._scripted: Mapping[str, int] = {}
-        for directory in (self.copy, self.main_repo, self._agents):
+        self._launched: Counter[str] = Counter()
+        self._sessions_read = 0
+        for directory in (self.copy, self.main_repo, self._agents, self._scratch):
             directory.mkdir()
         config = json.dumps(
             {
@@ -294,6 +360,7 @@ class TaskPlanningRun:
             "lib": scripts / "lib" / "unit-commit-lib.sh",
             "refused": self._refused,
             "stops": self._stops,
+            "kill_at": self._kill_at,
         }
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
@@ -327,26 +394,36 @@ class TaskPlanningRun:
 
     def script(self, script: Script) -> None:
         self._scripted = {agent: len(answers) for agent, answers in script.items()}
-        screen = fake_claude.plant(self._agents, {"steps": [dict(step) for step in SAFE.steps]})
+        self._launched = Counter()
+        self._scripts += 1
+        # The fake agent keeps its place in a script beside it, so each script has a folder.
+        folder = self._folder()
+        folder.mkdir()
+        screen = fake_claude.plant(folder, {"steps": [dict(step) for step in SAFE.steps]})
         planning = fake_planning_agent.plant(
-            self._agents,
+            folder,
             {
-                "calls_log": str(self._agents / "calls.jsonl"),
+                "calls_log": str(folder / "calls.jsonl"),
                 "returns": {
                     agent.partition(":")[2]: [each.for_a_session() for each in answers]
                     for agent, answers in script.items()
                 },
             },
         )
-        recorder = (sys.executable, "-c", _RECORDER, str(self._sessions))
+        cut = shlex.quote(str(folder / "cut"))
         _script(
-            self._agents / "agent-cli",
+            self._cli,
+            f"if [ -e {cut} ]; then . {cut}; fi\n"
             'case " $* " in\n'
-            f'  *" --agent {SCREEN_REVIEWER} "*)\n'
-            f'    exec {shlex.join((*recorder, *screen))} "$@" ;;\n'
+            f'  *" --agent {SCREEN_REVIEWER} "*) exec {self._recorded(screen)} "$@" ;;\n'
             "esac\n"
-            f'exec {shlex.join((*recorder, *planning))} "$@"\n',
+            f'exec {self._recorded(planning)} "$@"\n',
         )
+
+    def kill_at_commit(self, kind: str, round_number: int | None = None, *, landed: bool) -> None:
+        named = kind if round_number is None else f"{kind} {round_number}"
+        when = _KILL_AFTER if landed else _KILL_BEFORE
+        self._kill_at.write_text(f"{when} {named}", encoding="utf-8")
 
     def drive(self) -> tuple[int, str, str]:
         """The exit status, stdout and stderr."""
@@ -356,14 +433,75 @@ class TaskPlanningRun:
             status = main(self._argv(), stdout=out, stderr=err)
         finally:
             self._stops.unlink()
-        self.assert_no_refused_commit()
-        self.started = _sessions(self._sessions)
-        launched = Counter(session.agent for session in self.started)
-        del launched[SCREEN_REVIEWER]
-        for agent, count in launched.items():
+        self._take_sessions()
+        for agent, count in self._launched.items():
             scripted = self._scripted.get(agent, 0)
             assert count <= scripted, f"{count} sessions of {agent}, {scripted} scripted"
         return status, out.getvalue(), err.getvalue()
+
+    def drive_until_killed(self, cut: HeadlessCut | None = None) -> None:
+        if cut is not None:
+            self._plant_cut(cut)
+        ended = subprocess.run(
+            [*_DRIVER, *self._argv()],
+            # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
+            env={**os.environ, "TMPDIR": str(self._scratch)},
+            capture_output=True,
+            text=True,
+            timeout=_DEADLINE_SECONDS,
+            check=False,
+        )
+        assert (ended.returncode, ended.stdout, ended.stderr) == (-signal.SIGKILL, "", "")
+        self._take_sessions()
+
+    def _folder(self) -> Path:
+        return self._agents / str(self._scripts)
+
+    def _recorded(self, command: Sequence[str]) -> str:
+        """`command` behind the recorder, which logs what follows its three words."""
+        assert len(command) == 3
+        return shlex.join((sys.executable, "-c", _RECORDER, str(self._sessions), *command))
+
+    def _plant_cut(self, cut: HeadlessCut) -> None:
+        folder = self._folder()
+        leaving = folder / "leaving"
+        leaving.mkdir()
+        for relative, text in cut.leaving.items():
+            path = leaving / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        scripted = sum(self._scripted.values())
+        ends = _CUT.format(
+            sessions=str(self._sessions),
+            before=self._sessions_read,
+            screen=SCREEN_REVIEWER,
+            started=scripted + len(cut.held) + (cut.agent != SCREEN_REVIEWER),
+            calls=str(folder / "calls.jsonl"),
+            answered=scripted,
+            seconds=_DEADLINE_SECONDS,
+            leaving=str(leaving),
+            copy=str(self.copy),
+        )
+        held = _HELD.format(seconds=_DEADLINE_SECONDS)
+        body = ""
+        for agent, program in ((cut.agent, ends), *((agent, held) for agent in cut.held)):
+            count = shlex.quote(str(folder / f"{agent.partition(':')[2]}.count"))
+            body += (
+                f'case " $* " in *" --agent {agent} "*)\n'
+                f"  echo call >>{count}\n"
+                f'  if [ "$(grep -c . {count})" -gt {self._scripted.get(agent, 0)} ]; then\n'
+                f'    exec {self._recorded((sys.executable, "-c", program))} "$@"\n'
+                "  fi ;;\n"
+                "esac\n"
+            )
+        (folder / "cut").write_text(body, encoding="utf-8")
+
+    def _take_sessions(self) -> None:
+        self.assert_no_refused_commit()
+        launched = _sessions(self._sessions)[self._sessions_read :]
+        self._sessions_read += len(launched)
+        self.started.extend(launched)
+        self._launched.update(each.agent for each in launched if each.agent != SCREEN_REVIEWER)
 
     def _argv(self) -> list[str]:
         return [
@@ -377,7 +515,7 @@ class TaskPlanningRun:
             *("--formatter", "true"),
             *(("--remote-skipped", "qa") if self._qa else ()),
             "--",
-            str(self._agents / "agent-cli"),
+            str(self._cli),
         ]
 
 
