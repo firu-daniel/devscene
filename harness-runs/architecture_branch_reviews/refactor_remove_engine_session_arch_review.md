@@ -8,7 +8,7 @@ Branch `refactor_remove_engine_session`, reviewed 2026-12-25 against `origin/dev
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — The gate launcher's row in the shipped-script table still names a session as its caller _(layer: cli)_
+1. [x] **Finding 1** — The gate launcher's row in the shipped-script table still names a session as its caller _(layer: cli)_
 
 ## Should Fix
 
