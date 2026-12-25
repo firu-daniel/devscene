@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_reviews_o
 10. [x] **Task 10** — Hold typed reviews equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Prove interruptions, stops and changes of route in the reviews _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Prove the user's changes survive the reviews _(layer: devscene-flow-host)_ _(points: 20)_
-13. [ ] **Task 13** — Document the typed reviews in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+13. [x] **Task 13** — Document the typed reviews in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 14. [ ] **Task 14** — Bring the shipped script texts and one check in line _(layer: cli)_ _(points: 10)_
 15. [ ] **Task 15** — Cut the command and the session's part to what the session does _(layer: plugin)_ _(points: 10)_
 16. [ ] **Task 16** — Start the orchestration instructions after the reviews _(layer: plugin)_ _(points: 20)_

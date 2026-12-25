@@ -20,3 +20,7 @@
 
 - `grep -nE "tick of .A.|A. is ticked|reviews first" devscene-flow-host/README.md` finds no sentence that ends a typed run there.
 - Every path and symbol the changed text names exists.
+
+**Deviations from plan:**
+
+- Sentences the Work list does not name were falsified by the same change and are corrected too: the introduction under `## What it is`, **`TerminalExecutor`** under `## The executor`, **The drive start.** under `## The planning functions`, and the two passages that had a typed flow's session run `devscene-run-reports`. The last two read as Task 14 words `run-summary.sh`'s header, and hold for the session once Task 16 removes its recording step.
