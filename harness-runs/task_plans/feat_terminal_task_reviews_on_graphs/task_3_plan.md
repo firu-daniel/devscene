@@ -11,6 +11,7 @@
 - `devscene-flow-host/src/devscene_flow_host/host/task_files.py`
 - `devscene-flow-host/src/devscene_flow_host/host/terminal_loop.py` (its `TaskFiles(…)` call passes the row; nothing else)
 - `devscene-flow-host/tests/test_task_files.py`
+- `devscene-flow-host/tests/test_terminal_loop.py` (its one `TaskFiles(…)` call, in `test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path`, passes `TASK_ROW`, which the file already imports; nothing else)
 
 **Work:**
 

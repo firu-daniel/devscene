@@ -2,7 +2,7 @@
 
 **Goal:** The shared planted task run can review an implemented branch on both routes, and the suites on planning and implementation hold again now that a typed run goes on to `C2f`.
 
-**Depends on:** Task 8. A typed run ends in `action: done` once `C2f` is resolved, and hands out the architecture reviewer at node `generate` right after `A`. Task 1's `--leave-out` is taken by `--unit review_item` and `--unit review_plan_file`.
+**Depends on:** Task 8. A typed run ends in `action: done` once `C2f` is resolved, and hands out the architecture reviewer at node `generate` right after `A`. Task 1's `--leave-out` is taken by `--unit review_item` and `--unit review_plan_file`. Task 5 has already reworded three causes of `host/terminal_loop.py` and their literals in `test_terminal_implementation_users_changes.py`; those literals stay as Task 5 left them.
 
 ### Targets
 
