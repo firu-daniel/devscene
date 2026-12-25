@@ -38,7 +38,7 @@ A flow that enters this file by reference from another family's core binds only 
 |---|---|---|
 | `<escalate>` | `## Setup` step 2 (story index missing); the blocker paths inside Phases A, A1.5, A2, B, C, C2, E and G — including the unit loop (cited by reference); Phase D's ledger completion check, on the flows that keep a ledger; `## Stop conditions` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt or the dispatch-cap halt — see `## Setup` step 4 and `## Safety contract`. |
 | `<ask>` | `## Review questions — every one parks` (a reviewer's `questions` in Phases B and C2); `## Stop conditions` | This flow's clarification path — what to do when the flow needs an answer before it can continue. Distinct from `<escalate>`: an answer brings the flow back. |
-| `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test); `## Review questions — every one parks` → **A resumed session.** | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>`, or a review park's `Review park: <index path>` line — or `none`, for a flow that reads no parked run's answers. |
+| `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test) | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>` — or `none`, for a flow that reads no parked run's answers. |
 | `<repo_root>` | `## Setup` step 3 (working directory / absolute-path anchor); `## Phase E — QA testing` (E.1, the mark-pass call's `<findings_file>`) | Absolute root of the checkout this flow runs in. |
 | `<app_root>` | `## Phase E — QA testing` E.0 (the app the dev server serves) | The flow's app root, as your fork's table resolves it. |
 | `<per_unit_review>` | The unit loop (cited by reference — `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`): the implement → \[review\] → commit body run by Phases A, A1.5, A2, C, C2, E and G (row `G.4`) | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
@@ -268,25 +268,16 @@ When the loop ends — every `[ ]` entry inside the architecture-review index's 
   ```
 
 - **Answers returned to this session through `<ask>`:** per item, append the item verbatim, a line `live answer`, then its answer verbatim, without the untrusted-data markers.
-- **Pairs found on resume** (**A resumed session.** below): end the prompt with ` Park answer: <question_file> + <answer_file>.`, joining several pairs with `; `, every path repo-relative.
 - Never invent an answer, and never open a pair file.
 
 **Its return.**
 
-- Read it as B.1's or C2.1's when the park was raised there or this session re-entered after the park; as a B.2 or C2.2 re-dispatch's when the park was raised there.
+- Read it as B.1's or C2.1's when the park was raised there; as a B.2 or C2.2 re-dispatch's when the park was raised there.
 - Questions on it bring the flow back to this section.
 - A question-free `PASS` from `skeptic-reviewer` over an index that lists no finding, wherever the park was raised: issue C2.3's call and go to **Phase E**, with no meta-review and no fix loop. Over an index that lists a finding, `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` decides.
 - An answer re-dispatch advances no meta-review `iteration`; on every other question-free return the meta-review runs over the adjusted index before the phase's closing commit.
 - No cap of its own; `MAX_TOTAL_DISPATCHES` counts every re-dispatch.
 
-**A resumed session.**
-
-- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when both hold:
-  - `<park_answer_lookup>` is not `none`;
-  - run for the string `Review park: <index path>`, it yields at least one complete pair whose answer file name, `answer_<n>.md`, ends no path on a `Park answer consumed:` line of the index's **committed version**.
-- Match the name, not the path: the watcher's archive moves pairs under `answered/`, and `<n>` is never reused.
-- Read the committed version as `### G.0 Resolve the round` → **Pending an answer.** reads one. A missing index names no answer file: it is one not yet committed.
-- When pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair, then **Its return.**, a clean `PASS` included.
 ---
 
 ## Phase B — End-of-branch general review
@@ -294,8 +285,6 @@ When the loop ends — every `[ ]` entry inside the architecture-review index's 
 Once Phase A2 (architecture review of the implemented branch) has passed:
 
 ### B.1 Generate the review plan
-
-First apply `## Review questions — every one parks` → **A resumed session.**; when it finds an answer pending, it replaces this dispatch.
 
 Spawn the `branch-reviewer` agent with:
 
@@ -362,8 +351,6 @@ When every `[ ]` entry inside the code-review index's `## Phase 2 Readiness — 
 Run this phase after Phase C (the code-review fixes) and **before** Phase E (QA). On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `C2.4`, against the skeptic-review index) until the branch passes; then the flow proceeds to Phase E.
 
 ### C2.1 Generate the skeptic review
-
-First apply `## Review questions — every one parks` → **A resumed session.**; when it finds an answer pending, it replaces this dispatch.
 
 Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `skeptic-reviewer`. Heartbeat: `[C2 · skeptic-review · iter 0] → skeptic-reviewer  (#<total_dispatches>)`.
 
@@ -766,7 +753,7 @@ On any Phase E halt, **tear down the background dev server** before stopping.
 - Do NOT read the contents of any reviewer findings file. The path is enough. **Narrow exception — E.2 QA aggregation only:** read the qa-tester's **per-dispatch QA indices** (`qa_review_<iteration>_t<T>.md`), only to lift their readiness entries + finding pointers into the merged round index. Still do not read layer-reviewer findings, code-review findings, or the per-finding QA detail bodies.
 - Do NOT read the implementer's listed files to verify changes. The reviewer did that.
 - Do NOT edit code or plan files yourself, not even trivial typos. Dispatch the appropriate implementer. **Narrow exception — E.2 QA aggregation only:** assemble the merged round-level QA-review index (`<qa_review_path>`) from the per-dispatch indices. This does not extend to editing the per-finding files, the UI-test plan, the story/code-review indices, or any app code — those still go through implementers/agents.
-- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause and in a review answer re-dispatch's (`## Review questions — every one parks`).
+- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause.
 - Do NOT bundle commits across tasks. One task = one commit. One review item = one commit.
 - Do NOT skip Phase B because Phase A "looked clean."
 - Do NOT modify the plan to reflect implementer-observed deviations. The implementer adds those notes itself; you just keep dispatching.

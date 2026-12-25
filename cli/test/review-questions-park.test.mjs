@@ -7,9 +7,11 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 /**
  * The rule this suite enforces: a Phase B or Phase C2 review question's park route — the two answer
- * re-dispatch forms, the `Park answer:` clause, the `live answer` line, the consumed marker, the two
- * origins, the `Review park:` line and the `<ask>` binding — is spelled identically by every file
- * that writes it and every file that reads it, and the retired "retained, not acted on" route is gone.
+ * re-dispatch forms, the `live answer` line, the two origins, the `Review park:` line and the `<ask>`
+ * binding — is spelled identically by every file that writes it and every file that reads it, and the
+ * retired "retained, not acted on" route is gone. The `Park answer:` clause and the consumed marker
+ * are checked in the two reviewers alone: the flow host sends the clause, and the core's section
+ * names neither.
  *
  * The autonomous fork is a site for its `<ask>` row alone: on an autonomous task run, typed or
  * headless, the flow host parks and answers a review question, and its own suites
@@ -90,7 +92,6 @@ function checkForms(f) {
   const core = section(f.CORE, CORE_PARKS);
   includes(core, CODE_FORM);
   includes(core, SKEPTIC_FORM);
-  includes(core, CLAUSE);
   for (const [key, form] of [
     ['BRANCH', CODE_FORM],
     ['SKEPTIC', SKEPTIC_FORM],
@@ -103,7 +104,6 @@ function checkForms(f) {
 function checkLiveAndMarker(f) {
   const core = section(f.CORE, CORE_PARKS);
   includes(core, LIVE);
-  includes(core, MARKER);
   for (const key of ['BRANCH', 'SKEPTIC']) {
     const contract = section(f[key], CONTRACT);
     includes(contract, LIVE);
@@ -137,12 +137,12 @@ function checkRetired(f) {
 
 const CASES = [
   {
-    name: '(a) the two answer re-dispatch forms and the Park answer clause match across the core and both reviewers',
+    name: '(a) the two answer re-dispatch forms match across the core and both reviewers, and the reviewers alone carry the Park answer clause',
     check: checkForms,
     bad: (f) => flipped(f, 'SKEPTIC', `${SKEPTIC_FORM}${CLAUSE}`, `${SKEPTIC_FORM} Park answers: <question_file> + <answer_file>.`),
   },
   {
-    name: '(b) the live answer line and the consumed marker are named by the core and both reviewers',
+    name: '(b) the live answer line is named by the core and both reviewers, and the consumed marker by the reviewers alone',
     check: checkLiveAndMarker,
     bad: (f) => flipped(f, 'BRANCH', `${MARKER} `, 'Park answers consumed: '),
   },
