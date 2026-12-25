@@ -1,8 +1,9 @@
-"""The rule this module exists to enforce: the suites that drive a task run's start, planning and
-implementation end to end share one planted run, over the real graphs, the real `plugin/` and the
-real screen script, whose commits are real ones of the paths `unit-commit-lib.sh` gives them:
-`ucl_artifact` an artifact's, `ucl_stage_set` a task's. An agent launched more often than scripted,
-or a commit of anything else, fails its case.
+"""The rule this module exists to enforce: the suites that drive a task run's start, planning,
+implementation and reviews end to end share one planted run, over the real graphs, the real
+`plugin/` and the real screen script, whose commits are real ones of the paths `unit-commit-lib.sh`
+gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a task's and a finding's,
+`ucl_index_kind` a review's. An agent launched more often than scripted, or a commit of anything
+else, fails its case.
 
 `TaskPlanningRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` with
 the configuration, an ignore file for the run's own state and the task prompt committed; and the
@@ -13,27 +14,36 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   `tasks`, the list is those, open. `implements` is an implementer's answer.
 - `commit_plan` puts such a plan in the run copy as one commit, with the ledger of a run without the
   QA phase at `A`, so nothing is planned or screened before the first task.
+- `commit_implementation` puts a plan whose one task is `[x]` there the same way, with `A` ticked,
+  so the first agent out is a reviewer.
+- `reviews` is the answer of one of the four reviewers of the implemented branch: clean or with
+  findings, and with questions. `checks` is `REVIEW_CHECKER`'s about the code review or the skeptic
+  review, passed or failed.
 - With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
   the rest.
 - The wrapper takes subjects, paths and both ticks from the real `unit-commit-lib.sh`. It leaves a
   file staged before the call out of the commit, and answers exit `3` with nothing staged.
   - For an artifact it skips a path that does not exist, and ticks the entry `--flip` names unless
     it is ticked.
-  - For `--unit task` it commits every change but those `--leave-out` lists, the observations and
-    the run reports, deletions included, with the body record the task's file gives. With
-    `--require-work` and no work file it answers exit `5`, with nothing ticked.
+  - For `--unit task` and `--unit review_item` it commits every change but those `--leave-out`
+    lists, the observations and the run reports, deletions included, with the body record the task's
+    or the finding's file gives. With `--require-work` and no work file it answers exit `5`, with
+    nothing ticked.
+  - For `--unit review_plan_file` it commits what changed of the index, its findings folder and the
+    `--extra` folder, less what `--leave-out` lists, and the ledger once `--flip` names an entry.
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
   the real `restore-run-copy.sh`'s effect: every file outside the state directory is put back to
   `HEAD`, and the untracked ones are removed.
-- `kill_at_commit` makes the next commit of the kind named, and of its round, its task's number or
-  its ledger entry, end the process that asked for it with `SIGKILL`, once: before anything is
-  ticked or staged, with `ticked` once a task's entry is ticked and nothing staged, or right after
-  the commit landed.
+- `kill_at_commit` makes the next commit of the kind named, and of its round, its task's or
+  finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
+  before anything is ticked or staged, with `ticked` once a task's, a finding's or a review's tick
+  is made and nothing staged, or right after the commit landed.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
   `hold_pushes` makes the push fake hold every push the same way.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
   that phase is on, as the watcher passes it. During it alone, the wrapper writes the `STOP` file
-  once a commit landed with the ledger's `A` ticked, so the drive ends where a typed run does.
+  once a commit landed with the ledger entry `until` ticked: `A`, where the implementation ends, or
+  `C2f`, where a typed run does.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`. With a `cut` it is the first drive of its script.
 - `script` gives the agents their answers from here on, which every later `drive` goes on taking in
@@ -41,7 +51,8 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - `started` is every session in launch order; a stand-in that plays the agents adds its own.
 - `outcome_of` is what a run did and left, in values two runs planted at different places share: the
   run copy's path reads `<copy>` and the main checkout's `<main>`.
-  - Agents of one round go out together, so `prompts` holds one group per set, each sorted.
+  - Agents of one round of the plan go out together, so `prompts` holds one group per set, each
+    sorted.
   - The improvement observations are apart from everything else, in `observations`.
   - A pair counts the same before and after it is archived, which the watcher does for a headless
     run.
@@ -53,7 +64,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
-- The push after the commit of `A`: a headless drive meets the `STOP` file before it.
+- The push after the commit of `until`: a headless drive meets the `STOP` file before it.
 - What each route prints or logs on the way.
 - What the real commit and restore scripts refuse: the `cli` suite's.
 """
@@ -105,6 +116,9 @@ PLAN_REVIEWER: Final = "devscene:task-plan-reviewer"
 UI_WRITER: Final = "devscene:ui-tests-plan-writer"
 UI_REVIEWER: Final = "devscene:ui-tests-plan-reviewer"
 IMPLEMENTER: Final = "devscene:layer-implementer"
+BRANCH_REVIEWER: Final = "devscene:branch-reviewer"
+SKEPTIC_REVIEWER: Final = "devscene:skeptic-reviewer"
+REVIEW_CHECKER: Final = "devscene:review-plan-reviewer"
 
 PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -124,6 +138,22 @@ _REVIEW_FOLDERS: Final[Mapping[str, str]] = {
     PLAN_REVIEWER: "state/task_plan_reviews/feat_x",
     UI_REVIEWER: "state/ui_test_plan_reviews/feat_x",
 }
+# The node that hands a reviewer of the implemented branch out, in each review's graph.
+REVIEW_NODE: Final = "generate"
+# Each review of the implemented branch by its reviewer: the index without `.md`, which is the
+# findings folder too.
+_BRANCH_REVIEWS: Final[Mapping[str, str]] = {
+    PARITY_REVIEWER: "state/business_parity_branch_reviews/feat_x_parity_review",
+    ARCHITECTURE_REVIEWER: "state/architecture_branch_reviews/feat_x_arch_review",
+    BRANCH_REVIEWER: "state/code_reviews/feat_x_code_review",
+    SKEPTIC_REVIEWER: "state/skeptic_reviews/feat_x_skeptic_review",
+}
+_CHECK_FOLDERS: Final[Mapping[str, str]] = {
+    BRANCH_REVIEWER: "state/review_plan_reviews/feat_x",
+    SKEPTIC_REVIEWER: "state/skeptic_review_plan_reviews/feat_x",
+}
+# What `unit-commit-lib.sh` → `ucl_index_kind` calls their indexes.
+_REVIEW_KINDS: Final = ("parity_review", "arch_review", "code_review", "skeptic_review")
 _GATES: Final = (PARITY_REVIEWER, ARCHITECTURE_REVIEWER, PLAN_REVIEWER)
 _LIST_HEADING: Final = "\n## Phase 2 Readiness — Ordered Fix List\n\n"
 # How the story index of a plan with nothing left to implement ends.
@@ -163,16 +193,19 @@ _KILL_BEFORE: Final = "before"
 _KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`, or as `--repo <copy>
-# --unit task --plan <index> --id <k> [--leave-out <list>] [--require-work]`.
+# --unit <unit> --plan <index> [--leave-out <list>]` with, for `task` and `review_item`, `--id <k>
+# [--require-work]` and, for `review_plan_file`, `[--extra <folder>] [--flip <entry>]`.
 _WRAPPER: Final = (
     '. "$lib"\n'
     'repo="$2"; form="$3"; kind="$4"; asked="${*:3}"; shift 4\n'
-    'number=""; entry=""; flip=""; plan=""; leave_out=""; require_work=no; pushed=no; given=()\n'
+    'number=""; entry=""; flip=""; plan=""; leave_out=""; extra=""; require_work=no; pushed=no\n'
+    "given=()\n"
     'while [ "$#" -gt 0 ]; do\n'
     '  case "$form $1" in\n'
     '    "--artifact --round" | "--unit --id") number="$2"; shift ;;\n'
     '    "--artifact --entry") entry="$2"; shift ;;\n'
-    '    "--artifact --flip") flip="$2"; shift ;;\n'
+    '    "--artifact --flip" | "--unit --flip") flip="$2"; shift ;;\n'
+    '    "--unit --extra") extra="$2"; shift ;;\n'
     '    "--artifact --path") given+=("$2"); shift ;;\n'
     '    "--artifact --push") pushed=yes ;;\n'
     '    "--unit --plan") plan="$2"; shift ;;\n'
@@ -182,8 +215,18 @@ _WRAPPER: Final = (
     "  esac\n"
     "  shift\n"
     "done\n"
-    'case "$form $kind" in\n'
-    f'  "--unit task") if [ "$plan" != {STORY} ]; then kind=""; fi ;;\n'
+    'index=""; folder=""; word=Finding; named="$kind"\n'
+    'if [ "$form" = --unit ] && ucl_index_kind state "$plan"; then\n'
+    '  index="$UCL_KIND"; folder="$UCL_FINDINGS_DIR"\n'
+    "fi\n"
+    'case "$form $kind${index:+ $index}" in\n'
+    '  "--unit task story") word=Task; folder=""\n'
+    f'    if [ "$plan$flip$extra" != {STORY} ]; then kind=""; fi ;;\n'
+    '  *" qa_review" | *" user_review") kind="" ;;\n'
+    '  "--unit review_item "*_review) named="$index"\n'
+    '    if [ -z "$number" ] || [ -n "$flip$extra" ]; then kind=""; fi ;;\n'
+    '  "--unit review_plan_file "*_review) named="$index"\n'
+    '    if [ -n "$number" ] || [ "$require_work" = yes ]; then kind=""; fi ;;\n'
     '  "--artifact ledger" | "--artifact ledger-flip" | "--artifact plan-round") ;;\n'
     '  "--artifact ui-test-plan" | "--artifact task-plan" | "--artifact rescreened-input") ;;\n'
     '  "--artifact plan-round-partial" | "--artifact run-reports") ;;\n'
@@ -196,8 +239,8 @@ _WRAPPER: Final = (
     'killed=""\n'
     'if [ -e "$refuses" ]; then echo "error: this commit is refused"; exit 1; fi\n'
     f"for at in {_KILL_BEFORE} {_KILL_TICKED} {_KILL_AFTER}; do\n"
-    '  named="$at $kind${number:+ $number}${entry:+ $entry}"\n'
-    '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$named" ]; then\n'
+    '  commit="$at $named${number:+ $number}${entry:+ $entry}"\n'
+    '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$commit" ]; then\n'
     '    killed="$at"; rm "$kill_at"\n'
     "  fi\n"
     "done\n"
@@ -205,29 +248,42 @@ _WRAPPER: Final = (
     'cd "$repo" || exit 1\n'
     'g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
     'flipped=none; ticked=none; index_only=""; paths=(); messages=()\n'
+    "flip_entry() {\n"
+    f'  ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
+    '  if [ "$UCL_LEDGER_STATE" = done ]; then\n'
+    '    flipped="already-[x]: $UCL_LEDGER_LINE — not flipped by this call"\n'
+    "  else\n"
+    f'    ucl_ledger_tick {LEDGER} "$UCL_LEDGER_LINENO" || exit 1\n'
+    f'    ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
+    '    flipped="$UCL_LEDGER_LINE"\n'
+    "  fi\n"
+    "}\n"
     "artifact() {\n"
     f'  ucl_artifact "$kind" state {_BRANCH} "$number" "" "$entry" || exit 2\n'
     '  messages=(-m "$UCL_SUBJECT")\n'
-    '  if [ -n "$flip" ]; then\n'
-    f'    ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
-    '    if [ "$UCL_LEDGER_STATE" = done ]; then\n'
-    '      flipped="already-[x]: $UCL_LEDGER_LINE — not flipped by this call"\n'
-    "    else\n"
-    f'      ucl_ledger_tick {LEDGER} "$UCL_LEDGER_LINENO" || exit 1\n'
-    f'      ucl_ledger_entry {LEDGER} "$flip" || exit 1\n'
-    '      flipped="$UCL_LEDGER_LINE"\n'
-    "    fi\n"
-    f"    UCL_PATHS+=({LEDGER})\n"
-    "  fi\n"
+    f'  if [ -n "$flip" ]; then flip_entry; UCL_PATHS+=({LEDGER}); fi\n'
     '  for path in "${UCL_PATHS[@]}" "${given[@]}"; do\n'
     '    if [ -e "$path" ]; then paths+=("$path"); fi\n'
     "  done\n"
     "}\n"
-    "task() {\n"
+    "review() {\n"
+    '  [ -f "$plan" ] || { echo "error: no $plan"; exit 1; }\n'
+    f"  ucl_review_kind_subject {_BRANCH} || exit 1\n"
+    '  messages=(-m "$UCL_SUBJECT"); UCL_LEAVE_OUT=()\n'
+    '  if [ -n "$leave_out" ]; then ucl_read_leave_out "$leave_out" || exit 1; fi\n'
+    '  local of=(-- "$plan" "$folder" ${extra:+"$extra"})\n'
+    "  while IFS= read -r -d '' path; do\n"
+    '    if [ "$path" = "$plan" ] || ! ucl_left_out "$path"; then paths+=("$path"); fi\n'
+    '  done < <(g diff --name-only -z --no-renames HEAD "${of[@]}"\n'
+    '    g ls-files -z --others --exclude-standard "${of[@]}")\n'
+    f'  if [ -n "$flip" ]; then flip_entry; paths+=({LEDGER}); fi\n'
+    "}\n"
+    # A task's or a finding's.
+    "item() {\n"
     '  local work line lineno state detail cause already=""\n'
-    '  ucl_entry_find "$plan" Task "$number" || { echo "error: no Task $number"; exit 1; }\n'
+    '  ucl_entry_find "$plan" $word "$number" || { echo "error: no $word $number"; exit 1; }\n'
     '  line="$UCL_ENTRY_LINE"; lineno="$UCL_ENTRY_LINENO"; state="$UCL_ENTRY_STATE"\n'
-    f'  ucl_detail_file story state {_BRANCH} "$number" "$plan" || exit 1\n'
+    f'  ucl_detail_file "$index" state {_BRANCH} "$number" "$plan" || exit 1\n'
     '  detail="$UCL_OUT"\n'
     # With no template, macOS's `mktemp` ignores `TMPDIR`.
     '  work="$(mktemp -d "${TMPDIR:-/tmp}/task-commit.XXXXXX")" || exit 1\n'
@@ -236,7 +292,7 @@ _WRAPPER: Final = (
     "  { g diff --name-status -z --no-renames HEAD && printf -- '--others\\0' \\\n"
     '    && g ls-files -z --others --exclude-standard; } >"$work/listing" || exit 1\n'
     '  UCL_STAGE_FILE="$work/stage"\n'
-    '  ucl_stage_set "$work/listing" "$plan" "" "$detail" "" \\\n'
+    '  ucl_stage_set "$work/listing" "$plan" "" "$detail" "$folder" \\\n'
     f'    {OBSERVATIONS} {REPORTS} "$leave_out" || exit 1\n'
     '  if [ "$state" = done ] && [ "$UCL_CHANGED_COUNT" -eq 0 ]; then return; fi\n'
     '  if [ "$UCL_WORK_COUNT" -eq 0 ]; then index_only="$UCL_INDEX_ONLY_SET"; fi\n'
@@ -244,8 +300,8 @@ _WRAPPER: Final = (
     '    echo "error: --require-work: no work file in the stage set"; exit 5\n'
     "  fi\n"
     '  while IFS= read -r -d \'\' path; do paths+=("$path"); done <"$UCL_STAGE_FILE"\n'
-    '  ucl_short_title "$line" && title="$UCL_OUT" && ucl_unit_label story "$number" \\\n'
-    f'    && ucl_unit_prefix story {_BRANCH} "" "" \\\n'
+    '  ucl_short_title "$line" && title="$UCL_OUT" && ucl_unit_label "$index" "$number" \\\n'
+    f'    && ucl_unit_prefix "$index" {_BRANCH} "" "" \\\n'
     '    && ucl_subject "$UCL_OUT" "$UCL_LABEL" "$title" || exit 1\n'
     '  messages=(-m "$UCL_SUBJECT")\n'
     '  cause=""\n'
@@ -258,11 +314,15 @@ _WRAPPER: Final = (
     '  if [ "$state" = done ]; then\n'
     '    ticked="already-[x]: $line — not flipped by this call"\n'
     "  else\n"
-    '    ucl_tick "$plan" "$lineno" && ucl_entry_find "$plan" Task "$number" || exit 1\n'
+    '    ucl_tick "$plan" "$lineno" && ucl_entry_find "$plan" $word "$number" || exit 1\n'
     '    ticked="$UCL_ENTRY_LINE"\n'
     "  fi\n"
     "}\n"
-    'if [ "$form" = --unit ]; then task; else artifact; fi\n'
+    'case "$form $kind" in\n'
+    '  "--unit review_plan_file") review ;;\n'
+    '  "--unit "*) item ;;\n'
+    "  *) artifact ;;\n"
+    "esac\n"
     f'if [ "$killed" = {_KILL_TICKED} ]; then kill -9 "$PPID"; exit 1; fi\n'
     "staged=()\n"
     'if [ "${#paths[@]}" -gt 0 ]; then\n'
@@ -273,7 +333,9 @@ _WRAPPER: Final = (
     'if [ "${#staged[@]}" -eq 0 ]; then echo "error: nothing to commit"; exit 3; fi\n'
     'g commit -q "${messages[@]}" --only -- "${staged[@]}" >&2 || exit 1\n'
     f'if [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
-    f"if [ -e \"$stops\" ] && grep -q '^- \\[x\\] A\\.' {LEDGER}; then : >state/STOP; fi\n"
+    f'if [ -e "$stops" ] && grep -q "^- \\[x\\] $(cat "$stops")\\." {LEDGER}; then\n'
+    "  : >state/STOP\n"
+    "fi\n"
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "${messages[1]}"\n'
     'printf \'files_committed: %s\\nplan_flipped: %s\\n\' "${#staged[@]}" "$ticked"\n'
     'printf \'ledger_flipped: %s\\npushed: %s\\n\' "$flipped" "$pushed"\n'
@@ -378,16 +440,24 @@ class PlannedTask:
     layers: Sequence[str] = ("general",)
 
 
+class Finding(PlannedTask):
+    """An open entry of a review index's list, `k` its number."""
+
+
+def _open_list(word: str, entries: Sequence[PlannedTask]) -> str:
+    return _LIST_HEADING + "".join(
+        f"{at}. [ ] **{word} {each.k}** — {each.title} _(layer: {', '.join(each.layers)})_\n"
+        for at, each in enumerate(entries, start=1)
+    )
+
+
 def writes_plan(
     n: int = 0, *, stale: Sequence[str] = (), tasks: Sequence[PlannedTask] = ()
 ) -> AgentAnswer:
     """The plan writer's draft `n`, `0` the first one."""
     listed, headings = CLOSED_LIST, {TASK: "Task 1"}
     if tasks:
-        listed = _LIST_HEADING + "".join(
-            f"{at}. [ ] **Task {each.k}** — {each.title} _(layer: {', '.join(each.layers)})_\n"
-            for at, each in enumerate(tasks, start=1)
-        )
+        listed = _open_list("Task", tasks)
         headings = {TASK_FILE.format(k=each.k): f"Task {each.k} — {each.title}" for each in tasks}
     writes = {STORY: f"# Story\n\nDraft {n}.\n{listed}"}
     writes |= {path: f"### {heading}\n\nDraft {n}.\n" for path, heading in headings.items()}
@@ -443,6 +513,63 @@ def fails(agent: str, n: int = 0) -> AgentAnswer:
     findings = review_file(agent, n)
     document = {"outcome": "FAIL", "findings_file": findings, "must_fix_count": 1}
     return AgentAnswer(document, {findings: FAIL_BODY})
+
+
+def review_index(reviewer: str) -> str:
+    return f"{_BRANCH_REVIEWS[reviewer]}.md"
+
+
+def finding_file(reviewer: str, k: int) -> str:
+    return f"{_BRANCH_REVIEWS[reviewer]}/finding_{k}.md"
+
+
+def reviews(
+    reviewer: str,
+    findings: Sequence[Finding] = (),
+    *,
+    draft: int = 0,
+    questions: Sequence[str] = (),
+    stale: Sequence[str] = (),
+) -> AgentAnswer:
+    """A review of the implemented branch, clean with no `findings`; `draft` is `0` for the first
+    one. The branch reviewer and the skeptic reviewer alone may return `questions` and `stale`."""
+    index = review_index(reviewer)
+    headings = {each.k: f"### {each.k}. {each.title}\n" for each in findings}
+    pointers = "".join(f"\n{heading}" for heading in headings.values())
+    listed = _open_list("Finding", findings) if findings else f"{_LIST_HEADING}No findings.\n"
+    writes = {index: f"# Review\n\nDraft {draft}.\n{pointers}{listed}"}
+    for k, heading in headings.items():
+        writes[finding_file(reviewer, k)] = f"{heading}\nDraft {draft}.\n"
+    document: dict[str, object]
+    if reviewer == BRANCH_REVIEWER:
+        document = {
+            "outcome": "returned",
+            "index_path": index,
+            "findings_dir": f"{_BRANCH_REVIEWS[reviewer]}/",
+            "finding_count": len(findings),
+        }
+    else:
+        place = "index_path" if reviewer == SKEPTIC_REVIEWER else "findings_file"
+        document = {"outcome": "FAIL" if findings else "PASS", place: index}
+        if findings:
+            document["must_fix_count"] = len(findings)
+    for name, items in (("questions", questions), ("corpus_staleness", stale)):
+        if items:
+            document[name] = list(items)
+    return AgentAnswer(document, writes)
+
+
+def check_file(reviewer: str, n: int = 0) -> str:
+    return f"{_CHECK_FOLDERS[reviewer]}/review_{n}.md"
+
+
+def checks(reviewer: str, n: int = 0, *, passed: bool = True) -> AgentAnswer:
+    """`REVIEW_CHECKER`'s answer about `reviewer`'s review, `n` its iteration."""
+    findings = check_file(reviewer, n)
+    document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
+    if not passed:
+        document |= {"outcome": "FAIL", "must_fix_count": 1}
+    return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})
 
 
 def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
@@ -578,6 +705,20 @@ class TaskPlanningRun:
         self, tasks: Sequence[PlannedTask], work: Mapping[str, str] | None = None
     ) -> None:
         """`work` is the files the tasks find, by path, in the same commit."""
+        self._commit_at(("P0", "P1", "P3"), writes_plan(tasks=tasks).writes, work, "plan")
+
+    def commit_implementation(self, work: Mapping[str, str] | None = None) -> None:
+        """`work` is the files the reviews find, by path, in the same commit."""
+        ticked = ("P0", "P1", "P3", "A")
+        self._commit_at(ticked, writes_plan().writes, work, "implementation")
+
+    def _commit_at(
+        self,
+        ticked: Sequence[str],
+        plan: Mapping[str, str],
+        work: Mapping[str, str] | None,
+        subject: str,
+    ) -> None:
         assert not self._qa, "with the QA phase on, the two routes' ledgers differ"
         digest = hashlib.sha256(self.read(PROMPT).encode("utf-8")).hexdigest()
         ledger = render_ledger(
@@ -588,13 +729,13 @@ class TaskPlanningRun:
             digest=run_digest(FLOWS, _RUN_FLOWS),
             screened=(f"  - screened: {PROMPT} sha256={digest}",),
         )
-        for entry in ("P0", "P1", "P3"):
+        for entry in ticked:
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
             ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
-        planted = {**(work or {}), **writes_plan(tasks=tasks).writes, LEDGER: ledger}
+        planted = {**(work or {}), **plan, LEDGER: ledger}
         for relative, text in planted.items():
             self.write(relative, text)
-        commit(self.copy, [self.copy / relative for relative in planted], "plan")
+        commit(self.copy, [self.copy / relative for relative in planted], subject)
 
     def log(self) -> str:
         """What the headless drives narrated."""
@@ -649,17 +790,19 @@ class TaskPlanningRun:
     def kill_at_commit(
         self, kind: str, number: int | str | None = None, *, landed: bool, ticked: bool = False
     ) -> None:
-        """`number` is a round's, with the kind `task` a task's, or with the kind `ledger-flip` the
-        entry's id. `ticked` is the kind `task`'s alone."""
-        assert not ticked or (kind == "task" and not landed)
+        """`kind` is an artifact's, `task`, or a review: `parity_review`, `arch_review`,
+        `code_review` or `skeptic_review`. `number` is a round's, a task's or a finding's, or with
+        the kind `ledger-flip` the entry's id. A review with no number is its own commit, whose tick
+        is the ledger's. `ticked` is a task's and a review's alone."""
+        assert not ticked or (kind in ("task", *_REVIEW_KINDS) and not landed)
         named = kind if number is None else f"{kind} {number}"
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kill_at.write_text(f"{when} {named}", encoding="utf-8")
 
-    def drive(self) -> tuple[int, str, str]:
+    def drive(self, *, until: str = "A") -> tuple[int, str, str]:
         """The exit status, stdout and stderr."""
         out, err = io.StringIO(), io.StringIO()
-        self._stops.touch()
+        self._stops.write_text(until, encoding="utf-8")
         try:
             status = main(self._argv(), stdout=out, stderr=err)
         finally:
@@ -849,7 +992,9 @@ def _sets(started: Sequence[Session]) -> list[list[Session]]:
     for each in started:
         last = groups[-1] if groups else []
         out = [session.agent for session in last]
-        joins = each.agent in _GATES and each.agent not in out and set(out) <= set(_GATES)
+        # A review of the implemented branch, whose prompt names its index, goes out alone.
+        gate = each.agent in _GATES and "\nindex_path: " not in each.prompt
+        joins = gate and each.agent not in out and set(out) <= set(_GATES)
         if last and joins:
             last.append(each)
         else:

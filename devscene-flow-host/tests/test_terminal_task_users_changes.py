@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: a task run typed in a terminal neither discards nor commits
 a change the user made. The task prompt is the one exception: the run commits an edit of it, alone,
-and only after it was screened.
+and only after it was screened. The run ends here where the architecture reviewer of the branch is
+handed out, right after the tick of `A`.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. The user has, one
 at a time:
@@ -49,6 +50,7 @@ from task_planning_run import (
     PLAN_WRITER,
     PROMPT,
     REPORTS,
+    REVIEW_NODE,
     REVISION_NOTE,
     STORY,
     TASK,
@@ -208,7 +210,9 @@ def _drive(
     while_out: Mapping[int, Callable[[], None]] | None = None,
 ) -> Action:
     scripted = answers_in_a_terminal(script)
-    return drive_session(checkout.run, "task", scripted, replies=replies, while_out=while_out)
+    return drive_session(
+        checkout.run, "task", scripted, replies=replies, while_out=while_out, until=REVIEW_NODE
+    )
 
 
 def _question(action: Action) -> str:
@@ -218,7 +222,7 @@ def _question(action: Action) -> str:
 
 
 def _assert_planned(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "A2g"), action
+    assert [each.agent for each in action.agents] == [ARCHITECTURE_REVIEWER], action
 
 
 _in_every_checkout: Final = pytest.mark.parametrize(

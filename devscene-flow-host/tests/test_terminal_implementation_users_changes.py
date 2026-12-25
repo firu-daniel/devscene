@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: an implementation typed in a terminal neither discards nor
 commits a change the user made. The task prompt is the one exception: an edit of it is left out of
-the tasks' commits, then screened and committed alone.
+the tasks' commits, then screened and committed alone. The run ends here where the architecture
+reviewer of the branch is handed out, right after the tick of `A`.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. The plan has two
 tasks. The user has:
@@ -47,10 +48,12 @@ import pytest
 from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
 from round_fixtures import commit, git
 from task_planning_run import (
+    ARCHITECTURE_REVIEWER,
     IMPLEMENTER,
     LEDGER,
     OBSERVATIONS,
     PROMPT,
+    REVIEW_NODE,
     STORY,
     TASK_FILE,
     AgentAnswer,
@@ -156,11 +159,13 @@ def _drive(
     cut: SessionCut | None = None,
 ) -> Action:
     script = answers_in_a_terminal({IMPLEMENTER: implementers})
-    return drive_session(run, "task", script, replies=replies, while_out=while_out, cut=cut)
+    return drive_session(
+        run, "task", script, replies=replies, while_out=while_out, cut=cut, until=REVIEW_NODE
+    )
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "A2g"), action
+    assert [each.agent for each in action.agents] == [ARCHITECTURE_REVIEWER], action
 
 
 def _question(action: Action) -> str:

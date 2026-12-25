@@ -1,6 +1,8 @@
 """The rule this file exists to enforce: an implementation cut at any step goes on when it is
 started again, whichever way it ran before and runs next. No committed task is done again, an
 interrupted one is done again as a whole, and nothing an interrupted agent left is in any commit.
+A session's run ends here where the architecture reviewer is handed out, right after the tick of
+`A`.
 
 The plan has three tasks, the second over two layers. The points the run is cut at, each taken up by
 the command typed again and by a headless drive when a session was cut, and by a session when a
@@ -55,6 +57,7 @@ from task_planning_run import (
     OBSERVATIONS,
     PAIRS,
     PROMPT,
+    REVIEW_NODE,
     STORY,
     TASK_FILE,
     AgentAnswer,
@@ -196,8 +199,9 @@ def _typed_again(
     _consumed: str,
 ) -> None:
     script = answers_in_a_terminal({IMPLEMENTER: answers})
-    action = drive_session(run, "task", script, replies=list(replies.values()))
-    assert (action.kind, action.next_entry) == ("done", "A2g"), action
+    given = list(replies.values())
+    action = drive_session(run, "task", script, replies=given, until=REVIEW_NODE)
+    assert [each.agent for each in action.agents] == [ARCHITECTURE_REVIEWER], action
 
 
 def _headless(
