@@ -530,14 +530,17 @@ def reviews(
     draft: int = 0,
     questions: Sequence[str] = (),
     stale: Sequence[str] = (),
+    used: Sequence[int] = (),
 ) -> AgentAnswer:
     """A review of the implemented branch, clean with no `findings`; `draft` is `0` for the first
-    one. The branch reviewer and the skeptic reviewer alone may return `questions` and `stale`."""
+    one. The branch reviewer and the skeptic reviewer alone may return `questions` and `stale`, and
+    name in the index the answers they `used`, without which one is handed out again."""
     index = review_index(reviewer)
     headings = {each.k: f"### {each.k}. {each.title}\n" for each in findings}
     pointers = "".join(f"\n{heading}" for heading in headings.values())
     listed = _open_list("Finding", findings) if findings else f"{_LIST_HEADING}No findings.\n"
-    writes = {index: f"# Review\n\nDraft {draft}.\n{pointers}{listed}"}
+    named = "".join(f"Park answer consumed: {PAIRS}/answer_{n}.md\n" for n in used)
+    writes = {index: f"# Review\n\nDraft {draft}.\n{named}{pointers}{listed}"}
     for k, heading in headings.items():
         writes[finding_file(reviewer, k)] = f"{heading}\nDraft {draft}.\n"
     document: dict[str, object]

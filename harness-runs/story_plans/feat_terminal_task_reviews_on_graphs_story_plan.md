@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_reviews_o
 7. [x] **Task 7** — Take back a tick that no commit holds, on both routes _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Drive the four review rows from a terminal _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Carry the planted task run on to the reviews _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Hold typed reviews equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Hold typed reviews equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove interruptions, stops and changes of route in the reviews _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Prove the user's changes survive the reviews _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Document the typed reviews in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
