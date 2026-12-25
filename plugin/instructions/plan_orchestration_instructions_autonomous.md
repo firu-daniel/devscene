@@ -240,7 +240,7 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
    Take every bullet on Phases A to C2, and the corpus-staleness bullet, from committed files, never from a return, and never say that this session did not see one:
 
    - **Verdicts and counts** — from `<parity_review_path>`, `<arch_review_path>`, `<code_review_path>` and `<skeptic_review_path>`, each read as `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states. An index whose readiness list has no entry passed clean; otherwise the findings fixed are its `[x]` entries, counted. A review the ledger marks `[-]` keeps the core's wording for a skipped one.
-   - **Whether the code review converged on the first attempt** — from the number of `review_<n>.md` files in `<review_plan_review_folder>`: one means it did, more mean after iterations.
+   - **Whether the code review converged on the first attempt** — from the files `grep -rL --include='review_*.md' '^## Must Fix' <review_plan_review_folder>` prints, which are the checks that passed. When the folder's lowest-numbered `review_<n>.md` is among them, it converged on the first attempt; otherwise after iterations.
    - **Corpus staleness** — from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `<agent>` → `corpus_staleness`, with `<agent>` each of `task-plan-writer`, `branch-reviewer` and `skeptic-reviewer`. With no file or no `task-plan-writer` key, say that no plan writer return reached the record, never "none reported".
 
    When the ledger's `## Run mode` block carries `remote-skipped: qa`, replace the core's QA bullet with this line, and use none of that bullet's arms:
