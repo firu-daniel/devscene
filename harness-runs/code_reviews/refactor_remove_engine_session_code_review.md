@@ -18,7 +18,7 @@ The behaviour the task prompt asks for is in place. `planning_driver_run` accept
 
 1. [x] **Finding 7** — Name the watcher's own session, not an engine session, in the run driver suite, and fix one spacing slip _(layer: cli)_
 2. [x] **Finding 1** — Correct the docs command's sentence on what the prompt-injection screen parks on _(layer: plugin)_
-3. [ ] **Finding 2** — Correct who issues the gate launcher in the generated permission profile's notes _(layer: cli, general)_
+3. [x] **Finding 2** — Correct who issues the gate launcher in the generated permission profile's notes _(layer: cli, general)_
 4. [ ] **Finding 3** — Say when the watcher runs the run-analytics script in the two script READMEs _(layer: cli)_
 5. [ ] **Finding 4** — Say that a dropped filename picks an engine, not an engine command _(layer: cli, general)_
 6. [ ] **Finding 5** — Correct who parks on a launcher refusal in the sandbox record _(layer: general)_

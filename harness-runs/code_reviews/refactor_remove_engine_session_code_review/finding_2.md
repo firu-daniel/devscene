@@ -37,3 +37,30 @@ A later re-render of the `THE OUTER-LOOP SCRIPTS AN AGENT RUNS` `_README` line, 
 ```
 
 The `/workspace` counts that follow stay as they are: no edited text carries that path.
+
+**Deviations from plan:** Steps 2 and 3 are not applied; `## Disposition` says why. Step 1 was already in the working tree when the `general` layer started. The disposition's part (c) rests partly on reading: the per-run permission profile could not be opened, so that the refusal comes from the tool layer's `.claude/**` guard rests on the target's path, the repeated refusal and the profile template, not on the run's own rules.
+
+## Disposition
+
+**Cause:** tool-layer guard refused the write to `examples/notes-app/.claude/settings.autonomous.json`, the profile re-render this finding asks for
+
+- **(a) What was attempted:** step 2's two replacements, as one `Edit` of `examples/notes-app/.claude/settings.autonomous.json`, made twice. Step 3's sentence was written to `examples/notes-app/README.md` and then taken out again, because it records a re-render that did not happen; that file is unchanged.
+- **(b) The refusal, the same both times:** "Permission to use Edit has been denied because Claude Code is running in don't ask mode." The `Edit` of `examples/notes-app/README.md`, issued beside the first attempt, was accepted.
+- **(c) Why no permission entry lifts it:** the target sits under a `.claude/` directory, which the tool layer's guard on `.claude/**` writes covers ahead of the permission profile. Profiles read: `.claude/settings.json` holds only `permissions.allow: ["Bash(bash scripts/task-offer-check.sh)"]`, and the checkout has no other `.claude/settings*.json`. The machine-local per-run profile refused both a `grep` and a `Read`. The template it is rendered from, `cli/templates/claude/settings.autonomous.json`, allows `Edit` on every file of the repository and of its sibling run copies.
+- **(d) Remedy for an operator:** with step 1's template edit in the checkout, run this once from the root of a checkout of this branch, in your own terminal, then commit the two files. It applies steps 2 and 3 together.
+
+  ```sh
+  node --input-type=module <<'EOF'
+  import fs from 'node:fs';
+  const read = (f) => fs.readFileSync(f, 'utf8');
+  const T = 'cli/templates/claude/settings.autonomous.json';
+  const P = 'examples/notes-app/.claude/settings.autonomous.json';
+  const R = 'examples/notes-app/README.md';
+  const entry = (f) => read(f).split('\n').find((l) => l.includes('"THE OUTER-LOOP SCRIPTS AN AGENT RUNS'));
+  const sentence = "A later re-render of the `THE OUTER-LOOP SCRIPTS AN AGENT RUNS` `_README` line, through the same three clauses, took its rewritten statement of who runs the listed scripts and changed no entry, so the line names `scripts/run-summary.sh` while `allow` does not carry it yet. ";
+  fs.writeFileSync(P, read(P).replace(entry(P), () => entry(T).replaceAll('{{scriptsDir}}', 'scripts')));
+  fs.writeFileSync(R, read(R).replace('The file now carries 194', (m) => sentence + m));
+  EOF
+  ```
+
+  The profile replacement was computed in memory by a probe (`bash scripts/scratch-run.sh harness-runs/scratch/finding_2_remedy_check.mjs`), which wrote nothing: one `_README` entry changes, every other key stays equal, the `/workspace` count does not move, and the README anchor occurs once. The command above was not itself run.
