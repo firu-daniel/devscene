@@ -35,3 +35,8 @@
 - `git grep -nE 'remote job|through the watcher|stall-watchdog|usage limit' -- plugin/instructions/autonomous_pause_and_ledger.md` has no hits.
 - Walk three branches through the changed text and find the next step each time: a new branch; a task branch whose ledger the driver closed up to `G`; a round whose ledger has `R0` to `R3` and `RU` resolved and `RG` open. Report the step each one reaches.
 - `test_ledger_creation.py` of the flow host holds its templates equal to the §1.3 blocks, so it fails from this commit until Task 10 makes the same edit.
+
+**Deviations from plan:**
+
+- In the three commands, the "execution-context-agnostic" paragraph and the `<scripts_dir>` row's `autonomous-watcher.sh` clause also went: both described a launch by the watcher. The paragraph now says the command runs in the checkout it is typed in.
+- Ledger §2.5: the `(API overload)` suffix is now said to tell the pause apart from an operator's, not from others "in the notification's log tail", which only a watcher run has.
