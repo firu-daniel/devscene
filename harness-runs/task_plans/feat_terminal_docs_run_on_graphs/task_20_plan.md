@@ -17,6 +17,11 @@
 - [ ] `## 8. The prompt-injection screen`: the opening sentence and the bullet on a halt in the docs engine now concern the flow host on that engine.
 - [ ] `docs/sandbox-record.md`, residual 19, the bullet **The trailer rests on the commit point.**: the sentence that starts "Its one remaining flow caller is" cites `plugin/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)` and names the docs phase's per-document commit (`plugin/instructions/docs_phase_instructions.md`) as the plain form's one remaining flow caller. A docs catalog run is no longer one: on both routes the flow host commits its documents through `--artifact docs-catalog-document`, whose subject the wrapper builds. Change nothing else in the file.
 
+**Deviations from plan:**
+
+- `docs/analyze.md`, not a target, quotes the sentence of `docs/instruction-files.md` that counts the activating documents. Its quote and the "seventh activator" beside it now say five and sixth, so the quote still matches.
+- The list of `prompt_injection_screen.md` stated no kind of file it leaves out and missed some citers. It now names what it leaves out, and gains the missing ones: the second copy of the docs setup graph, both copies of the screen script, the flow host's `README.md` and `core_agreement.py`, and the corpus test.
+
 **Verification:**
 
 - For each list this task touches, the files it names equal what `git grep -l '<module>' -- plugin docs cli devscene-flow-host` finds, less the kinds of file the list itself says it leaves out.
