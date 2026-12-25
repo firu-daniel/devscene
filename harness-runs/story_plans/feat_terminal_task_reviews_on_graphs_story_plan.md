@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_reviews_o
 17. [x] **Task 17** — Say in the plugin's flow documents who reviews a typed run _(layer: plugin)_ _(points: 10)_
 18. [x] **Task 18** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 19. [x] **Task 19** — Remove the unused report instructions and update the maintainer notes _(layer: general)_ _(points: 10)_
-20. [ ] **Task 20** — Document how a typed run reviews its branch _(layer: general)_ _(points: 20)_
+20. [x] **Task 20** — Document how a typed run reviews its branch _(layer: general)_ _(points: 20)_
 
 ## Scope register
 

@@ -101,6 +101,8 @@ The literal a caller matched before becomes the outcome value it routes on. This
 
 **Added 2026-12-15 (`feat_run_summary_file`).** The second script caller is `cli/templates/scripts/run-summary.sh` → its `report` verb, which hands an agent's report to `devscene-run-reports` (`devscene-flow-host/src/devscene_flow_host/commands/run_reports.py`) to record its `corpus_staleness` in `<state_dir>/run_summaries/<branch>_reports.json`. Unlike the `verdict` verb, it takes the return object, not the `Agent` result: the engine session writes the object `## Reading a return` step 2 parses to the file (`plugin/instructions/run_reports.md` → `## Recording a report`). The same change gave `branch-reviewer` and `skeptic-reviewer` a `corpus_staleness` field in the plan writer's two types, and `cli/test/agent-return-schemas.test.mjs` holds their type wording identical to `task-plan-writer`'s.
 
+**Changed 2026-12-25 (`feat_terminal_task_reviews_on_graphs`).** `plugin/instructions/run_reports.md`, which the entry above cites, is removed: no session calls the `report` verb any more, because the flow host records these reports itself on every route (`devscene-flow-host/src/devscene_flow_host/host/node_sessions.py` → `NodeSessions`).
+
 **Reason.** The record gates nothing, so a mis-copied entry changes one hand-off line and parks no run. A Python port of the frame unwrap would be a second copy of `pis_unwrap_vlines`.
 
 **Cost.** `## Reading a return` step 1 is applied by the model here, not in code.
