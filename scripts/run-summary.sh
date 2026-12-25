@@ -19,16 +19,16 @@
 #   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
 #
 #   `write` prints `written: <path>` or `unchanged: <path>` as its first stdout
-#   line, followed by the task-run section. `write-round`, called by the run
-#   driver's completion step for a user-review round, from the main checkout, or
-#   by the round's engine session, prints the same first line, followed by that
-#   round's section. `write-docs`, called once no entry of a docs catalog run's
-#   checklist is open, by the run driver, from the main checkout, or by the
-#   run's engine session, prints the same first line, followed by that run's
-#   section. `put-back`, called by a round's or a docs catalog run's engine
-#   session when the summary could not be committed, prints one
-#   `put back: <path>` or `unchanged: <path>` line. `report` prints one
-#   `recorded: <agent> <n>` line.
+#   line, followed by the task-run section. `write-round` prints the same first
+#   line, followed by the user-review round's section, and `write-docs`, called
+#   once no entry of a docs catalog run's checklist is open, the same first
+#   line, followed by that run's section. The run driver calls these three, from
+#   the main checkout; in a flow typed in a terminal, that flow's session does.
+#   `put-back`, called by the session of a round or a docs catalog run typed in
+#   a terminal when the summary could not be committed, prints one
+#   `put back: <path>` or `unchanged: <path>` line. `report`, called by the
+#   session of a flow typed in a terminal, prints one `recorded: <agent> <n>`
+#   line.
 #
 # EXIT CODES — the command's, plus this script's own faults:
 #

@@ -41,9 +41,10 @@
 #   - kind and node: a record whose session_id (a resume's `#<N>` stripped)
 #     is the session_id of a $nodes[0] entry is kind "planning_node", node that
 #     entry's node (`<seq>-<node>`, the first entry wins); every other record is
-#     kind "engine", node null. The entries are the planning driver's node-session
-#     manifest, as run-analytics.sh reads it; a session is never classed from its
-#     timing.
+#     kind "engine", node null: a session the watcher started itself, before
+#     2026-12-25, or any other the manifest does not name. The entries are the
+#     run driver's node-session manifest, as run-analytics.sh reads it; a session
+#     is never classed from its timing.
 #   - A session is the run of events from one system/init event to the next;
 #     events before the first init are dropped.
 #   - session_id is the init event's session_id; a resume reuses that id, so its

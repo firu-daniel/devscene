@@ -16,7 +16,7 @@
 |---|---|
 | a role the flow dispatches as a sub-agent | `plugin/agents/<name>.md` |
 | that agent's return shape | `plugin/schemas/<name>.return.json` |
-| a slash command a user or the watcher invokes | `plugin/commands/<slash-command-name>.md` |
+| a slash command a user types, or a shipped script runs (`read-mention`, by `remote-run.sh`) | `plugin/commands/<slash-command-name>.md` |
 | flow prose an agent or command loads | `plugin/instructions/` |
 | a `PreToolUse` decision about a tool call | `plugin/hooks/`, registered in `plugin/hooks/hooks.json` |
 | code two or more guards need | `plugin/hooks/lib/harness-config-lib.sh` |
@@ -179,4 +179,4 @@ The token-declaration form every asset here uses, from `plugin/instructions/mode
 - Application-UI conventions — the localization, theming and sizing accessors, the test-attribute locator convention and the shared helper that applies it, the navigation module and its route and screen registries, and the storage-key constants — have no owner in this layer: an asset reads each from the adopting project (`plugin/agents/ui-tests-plan-reviewer.md`; `plugin/hooks/README.md` → *"No branch name is baked into any of these files"*). What would settle them for an adopter is that project's own conventions documents; `.claude/context/conventions.md` → `## Not determined` records that this repository answers none of them.
 - Which sections an agent definition owes beyond `## Output contract` is fixed by no source, so `## Resolved values`, `## Invocation contract` and `## Read first` are written above as observed shape, and whether a declared-but-unimplemented variant's omission of `## Invocation contract` is the rule for that class is open (`plugin/agents/README.txt` describes the variants without saying). What would settle both: one line in `plugin/agents/README.txt` stating which sections a definition owes, which are optional, and which set a stub owes.
 
-_Written by `/devscene:analyze` in `existing` mode (merge), from `plugin/`: the manifest, the directory READMEs, agent and command frontmatter and headings, the return schemas, the instruction documents, the hook and helper-script headers, the samples and the flow documents; plus the developer docs and the shared conventions document for vocabulary; edited by hand after the pass, last for the docs flow's run summary commit._
+_Written by `/devscene:analyze` in `existing` mode (merge), from `plugin/`: the manifest, the directory READMEs, agent and command frontmatter and headings, the return schemas, the instruction documents, the hook and helper-script headers, the samples and the flow documents; plus the developer docs and the shared conventions document for vocabulary; edited by hand after the pass, last for who invokes a slash command._
