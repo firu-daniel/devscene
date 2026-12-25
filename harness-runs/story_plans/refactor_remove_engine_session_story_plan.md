@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_remove_engine_sessi
 10. [x] **Task 10** — Bring the flow host's ledger templates and README in line _(layer: devscene-flow-host)_ _(points: 10)_
 11. [x] **Task 11** — Correct the flow host's source comments _(layer: devscene-flow-host)_ _(points: 15)_
 12. [x] **Task 12** — Correct the flow host suites' names and docstrings _(layer: devscene-flow-host)_ _(points: 15)_
-13. [ ] **Task 13** — Correct the run report's comments _(layer: devscene-run-report)_ _(points: 5)_
+13. [x] **Task 13** — Correct the run report's comments _(layer: devscene-run-report)_ _(points: 5)_
 14. [ ] **Task 14** — Describe a headless run without an engine session in the operating documents _(layer: general)_ _(points: 20)_
 15. [ ] **Task 15** — Record the decision, and correct the architecture, authoring and verification documents _(layer: general)_ _(points: 20)_
 

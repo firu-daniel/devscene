@@ -11,16 +11,16 @@ missing on disk is judged by `HEAD`'s alone.
 read through `records/docs_catalog_scope.py` alone. Each line form read, and its writer:
 - a checklist entry is `devscene_flow_host.records.docs_checklist` → `checklist_entries`'s.
   `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Checklist entry format
-  (parse contract)` gives its shape; the driver's document commit, or the engine session's
-  `## Per-entry loop` step 5 there, ticks it.
+  (parse contract)` gives its shape; the driver's document commit, or `## Per-entry loop` step 5
+  there for the session of a flow typed in a terminal, ticks it.
 - a needs-review entry is one line of `DOCS_NEEDS_REVIEW`, which `devscene_flow_host`'s
   `host/docs_files.py` → `append_needs_review` writes for the driver, and `## Per-entry loop` steps
-  1 to 3 and `## Final entry — INDEX` for an engine session.
+  1 to 3 and `## Final entry — INDEX` for a terminal session.
 - a parity gap is a `- ` or `* ` line under a `## <slug>` heading of `DOCS_PARITY_GAPS`, which
   `host/docs_files.py` → `append_parity_gaps` writes for the driver, and `## Per-entry loop` step 4
-  for an engine session.
+  for a terminal session.
 - a dispatch addition is a heading of `<state_dir>/dispatch_additions/<branch>.md` opening with the
-  docs loop's heartbeat, `[docs · `, which an engine session writes by
+  docs loop's heartbeat, `[docs · `, which a terminal session writes by
   `plugin/instructions/dispatch_discipline_instructions.md` → `## The entry format`. A task run's
   and a round's blocks in the same file open otherwise.
 The checklist's box form has a bash reader, `cli/templates/scripts/lib/harness-run-lib.sh` →
@@ -28,7 +28,7 @@ The checklist's box form has a bash reader, `cli/templates/scripts/lib/harness-r
 
 Deliberately not covered:
 - Two checklist entries with one key: they are written, or not, together.
-- A needs-review entry an engine session wrapped over several lines: each line is an entry.
+- A needs-review entry a terminal session wrapped over several lines: each line is an entry.
 - An entry ticked in a commit that neither held it open before nor names its document, which counts
   as ticked before the run.
 """

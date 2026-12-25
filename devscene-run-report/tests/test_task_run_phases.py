@@ -488,7 +488,7 @@ def test_docs_done_with_a_committed_list_reads_its_targets(tmp_path: Path) -> No
         ),
     ],
 )
-def test_a_list_the_driver_committed_reads_as_an_engine_sessions_does(
+def test_a_list_the_driver_committed_reads_as_a_terminal_sessions_does(
     tmp_path: Path, text: str, expected: DocsTargets | NothingToDocument
 ) -> None:
     _repo(tmp_path, branch="feat_docs")
