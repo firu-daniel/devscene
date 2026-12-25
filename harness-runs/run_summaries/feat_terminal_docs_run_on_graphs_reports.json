@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/plugin.md, `## Cores, forks and the single-owner rule`, the commit-step bullet: it says the autonomous docs flow commits its documents through the wrapper's subject form and its run summary section through `--artifact run-summary --push`, citing `## Commit mechanics (single source of truth)` and `## The run's section of the run summary` of plugin/instructions/docs_orchestration_instructions_autonomous.md. Both headings are gone from that file: the flow host makes those commits, and the commit rules are in plugin/instructions/commit_calls.md. Follow-up: /devscene:analyze plugin or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says the walker command reaches the walk only through `start_walk`, `record_outcome` and `current_step`, but its new `run` and `returned` verbs drive `run_engine`; `## Records, and which one is the truth` lists the facts `run_engine` alone sets on `EngineRequest` without `screened_checklist`; and `## What accompanies a new unit here` says every launch walks a `docs` row from its graph's start, but `returned` continues a saved walk. Follow-up: /devscene:analyze devscene-flow-host or a hand edit."
+      ],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — `.claude/context/devscene-flow-host.md`: `## Errors` says that `devscene-flow-walker` reaches the walk only through `start_walk`, `record_outcome` and `current_step`, never `Walker`'s own methods. The new `run` and `returned` verbs drive the docs engine through `run_engine` instead. The restatement would keep the rule for `start`, `next`, `current` and `check-round-file`, and add that `run` and `returned` go through `run_engine` with a `TerminalDrive`. In `## Records, and which one is the truth`, the list of facts passed on `EngineRequest` would also name its `terminal` value. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
