@@ -11,6 +11,11 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * origins, the `Review park:` line and the `<ask>` binding — is spelled identically by every file
  * that writes it and every file that reads it, and the retired "retained, not acted on" route is gone.
  *
+ * The autonomous fork is a site for its `<ask>` row alone: on an autonomous task run, typed or
+ * headless, the flow host parks and answers a review question, and its own suites
+ * (`devscene-flow-host/tests/test_review_literals.py`, `test_review_park.py`) hold the origins and the
+ * `Review park:` line. The semi-autonomous fork runs the core's route.
+ *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits: the route is orchestrator and reviewer prose, and no behavioural test starts a session
  * that reads it.
@@ -107,18 +112,12 @@ function checkLiveAndMarker(f) {
 }
 
 function checkOrigins(f) {
-  const sites = [
-    section(f.CORE, CORE_PARKS),
-    section(f.TASK_FORK, '### `<escalate>` — the clarification reroute'),
-  ];
-  for (const sec of sites) {
-    for (const origin of ORIGINS) includes(sec, origin);
-  }
+  const core = section(f.CORE, CORE_PARKS);
+  for (const origin of ORIGINS) includes(core, origin);
 }
 
 function checkParkLineAndAsk(f) {
   includes(section(f.CORE, CORE_PARKS), REVIEW_PARK);
-  includes(section(f.TASK_FORK, FORK_BINDINGS), REVIEW_PARK);
   lineStarting(section(f.CORE, '## Mode contract — bindings this file uses'), ASK_ROW);
   lineStarting(section(f.TASK_FORK, FORK_BINDINGS), ASK_ROW);
   lineStarting(section(f.SEMI_FORK, FORK_BINDINGS), ASK_ROW);
@@ -148,12 +147,12 @@ const CASES = [
     bad: (f) => flipped(f, 'BRANCH', `${MARKER} `, 'Park answers consumed: '),
   },
   {
-    name: '(c) both review-question origins are named by the core and the autonomous fork',
+    name: '(c) both review-question origins are named by the core',
     check: checkOrigins,
-    bad: (f) => flipped(f, 'TASK_FORK',ORIGINS[1], 'Phase C2 reviewer questions'),
+    bad: (f) => flipped(f, 'CORE', ORIGINS[1], 'Phase C2 reviewer questions'),
   },
   {
-    name: '(d) the Review park line is bound by the core and the autonomous fork, and every <ask> row exists',
+    name: '(d) the Review park line is named by the core, and the core and both forks carry an <ask> row',
     check: checkParkLineAndAsk,
     bad: (f) => flipped(f, 'SEMI_FORK', ASK_ROW, '| `<asked>` |'),
   },
