@@ -489,6 +489,7 @@ In the second part, the same session follows its own instructions (**After the l
   - One made after a call was killed between picking a task and starting its implementer is put back, and a copy is kept.
   - One made before a session takes over from a headless run that stopped inside a task is put back, and a copy is kept.
   - A tick you set by hand in the story index, and did not commit, is taken back, and the run implements the task all the same.
+  - One made in a record the run keeps, the flow-progress ledger or the run reports record `<stateDir>/run_summaries/<branch>_reports.json`, goes into one of the run's commits, and the run does not ask about it.
   - A headless run that takes over from a session has two more cases (**Changing routes.**, next).
 - **Changing routes.** Until every task is committed, a run typed in a terminal goes on where a headless run stopped, and a headless run goes on where a session stopped, when both use the same checkout. A committed task is not done again, and an interrupted one is done again from the start. A headless run marks the interactive tests skipped, and they stay skipped when a session takes over. Let one route stop before you start the other. **Commit your own changes before you change routes**, because the run that takes over can lose or commit them:
   - *A session takes over during the planning.* It counts every uncommitted plan and review file as the run's and commits it without asking, except one that an earlier session already found to be yours.

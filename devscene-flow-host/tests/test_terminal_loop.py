@@ -5,6 +5,7 @@ needs a task's implementer, and a later call with a new drive goes on with what 
   and an answer reaches its own task's prompt and no other;
 - the user's files are neither committed nor put back; a file both changed is asked about once, and
   what an interrupted task left is put back and copied aside;
+- an edit of the flow-progress ledger goes into the task's commit;
 - no agent goes out over a task prompt that was not screened, after the return owed is committed;
 - STOP and the kill switch wait for that return.
 
@@ -504,6 +505,15 @@ def test_the_users_files_are_in_no_commit_and_stay_as_they_are(run: _Run) -> Non
     assert run.committed(_CLOSED) == [_LEDGER]
     assert run.status() == before
     assert run.read("a.txt") == "mine\n"
+
+
+def test_an_edit_of_the_ledger_goes_into_the_tasks_commit(run: _Run) -> None:
+    run.write(_LEDGER, run.read(_LEDGER) + "\nA note.\n")
+    run.hands_out()
+    run.implements(a="agent 1\n")
+    assert run.hands_out() == _PROMPT_2
+    assert run.committed(_TASK_1) == ["a.txt", _LEDGER, _INDEX]
+    assert run.status() == []
 
 
 def _with_a_shared_file(run: _Run) -> str:

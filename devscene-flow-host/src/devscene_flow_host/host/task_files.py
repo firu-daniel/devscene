@@ -41,6 +41,8 @@ What cannot be told apart:
   run's.
 - An edit made before a session takes over from a headless run that stopped inside a task: it counts
   as the run's.
+- An edit of the flow-progress ledger or of the run reports record, which are not judged: it goes
+  into the run's next commit that takes the file, for the ledger a task's commit too.
 
 Deliberately not covered:
 - Putting files back, asking the user, and when each method is called: the caller's.
