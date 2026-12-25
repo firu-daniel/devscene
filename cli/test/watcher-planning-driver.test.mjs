@@ -6,7 +6,7 @@
  *
  * **The rule this suite enforces: every launch and resume asks for the driver, whatever
  * `execution.scriptDrivenPlanning` holds, absent and not a boolean included; a launch whose driver
- * cannot start, on any engine, fresh, resumed or in a job, is refused: no driver call, no engine
+ * cannot start, on any engine, fresh, resumed or in a job, is refused: no driver call, no agent
  * session, the record `failed` with the cause and its remedy in `launch_refused`, in one `failed`
  * notification and in one `not launching` line, and never retried by a job; a task run with nothing
  * left to do is `completed` with neither driver nor session, whether or not the driver could start;
@@ -830,7 +830,7 @@ test('a hand-off of next: done archives the consumed pair, and the watcher start
   assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}'`).length, 0, show(f));
 });
 
-test('a driver that hands off next: done works inside one interval, though no engine session opens', async (t) => {
+test('a driver that hands off next: done works inside one interval, though no agent session opens', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await f.setDriver({
@@ -850,7 +850,7 @@ test('a driver that hands off next: done works inside one interval, though no en
   assert.deepEqual(events(after), ['start', 'stop'], show(f));
 });
 
-test('the driver stops on a park: no engine session, and the run is parked from the question on disk', async (t) => {
+test('the driver stops on a park: no agent session, and the run is parked from the question on disk', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await f.setDriver({
@@ -1035,7 +1035,7 @@ for (const [name, driver, code] of [
   ['exits 0 with a third stdout line', { status: 0, stdout: 'consumed:\nnext: A\nnext: done' }, 0],
   ['exits 0 at next: done with an unreadable consumed: line', { status: 0, stdout: 'consumed: 1x\nnext: done' }, 0],
 ]) {
-  test(`the driver ${name}: no engine session, the run is failed, and the log names the exit and quotes no answer`, async (t) => {
+  test(`the driver ${name}: no agent session, the run is failed, and the log names the exit and quotes no answer`, async (t) => {
     const f = await pilotFixture(t);
     if (f === null) return;
     await f.setDriver(driver);
@@ -1340,7 +1340,7 @@ async function answeredChecksParkFixture(t, options) {
 
 const completedNotices = (f) => f.notifications().filter((n) => n.event === 'completed' && n.branch === BRANCH);
 
-test('every entry resolved and a check configured, no answered pair: the driver is launched, and its next: done completes the run with no engine session', async (t) => {
+test('every entry resolved and a check configured, no answered pair: the driver is launched, and its next: done completes the run with no agent session', async (t) => {
   const f = await finishedLedgerFixture(t, { endOfRunChecks: ONE_CHECK });
   if (f === null) return;
   await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done' });
@@ -1716,7 +1716,7 @@ test('a job round: one driver call with --engine user_review and --remote-skippe
   );
 });
 
-test('a round handed off at next: done launches no engine session', async (t) => {
+test('a round handed off at next: done launches no agent session', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
   await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done', files: { [LEDGER]: roundLedger() } });
@@ -1765,7 +1765,7 @@ test('a job round whose driver stops on the job budget: paused / deadline / cont
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], detail);
 
   await f.setDriver(DONE);
-  const continued =await f.job({}, 'pause');
+  const continued = await f.job({}, 'pause');
   const after = `${continued.stdout}\n${show(f)}`;
   assert.equal(continued.status, 0, after);
   assert.equal(continued.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', after);
@@ -1861,7 +1861,7 @@ test("a finished round with a check configured, its driver parked on the checks'
   assert.deepEqual(completedNotices(f), [], show(f));
 });
 
-test('a round with R5 open, whose driver closes it and hands off next: done: completed with no engine session', async (t) => {
+test('a round with R5 open, whose driver closes it and hands off next: done: completed with no agent session', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
   await writeRoundLedger(f, ['R5']);
@@ -2009,7 +2009,7 @@ test('a docs job with phases.docs off: refused, naming its one file once and the
   assert.equal(remoteStatus(f).detail, `not launched: ${reason}`, detail);
 });
 
-test('a docs run whose driver exits 2: no engine session, the run is failed, and the log names the exit', async (t) => {
+test('a docs run whose driver exits 2: no agent session, the run is failed, and the log names the exit', async (t) => {
   const f = await pilotFixture(t, DOCS);
   if (f === null) return;
   await f.setDriver({ status: 2, stdout: '' });

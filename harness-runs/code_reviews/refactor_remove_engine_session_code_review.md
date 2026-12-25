@@ -16,7 +16,7 @@ The behaviour the task prompt asks for is in place. `planning_driver_run` accept
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 7** — Name the watcher's own session, not an engine session, in the run driver suite, and fix one spacing slip _(layer: cli)_
+1. [x] **Finding 7** — Name the watcher's own session, not an engine session, in the run driver suite, and fix one spacing slip _(layer: cli)_
 2. [ ] **Finding 1** — Correct the docs command's sentence on what the prompt-injection screen parks on _(layer: plugin)_
 3. [ ] **Finding 2** — Correct who issues the gate launcher in the generated permission profile's notes _(layer: cli, general)_
 4. [ ] **Finding 3** — Say when the watcher runs the run-analytics script in the two script READMEs _(layer: cli)_
