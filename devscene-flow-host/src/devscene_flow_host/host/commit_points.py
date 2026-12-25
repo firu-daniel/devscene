@@ -4,10 +4,10 @@ checkout's commit wrapper, and one ledger-entry flip.
 The rule:
 - `commit_wrapper_path` is the one place the main checkout's commit wrapper is resolved:
   `<main_repo>/<scriptsDir>/commit-on-branch.sh`, `scriptsDir` read through `read_config`.
-- `commit_artifact` is `prl_artifact_commit` (`cli/templates/scripts/lib/planning-record-lib.sh`)
-  in the call spelling the autonomous fork gives
-  (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 4 — commit
-  the task plan after it converges`, **Commit mechanism**): `bash <wrapper> --repo <worktree>
+- `commit_artifact` is `prl_artifact_commit` (`cli/templates/scripts/lib/planning-record-lib.sh`).
+  The caller names the kind and the ledger entry `--flip` ticks in the same commit; the kind's
+  subject and paths are `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`'s. The
+  call is `bash <wrapper> --repo <worktree>
   --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--flip <id>] [--path <p>]…
   [--push [--hold-workflows]]`, one `--path` per `paths` item in order, `--push` only when `push` is
   true, one fixed
