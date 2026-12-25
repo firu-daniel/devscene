@@ -1,0 +1,18 @@
+# Task plan review — round 0
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **`task_19_plan.md` — the documented headless takeover leaves out the answered park, where the user's files are committed**
+   The task prompt asks that the documentation name every case in which the run cannot tell a user's change from its own. Task 19 lists the headless takeover as one rule: every file outside `<stateDir>` is put back. That is false when the session ended at an answered question of a function node, such as `commit`, `push` or `pick`. `host/loop_run.py` → `run_entry_loop` passes `keep_walk=answered_function_park(…)` to `host/drive_start.py` → `prepare_drive`, which then skips the restore script (`KEPT_LINE`). The headless drive continues at that node with the tree as it is and passes no `--leave-out`, so its next task commit stages every uncommitted file in the repository, the user's files outside `<stateDir>` included. This plan makes that state more common, because Task 6 adds questions at `pick` and `commit` about exactly the user's files.
+   **Raised against:** "a headless run that takes over in a run copy puts back every file outside `<stateDir>` with no copy, and its next task's commit takes every change under `<stateDir>`"
+   **Must hold:** The task's list of cases states what a headless takeover does with the user's files both when it restores the run copy and when it goes on from an answered question of the loop's function nodes, each as the unchanged headless code behaves.
+   **Class:** Wrong build
+   **Failure:** If the implementer writes the **Changing routes.** case as Task 19's second Work bullet words it, then `docs/cli.md` says a headless takeover puts back every file outside `<stateDir>`, while a takeover at an answered `commit` question commits the user's files there, a case the documentation then does not name.
+   **Fix:** In `task_19_plan.md`, second Work bullet, split the headless takeover into two cases. Without an answered function-node question, files outside `<stateDir>` are put back with no copy and the next task's commit takes every change under `<stateDir>`. With one, nothing is put back and the next task's commit takes every uncommitted file in the repository. Keep the advice to commit one's own changes before changing routes, and make the last Verification bullet name both cases.
+
+## Should Fix
+- **`task_2_plan.md` / `task_6_plan.md` — a call killed right after the walk restarts at `pick` loses the open task.** On a typed `run` after an interrupted hand-out, `start_run` writes the walk at `pick` before the guarded function saves `TaskFiles`. A kill in between leaves a record whose stamp does not match and a walk at `pick`, which Task 2 reads as "no task is open", so the interrupted agent's files count as the user's and are never undone. Treat a record whose `unit` is still the first open entry as open at `pick` too, and add the case to `test_task_files.py`.
+- **`task_15_plan.md` — no Work bullet names one passage that still has this session commit a task.** `` ### `<commit_call>` — the main checkout's wrapper, with `--push` `` lists the unit loop's `--unit task` call among the commits this orchestrator lands, and that call is the flow host's from now on. The first Verification bullet would catch it; a Work bullet should assign it.
+- **`task_10_plan.md` — a headless takeover at an answered `commit` question is not named as a case.** The fourth Work bullet covers parks answered in the terminal, and the second covers changes of route at hand-outs and commits. One case that combines them would pin the behaviour the first Must Fix asks Task 19 to document.
