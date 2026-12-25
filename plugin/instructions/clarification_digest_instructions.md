@@ -30,7 +30,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 On a task run or a user-review-fix round the run driver started, the driver can run this step itself and resolve its ledger entry.
 
-In the engine session, the ledger entry the activating Override names — `Dc` in the task flow, `R5c` in the user-review-fix flow — decides what you do:
+In this session, the ledger entry the activating Override names — `Dc` in the task flow, `R5c` in the user-review-fix flow — decides what you do:
 
 - **The entry resolved** — skip this whole step: write, commit and flip nothing for it.
 - **The entry open** — run the step as this file states.
