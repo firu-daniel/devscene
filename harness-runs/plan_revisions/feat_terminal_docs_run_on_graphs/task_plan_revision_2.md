@@ -1,0 +1,4 @@
+# Revision note — round 2
+- task-plan 1 (harness-runs/task_plan_reviews/feat_terminal_docs_run_on_graphs/review_1.md) — files: harness-runs/task_plans/feat_terminal_docs_run_on_graphs/task_3_plan.md (`hold` fills `users_paths`; its test cases, and the "no process" line, which now allows `git`), harness-runs/task_plans/feat_terminal_docs_run_on_graphs/task_5_plan.md (`**Depends on:**`, when the row reads the field, the draft cases) — resolved
+- task-plan 2 (harness-runs/task_plan_reviews/feat_terminal_docs_run_on_graphs/review_1.md) — files: harness-runs/task_plans/feat_terminal_docs_run_on_graphs/task_20_plan.md, harness-runs/story_plans/feat_terminal_docs_run_on_graphs_story_plan.md (`## Scope register` row 44) — resolved
+Unrequested changes: none. Task 20 gained a target file, so the three command entries of `## Scope register` were re-run and entry D was re-walked: every site they reach is already a row.

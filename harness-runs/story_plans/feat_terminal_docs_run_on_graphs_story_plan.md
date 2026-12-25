@@ -118,7 +118,7 @@ git grep -lF 'The command reaches the walk only through' -- .claude/context
 | 41 | `docs/development.md` | — | A, B | `no-change` | names the graphs in a validation command that still runs |
 | 42 | `docs/outer-loop-verification.md` | — | A | `no-change` | a dated record of a measured run |
 | 43 | `docs/sandbox-verification.md` | — | B | `no-change` | dated measurements |
-| 44 | `docs/sandbox-record.md` | — | A | `no-change` | cites the docs flow for unattended commit messages in a dated record |
+| 44 | `docs/sandbox-record.md` (residual 19, the plain form's caller and the citation of the commit rules) | — | A | `change` | Task 20 |
 | 45 | `docs/retrieval.md` | — | A | `no-change` | names the flow only as a dispatcher of the two docs agents, which stays true |
 | 46 | `docs/retrieval-eval-results.md` | — | B | `no-change` | dated results |
 | 47 | `docs/converging-plan-reviews.md` | — | B | `no-change` | about the planning loops |
