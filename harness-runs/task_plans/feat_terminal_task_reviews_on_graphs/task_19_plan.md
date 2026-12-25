@@ -18,6 +18,8 @@
 - [ ] `## 3. The unit loop`: beside the note on row `A`, that a session runs the rows `A1.5.3`, `A2.3`, `C` and `C2.4` in the semi-autonomous flow alone. A change to one of them, to a review phase of the core, to its question route or to how a review is committed also changes `host/loop_rows.py`, `host/loop_run.py`, `host/loop_prompts.py`, `host/terminal_loop.py` and both copies of that review's graph.
 - [ ] `## 4. The ledger and the pause protocol` and its note on the `graph-hash` line: until when the flow host keeps them in a typed task run.
 
+**Deviations from plan:** The note in `## 3. The unit loop` also names `host/entry_loop.py`, whose `commit_review` and `commit_questions` functions commit a review, and `host/loop_answers.py`, whose `ReviewAnswers` hands an answered question to its reviewer. The plan's list left both out, and a change to the question route or to a review's commit reaches them.
+
 **Verification:**
 
 - `git grep -n "run_reports\.md" -- plugin docs/instruction-files.md` prints nothing.

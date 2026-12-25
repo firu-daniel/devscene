@@ -32,12 +32,6 @@ These rules hold for every shared module:
 - `plugin/instructions/docs_phase_instructions.md`
 - `plugin/instructions/docs_orchestration_instructions_autonomous.md`
 - `plugin/instructions/review_files.md`
-- `plugin/instructions/run_reports.md`
-
-### `plugin/instructions/run_reports.md`
-
-- `plugin/docs/AUTONOMOUS_FLOW.md`
-- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 
 ### `plugin/instructions/probe_route.md`
 
@@ -75,7 +69,6 @@ This list is closed. Every entry points at the module's `## The fallback`.
 - `plugin/instructions/improvement_observations_instructions.md`
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 - `plugin/instructions/plan_orchestration_instructions_semi_autonomous.md`
-- `plugin/instructions/run_reports.md`
 - `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/user_review_fixes_instructions_autonomous.md`
@@ -285,11 +278,11 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 `plugin/instructions/mode_contract.md` defines how a mode-free core and a thin fork per mode compose. A core leaves named bindings open and each fork supplies their values. The notes here are for changing a core, a fork or the set of bindings.
 
-The three autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. In a task run, the session's part as orchestrator starts once every task is committed, because the flow host plans and implements. So the orchestration fork runs its core from Phase A1.5 on, and Phase A of that core serves the semi-autonomous fork alone. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
+The three autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. In a task run, the session's part as orchestrator starts once the reviews' findings are fixed, because the flow host plans, implements and reviews. So the orchestration fork runs its core from Phase E on. Phases A to C2 of that core serve the semi-autonomous fork as a flow, and every autonomous task run, headless or typed in a terminal, as the source of the reviewers' prompts. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
 
 The families are numbered: 1 is the orchestrator loop, 2 task-plan writing, 3 user-review fixing and 4 user-review fix-plan writing.
 
-Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while the flow host plans and implements a task run typed in a terminal, and the two contracts of class (i-b) below.
+Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while the flow host plans, implements and reviews a task run typed in a terminal, and the two contracts of class (i-b) below.
 
 ### When to mint a binding — rule (3)
 
@@ -396,6 +389,9 @@ A hit that is a negation, or that mentions the concept without naming the file o
 - A fork sets `<per_unit_review>` and nothing more about the review. It does not restate the review step, and no fork cites another fork for it.
 - The commit step's `--unit review_item` works on any index with a `## Phase 2 Readiness — Ordered Fix List` section, so a new review kind needs no new commit unit.
 - **Only the semi-autonomous flow has a session run row `A`.** The flow host runs it on every autonomous route, headless or typed in a terminal. A change to that row, or to how a task is committed, is therefore also an edit to the flow host, under `devscene-flow-host/src/devscene_flow_host/`: `host/loop_rows.py` → `TASK_ROW`, which restates the row's cells, `host/loop_run.py`, which drives the row on both routes, and `host/terminal_loop.py`, which keeps the user's files out of a task's commit in a run typed in a terminal. It is also an edit to both copies of the graph, `cli/templates/scripts/flows/task_implementation.graph.json` and `scripts/flows/task_implementation.graph.json`.
+- **Only the semi-autonomous flow has a session run rows `A1.5.3`, `A2.3`, `C` and `C2.4`.** The flow host runs them, and the reviews before them, on every autonomous route. So a change to one of these rows, to a review phase of the orchestration core (A1.5, A2, B or C2), to that core's `## Review questions — every one parks` or to how a review is committed is also an edit to the flow host and to that review's graph:
+  - under `devscene-flow-host/src/devscene_flow_host/`: `host/loop_rows.py`, which restates the rows' cells and the paths a reviewer's prompt takes; `host/loop_run.py`, which drives the rows on both routes; `host/loop_prompts.py`, which cuts the reviewers' prompts from the core; `host/entry_loop.py`, which commits a review and its questions; `host/loop_answers.py`, which hands an answered question to its reviewer; and `host/terminal_loop.py`, which keeps the user's files out of a review and its commits in a run typed in a terminal;
+  - both copies of the graph, under `cli/templates/scripts/flows/` and `scripts/flows/`: `task_parity_review.graph.json`, `task_architecture_review.graph.json`, `task_branch_review.graph.json` or `task_skeptic_review.graph.json`.
 - Every row passes `--id <K>`, because the commit step finds the entry by its token and never by position. A review index is sorted by ship order, so its leading number and the finding's `K` differ; `plugin/samples/sample_code_review.md` shows this on purpose.
 
 ### Why row `E.3` names an entry core and not a file
@@ -429,7 +425,7 @@ Step 5's rule that a landed commit is never repaired is the one statement of it 
 
 ## 4. The ledger and the pause protocol
 
-`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a task run typed in a terminal the flow host keeps them until every task is committed and `A` is ticked, and the orchestration fork from there on. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
+`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a task run typed in a terminal the flow host keeps them until the reviews' findings are fixed and `C2f` is resolved, and the orchestration fork from there on. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
 
 ### Who parses the templates
 
@@ -476,7 +472,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - It holds no checkbox, so the scan for the first `[ ]` cannot take one of its lines for an entry.
 - It records both switches when the ledger is written, so a later reader does not derive a `[-]`'s cause from a configuration or a prompt that has changed since. `remote-skipped: none` is written out to tell a run where QA can run from one where nobody recorded it.
 - The completion check compares only the `phases:` line with the live configuration, because the `remote-skipped:` line has no live counterpart.
-- The `graph-hash` line is the digest of the graphs the flow host walks. Only the flow host writes it, on a headless run and while it plans and implements a task run typed in a terminal, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
+- The `graph-hash` line is the digest of the graphs the flow host walks. Only the flow host writes it, on a headless run and while it plans, implements and reviews a task run typed in a terminal, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
 
 ### Creating, flipping and checking the ledger
 
