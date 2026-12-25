@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: for one task prompt and the same agent answers, a task run
 typed in a terminal and one driven by `devscene-run-driver --engine task` send the agents the same
 prompts, and leave the same plans, review files, ledger entries, records and commits, up to the
-committed plan.
+tick of `A` over a plan whose one task is already ticked.
 
 - Each case plants the run twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s of `task_planning_run.py` field by field, a prompt by its whole text and a commit by
@@ -22,7 +22,7 @@ Deliberately not covered:
 - What a terminal call prints on the way: `tests/test_terminal_task_run.py`.
 - A run that is interrupted, or taken over by the other route, and a change of the user's own to a
   plan file.
-- An agent that returns nothing.
+- An agent that returns nothing, and a plan with a task to implement.
 """
 
 import re
@@ -37,6 +37,7 @@ import pytest
 from docs_catalog_drive_run import SCREEN_REVIEWER, Session
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    CLOSED_LIST,
     LEDGER,
     OBSERVATIONS,
     PARITY_REVIEWER,
@@ -76,14 +77,15 @@ _ROUND_SUBJECT: Final = "chore: Plan round {n} for feat_x"
 _UI_SUBJECT: Final = "chore: Add UI-test plan for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add task plan for feat_x"
 _REPORTS_SUBJECT: Final = "chore: Record run reports for feat_x"
+_IMPLEMENTED_SUBJECT: Final = "chore: Flow progress A for feat_x"
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _START: Final = ("fixture", _LEDGER_SUBJECT, _SCREENED_SUBJECT, _SCREENED_SUBJECT)
-_END: Final = (_PLAN_SUBJECT, _REPORTS_SUBJECT)
+_END: Final = (_PLAN_SUBJECT, _REPORTS_SUBJECT, _IMPLEMENTED_SUBJECT)
 
 _SCREEN: Final = [SCREEN_REVIEWER]
 _WRITER: Final = [PLAN_WRITER]
 _GATES: Final = [ARCHITECTURE_REVIEWER, PLAN_REVIEWER]
-_PLANNED: Final = ("P0", "P1", "P3")
+_PLANNED: Final = ("P0", "P1", "P3", "A")
 # What a run with no phase on leaves out.
 _ALL_OFF: Final = ("P2", "A1.5g", "A1.5f", "E", "Dd")
 _REPORT: Final = (
@@ -191,7 +193,7 @@ def _agreed(
     if parks:
         assert (action.kind, len(action.questions)) == ("ask", 1)
     else:
-        assert (action.kind, action.next_entry) == ("done", "A")
+        assert (action.kind, action.next_entry) == ("done", "A1.5g" if case.parity else "A2g")
 
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
@@ -242,11 +244,12 @@ def test_one_round_that_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         (architecture, LEDGER, STORY, plan, TASK),
         (LEDGER,),
         (REPORTS,),
+        (LEDGER,),
     ]
     assert outcome.files == {
         architecture: "verdict: PASS\n",
         REPORTS: _REPORT.format(stale="[]", returns=1),
-        STORY: "# Story\n\nDraft 0.\n",
+        STORY: f"# Story\n\nDraft 0.\n{CLOSED_LIST}",
         plan: "verdict: PASS\n",
         TASK: "### Task 1\n\nDraft 0.\n",
         PROMPT: "# Task\n",
@@ -275,7 +278,7 @@ def test_a_round_that_fails_and_its_revision(
         "<copy>/state/task_plan_reviews/feat_x/review_0.md.\n"
         "Revision note: state/plan_revisions/feat_x/task_plan_revision_1.md\n"
     )
-    assert outcome.files[STORY] == "# Story\n\nDraft 1.\n"
+    assert outcome.files[STORY] == f"# Story\n\nDraft 1.\n{CLOSED_LIST}"
     assert outcome.files[REPORTS] == _REPORT.format(stale="[]", returns=2)
 
 
@@ -351,7 +354,7 @@ def test_a_ui_test_plan_revised_once(tmp_path: Path, monkeypatch: pytest.MonkeyP
         _Case(script, qa=True),
         agents=[_SCREEN, _WRITER, _GATES, *[[UI_WRITER], [UI_REVIEWER]] * 2],
         subjects=[*_START, _ROUND_SUBJECT.format(n=0), _UI_SUBJECT, *_END],
-        ticked=["P0", "P1", "P2", "P3"],
+        ticked=["P0", "P1", "P2", "P3", "A"],
         skipped=_QA_OFF,
     )
     assert outcome.commits[5].files == (LEDGER, UI_TEST, UI_INDEX)
@@ -371,7 +374,7 @@ def test_a_branch_with_no_ui(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
         _Case({**_one_round(), UI_WRITER: [no_ui]}, qa=True),
         agents=[_SCREEN, _WRITER, _GATES, [UI_WRITER]],
         subjects=[*_START, _ROUND_SUBJECT.format(n=0), _NO_UI_SUBJECT, *_END],
-        ticked=["P0", "P1", "P2", "P3"],
+        ticked=["P0", "P1", "P2", "P3", "A"],
         skipped=_QA_OFF,
     )
     assert outcome.commits[5].files == (LEDGER,)

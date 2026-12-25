@@ -316,10 +316,12 @@ class Drive:
 
 @dataclass(frozen=True)
 class ScriptedAnswer:
-    """What one session writes, each text at its path, and the reply it ends with."""
+    """What one session writes, each text at its path, the files it deletes, and the reply it ends
+    with."""
 
     writes: Mapping[str, str]
     reply: str
+    deletes: Sequence[str] = ()
 
 
 def scripted_answers(

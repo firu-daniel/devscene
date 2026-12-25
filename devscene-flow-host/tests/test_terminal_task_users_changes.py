@@ -6,7 +6,7 @@ Every case runs twice: in a run copy, and with the main checkout as the worktree
 at a time:
 - a change the run has no business with: an edited source file, the same one staged, an untracked
   file outside the state directory, and another branch's edited story index. The run reaches the
-  committed plan and asks nothing;
+  tick of `A` and asks nothing;
 - a change in the run's way: a story index edited while only the reviewers are out, one written by
   hand before the first run, and a review file edited while the run waits at a writer's question.
   The run asks before the commit, and goes on once the user committed the file or moved it away;
@@ -29,6 +29,7 @@ What cannot be told apart, counts as the run's, and is therefore not tested:
 Deliberately not covered:
 - Which files are the user's, case by case: `tests/test_planning_files.py`.
 - The real commit wrapper: the `cli` suite's.
+- A plan with a task to implement.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -41,6 +42,7 @@ from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    CLOSED_LIST,
     LEDGER,
     PAIRS,
     PLAN_REVIEWER,
@@ -116,6 +118,7 @@ _SCREENED: Final[_Commit] = ("chore: Flow progress P0 for feat_x", (LEDGER,))
 _RESCREENED: Final[_Commit] = ("chore: Commit re-screened input edit for feat_x", (PROMPT,))
 _PLAN_COMMIT: Final[_Commit] = ("chore: Add task plan for feat_x", (LEDGER,))
 _REPORTS_COMMIT: Final[_Commit] = ("chore: Record run reports for feat_x", (REPORTS,))
+_A_COMMIT: Final[_Commit] = ("chore: Flow progress A for feat_x", (LEDGER,))
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _START: Final = (_LEDGER_COMMIT, _SCREENED, _SCREENED)
 _ROUND_0: Final = "chore: Plan round 0 for feat_x"
@@ -137,7 +140,7 @@ def _reports(returns: int) -> str:
 def _files_after_round_1(*, returns: int) -> dict[str, str]:
     return {
         PROMPT: "# Task\n",
-        STORY: "# Story\n\nDraft 1.\n",
+        STORY: f"# Story\n\nDraft 1.\n{CLOSED_LIST}",
         TASK: "### Task 1\n\nDraft 1.\n",
         _NOTE: "- Revision 1\n",
         _ARCHITECTURE_0: PASS_BODY,
@@ -215,7 +218,7 @@ def _question(action: Action) -> str:
 
 
 def _assert_planned(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "A"), action
+    assert (action.kind, action.next_entry) == ("done", "A2g"), action
 
 
 _in_every_checkout: Final = pytest.mark.parametrize(
@@ -262,11 +265,11 @@ def test_a_file_the_run_has_no_use_for_is_left_as_the_user_has_it(
         assert in_the_index == git(run.copy, "hash-object", "--no-filters", "--", relative)
     round_0 = (_ROUND_0, (_ARCHITECTURE_0, LEDGER, STORY, _PLAN_0, TASK))
     checkout.assert_left(
-        commits=[*_START, round_0, _PLAN_COMMIT, _REPORTS_COMMIT],
+        commits=[*_START, round_0, _PLAN_COMMIT, _REPORTS_COMMIT, _A_COMMIT],
         status=[status],
         files={
             PROMPT: "# Task\n",
-            STORY: "# Story\n\nDraft 0.\n",
+            STORY: f"# Story\n\nDraft 0.\n{CLOSED_LIST}",
             TASK: "### Task 1\n\nDraft 0.\n",
             _ARCHITECTURE_0: PASS_BODY,
             _PLAN_0: PASS_BODY,
@@ -359,6 +362,7 @@ def test_a_story_index_edited_while_the_reviewers_are_out_is_asked_about(
             _ROUND_1_COMMIT,
             _PLAN_COMMIT,
             _REPORTS_COMMIT,
+            _A_COMMIT,
         ],
         status=_assert_kept(checkout, acts, STORY, _MY_STORY),
         files=_files_after_round_1(returns=2),
@@ -402,6 +406,7 @@ def test_a_story_index_written_by_hand_before_the_first_run_is_asked_about(
             _ROUND_1_COMMIT,
             _PLAN_COMMIT,
             _REPORTS_COMMIT,
+            _A_COMMIT,
         ],
         status=_assert_kept(checkout, acts, STORY, _MY_STORY),
         files=_files_after_round_1(returns=1),
@@ -440,7 +445,7 @@ def test_a_review_file_edited_while_the_run_waits_at_a_question_is_asked_about(
     assert checkout.agents()[started:] == [SCREEN_REVIEWER]
     kept = _MY_REVIEW if acts is _commits_it else FAIL_BODY
     checkout.assert_left(
-        commits=[*waiting, *mine, _SCREENED, _ROUND_1_COMMIT, _PLAN_COMMIT],
+        commits=[*waiting, *mine, _SCREENED, _ROUND_1_COMMIT, _PLAN_COMMIT, _A_COMMIT],
         status=_assert_kept(checkout, acts, _PLAN_0, _MY_REVIEW),
         files={**_files_after_round_1(returns=2), _PLAN_0: kept},
     )
@@ -562,7 +567,7 @@ def test_an_edit_of_the_task_prompt_is_screened_and_committed_alone(
 
     assert checkout.agents() == agents
     checkout.assert_left(
-        commits=[*commits, _ROUND_1_COMMIT, _PLAN_COMMIT, _REPORTS_COMMIT],
+        commits=[*commits, _ROUND_1_COMMIT, _PLAN_COMMIT, _REPORTS_COMMIT, _A_COMMIT],
         status=[],
         files={**_files_after_round_1(returns=2), PROMPT: _MY_PROMPT},
     )
@@ -597,7 +602,7 @@ def test_an_unsafe_edit_of_the_task_prompt_ends_the_run_whatever_is_replied(
         status = [f" M {PROMPT}", f"?? {STORY}", f"?? {TASK}"]
         files = {
             PROMPT: unsafe,
-            STORY: "# Story\n\nDraft 0.\n",
+            STORY: f"# Story\n\nDraft 0.\n{CLOSED_LIST}",
             TASK: "### Task 1\n\nDraft 0.\n",
             REPORTS: _reports(1),
         }

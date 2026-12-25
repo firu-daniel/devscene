@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_implement
 5. [x] **Task 5** — Prepare the terminal drive for a loop of tasks _(layer: devscene-flow-host)_ _(points: 15)_
 6. [x] **Task 6** — Let the implementation row stop for its agent and go on _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Drive the implementation row from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Carry the planning suites on to the implemented plan _(layer: devscene-flow-host)_ _(points: 15)_
+8. [x] **Task 8** — Carry the planning suites on to the implemented plan _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Hold a typed implementation equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Prove interruptions, stops and changes of route _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove the user's changes survive the implementation _(layer: devscene-flow-host)_ _(points: 20)_
