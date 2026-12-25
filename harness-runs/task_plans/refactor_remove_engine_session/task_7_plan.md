@@ -34,3 +34,8 @@
 - These stay in both forks byte for byte: the `<park_answer_lookup>` command, the `<commit_call>` value and `Phase G test-fix-plan-writer`. The task fork also keeps `Phase B review questions`, `Phase C2 review questions`, `Review park: `, `workflow park point: ` and `### Workflow change (applied by hand)`.
 - Every binding a core still declares has a value in each of its forks.
 - `cli/test/gate-launcher-entry-points.test.mjs` and `cli/test/run-gates-park-answer.test.mjs` pin the removed text and fail from this commit until Task 9.
+
+**Deviations from plan:**
+
+- Four statements the removal made false were corrected beyond the listed edits: the `<ask>` and `<park_answer_lookup>` rows of `mode_contract.md` and the `<park_answer_lookup>` rows of both cores (an autonomous fork no longer writes an answer file but still has a lookup); the fixes fork's `<next_step_note>` ("the watcher relaunches" the command, now "starts that round"); and that fork's `RU` flip rule ("park", now "run QA.0 again with the answer").
+- In G.1's round-cap bullet only the new-GitHub-job sentence was deleted. "Both points above hold only where the checkout still holds that run's files" stays, because G.5 relies on the same condition.

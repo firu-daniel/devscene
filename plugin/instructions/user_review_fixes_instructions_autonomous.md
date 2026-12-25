@@ -26,32 +26,28 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 
 | Binding | Value for this flow |
 |---|---|
-| `<escalate>` | **Park and yield (headless) / surface live (manual).** Stated in full in ``### `<escalate>` / `<ask>` — the park-and-yield clarification reroute`` below. |
-| `<ask>` | **The same park-and-yield reroute.** Stated in full in the same subsection below. |
-| `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in ``### `<escalate>` / `<ask>` — the park-and-yield clarification reroute`` below. |
-| `<gate_launcher>` | **By entry point** — the two the engine command's `## Two entry points, one engine` names. **Headless / watcher entry point:** `bash <MAIN_REPO>/<scripts_dir>/launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` — `<MAIN_REPO>` and `<repo_root>` each spelled as the literal absolute path it resolves to, with no `$` anywhere in the command. **Manual / interactive entry point:** `none` — the core's G.1 issues the run form directly. Never issue the launcher here, in the main checkout or in a run copy. |
+| `<escalate>` | **Surface the blocker live.** Stated in full in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
+| `<ask>` | **Surface the questions live.** Stated in full in the same subsection below. |
+| `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
 | `<repo_root>` | The **current run copy** root, never the main checkout, resolved as `## Resolved values` above states. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step, and its convergence cap applies with it. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`. |
 | `<commit_call>` | `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --push` — the prefix of **every** commit this flow lands, ahead of the call's `--unit` / `--artifact` arguments. Stated in full in ``### `<commit_call>` — the main checkout's wrapper, with `--push` `` below. |
 | `<reentry_command>` | `/devscene:branch-start-user-review-fix-autonomous` |
-| `<next_step_note>` | **Optional next round.** If the user has further observations after this fix cycle, they drop them with `/devscene:branch-user-review <branch>: <observations>` again — that command computes the next round itself (`<branch>_review_<n>.md`; never an edit-and-re-drop of an already-processed round), and the watcher relaunches `/devscene:branch-start-user-review-fix-autonomous`, whose fix-plan half produces the matching `<branch>_fix_plan_<n>.md`. This orchestrator does NOT auto-trigger that next round — the user drops it out-of-band when (and if) they want it. |
+| `<next_step_note>` | **Optional next round.** If the user has further observations after this fix cycle, they drop them with `/devscene:branch-user-review <branch>: <observations>` again — that command computes the next round itself (`<branch>_review_<n>.md`; never an edit-and-re-drop of an already-processed round), and the watcher starts that round, whose fix-plan half produces the matching `<branch>_fix_plan_<n>.md`. This orchestrator does NOT auto-trigger that next round — the user drops it out-of-band when (and if) they want it. |
 
-### `<escalate>` / `<ask>` — the park-and-yield clarification reroute
+### `<escalate>` / `<ask>` — the clarification reroute
 
-Both bindings resolve to the **same** file-based channel and differ only in what triggers them:
+Both bindings do the same thing and differ only in what triggers them:
 
-- `<ask>`: the `ui-tests-plan-writer` returns an `outcome` of `questions` in QA.0. Each `` `ui-tests-plan-writer.questions` `` item is one `## Q<k>` section.
+- `<ask>`: the `ui-tests-plan-writer` returns an `outcome` of `questions` in QA.0. Surface each `` `ui-tests-plan-writer.questions` `` item as its own question.
 - `<escalate>`: every other point where the core, a section it cites, or `## Override L` below names it, and nothing else.
 
-**First apply the ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`), with one exception: a failed Phase-D completion check (`## Override G` below) always parks. For that check, and when the policy says *ask*, act by **entry point** (the engine command's `## Two entry points, one engine`):
-
-- **Headless / watcher entry point:** write **every** blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` inside this run copy, in the canonical format (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`), naming the phase (`A` / `QA` / `D` / `G`) once, and in each `## Q<k>` section the item or finding it arose on, the latest findings-file path where applicable, and the concrete decision needed. A Phase G park names its origin — `Phase G gates` for G.1's round cap and no-verdict case, `Phase G test-fix-plan-writer` for G.2's planner returns, `Phase G architecture-reviewer gate` for G.2's gate cap, blocker or third failed routing check — and names the index's repo-relative `<test_fix_plan_path>` only for the `fixable: 0` park and any park raised from an answer-mode G.2 (**The Phase G answer lookup.** below). Emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, **tear down the Phase QA dev server if it is running**, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
-- **Manual / interactive entry point:** surface the blocker or the questions live and stop. Write no file.
+**First apply the ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`), with one exception: a failed Phase-D completion check (`## Override G` below) always goes to the user. For that check, and when the policy says *ask*, **tear down the Phase QA dev server if it is running**, then stop and surface every blocker or question to the user **live** and verbatim. Name the phase, and for each blocker or question the item or finding it arose on, the latest findings-file path where applicable, and the concrete decision needed. Write no file. Once they reply, go on from the point that stopped.
 
 **On resume**, continue Phase A and the QA run (QA.1+) from the `[ ]` entries of their readiness indices, and run QA.0 again while `RU` is `[ ]`. First read **every** top-level answered pair whose `question_<n>.md` names a Phase `A`/`QA`/`D` origin, and **append each question file and its answer to the next dispatch prompt for the blocked item or phase**, each file between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Never append a pair whose question file names a Phase `G` origin to an item or QA dispatch: `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** states which of those pairs are used. Never append a pair whose question opens `Raised by: user_review_fixes`, `Raised by: user_review_ui_test_plan`, `Raised by: user_review_run_gates`, `Raised by: user_review_docs_survey`, `Raised by: user_review_branch_statistics`, `Raised by: user_review_improvement_observations`, `Raised by: user_review_clarification_digest` or `Raised by: user_review_run_complete` to any dispatch. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Leave every pair where it is.
 
-**The Phase G answer lookup.** A Phase G park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks the cited `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for. The **manual / interactive** entry point writes no files, so the lookup finds nothing there and G.0 behaves as it does with no park.
+**The Phase G answer lookup.** It finds only a park the run driver raised; with none, G.0 takes its other arms. Such a park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks the cited `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for.
 
 **Neither binding reaches a STOP-file halt.**
 
@@ -61,7 +57,7 @@ Both bindings resolve to the **same** file-based channel and differ only in what
 
 - **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-- **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal, whose record fails the run through the watcher (§1.6).
+- **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal and needs no action (§1.6).
 
 ---
 
@@ -89,7 +85,7 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 
 ## Per-run statistics / Done summary
 
-On Override M's fallback arm, also roll up every assumption made under the ask-vs-assume policy during this run. Where the run driver implemented the round's fixes (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.**), take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`, and from the lines opening `**Assumption:** ` in the files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`.
+On Override M's fallback arm, also roll up every assumption made under the ask-vs-assume policy during this run. Where `R3` was already resolved when this session entered, take the fixes' assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`, and from the lines opening `**Assumption:** ` in the files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`.
 
 ### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)
 
@@ -130,7 +126,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 `<entry-id>` is the flipped entry's id (`R3`, `RU`, `R4`, `RG`, `R5d`, `R5s`, `R5o`, `R5c`, `R5`), and every placeholder is written as the text it resolves to. Flip:
 - `R3` — after Phase A leaves the fix-plan index's readiness list all `[x]`; on a **zero-finding round**, immediately.
-- `RU` — alone, after QA.0 ends in an `outcome` of `returned`, once `## Override L`'s commit exited 0 or 3, or in `no_ui`. On `questions` or `blocker` leave it `[ ]` and park; the resumed session runs QA.0 again with the answer.
+- `RU` — alone, after QA.0 ends in an `outcome` of `returned`, once `## Override L`'s commit exited 0 or 3, or in `no_ui`. On `questions` or `blocker` leave it `[ ]`, and run QA.0 again with the answer.
 - `R4` — after the QA run (QA.1+) passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS); or on `no_ui`.
 
   Never flip an `RU` or an `R4` seeded `[-]`, in either direction.

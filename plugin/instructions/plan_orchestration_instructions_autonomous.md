@@ -27,10 +27,9 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 
 | Binding | Value for this flow |
 |---|---|
-| `<escalate>` | **The clarification reroute — park and yield.** Stated in full in the **`<escalate>` — the clarification reroute** subsection below. |
-| `<ask>` | **The same clarification reroute, unconditionally.** Stated in the **A review question.** paragraph of the **`<escalate>` — the clarification reroute** subsection below. |
+| `<escalate>` | **Surface the blocker live.** Stated in full in the **`<escalate>` — the clarification reroute** subsection below. |
+| `<ask>` | **Surface the questions live, unconditionally.** Stated in the **A review question.** paragraph of the **`<escalate>` — the clarification reroute** subsection below. |
 | `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. For a review park, the same command takes the string `Review park: <index path>` in place of `'<test_fix_plan_path>'`, `<index path>` being the review index's repo-relative path. |
-| `<gate_launcher>` | **By entry point** — the two the engine command's `## Two entry points, one engine` names. **Headless / watcher entry point:** `bash <MAIN_REPO>/<scripts_dir>/launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` — `<MAIN_REPO>` and `<repo_root>` each spelled as the literal absolute path it resolves to, with no `$` anywhere in the command. **Manual / interactive entry point:** `none` — the core's G.1 issues the run form directly. Never issue the launcher here, in the main checkout or in a run copy. |
 | `<repo_root>` | The **current run copy** root, never the main checkout — resolved exactly as `## Resolved values` above states, and written `$REPO_ROOT` in the paths below; the commit and push wrapper invocations spell it as the literal path it resolves to. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`off`** — the per-unit `layer-reviewer` step does **not** run between implementer and the commit step, and its `iteration >= 5` convergence cap does not apply. |
@@ -41,21 +40,21 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 
 ### `<escalate>` — the clarification reroute
 
-When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`). Three cases escalate without consulting it: the Phase-D completion check of canonical-doc `### 1.8` (`## Override G` below), a workflow park point (**A workflow park point.** below), and a `layer-implementer` blocker, which that agent returns only after applying the policy itself (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**). In those cases, and when the policy says *ask*, act by **entry point** (the engine command's `## Two entry points, one engine`):
+When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`). Three cases escalate without consulting it: the Phase-D completion check of canonical-doc `### 1.8` (`## Override G` below), a workflow park point (**A workflow park point.** below), and a `layer-implementer` blocker, which that agent returns only after applying the policy itself (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**). In those cases, and when the policy says *ask*, tear down the Phase E dev server if it is running, then stop and surface every question or blocker to the user **live** and verbatim, with whatever the core's site names. Write no file. Once they reply, go on from the point that stopped.
 
-- **Headless / watcher entry point:** write **every** blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` inside this run copy, in the canonical format (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`), emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch. An answered pair returns through the planner's Override 2(a) in that same file, except two kinds: a pair whose question file names an origin that opens `Phase G` (**The Phase G answer lookup.** below), and a pair whose question file names the origin `Phase B review questions` or `Phase C2 review questions` (**A review question.** below).
-- **Manual / interactive entry point:** surface the questions **live** to the user for inline answering. Write no file.
+A question and answer pair a parked run left under `<state_dir>/clarifications/<branch>/` returns through the planner's Override 2(a) (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`), except two kinds: a pair whose question file names an origin that opens `Phase G` (**The Phase G answer lookup.** below), and a pair whose question file names the origin `Phase B review questions` or `Phase C2 review questions` (**A review question.** below).
 
-**A workflow park point.** A `` `layer-implementer.blocker` `` that opens `workflow park point: ` (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.**) always parks. Headless, the park's `question_<n>.md` holds, in the canonical format: an origin line naming `layer-implementer` and the per-task file the blocker names; then that per-task file's `### Workflow change (applied by hand)` section, copied verbatim from that path, heading line included; then one `## Q1 — Is this workflow change committed and pushed on <branch>?` section. That section states the hand route below as an action to take before answering, never as an answer channel, and names no command inline: any command it names sits in its own fenced block, one command per line.
+**A workflow park point.** A `` `layer-implementer.blocker` `` that opens `workflow park point: ` (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.**) always stops the flow. Surface live, and write no file:
 
-- **In a local run:** check out `<branch>` in the main checkout as it stands after the park — the watcher has already synced the run's commits into it — commit the change on top of that tip, push it by hand, then switch the main checkout back off `<branch>`. When you answer, neither the main checkout nor any checkout of it has `<branch>` checked out, and the main checkout's `<branch>` is strictly ahead of the run copy. A commit made in any other clone, or on another base, never reaches the run copy.
-- **In a GitHub Actions job:** commit the change on `<branch>` in any checkout and push it by hand.
+- the per-task file the blocker names, and that file's `### Workflow change (applied by hand)` section, copied verbatim, heading line included;
+- the hand route: in the checkout this session runs in, commit the change on `<branch>`, on top of its current tip, and push it by hand. A commit made in another checkout counts only once this checkout's `<branch>` holds it. Put any command you name in its own fenced block, one command per line;
+- that the user answers only after the push, and that an answer alone changes nothing.
 
-In both modes the section says to answer only after the push, and that an answer alone changes nothing: the resumed run checks the branch tip and parks again if the change is not there. The manual / interactive entry point surfaces the same section and route live and writes no file.
+Once they reply, dispatch the unit again: `layer-implementer` checks the branch tip and returns the same blocker if the change is not there.
 
-**A review question.** `<ask>` resolves to this same reroute, without consulting the ask-vs-assume policy. Headless, the park writes one `question_<n>.md` in the canonical format: it opens with the origin line, spelled byte for byte as one of the two literals the core names — `Phase B review questions` or `Phase C2 review questions` — then the `Review park:` line, then one `## Q<k> — <the item's first line>` section per item, carrying the rest of the item verbatim. The resumed session reaches the core's answer re-dispatch (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every one parks`) only through `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.7's resume point, `Bg` or `C2g` still `[ ]`; no other step reads the answer. The manual / interactive entry point surfaces the items live and writes no file.
+**A review question.** `<ask>` surfaces every item live and verbatim, without consulting the ask-vs-assume policy, and writes no file. The user's answers go into the core's answer re-dispatch (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every one parks`) in this session. A review park a parked run left names the origin `Phase B review questions` or `Phase C2 review questions` in its question file, then the `Review park:` line. A session reaches the re-dispatch for such a park only through `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.7's resume point, `Bg` or `C2g` still `[ ]`; no other step reads the answer.
 
-**The Phase G answer lookup.** A Phase G park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for. The **manual / interactive** entry point writes no files, so the lookup finds nothing there and G.0 behaves as it does with no park.
+**The Phase G answer lookup.** It finds only a park the run driver raised; with none, G.0 takes its other arms. Such a park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for.
 
 ### `<commit_call>` — the main checkout's wrapper, with `--push`
 
@@ -63,7 +62,7 @@ In both modes the section says to answer only after the push, and that an answer
 
 - **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-- **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal, whose record fails the run through the watcher (§1.6).
+- **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal and needs no action (§1.6).
 
 ---
 
@@ -249,13 +248,7 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
    Then close with `<next_step_note>`, and stop.
 5. **When step 2 exits non-zero**, the file is not written: emit the core's `### D.2 Done summary` bullets instead, preceded by one line naming the failure and quoting its `run-summary: <cause>` stderr line. This is Override L's fallback arm.
 
-**The reviewers' reports.** After every `branch-reviewer` return of Phase B — B.1, a B.2 re-dispatch, an answer re-dispatch — and every `skeptic-reviewer` return of Phase C2, apply `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md` → `## Recording a report`. On the script-driven path the run driver records them, so this step applies only to returns this session received.
-
----
-
-## Override K — headless QA skip (autonomous fork only)
-
-Retired: the run summary of `## Override L` reports the headless QA skip.
+**The reviewers' reports.** After every `branch-reviewer` return of Phase B — B.1, a B.2 re-dispatch, an answer re-dispatch — and every `skeptic-reviewer` return of Phase C2, apply `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md` → `## Recording a report`.
 
 ---
 
@@ -267,7 +260,7 @@ Retired: the run summary of `## Override L` reports the headless QA skip.
 
 **Task flow**, in run order; a point marked *both flows* belongs to the user-review-fix flow too:
 
-- The watcher's commit of the copied prompt, before launch — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
+- On a branch the watcher prepared, the watcher's own commit of the copied prompt — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
 - A re-screened input edit, at launch before any other commit of the session, in all three autonomous engines — `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4. `gate`
 - The flow-progress ledger: its creation at Setup and every flip (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
 - Each plan-review round — `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 6 — commit each plan-review round`. `gate`
