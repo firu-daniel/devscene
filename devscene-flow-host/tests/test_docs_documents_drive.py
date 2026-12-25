@@ -432,7 +432,7 @@ def test_a_commit_that_landed_before_the_drive_was_killed_is_not_repeated(
     ]
 
 
-# --- a list an engine session began -------------------------------------------------------------
+# --- a list a terminal session began ------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -442,7 +442,7 @@ def test_a_commit_that_landed_before_the_drive_was_killed_is_not_repeated(
         pytest.param(False, id="its-tick-left-uncommitted"),
     ],
 )
-def test_a_list_an_engine_session_began_is_continued_at_its_second_target(
+def test_a_list_a_terminal_session_began_is_continued_at_its_second_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tick_committed: bool
 ) -> None:
     run = DocsDriveRun(tmp_path, monkeypatch, writer=[_WRITE_SETUP], reviewer=[reviews("setup")])

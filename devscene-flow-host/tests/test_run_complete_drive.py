@@ -13,7 +13,7 @@ plan's rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The real `run-summary.sh`: `devscene-run-report`'s suite.
-- The watcher launching no engine session on `next: done`: the `cli` suite
+- What the watcher does after `next: done`, where it starts no session: the `cli` suite
   (`cli/test/watcher-planning-driver.test.mjs`).
 """
 

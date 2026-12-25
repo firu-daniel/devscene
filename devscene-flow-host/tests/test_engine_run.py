@@ -4412,7 +4412,7 @@ def test_a_rounds_stop_names_the_user_review_command(tmp_path: Path) -> None:
     assert _wrapper_calls(root) == []
 
 
-def test_a_parked_round_holds_the_fix_plans_unused_answers_and_the_engine_sessions(
+def test_a_parked_round_holds_the_fix_plans_unused_answers_and_a_terminal_sessions(
     tmp_path: Path,
 ) -> None:
     ledger = _round_ledger(1, _OLD, resolved=3)

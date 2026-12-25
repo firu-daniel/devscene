@@ -52,7 +52,7 @@ from review_docs_drive_run import (
     DocsDrive,
     PlantedSection,
     ReviewDocsRun,
-    as_an_engine_session_writes,
+    as_a_terminal_session_writes,
     moved,
     review_file,
     reviews,
@@ -202,7 +202,7 @@ def _assert_ended_unread(run: ReviewDocsRun, drive: DocsDrive, held: bytes) -> N
 def test_the_open_targets_of_a_task_run_and_of_round_1_are_taken_over_and_written(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    round_1 = PlantedSection(ROUND_1, (_API, (" ", _USAGE), _TERMS), by_engine_session=True)
+    round_1 = PlantedSection(ROUND_1, (_API, (" ", _USAGE), _TERMS), by_terminal_session=True)
     run = ReviewDocsRun(tmp_path, monkeypatch, earlier=[_TASK, round_1])
     run.land({"src/b.py": "b = 1\n"}, "change src/b.py by hand")
 
@@ -224,7 +224,7 @@ def test_the_open_targets_of_a_task_run_and_of_round_1_are_taken_over_and_writte
     surveyed = _commit_of(drive, _SCREENED)
     earlier = (
         survey_section("task", first, _LOGIN, _FAQ, moved(SETUP)),
-        as_an_engine_session_writes(survey_section(ROUND_1, last, _API, moved(_USAGE), _TERMS)),
+        as_a_terminal_session_writes(survey_section(ROUND_1, last, _API, moved(_USAGE), _TERMS)),
     )
     assert run.committed(LIST, _commit_of(drive, _LISTED)) == section_list(
         *earlier, survey_section(ROUND_2, surveyed, (" ", GUIDE), (" ", SETUP), (" ", _USAGE))
@@ -324,15 +324,17 @@ def test_with_nothing_to_survey_and_no_open_target_the_lists_commit_carries_the_
 # --- the round's own section already committed --------------------------------------------------
 
 
-@pytest.mark.parametrize("by_engine_session", [False, True], ids=["driver", "engine-session"])
+@pytest.mark.parametrize("by_terminal_session", [False, True], ids=["driver", "terminal-session"])
 def test_a_committed_section_of_the_round_is_continued_at_its_first_open_target(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by_engine_session: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by_terminal_session: bool
 ) -> None:
     run = ReviewDocsRun(
         tmp_path,
         monkeypatch,
         earlier=[PlantedSection("task", (_LOGIN, _FAQ, moved(SETUP)))],
-        own=PlantedSection(ROUND_2, (("x", GUIDE), (" ", _USAGE), (" ", SETUP)), by_engine_session),
+        own=PlantedSection(
+            ROUND_2, (("x", GUIDE), (" ", _USAGE), (" ", SETUP)), by_terminal_session
+        ),
     )
     # The second is a change after the section's own survey, which no document of it is given.
     run.land({"docs/guide.md": _GUIDE_TEXT}, "write the guide")
@@ -356,7 +358,7 @@ def test_a_committed_section_of_the_round_is_continued_at_its_first_open_target(
     own = survey_section(ROUND_2, surveyed, ("x", GUIDE), ("x", _USAGE), ("x", SETUP))
     assert run.committed(LIST) == section_list(
         survey_section("task", since, _LOGIN, _FAQ, moved(SETUP)),
-        as_an_engine_session_writes(own) if by_engine_session else own,
+        as_a_terminal_session_writes(own) if by_terminal_session else own,
     )
     assert run.committed("docs/guide.md") == _GUIDE_TEXT
 

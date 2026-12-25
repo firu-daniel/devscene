@@ -7,7 +7,8 @@ twice.
   watchdog's reset and in a fresh checkout: one commit adds this run's section and marks every
   target it takes over, and each document is committed once. The survey is made again only when its
   answer was not committed and is gone from the disk.
-- An engine session's edit of the list cut short on disk, whichever half it had made, ends the same.
+- A terminal session's edit of the list cut short on disk, whichever half it had made, ends the
+  same.
 
 The planted run, its commit wrapper and its agents are `docs_drive_run.py`'s. Every expected list
 and commit is a literal written from `plugin/instructions/docs_phase_instructions.md`, never taken
@@ -357,7 +358,7 @@ def test_a_document_undelivered_until_the_drive_ends(
     _finish(run, since, [*before, *_ONE_DOCUMENT * 2])
 
 
-# --- an engine session's edit cut short ---------------------------------------------------------
+# --- a terminal session's edit cut short --------------------------------------------------------
 
 
 def test_a_target_added_to_this_runs_section_and_not_yet_marked_in_the_earlier_one(

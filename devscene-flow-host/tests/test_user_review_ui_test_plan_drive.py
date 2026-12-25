@@ -7,7 +7,7 @@ ending owes, and reaches the round's Run gates, or parks with the writer's own q
 - A later round's update is told that round's fix plan, and its summary reads no earlier round.
 - Questions after an edit commit that edit with `RU` open. An answer reaches the next launch's
   writer, and is printed as consumed once the update has landed.
-- A pair another round, the fixes or an engine session raised is in no writer's prompt, stays in
+- A pair another round, the fixes or a terminal session raised is in no writer's prompt, stays in
   place and is never printed as consumed.
 - With `phases.qa` off no writer starts.
 

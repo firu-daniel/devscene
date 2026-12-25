@@ -494,7 +494,7 @@ def test_each_document_gets_the_commands_its_target_needs(
 # --- this run's section already after another's -------------------------------------------------
 
 
-def _as_an_engine_session_writes(text: str) -> str:
+def _as_a_terminal_session_writes(text: str) -> str:
     """The same list in the looser layout an agent may leave: blank lines round the entries, and a
     space after an empty `hints:`."""
     return text.replace("- result: targets\n", "- result: targets\n\n").replace(
@@ -502,9 +502,9 @@ def _as_an_engine_session_writes(text: str) -> str:
     )
 
 
-@pytest.mark.parametrize("by_engine_session", [False, True], ids=["driver", "engine-session"])
+@pytest.mark.parametrize("by_terminal_session", [False, True], ids=["driver", "terminal-session"])
 def test_a_section_after_another_runs_is_continued_at_its_first_open_target(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by_engine_session: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, by_terminal_session: bool
 ) -> None:
     run = _run(tmp_path, monkeypatch, documents=("usage", "setup"))
     since = run.commit_id("HEAD")
@@ -516,7 +516,7 @@ def test_a_section_after_another_runs_is_continued_at_its_first_open_target(
             survey_section(ROUND_1, since, _LOGIN, moved(SETUP)),
             survey_section("task", surveyed, ("x", GUIDE), (mark, _USAGE), (mark, SETUP)),
         )
-        return _as_an_engine_session_writes(text) if by_engine_session else text
+        return _as_a_terminal_session_writes(text) if by_terminal_session else text
 
     run.land({"docs/guide.md": _DOCUMENTS["guide"][1], LIST: listed(" ")}, "plant the guide")
     # A change after the section's own survey, which no document of the section is given.

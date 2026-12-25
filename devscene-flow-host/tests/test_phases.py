@@ -326,7 +326,7 @@ def test_the_run_complete_row_owns_d() -> None:
     )
 
 
-def test_e_alone_is_left_to_the_engine_session() -> None:
+def test_e_alone_has_no_row_since_a_headless_run_marks_it_skipped() -> None:
     template = (
         *("P1", "P2", "P3", "A", "A1.5g", "A1.5f", "A2g", "A2f", "Bg", "Bm", "C"),
         *("C2g", "C2m", "C2f", "E", "G", "Dd", "Ds", "Do", "Dc", "D"),

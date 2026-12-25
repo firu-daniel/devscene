@@ -4,7 +4,7 @@ open park of this round runs nothing; an earlier round's open park and a task ru
 this round; an unanswered function park stays parked and an answered one, archived or not,
 continues at its node; a saved `Call` at `flip` continues there; the answer arm's writer prompt
 carries this round's pair and not another round's; `consumed` holds a this-round round-cap answer,
-leaves an engine-session pair and a task-run pair, and holds the answer-mode pair only once the
+leaves a terminal session's pair and a task-run pair, and holds the answer-mode pair only once the
 plan's commit landed; a drive that has worked halts on budget before `resolve` when the deadline
 has passed. On the launcher's `in-session` the run copy's own suite runs the round; its refusal
 parks at `gates`, and the answered park starts the round again. On the `fix` arm the drive makes
