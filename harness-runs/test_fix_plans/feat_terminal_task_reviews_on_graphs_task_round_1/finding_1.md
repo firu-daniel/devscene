@@ -57,3 +57,8 @@ and replace the `return` of `ready()` with:
 - [ ] Update the comment above `_CUT` to say it also waits until the driver has written the row of each session that answered.
 - [ ] Change no assertion in `test_terminal_task_interruptions.py`, and do not filter `.replace.*` out of `outcome_of`: that would hide a real leftover.
 - [ ] Apply the fix even if the named test passes before it: the race depends on timing, so one pass does not disprove it.
+
+**Deviations from plan:**
+
+- The named test passed before any edit (116 passed in its file). The implementer's row-`G.4` check closes a unit as already passing on such a pass; this unit was implemented instead, because the last step above requires it and no earlier commit had changed the fix site.
+- The race was not reproduced, so no failing run was turned into a passing one. That the fix removes it rests on reading the code: `host/observations.py` → `_changed` saves the record and then replaces the observations file, so a row visible in that file means both writes are done. The file's 116 tests also pass after the fix.

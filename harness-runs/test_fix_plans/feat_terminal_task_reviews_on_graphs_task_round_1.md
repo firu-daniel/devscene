@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop; `[ ]` markers elsewhere are informational only.
 
-1. [ ] **Finding 1** — Make the headless cut wait for the ended sessions' rows. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Make the headless cut wait for the ended sessions' rows. _(layer: devscene-flow-host)_
 
 ## Must Fix
 

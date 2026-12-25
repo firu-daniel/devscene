@@ -364,18 +364,28 @@ _RECORDER: Final = (
     "    handle.write(json.dumps(sys.argv[5:]) + '\\n')\n"
     "os.execv(sys.argv[2], sys.argv[2:])\n"
 )
-# Waits until each other session has started and each scripted one has answered, writes the cut's
-# files into the run copy, then ends its parent, the driver.
+# What the line of a drive's session table opens with.
+_SESSIONS_TABLE: Final = "- **evidence:** seq node agent attempt result duration cost: "
+# Waits until each other session has started, each scripted one has answered and the driver has
+# written the row of each that answered, writes the cut's files into the run copy, then ends its
+# parent, the driver. An answer comes before its row: a kill between the two can land inside the
+# write of the observations.
 _CUT: Final = (
     "import json, os, shutil, signal, sys, time\n"
     "from pathlib import Path\n"
     "def lines(name):\n"
     "    path = Path(name)\n"
     "    return path.read_text(encoding='utf-8').splitlines() if path.exists() else []\n"
+    "def ended():\n"
+    "    tables = [line for line in lines({observations!r}) if line.startswith({table!r})]\n"
+    "    rows = tables[-1].removeprefix({table!r}).split('; ') if tables else []\n"
+    "    done = [row for row in rows if not row.endswith(' running')]\n"
+    "    return [row for row in done if row.split()[2] != {screen_row!r}]\n"
     "def ready():\n"
     "    argvs = [json.loads(line) for line in lines({sessions!r})[{before}:]]\n"
     "    started = [argv for argv in argvs if {screen!r} not in argv]\n"
-    "    return len(started) >= {started} and len(lines({calls!r})) >= {answered}\n"
+    "    answered = len(lines({calls!r})) >= {answered} and len(ended()) >= {answered}\n"
+    "    return len(started) >= {started} and answered\n"
     "deadline = time.monotonic() + {seconds}\n"
     "while not ready():\n"
     "    if time.monotonic() > deadline:\n"
@@ -855,6 +865,9 @@ class TaskPlanningRun:
             started=scripted + len(cut.held) + (cut.agent != SCREEN_REVIEWER),
             calls=str(folder / "calls.jsonl"),
             answered=scripted,
+            observations=str(self.copy / OBSERVATIONS),
+            table=_SESSIONS_TABLE,
+            screen_row=SCREEN_REVIEWER.partition(":")[2],
             seconds=_DEADLINE_SECONDS,
             leaving=str(leaving),
             copy=str(self.copy),
