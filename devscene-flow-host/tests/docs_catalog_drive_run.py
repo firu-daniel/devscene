@@ -62,6 +62,13 @@ call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and
 - `left_open_lines` is every line of the drive log that says an entry stays open, `check_lines`
   every line of the end-of-run step, and `summary_lines` every line that says what became of the
   section, all over every drive.
+- `started` is every session of every drive, in launch order; a stand-in that plays the agents
+  itself adds its own. `scripted_answers` is what the sessions `drive` would launch leave and say,
+  per agent and in order, the screen's one answer serving every screen of a drive. It fails on a
+  script only a real session can play.
+- `outcome_of` is what a run did and left, in values two runs planted at different places share: the
+  run copy's path reads `<copy>` and the main checkout's `<main>`. It fails on a refused commit and
+  on a commit that ticks a box without its document, as a drive does.
 
 Deliberately not covered:
 - The real `run-summary.sh`: what the section says, its refusal of an open entry, and on
@@ -100,7 +107,6 @@ _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SCRIPTS: Final = _CHECKOUT / "cli" / "templates" / "scripts"
 _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _BRANCH: Final = "feat_x"
-_REVIEWER: Final = "devscene:prompt-injection-reviewer"
 _CONFIG: Final = "devscene.config.json"
 _README: Final = "state/docs_catalog/README.md"
 _TICKED_BOX: Final = re.compile(r"^- \[x\] `[^`]+` · \S+ · (\S+)$", re.MULTILINE)
@@ -112,7 +118,10 @@ FLOWS: Final = _SCRIPTS / "flows"
 CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
 NEEDS_REVIEW: Final = "state/docs_catalog/needs_review.md"
 PARITY_GAPS: Final = "state/docs_catalog/parity_gaps.md"
+_REVIEWS: Final = "state/docs_catalog/reviews"
+_PROGRESS: Final = "state/.flow_walker_state/docs_progress/feat_x.json"
 PAIRS: Final = "state/clarifications/feat_x"
+SCREEN_REVIEWER: Final = "devscene:prompt-injection-reviewer"
 DOCS_WRITER: Final = "devscene:docs-writer"
 DOCS_REVIEWER: Final = "devscene:docs-reviewer"
 REFUSED: Final = "refused"
@@ -298,6 +307,67 @@ class Drive:
 
 
 @dataclass(frozen=True)
+class ScriptedAnswer:
+    """What one session writes, each text at its path, and the reply it ends with."""
+
+    writes: Mapping[str, str]
+    reply: str
+
+
+def scripted_answers(
+    reviewer: Reviewer = SAFE,
+    *,
+    docs_writer: Sequence[Mapping[str, object]] = (),
+    docs_reviewer: Sequence[Mapping[str, object]] = (),
+) -> dict[str, list[ScriptedAnswer]]:
+    return {
+        SCREEN_REVIEWER: [ScriptedAnswer({}, _screen_reply(reviewer))],
+        DOCS_WRITER: [_docs_answer(entry) for entry in docs_writer],
+        DOCS_REVIEWER: [_docs_answer(entry) for entry in docs_reviewer],
+    }
+
+
+def _screen_reply(reviewer: Reviewer) -> str:
+    assert not reviewer.raises, "only a real session raises files"
+    events = [json.loads(str(step["stdout"])) for step in reviewer.steps]
+    (reply,) = [event["result"] for event in events if event["type"] == "result"]
+    return str(reply)
+
+
+def _docs_answer(entry: Mapping[str, object]) -> ScriptedAnswer:
+    assert entry.keys() <= {"return", "writes"}, f"only a real session plays {sorted(entry)}"
+    document, written = entry["return"], entry.get("writes", {})
+    assert isinstance(document, Mapping) and isinstance(written, Mapping)
+    return ScriptedAnswer(dict(written), return_block(document))
+
+
+@dataclass(frozen=True)
+class LandedCommit:
+    """`tree` is every file of the commit's tree with its mode and blob."""
+
+    subject: str
+    files: tuple[str, ...]
+    tree: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    """`commits` is the branch's, oldest first and the planted one included. `documents`,
+    `registers` and `reviews` are the texts on disk by path, and `uncommitted` the status lines of
+    the docs tree and the docs catalog. A text is `None` where there is no file."""
+
+    prompts: tuple[Session, ...]
+    commits: tuple[LandedCommit, ...]
+    checklist: str
+    documents: Mapping[str, str]
+    registers: Mapping[str, str | None]
+    reviews: Mapping[str, str]
+    summary: str | None
+    progress: str | None
+    uncommitted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class _Launch:
     """`argv` is the command's arguments, `sessions` the log its sessions write, and `scripted` how
     many sessions each docs agent has a script for."""
@@ -339,6 +409,7 @@ class DocsCatalogRun:
         self._script_fails = tmp_path / "summary-script-fails"
         self._section_unfixed = tmp_path / "summary-section-unfixed"
         self._drives = 0
+        self.started: list[Session] = []
         self._parity = parity
         self._reference_name = reference_name
         planted_dirs = (self.copy, self.main_repo, self._sessions, self._scratch, self._refusals)
@@ -626,14 +697,18 @@ class DocsCatalogRun:
             "    esac\n"
         )
 
+    def assert_no_refused_commit(self) -> None:
+        refused = "\n".join(_lines(self._refused))
+        assert refused == "", f"the drive asked for another commit: {refused}"
+
     def _head(self) -> str:
         return git(self.copy, "rev-parse", "HEAD").strip()
 
     def _drive(self, answer: tuple[int, str, str], launch: _Launch, before: str) -> Drive:
-        refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
-        assert refused == "", f"the drive asked for another commit: {refused}"
+        self.assert_no_refused_commit()
         started = _sessions(launch.sessions)
-        documents = tuple(session for session in started if session.agent != _REVIEWER)
+        self.started.extend(started)
+        documents = tuple(session for session in started if session.agent != SCREEN_REVIEWER)
         for agent, count in Counter(session.agent for session in documents).items():
             scripted = launch.scripted.get(agent, 0)
             assert count <= scripted, f"{count} sessions of {agent}, {scripted} scripted"
@@ -647,8 +722,50 @@ class DocsCatalogRun:
             )
             for sha in shas
         )
-        prompts = tuple(session.prompt for session in started if session.agent == _REVIEWER)
+        prompts = tuple(session.prompt for session in started if session.agent == SCREEN_REVIEWER)
         return Drive(answer, prompts, commits, documents)
+
+
+def outcome_of(run: DocsCatalogRun) -> Outcome:
+    run.assert_no_refused_commit()
+    shas = git(run.copy, "log", "--reverse", "--format=%H").splitlines()
+    for sha in shas[1:]:
+        assert_ticks_have_documents(run.copy, sha)
+
+    def text(relative: str) -> str | None:
+        return _placeless(run, run.read(relative)) if run.exists(relative) else None
+
+    def texts(folder: str) -> dict[str, str]:
+        paths = sorted(path for path in (run.copy / folder).rglob("*") if path.is_file())
+        names = [path.relative_to(run.copy).as_posix() for path in paths]
+        return {name: _placeless(run, run.read(name)) for name in names}
+
+    return Outcome(
+        prompts=tuple(Session(each.agent, _placeless(run, each.prompt)) for each in run.started),
+        commits=tuple(
+            LandedCommit(
+                git(run.copy, "show", "-s", "--format=%s", sha).strip(),
+                tuple(git(run.copy, "show", "--format=", "--name-only", sha).splitlines()),
+                tuple(git(run.copy, "ls-tree", "-r", sha).splitlines()),
+            )
+            for sha in shas
+        ),
+        checklist=_placeless(run, run.read(CHECKLIST)),
+        documents=texts("docs"),
+        registers={path: text(path) for path in (NEEDS_REVIEW, PARITY_GAPS)},
+        reviews=texts(_REVIEWS),
+        summary=text(SUMMARY),
+        progress=text(_PROGRESS),
+        uncommitted=tuple(run.uncommitted_documents()),
+    )
+
+
+def _placeless(run: DocsCatalogRun, text: str) -> str:
+    for root, token in ((run.copy, "<copy>"), (run.main_repo, "<main>")):
+        # A path under a symbolic link is spelled both ways.
+        for spelled in (str(root.resolve()), str(root)):
+            text = text.replace(spelled, token)
+    return text
 
 
 def assert_ticks_have_documents(repo: Path, sha: str) -> None:
