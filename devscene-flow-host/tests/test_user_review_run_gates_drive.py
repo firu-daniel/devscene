@@ -20,8 +20,8 @@ the round's own.
   fix; the answer reaches that fix's next implementer, and the next drive counts the layer's
   failed reviews from zero. A `fail` at the round cap parks naming every gate round's log.
 - A task run's test fix plan, review files and park, an earlier round's park and an earlier round's
-  test fix plan are neither changed, delivered nor counted; a terminal session's answered pair
-  stays at the top level and is held on a park.
+  test fix plan are neither changed, delivered nor counted; an answered pair whose origin names no
+  flow stays at the top level and is held on a park.
 - The Done summary's Run gates figures, counted off the tree, give this round's gate rounds and its
   landed fixes alone.
 
@@ -873,7 +873,7 @@ def test_round_ones_answered_fix_park_is_not_delivered_to_round_twos_finding_1(
     _assert_branch(run, drive)
 
 
-def test_a_terminal_sessions_answered_phase_g_pair_stays_and_is_held_on_a_park(
+def test_an_answered_phase_g_pair_of_no_flow_stays_and_is_held_on_a_park(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewGatesRun(tmp_path, monkeypatch, [fake_launcher.pending(_FAIL_1)])

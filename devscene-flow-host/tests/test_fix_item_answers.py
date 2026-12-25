@@ -1,6 +1,5 @@
 """The rule this file exists to enforce: `FixItemAnswers` hands an answered question, archived or
-not, to the one fix of the one round it names, and reads nothing another graph or a terminal
-session raised.
+not, to the one fix of the one round it names, and takes no pair of any other origin.
 - `answered_after` is the highest review number a limit question named for that fix and that layer.
 - `consumed` is ascending top-level indices alone: a fix that landed in this drive, a fix not open
   in this round's plan, and a question naming no fix unless the walk still waits at its node. A plan
@@ -140,7 +139,7 @@ def test_an_index_in_both_places_is_the_top_level_pair(tmp_path: Path) -> None:
     assert answers.consumed(()) == (1,)
 
 
-def test_a_pair_another_graph_or_a_terminal_session_raised_is_never_taken(tmp_path: Path) -> None:
+def test_a_pair_of_any_other_origin_is_never_taken(tmp_path: Path) -> None:
     _plan(tmp_path, "x")
     for index, raised_by in enumerate(
         ("task_implementation implement", "implement", "commit", "Phase A", "user_review_fixes"), 1

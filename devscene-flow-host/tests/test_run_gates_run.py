@@ -379,7 +379,7 @@ def test_an_answered_park_reissues_the_launcher_and_is_consumed(tmp_path: Path) 
     assert _ledger(worktree) == _TICKED
 
 
-def test_a_terminal_session_phase_g_pair_is_never_consumed(tmp_path: Path) -> None:
+def test_a_phase_g_pair_of_no_flow_is_never_consumed(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.pending("pass")])
     _write(worktree / _CLARIFICATIONS / "question_1.md", "Raised by: Phase G gates\n\nWhy?\n")
     _write(worktree / _CLARIFICATIONS / "answer_1.md", "Ship it.\n")
