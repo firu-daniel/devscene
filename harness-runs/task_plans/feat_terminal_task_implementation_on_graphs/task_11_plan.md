@@ -21,3 +21,7 @@
 
 - Each case compares the working tree, git's index and every commit's files with literals.
 - The module docstring lists what cannot be told apart, with the case that shows it: an edit made while an implementer is out, one made between a cut session and the next command, one made before a session takes over from a headless run that stopped inside a task, and a tick set by hand in the story index, which is taken back.
+
+**Deviations from plan:**
+
+- `test_terminal_implementation_interruptions.py` changed too: its reader of the copies under `state/scratch/` moved to `task_planning_run.py` as `set_aside_copies`, so both suites use one. No case or expected value of it changed.

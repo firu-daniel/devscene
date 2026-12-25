@@ -49,6 +49,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   commit by its whole tree. `with_qa_skipped` is a terminal run's outcome with the ledger a headless
   run has when the QA phase is on: `E` at `[-]` and `remote-skipped:` at `qa`, where the terminal
   leaves `E` open and says `none`. It fails when either line is not there once.
+- `set_aside_copies` is what a session kept of the interrupted tasks it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
@@ -116,6 +117,7 @@ UI_TEST: Final = "state/ui_test_plans/feat_x/ui_test_1.md"
 REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 PAIRS: Final = "state/clarifications/feat_x"
+_SET_ASIDE: Final = "state/scratch/set-aside-feat_x"
 _REVIEW_FOLDERS: Final[Mapping[str, str]] = {
     PARITY_REVIEWER: "state/business_parity_reviews/feat_x",
     ARCHITECTURE_REVIEWER: "state/architecture_reviews/feat_x",
@@ -819,6 +821,16 @@ def _as_headless(ledger: str) -> str:
         assert ledger.count(terminal) == 1, ledger
         ledger = ledger.replace(terminal, headless)
     return ledger
+
+
+def set_aside_copies(run: TaskPlanningRun) -> dict[str, str]:
+    """Every file set aside, by its path in the run copy."""
+    folder = run.copy / _SET_ASIDE
+    return {
+        "/".join(path.relative_to(folder).parts[1:]): path.read_text(encoding="utf-8")
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
 
 
 def forbid_agent_cli(root: Path, monkeypatch: pytest.MonkeyPatch) -> Path:

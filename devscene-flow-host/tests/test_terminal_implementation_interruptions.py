@@ -65,6 +65,7 @@ from task_planning_run import (
     implements,
     marked,
     outcome_of,
+    set_aside_copies,
 )
 from terminal_docs_run import (
     Action,
@@ -77,7 +78,6 @@ from terminal_docs_run import (
 
 _TYPED: Final = "/devscene:branch-start-plan-autonomous"
 _RETURN_FILE: Final = "state/scratch/flow-walker-feat_x/implement.md"
-_SET_ASIDE: Final = "state/scratch/set-aside-feat_x"
 _WORKFLOW: Final = ".github/workflows/ci.yml"
 
 _TASKS: Final = (
@@ -186,16 +186,6 @@ def _files(run: TaskPlanningRun) -> dict[str, bytes]:
     return {**files, "HEAD": git(run.copy, "rev-parse", "HEAD").encode()}
 
 
-def _copies(run: TaskPlanningRun) -> dict[str, str]:
-    """Every file set aside, by its path in the run copy."""
-    folder = run.copy / _SET_ASIDE
-    return {
-        "/".join(path.relative_to(folder).parts[1:]): path.read_text(encoding="utf-8")
-        for path in folder.rglob("*")
-        if path.is_file()
-    }
-
-
 # --- going on, and the end every case shares ------------------------------------------------------
 
 
@@ -269,7 +259,7 @@ def _goes_on(
     assert _steps(run.started[started:]) == list(left)
     assert _shas(run)[: len(before)] == before
     # A headless drive's restore keeps no copy.
-    assert _copies(run) == ({} if go_on is _headless else dict(copies or {}))
+    assert set_aside_copies(run) == ({} if go_on is _headless else dict(copies or {}))
     # A killed drive never commits its observations, and a session leaves them alone.
     _assert_ended_whole(run, uncommitted=[f"?? {OBSERVATIONS}"] if was_headless else [])
 
@@ -619,7 +609,7 @@ def test_a_blocker_left_unanswered_is_asked_again_and_its_task_done_as_a_whole(
     told = ["\nThe shared cache.\n" in each.prompt for each in implementers]
     assert told == [True, True, False]
     copies = {"app/two.txt": "two in app\n", **_LEFT}
-    assert _copies(run) == ({} if go_on is _headless else copies)
+    assert set_aside_copies(run) == ({} if go_on is _headless else copies)
     _assert_ended_whole(run, [_TASK_COMMITS[0], _SCREENED, *_COMMITS[1:]])
 
 
@@ -678,7 +668,7 @@ def test_a_refused_commit_left_unanswered_is_made_once_answered(
 
     # The task's work is committed as it is, so its agent does not go out again.
     assert _steps(run.started[started:]) == list(_STEPS[1:])
-    assert _copies(run) == {}
+    assert set_aside_copies(run) == {}
     _assert_ended_whole(run, [_SCREENED, *_COMMITS])
 
 
