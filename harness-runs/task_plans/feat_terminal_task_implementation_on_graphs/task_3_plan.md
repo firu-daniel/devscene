@@ -25,3 +25,9 @@
 - `test_set_aside.py`: a modified, a deleted, a new, an executable and a symbolic-link file, each copied and put back; a file reached through a linked folder is left alone; a filtered path refuses the whole call with the tree unchanged; two calls never share a folder.
 - The index cases: one tick, two ticks, a tick beside another edit, no `HEAD` version.
 - `test_fix_item_entry.py`: `A` ticked on disk and open in `HEAD` is reopened when it is asked for, and left alone by the default call.
+
+**Deviations from plan:**
+
+- `set_aside` removes an empty folder in one case: it stands where `HEAD` holds a file or a link, which could not be written otherwise. Every other emptied folder stays.
+- **Assumption:** a folder in a file's place that still holds a file the caller did not name makes `set_aside` raise an `OSError`, after the copies and possibly after some paths were put back. The unnamed file stays. Reversible: one check before the copies.
+- For Task 6: `set_aside` leaves git's staging area alone, so a new file that was staged is removed from disk and stays staged.

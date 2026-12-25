@@ -3,7 +3,7 @@
   says, for a record that cannot be decoded, and, with no matching record, for an uncommitted review
   file of the first open fix or a tick on disk alone; a person's edit by itself is never one.
 - `reopen_uncommitted_tick` reopens an `R3`, an `RU`, an `RG`, an `R5d`, an `R5c` and an `R5` mark
-  no commit holds, each judged alone, and changes no other byte.
+  no commit holds, each judged alone, and changes no other byte. It judges `A` only when asked to.
 - `restore_fix_files` returns the state directory's modified tracked files to `HEAD`, less the
   branch's observations file and run reports record, and removes no file `HEAD` lacks.
 - `fixes_resolved` needs the `R3` tick committed and no fix open.
@@ -33,6 +33,7 @@ from devscene_flow_host.host.fix_item_entry import (
 from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.open_fix import OpenFixStore, open_fix_path
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
 from round_fixtures import commit, git, init_repo, plant_review
 
 _GRAPH: Final = load_graph_file(
@@ -379,6 +380,22 @@ def test_a_round_complete_tick_on_disk_alone_is_reopened_and_no_other_byte_chang
     assert ledger.read_bytes() == head
     assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
     assert ledger.read_bytes() == head
+
+
+@pytest.mark.parametrize("mark", ["x", "-"])
+def test_the_implementation_tick_is_reopened_only_when_asked_for(tmp_path: Path, mark: str) -> None:
+    root = _repo(tmp_path)
+    # `A1.5` is ticked on disk alone too, and is not asked for.
+    text = "# Flow progress\n\n- [x] 0d. Plan\n- [{a}] A. Implementation\n- [{b}] A1.5. Parity\n"
+    ledger = _write(root, _LEDGER, text.format(a=" ", b=" "))
+    commit(root, [ledger], "two")
+    _write(root, _LEDGER, text.format(a=mark, b="x"))
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert _read(root, _LEDGER) == text.format(a=mark, b="x")
+    asked = (IMPLEMENTATION_ENTRY,)
+    assert reopen_uncommitted_tick(root, "state", _BRANCH, asked) is True
+    assert _read(root, _LEDGER) == text.format(a=" ", b="x")
+    assert reopen_uncommitted_tick(root, "state", _BRANCH, asked) is False
 
 
 def test_a_committed_tick_is_resolved_and_left_alone(tmp_path: Path) -> None:
