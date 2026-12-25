@@ -1,7 +1,11 @@
-"""Which uncommitted files are the user's and which the task's implementer changed, in a task run
-typed in a terminal: `TaskFiles`, and the per-branch record it keeps between two calls.
+"""Which uncommitted files are the user's and which the run's agents changed, in a task run typed in
+a terminal: `TaskFiles`, for one row of the unit loop, and the per-branch record it keeps between
+two calls.
 
 The rule:
+- A unit is a task, one of a review's findings, or a review itself, from its reviewer's hand-out to
+  the commit that resolves its generating ledger entry. A task or a finding is named by
+  `unit_label`, a review by its generator's `label`.
 - Branch `b`'s record is
   `<repo_root>/<stateDir>/.flow_walker_state/task_files/<quote(b, safe="")>.json`. It has no bash
   reader. A missing file and one that does not decode are both `None`. The record and the list
@@ -13,44 +17,59 @@ The rule:
   record and the flow-progress ledger are the run's own records and are not judged.
 - `TaskFiles` reads the record and the saved walk once, when it is built, so the caller builds it
   before it moves the walk:
-  - *recorded*, the record's stamp is the saved walk's, or no walk is saved: the record holds. With
-    a task open, `resumes` false and `runs` `None`, the session ended while the agent was out, so
-    every change but those of `users` with their fingerprint is the run's.
-  - *another route went on*, a saved walk and no matching record: at `implement`, `advance` or
-    `commit` the task `HEAD`'s story index opens first is open, and every change but those of the
-    record's `users` with their fingerprint is the run's. With none open there, at any other node,
-    and with a walk that cannot be read, no task is open.
-- With no task open, every change is the user's. With one open, in this order: the task prompt is
+  - *recorded*, the record's flow is the walk's, and its stamp is the saved walk's or no walk is
+    saved: the record holds. With a unit open, `resumes` false and `runs` `None`, the session ended
+    while the agent was out, so every change but those of `users` with their fingerprint is the
+    run's.
+  - *another flow's record* and no walk saved: no unit is open.
+  - *another route went on*, a saved walk and no matching record: the walk's node says which unit
+    is open, and every change but those of the record's `users`, whatever its flow, with their
+    fingerprint is the run's. No unit is open at a node not named here, or with a walk that cannot
+    be read:
+    - `generate`, `answer`, `revise`, `meta`, `commit_review`, `commit_questions`: the review,
+      unless `HEAD`'s ledger has its generating entry resolved;
+    - `implement`, `advance`, `commit`: the first entry open in `HEAD`'s copy of the row's index;
+    - `pick`, on a row with a review generator: the unit of a record of this flow, while it is
+      still the first one open there. A call was killed right after it started the walk again.
+- With no unit open, every change is the user's. With one open, in this order: the task prompt is
   the user's; a path of `users` with its fingerprint is the user's; a path of `asked` is the user's
   in `to_undo` and the run's in `for_commit`; a path of `users` with another fingerprint is shared;
   so is a file git ignored at the hand-out, which `users` holds as `IGNORED`, once it is a change;
   a path of `runs` is the run's with its fingerprint and shared with another one; any other is the
   user's. `asked` comes before `runs`, whose fingerprint `ask` refreshes: a file the user was asked
   about is never undone.
-- `for_commit` counts the story index as shared, or as the run's once asked about, where it would be
-  the user's: the commit takes it whole.
+- `for_commit` counts the row's index as shared, or as the run's once asked about, where it would be
+  the user's: the commit takes it whole. With `within`, a review's commit, it names as shared only
+  the paths at or under those given, since that commit takes no other.
+- `users_under` answers the user's changes at or under the given paths, a file asked about among
+  them.
+- `restarted` keeps the unit open for a review done again: the `kept` files stay the run's, and
+  every other present change becomes one of `users`.
 - `moved_the_walk_last` is whether a typed call, not a headless drive, wrote the saved walk last:
-  the record's stamp is that walk's. With no walk saved, or no record, it is `False`.
-- `save` with no task open first takes every present change as `users`, so a call killed after the
-  walk moved to `implement` and before the hand-out was saved leaves a record that names them.
+  the record is of that flow and its stamp is that walk's. With no walk saved, or no record, it is
+  `False`.
+- `save` with no unit open first takes every present change as `users`, so a call killed after the
+  walk moved to an agent's node and before the hand-out was saved leaves a record that names them.
 
 What cannot be told apart:
-- An edit made while the implementer is out: it counts as the run's, or as shared in a file that was
-  the user's at the hand-out.
-- An edit made between a session that ended while an implementer was out, or a call killed after the
-  task was picked and before its hand-out was saved, and the next typed command: it counts as the
-  run's.
-- An edit made before a session takes over from a headless run that stopped inside a task: it counts
-  as the run's.
+- An edit made while an implementer or a reviewer is out: it counts as the run's, or as shared in a
+  file that was the user's at the hand-out.
+- An edit made between a session that ended while an implementer or a reviewer was out, or a call
+  killed after the walk reached the agent's node and before the hand-out was saved, and the next
+  typed command: it counts as the run's.
+- An edit made before a session takes over from a headless run that stopped inside a task, a review
+  or a finding: it counts as the run's.
 - An edit of the flow-progress ledger or of the run reports record, which are not judged: it goes
-  into the run's next commit that takes the file, for the ledger a task's commit too.
+  into the run's next commit that takes the file, for the ledger a unit's commit too.
 
 Deliberately not covered:
 - Putting files back, asking the user, and when each method is called: the caller's.
 - A file git ignores under the state directory, which is the run's own.
 - An unchanged file with a `filter` attribute, such as a Git LFS one, whose stored form differs from
   the disk's: `uncommitted_changes` always names it, so it is judged as a change.
-- A `RecordError` of the committed story index or of git: it propagates.
+- A task whose call was killed right after the walk started again at `pick`: none is open, and what
+  its agent changed counts as the user's.
+- A `RecordError` of the committed index, of the committed ledger or of git: it propagates.
 """
 
 import json
@@ -65,9 +84,20 @@ from urllib.parse import quote
 
 from graphscene import Walker
 
-from devscene_flow_host.host.entry_loop import first_open_unit, loop_path, unit_label
+from devscene_flow_host.host.entry_loop import (
+    ANSWER_NODE,
+    COMMIT_QUESTIONS,
+    COMMIT_REVIEW,
+    GENERATE_NODE,
+    META_NODE,
+    PICK_NODE,
+    REVISE_NODE,
+    LoopRow,
+    first_open_unit,
+    loop_path,
+    unit_label,
+)
 from devscene_flow_host.host.fix_loop import ADVANCE_NODE, COMMIT_NODE, IMPLEMENT_NODE
-from devscene_flow_host.host.loop_rows import TASK_ROW
 from devscene_flow_host.host.observations import observations_path
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
@@ -79,7 +109,11 @@ from devscene_flow_host.records.git_tracked import (
     uncommittable_paths,
     uncommitted_changes,
 )
-from devscene_flow_host.records.ledger import ledger_path
+from devscene_flow_host.records.ledger import (
+    RESOLVED_VALUES,
+    ledger_path,
+    read_committed_ledger_entries,
+)
 from devscene_flow_host.records.readiness import read_committed_readiness
 from devscene_flow_host.records.run_reports import run_reports_path
 
@@ -88,21 +122,27 @@ TASK_FILES_DIRECTORY: Final = "task_files"
 IGNORED: Final = "ignored"
 _RECORD_SUFFIX: Final = ".json"
 _LEAVE_OUT_SUFFIX: Final = ".leave-out"
-_VERSION: Final = 1
+_VERSION: Final = 2
 _VERSION_KEY: Final = "version"
-_OPEN_TASK_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
+# The two commit nodes carry their function's name.
+_OPEN_REVIEW_NODES: Final = frozenset(
+    {GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE, COMMIT_REVIEW, COMMIT_QUESTIONS}
+)
+_OPEN_ENTRY_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
 
 _Owner: TypeAlias = Literal["user", "run", "shared", "asked"]
 
 
 @dataclass(frozen=True)
 class TaskFilesRecord:
-    """`unit` is the task whose agent went out and whose commit has not landed, `None` when no task
-    is open. `users` maps each path that was uncommitted at that hand-out, or at the save with no
-    task open, to its fingerprint. A file git ignored then is in it too, as `IGNORED`. `runs` is
-    the same for what the task changed, `None` while its agent is out. `asked` is the paths the
-    user was asked about. `walk` is `saved_walk_stamp`'s answer at the save."""
+    """`flow` is the flow of the walk the record was saved beside. `unit` is the unit whose agent
+    went out and whose commit has not landed, `None` when none is open. `users` maps each path that
+    was uncommitted at that hand-out, or at the save with no unit open, to its fingerprint. A file
+    git ignored then is in it too, as `IGNORED`. `runs` is the same for what the unit's agents
+    changed, `None` while one is out. `asked` is the paths the user was asked about. `walk` is
+    `saved_walk_stamp`'s answer at the save."""
 
+    flow: str
     unit: str | None
     users: Mapping[str, str]
     runs: Mapping[str, str] | None
@@ -117,7 +157,7 @@ class TaskFilesRecord:
 
 @dataclass(frozen=True)
 class UndoFiles:
-    """Sorted repo-relative paths: what the open task alone changed, and what holds changes of
+    """Sorted repo-relative paths: what the open unit alone changed, and what holds changes of
     both."""
 
     runs: tuple[str, ...]
@@ -141,7 +181,7 @@ def task_files_path(repo_root: Path, state_dir: str, branch: str) -> Path:
 def moved_the_walk_last(repo_root: Path, state_dir: str, branch: str, flow: str) -> bool:
     stamp = saved_walk_stamp(repo_root, state_dir, branch, flow)
     record = TaskFilesStore(repo_root, state_dir, branch).read()
-    return stamp is not None and record is not None and record.walk == stamp
+    return stamp is not None and record is not None and record.flow == flow and record.walk == stamp
 
 
 class TaskFilesStore:
@@ -164,6 +204,7 @@ class TaskFilesStore:
     def write(self, record: TaskFilesRecord) -> None:
         document = {
             _VERSION_KEY: _VERSION,
+            "flow": record.flow,
             "unit": record.unit,
             "users": dict(record.users),
             "runs": None if record.runs is None else dict(record.runs),
@@ -174,14 +215,23 @@ class TaskFilesStore:
 
 
 class TaskFiles:
-    """`resumes` is whether this call brings the return of the agent an earlier call handed out."""
+    """`row` is the row `walker`'s flow runs. `resumes` is whether this call brings the return of
+    the agent an earlier call handed out."""
 
     def __init__(
-        self, repo_root: Path, state_dir: str, branch: str, walker: Walker, *, resumes: bool
+        self,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        walker: Walker,
+        row: LoopRow,
+        *,
+        resumes: bool,
     ) -> None:
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
+        self._row = row
         self._flow = walker.graph.flow
         self._store = TaskFilesStore(repo_root, state_dir, branch)
         self._prompt = _plain(TASK_PROMPT.format(state_dir=state_dir, branch=branch))
@@ -201,7 +251,8 @@ class TaskFiles:
 
         record = self._store.read()
         stamp = saved_walk_stamp(repo_root, state_dir, branch, self._flow)
-        if record is not None and stamp in (None, record.walk):
+        of_this_flow = record is not None and record.flow == self._flow
+        if record is not None and of_this_flow and stamp in (None, record.walk):
             self._unit = record.unit
             self._users = record.users
             self._runs = record.runs
@@ -209,14 +260,15 @@ class TaskFiles:
             if record.unit is not None and record.runs is None and not resumes:
                 self._runs = self._not_the_users()
         elif stamp is not None:
-            self._unit = self._unit_of_walk(walker)
+            recorded = record.unit if record is not None and of_this_flow else None
+            self._unit = self._unit_of_walk(walker, recorded)
             if self._unit is not None:
                 self._users = {} if record is None else record.users
                 self._runs = self._not_the_users()
 
     @property
     def unit(self) -> str | None:
-        """The open task's label, such as `Task 3`, or `None` when no task is open."""
+        """The open unit's name, such as `Task 3`, or `None` when none is open."""
         return self._unit
 
     def hand_out(self, unit: str) -> None:
@@ -233,18 +285,37 @@ class TaskFiles:
         owners = {rel: self._owner(rel, state) for rel, state in self._changes().items()}
         return UndoFiles(runs=_owned(owners, "run"), shared=_owned(owners, "shared"))
 
-    def for_commit(self, index: str) -> CommitFiles:
-        """`index` is the repo-relative story index."""
+    def users_under(self, paths: Collection[str]) -> tuple[str, ...]:
+        """Sorted. `paths` are repo-relative files and folders."""
+        return tuple(
+            rel
+            for rel, state in self._changes().items()
+            if self._owner(rel, state) in ("user", "asked") and _at_or_under(rel, paths)
+        )
+
+    def restarted(self, kept: Collection[str]) -> None:
+        """`kept` is the repo-relative files of the interrupted review that stay on disk."""
+        present = self._users_now()
+        self._users = {rel: state for rel, state in present.items() if rel not in kept}
+        self._runs = {rel: state for rel, state in present.items() if rel in kept}
+        self._asked = frozenset()
+
+    def for_commit(self, index: str, within: Collection[str] | None = None) -> CommitFiles:
+        """`index` is the row's repo-relative index. `within` is the files and folders a review's
+        commit takes, `None` for a commit that takes every changed file."""
         changes = self._changes()
         owners = {rel: self._owner(rel, state) for rel, state in changes.items()}
         index = _plain(index)
         if owners.get(index) == "user":
             owners[index] = "asked" if index in self._asked else "shared"
-        # The commit wrapper stages none of these and would count each as the task's work.
+        # The commit wrapper stages none of these and would count each as the unit's work.
         self._left_out = _owned(owners, "user") + uncommittable_paths(self._repo_root)
+        shared = _owned(owners, "shared")
+        if within is not None:
+            shared = tuple(rel for rel in shared if _at_or_under(rel, within))
         return CommitFiles(
             runs=_owned(owners, "run", "asked"),
-            shared=_owned(owners, "shared"),
+            shared=shared,
             asked_is_committed=any(rel not in changes for rel in self._asked),
         )
 
@@ -252,7 +323,7 @@ class TaskFiles:
         self._asked |= frozenset(paths)
         runs = self._runs or {}
         # Only an asked path takes its present fingerprint, so an edit of the user's in another file
-        # of the task's is still found.
+        # of the unit's is still found.
         self._runs = {
             rel: state if rel in self._asked else runs[rel]
             for rel, state in self._changes().items()
@@ -270,6 +341,7 @@ class TaskFiles:
         with self._lock():
             self._store.write(
                 TaskFilesRecord(
+                    flow=self._flow,
                     unit=self._unit,
                     users=self._users,
                     runs=self._runs,
@@ -294,16 +366,34 @@ class TaskFiles:
     def _lock(self) -> AbstractContextManager[None]:
         return RefusalStore(self._repo_root, self._state_dir, self._branch).lock()
 
-    def _unit_of_walk(self, walker: Walker) -> str | None:
+    def _unit_of_walk(self, walker: Walker, recorded: str | None) -> str | None:
+        """`recorded` is the unit of a record of this flow."""
         try:
             walk = walker.store.read()
         except ValueError:
             return None
-        if walk is None or walk.flow != self._flow or walk.node not in _OPEN_TASK_NODES:
+        if walk is None or walk.flow != self._flow:
             return None
-        index = loop_path(TASK_ROW.index, state_dir=self._state_dir, branch=self._branch)
+        if walk.node in _OPEN_REVIEW_NODES:
+            return self._open_review()
+        if walk.node in _OPEN_ENTRY_NODES:
+            return self._first_open_entry()
+        if walk.node == PICK_NODE and self._row.generator is not None and recorded is not None:
+            return recorded if self._first_open_entry() == recorded else None
+        return None
+
+    def _open_review(self) -> str | None:
+        generator = self._row.generator
+        if generator is None:
+            return None
+        committed = read_committed_ledger_entries(self._repo_root, self._state_dir, self._branch)
+        marks = {entry.id: entry.mark for entry in committed}
+        return None if marks.get(generator.review_entry) in RESOLVED_VALUES else generator.label
+
+    def _first_open_entry(self) -> str | None:
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
         entry = first_open_unit(read_committed_readiness(self._repo_root, index))
-        return None if entry is None else unit_label(TASK_ROW, entry)
+        return None if entry is None else unit_label(self._row, entry)
 
     def _changes(self) -> dict[str, str]:
         found = {
@@ -358,6 +448,10 @@ def _plain(rel: str) -> str:
     return str(PurePosixPath(rel))
 
 
+def _at_or_under(rel: str, paths: Collection[str]) -> bool:
+    return any(PurePosixPath(rel).is_relative_to(path) for path in paths)
+
+
 def _decode(raw: bytes) -> TaskFilesRecord:
     document = json.loads(raw.decode("utf-8"))
     keys = {_VERSION_KEY, *(field.name for field in fields(TaskFilesRecord))}
@@ -372,6 +466,7 @@ def _decode(raw: bytes) -> TaskFilesRecord:
         raise ValueError("asked is not a list")
     runs = document["runs"]
     return TaskFilesRecord(
+        flow=_string(document["flow"]),
         unit=_optional_string(document["unit"]),
         users=_fingerprints(document["users"]),
         runs=None if runs is None else _fingerprints(runs),

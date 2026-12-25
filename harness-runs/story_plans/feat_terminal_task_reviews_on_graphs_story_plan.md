@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_reviews_o
 
 1. [x] **Task 1** — Let a review's commits leave named files out _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Pass the leave-out list with a review's commits _(layer: devscene-flow-host)_ _(points: 10)_
-3. [ ] **Task 3** — Tell the user's files from a review's _(layer: devscene-flow-host)_ _(points: 20)_
+3. [x] **Task 3** — Tell the user's files from a review's _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Let a review's memory pass between two calls _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Keep the user's files safe around a review _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Let a review row stop for its agents and go on _(layer: devscene-flow-host)_ _(points: 20)_

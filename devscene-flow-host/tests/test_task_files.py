@@ -1,13 +1,18 @@
 """The rule this file exists to enforce: in a task run typed in a terminal, every uncommitted file
-is the user's unless the task's implementer changed it, a file both changed is shared, and the
-answer survives the end of a call:
-- the record at `state/.flow_walker_state/task_files/feat_x.json` holds while its stamp is the saved
-  walk's or no walk is saved; a session that ended while its agent was out leaves every file but the
-  user's own to the run;
+is the user's unless the open unit's implementer or reviewer changed it, a file both changed is
+shared, and the answer survives the end of a call:
+- the record at `state/.flow_walker_state/task_files/feat_x.json` holds while it is of the walk's
+  flow and its stamp is the saved walk's or no walk is saved; a session that ended while its agent
+  was out leaves every file but the user's own to the run;
 - a saved walk with no matching record, also one with the same bytes written again, is another
-  route: a task is open only at `implement`, `advance` and `commit`, and only when `HEAD`'s story
-  index keeps an open entry;
-- a typed call wrote the saved walk last only while the record's stamp is that walk's;
+  route: a task or a finding is open only at `implement`, `advance` and `commit`, and only when
+  `HEAD`'s index keeps an open entry; a review only from `generate` to its commit, and only while
+  `HEAD`'s ledger keeps its entry open; at a review row's `pick`, the finding the record names,
+  while it is still the first one open;
+- a review's commit names as shared only what it takes, and a review done again keeps the files it
+  is told to as the run's;
+- a typed call wrote the saved walk last only while the record is of that flow and its stamp is
+  that walk's;
 - with no task open every file is the user's, and a save names them all;
 - a shared file the user was asked about is never undone and goes into the commit; the story index
   is shared where it would be the user's; the task prompt is always the user's; the run's own
@@ -15,8 +20,9 @@ answer survives the end of a call:
 - the leave-out list holds the user's paths of the last `for_commit`, NUL-separated.
 
 Every repository is planted under `tmp_path`, with the machine's `git` configuration shut out. The
-graph is the shipped `task_implementation.graph.json`, read-only, and every saved walk is made by
-the real `Walker`. Every expected value is a literal written from the task plan's rules.
+graphs are the shipped `task_implementation`, `task_branch_review` and `task_architecture_review`,
+read-only, and every saved walk is made by the real `Walker`. Every expected value is a literal
+written from the task plan's rules.
 
 Deliberately not covered:
 - Two calls at once: the caller's call lock keeps them apart.
@@ -27,12 +33,15 @@ Deliberately not covered:
 import hashlib
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
 import pytest
 from graphscene import Walker, load_graph_file
 
+from devscene_flow_host.host.entry_loop import LoopRow
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, CODE_REVIEW_ROW, TASK_ROW
 from devscene_flow_host.host.task_files import (
     CommitFiles,
     TaskFiles,
@@ -46,14 +55,15 @@ from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from round_fixtures import commit, git, init_repo
 
-_GRAPH: Final = (
-    Path(__file__).resolve().parents[2]
-    / "cli"
-    / "templates"
-    / "scripts"
-    / "flows"
-    / "task_implementation.graph.json"
-)
+_GRAPHS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
+_GRAPH: Final = _GRAPHS / "task_implementation.graph.json"
+_BRANCH_GRAPH: Final = _GRAPHS / "task_branch_review.graph.json"
+_ARCH_GRAPH: Final = _GRAPHS / "task_architecture_review.graph.json"
+_CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
+_CODE_FOLDER: Final = "state/code_reviews/feat_x_code_review/"
+_META_FOLDER: Final = "state/review_plan_reviews/feat_x/"
+_ARCH_INDEX: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _INDEX: Final = "state/story_plans/feat_x_story_plan.md"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 _WALK: Final = "state/.flow_walker_state/task_implementation/feat_x.json"
@@ -87,6 +97,15 @@ def _index_text(first: str, second: str) -> str:
     )
 
 
+def _review_text(first: str, second: str) -> str:
+    """The first entry is Finding 2, so its place and its id differ."""
+    return (
+        "# Review\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{first}] **Finding 2** — one _(layer: general)_\n"
+        f"2. [{second}] **Finding 1** — two _(layer: general)_\n"
+    )
+
+
 def _file(text: str, mode: str = "100644") -> str:
     """Git's documented blob id: the hash of `blob <size>`, a NUL and the content."""
     data = text.encode("utf-8")
@@ -115,7 +134,11 @@ class _Run:
         for rel, text in planted.items():
             self.write(rel, text)
         self.commit(*planted)
-        self.walker: Walker = open_walker(self.root, "feat_x", load_graph_file(_GRAPH))
+        self.turn_to(_GRAPH, TASK_ROW)
+
+    def turn_to(self, graph: Path, row: LoopRow) -> None:
+        self.walker: Walker = open_walker(self.root, "feat_x", load_graph_file(graph))
+        self.row = row
 
     def write(self, rel: str, text: str) -> None:
         path = self.root / rel
@@ -126,7 +149,7 @@ class _Run:
         commit(self.root, [self.root / rel for rel in rels], "chore: Plant")
 
     def files(self, *, resumes: bool = False) -> TaskFiles:
-        return TaskFiles(self.root, "state", "feat_x", self.walker, resumes=resumes)
+        return TaskFiles(self.root, "state", "feat_x", self.walker, self.row, resumes=resumes)
 
     def walk_to(self, node: str) -> None:
         self.walker.start("pick")
@@ -135,6 +158,32 @@ class _Run:
         saved = self.walker.store.read()
         assert saved is not None
         assert saved.node == node
+
+    def walk(self, start: str, *outcomes: str, node: str) -> None:
+        self.walker.start(start)
+        for outcome in outcomes:
+            self.walker.next(outcome)
+        saved = self.walker.store.read()
+        assert saved is not None
+        assert saved.node == node
+
+    def review_out(self) -> None:
+        """A call that ends with the code review's reviewer out."""
+        self.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+        files = self.files()
+        self.walk("generate", node="generate")
+        files.hand_out("the code review")
+        files.save()
+
+    def finding_out(self) -> None:
+        """A call that ends with the implementer of the code review's first finding out."""
+        self.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+        self.write(_CODE_INDEX, _review_text(" ", " "))
+        self.commit(_CODE_INDEX)
+        files = self.files()
+        self.walk("pick", "next", node="implement")
+        files.hand_out("Item 1")
+        files.save()
 
     def touch_walk(self) -> None:
         """The same bytes, written later."""
@@ -206,7 +255,38 @@ def test_a_hand_out_records_the_users_changes_by_fingerprint(run: _Run) -> None:
 def test_a_save_with_no_task_open_records_no_unit_and_no_walk(run: _Run) -> None:
     run.write("a.txt", "mine\n")
     run.files().save()
-    assert run.record() == TaskFilesRecord(None, {"a.txt": _file("mine\n")}, {}, (), None)
+    assert run.record() == TaskFilesRecord(
+        "task_implementation", None, {"a.txt": _file("mine\n")}, {}, (), None
+    )
+
+
+_DOCUMENT: Final[dict[str, object]] = {
+    "version": 2,
+    "flow": "f",
+    "unit": None,
+    "users": {},
+    "runs": {},
+    "asked": [],
+    "walk": None,
+}
+_WRONG_PARTS: Final[tuple[dict[str, object], ...]] = (
+    {"version": True},
+    {"version": 1},
+    {"version": 3},
+    {"flow": None},
+    {"unit": 1},
+    {"users": []},
+    {"users": {"a": 1}},
+    {"runs": []},
+    {"asked": {}},
+    {"asked": [1]},
+    {"walk": 1},
+)
+
+
+def test_a_record_that_decodes_is_read(run: _Run) -> None:
+    run.write(_RECORD, json.dumps(_DOCUMENT))
+    assert run.record() == TaskFilesRecord("f", None, {}, {}, (), None)
 
 
 @pytest.mark.parametrize(
@@ -214,16 +294,9 @@ def test_a_save_with_no_task_open_records_no_unit_and_no_walk(run: _Run) -> None
     [
         "not json",
         "[]",
-        '{"version": 1}',
-        '{"version": true, "unit": null, "users": {}, "runs": {}, "asked": [], "walk": null}',
-        '{"version": 2, "unit": null, "users": {}, "runs": {}, "asked": [], "walk": null}',
-        '{"version": 1, "unit": 1, "users": {}, "runs": {}, "asked": [], "walk": null}',
-        '{"version": 1, "unit": null, "users": [], "runs": {}, "asked": [], "walk": null}',
-        '{"version": 1, "unit": null, "users": {"a": 1}, "runs": {}, "asked": [], "walk": null}',
-        '{"version": 1, "unit": null, "users": {}, "runs": [], "asked": [], "walk": null}',
-        '{"version": 1, "unit": null, "users": {}, "runs": {}, "asked": {}, "walk": null}',
-        '{"version": 1, "unit": null, "users": {}, "runs": {}, "asked": [1], "walk": null}',
-        '{"version": 1, "unit": null, "users": {}, "runs": {}, "asked": [], "walk": 1}',
+        '{"version": 2}',
+        '{"version": 1, "unit": null, "users": {}, "runs": {}, "asked": [], "walk": null}',
+        *(json.dumps({**_DOCUMENT, **wrong}) for wrong in _WRONG_PARTS),
     ],
 )
 def test_a_record_that_does_not_decode_is_none(run: _Run, text: str) -> None:
@@ -243,6 +316,11 @@ def test_a_typed_call_moved_the_walk_last_until_another_route_writes_it(run: _Ru
     assert not moved_last()
     run.files().save()
     assert moved_last()
+    record = run.record()
+    store = TaskFilesStore(run.root, "state", "feat_x")
+    store.write(replace(record, flow="task_branch_review"))
+    assert not moved_last()
+    store.write(record)
     run.touch_walk()
     assert not moved_last()
 
@@ -650,3 +728,285 @@ def test_a_save_after_a_closed_task_names_what_the_user_added_since(run: _Run) -
         "d.txt": _file("added last\n"),
         "untracked.txt": _file("added since\n"),
     }
+
+
+# --- a review handed out, returned and committed -------------------------------------------------
+
+_FINDING: Final = _CODE_FOLDER + "finding_1.md"
+_NOTE: Final = _CODE_FOLDER + "note.md"
+_META: Final = _META_FOLDER + "review_0.md"
+_META_NOTE: Final = _META_FOLDER + "note.md"
+_REVIEWS_FILES: Final = (_CODE_INDEX, _CODE_FOLDER, _META_FOLDER)
+
+
+def test_a_reviews_files_are_told_from_the_users_in_each_of_its_places(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.write(_NOTE, "mine\n")
+    run.write(_META_NOTE, "mine\n")
+    run.review_out()
+    record = run.record()
+    assert record.flow == "task_branch_review"
+    assert record.unit == "the code review"
+    assert record.users == {
+        "a.txt": _file("mine\n"),
+        _NOTE: _file("mine\n"),
+        _META_NOTE: _file("mine\n"),
+    }
+    assert record.runs is None
+
+    run.write(_CODE_INDEX, _review_text(" ", " "))
+    run.write(_FINDING, "found\n")
+    run.write(_META, "checked\n")
+    run.write(_META_NOTE, "both\n")
+    files = run.files(resumes=True)
+    files.returned()
+    assert files.unit == "the code review"
+    assert files.to_undo() == UndoFiles((_CODE_INDEX, _FINDING, _META), (_META_NOTE,))
+    assert files.users_under(_REVIEWS_FILES) == (_NOTE,)
+    assert files.for_commit(_CODE_INDEX, _REVIEWS_FILES) == CommitFiles(
+        (_CODE_INDEX, _FINDING, _META), (_META_NOTE,), False
+    )
+    assert files.leave_out_file() == _LEAVE_OUT
+    assert (run.root / _LEAVE_OUT).read_bytes() == f"a.txt\0{_NOTE}\0".encode()
+
+    files.ask((_META_NOTE,))
+    assert files.to_undo() == UndoFiles((_CODE_INDEX, _FINDING, _META), ())
+    assert files.for_commit(_CODE_INDEX, _REVIEWS_FILES) == CommitFiles(
+        (_CODE_INDEX, _FINDING, _META_NOTE, _META), (), False
+    )
+    files.closed()
+    files.save()
+    assert run.record().unit is None
+
+
+def test_the_users_edits_after_a_reviews_return_are_shared_or_theirs(run: _Run) -> None:
+    run.review_out()
+    run.write(_CODE_INDEX, _review_text(" ", " "))
+    run.write(_FINDING, "found\n")
+    files = run.files(resumes=True)
+    files.returned()
+    run.write(_CODE_INDEX, _review_text(" ", " ") + "\nmine\n")
+    run.write(_FINDING, "found and mine\n")
+    run.write(_NOTE, "mine\n")
+    assert files.to_undo() == UndoFiles((), (_CODE_INDEX, _FINDING))
+    assert files.for_commit(_CODE_INDEX, _REVIEWS_FILES) == CommitFiles(
+        (), (_CODE_INDEX, _FINDING), False
+    )
+
+
+def test_a_reviews_commit_names_no_shared_file_outside_what_it_takes(run: _Run) -> None:
+    sibling = "state/code_reviews/feat_x_code_review_2.md"
+    run.write("a.txt", "mine\n")
+    run.write(sibling, "mine\n")
+    run.review_out()
+    run.write("a.txt", "both\n")
+    run.write(sibling, "both\n")
+    files = run.files(resumes=True)
+    files.returned()
+    assert files.for_commit(_CODE_INDEX, _REVIEWS_FILES) == CommitFiles((), (), False)
+    assert files.for_commit(_CODE_INDEX) == CommitFiles((), ("a.txt", sibling), False)
+
+
+def test_the_users_files_under_a_path_hold_the_asked_ones(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.write(_CODE_INDEX, "mine\n")
+    run.write("state/code_reviews/feat_x_code_review_2.md", "mine\n")
+    run.write(_FINDING, "mine\n")
+    run.write(_NOTE, "mine\n")
+    assert run.files().users_under((_CODE_INDEX, _CODE_FOLDER)) == (_CODE_INDEX, _FINDING, _NOTE)
+    run.review_out()
+    run.write(_FINDING, "both\n")
+    run.write(_META, "the reviewer's\n")
+    files = run.files(resumes=True)
+    files.returned()
+    assert files.users_under(_REVIEWS_FILES) == (_CODE_INDEX, _NOTE)
+    files.ask((_FINDING,))
+    assert files.users_under(_REVIEWS_FILES) == (_CODE_INDEX, _FINDING, _NOTE)
+    assert files.users_under(()) == ()
+
+
+def test_a_review_done_again_keeps_the_given_files_as_the_runs(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.review_out()
+    run.write("a.txt", "both\n")
+    run.write(_META, "checked\n")
+    files = run.files()
+    files.ask(("a.txt",))
+    run.write("b.txt", "mine\n")
+    files.restarted((_META,))
+    assert files.unit == "the code review"
+    assert files.to_undo() == UndoFiles((_META,), ())
+    files.save()
+    record = run.record()
+    assert record.unit == "the code review"
+    assert record.users == {"a.txt": _file("both\n"), "b.txt": _file("mine\n")}
+    assert record.runs == {_META: _file("checked\n")}
+    assert record.asked == ()
+
+    files.hand_out("the code review")
+    run.write(_CODE_INDEX, _review_text(" ", " "))
+    files.returned()
+    assert files.for_commit(_CODE_INDEX, _REVIEWS_FILES) == CommitFiles(
+        (_CODE_INDEX, _META), (), False
+    )
+
+
+def test_a_finding_is_judged_as_a_task_is(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.write("b.txt", "mine\n")
+    run.finding_out()
+    run.write("b.txt", "both\n")
+    run.write("c.txt", "agent\n")
+    files = run.files()
+    assert files.unit == "Item 1"
+    assert files.to_undo() == UndoFiles(("c.txt",), ("b.txt",))
+    assert files.for_commit(_CODE_INDEX) == CommitFiles(("c.txt",), ("b.txt",), False)
+
+
+def test_an_architecture_review_is_told_from_the_users_files(run: _Run) -> None:
+    finding = "state/architecture_branch_reviews/feat_x_arch_review/finding_1.md"
+    run.write("a.txt", "mine\n")
+    run.turn_to(_ARCH_GRAPH, ARCHITECTURE_ROW)
+    files = run.files()
+    run.walk("generate", node="generate")
+    files.hand_out("the architecture review")
+    files.save()
+    run.write(_ARCH_INDEX, _review_text(" ", " "))
+    run.write(finding, "found\n")
+    again = run.files()
+    assert again.unit == "the architecture review"
+    assert again.to_undo() == UndoFiles((_ARCH_INDEX, finding), ())
+
+
+# --- another flow's record, and another route in a review ----------------------------------------
+
+
+def test_another_flows_open_finding_is_not_this_flows(run: _Run) -> None:
+    run.turn_to(_ARCH_GRAPH, ARCHITECTURE_ROW)
+    run.write(_ARCH_INDEX, _review_text(" ", " "))
+    run.commit(_ARCH_INDEX)
+    files = run.files()
+    run.walk("pick", "next", node="implement")
+    files.hand_out("Item 1")
+    files.save()
+    run.write("a.txt", "changed\n")
+    assert run.files().to_undo() == UndoFiles(("a.txt",), ())
+
+    run.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+    other = run.files()
+    assert other.unit is None
+    assert other.to_undo() == _NOTHING
+    assert other.users_under(("a.txt",)) == ("a.txt",)
+
+
+_REVIEW_NODES: Final = {
+    "generate": ("generate",),
+    "answer": ("answer",),
+    "revise": ("generate", "returned", "FAIL"),
+    "meta": ("generate", "returned"),
+    "commit_review": ("generate", "returned", "PASS"),
+    "commit_questions": ("generate", "questions"),
+}
+
+
+@pytest.mark.parametrize("node", list(_REVIEW_NODES))
+@pytest.mark.parametrize(
+    ("ledger", "is_open"),
+    [
+        (None, True),
+        ("- [ ] Bg. Review\n", True),
+        ("- [x] Bg. Review\n", False),
+        ("- [-] Bg. Review\n", False),
+    ],
+    ids=["no_ledger", "open", "done", "skipped"],
+)
+def test_another_route_inside_a_review_leaves_all_but_the_recorded_files_to_it(
+    run: _Run, node: str, ledger: str | None, is_open: bool
+) -> None:
+    if ledger is not None:
+        run.write(_LEDGER, ledger)
+        run.commit(_LEDGER)
+        # The one on disk says the opposite, and only `HEAD`'s is read.
+        run.write(_LEDGER, "- [x] Bg. Review\n" if is_open else "- [ ] Bg. Review\n")
+    run.write("a.txt", "mine\n")
+    # A record of the row before this one still names the user's files.
+    run.files().save()
+    run.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+    run.walk(*_REVIEW_NODES[node], node=node)
+    run.write(_CODE_INDEX, _review_text(" ", " "))
+    files = run.files()
+    assert files.unit == ("the code review" if is_open else None)
+    assert files.to_undo() == (UndoFiles((_CODE_INDEX,), ()) if is_open else _NOTHING)
+
+
+@pytest.mark.parametrize("node", ["implement", "advance", "commit"])
+def test_another_route_inside_a_finding_opens_the_first_one_open_at_head(
+    run: _Run, node: str
+) -> None:
+    run.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+    run.write(_CODE_INDEX, _review_text("x", " "))
+    run.commit(_CODE_INDEX)
+    run.walk("pick", *_TO_NODE[node], node=node)
+    run.write("a.txt", "agent\n")
+    files = run.files()
+    assert files.unit == "Item 2"
+    assert files.to_undo() == UndoFiles(("a.txt",), ())
+
+
+@pytest.mark.parametrize(
+    ("path", "node"),
+    [
+        (("generate", "questions", "committed"), "questions_push"),
+        (("meta_flip",), "meta_flip"),
+        (("meta_flip", "committed"), "review_push"),
+        (("pick",), "pick"),
+        (("pick", "next", "implemented", "last_layer", "committed"), "push"),
+        (("pick", "done"), "close"),
+        (("pick", "done", "committed"), "close_push"),
+        (("pick", "done", "committed", "pushed"), "loop_end"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "",
+)
+def test_another_route_at_any_other_node_of_a_review_has_none_open(
+    run: _Run, path: tuple[str, ...], node: str
+) -> None:
+    run.turn_to(_BRANCH_GRAPH, CODE_REVIEW_ROW)
+    run.write(_CODE_INDEX, _review_text(" ", " "))
+    run.commit(_CODE_INDEX)
+    run.walk(*path, node=node)
+    run.write("a.txt", "mine\n")
+    files = run.files()
+    assert files.unit is None
+    assert files.to_undo() == _NOTHING
+
+
+def test_a_call_killed_at_a_reviews_pick_keeps_the_interrupted_finding(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.finding_out()
+    run.write("b.txt", "agent\n")
+    run.walk("pick", node="pick")
+    files = run.files()
+    assert files.unit == "Item 1"
+    assert files.to_undo() == UndoFiles(("b.txt",), ())
+
+
+def test_a_finding_committed_since_is_not_open_at_pick(run: _Run) -> None:
+    run.finding_out()
+    run.write(_CODE_INDEX, _review_text("x", " "))
+    run.commit(_CODE_INDEX)
+    run.walk("pick", node="pick")
+    run.write("a.txt", "mine\n")
+    files = run.files()
+    assert files.unit is None
+    assert files.to_undo() == _NOTHING
+
+
+def test_another_flows_unit_of_the_same_name_is_not_open_at_pick(run: _Run) -> None:
+    run.finding_out()
+    store = TaskFilesStore(run.root, "state", "feat_x")
+    store.write(replace(run.record(), flow="task_architecture_review"))
+    run.walk("pick", node="pick")
+    run.write("a.txt", "mine\n")
+    files = run.files()
+    assert files.unit is None
+    assert files.to_undo() == _NOTHING

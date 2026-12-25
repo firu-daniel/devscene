@@ -128,7 +128,7 @@ class TerminalLoop:
                 self.picked, self.notes, self._clauses = _decoded(drive.row_state())
             except ValueError as error:
                 raise self._bad_state(error) from None
-        self.files = TaskFiles(repo_root, state_dir, branch, walker, resumes=self.resumes)
+        self.files = TaskFiles(repo_root, state_dir, branch, walker, row, resumes=self.resumes)
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
         self._heartbeat = ""

@@ -783,7 +783,7 @@ def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run:
     elsewhere.mkdir()
     functions = GuardedLoopFunctions(
         _NeverRun(),
-        TaskFiles(run.root, "state", "feat_x", walker, resumes=False),
+        TaskFiles(run.root, "state", "feat_x", walker, TASK_ROW, resumes=False),
         UnitNotes(),
         repo_root=elsewhere,
         state_dir="state",
