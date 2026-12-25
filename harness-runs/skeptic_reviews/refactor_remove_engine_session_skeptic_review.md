@@ -16,7 +16,7 @@ The one incidental planning lead, on the spelling "gate launcher", was checked: 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 4** — Say that the watcher starts the fix round, not the autonomous command _(layer: plugin)_
+1. [x] **Finding 4** — Say that the watcher starts the fix round, not the autonomous command _(layer: plugin)_
 2. [ ] **Finding 3** — Give the task fork its line for the skipped interactive tests _(layer: plugin)_
 3. [ ] **Finding 1** — Have the user, not the watcher, remove `PAUSE` in a flow typed in a terminal _(layer: plugin, general)_
 4. [ ] **Finding 2** — Keep the answers to the run driver's own parks away from the plan writer _(layer: plugin)_

@@ -18,7 +18,7 @@ The tokens below are not ordinary **path placeholders** (`<branch>`, `<n>`, `<MA
 
 ## Context
 
-This is the file-drop trigger for the **user-review fix cycle** — NOT the existing `/devscene:branch-review` (which reviews the current branch's work). It wraps the "Drop a user review (fix cycle)" step of `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`: it resolves the target branch, computes the next review round, and writes your feedback **verbatim** as `<MAIN_REPO>/<state_dir>/autonomous_inbox/<branch>_review[_<n>].md`. The watcher reuses-or-recreates the run copy and launches `/devscene:branch-start-user-review-fix-autonomous`.
+This is the file-drop trigger for the **user-review fix cycle** — NOT the existing `/devscene:branch-review` (which reviews the current branch's work). It wraps the "Drop a user review (fix cycle)" step of `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`: it resolves the target branch, computes the next review round, and writes your feedback **verbatim** as `<MAIN_REPO>/<state_dir>/autonomous_inbox/<branch>_review[_<n>].md`. The watcher reuses-or-recreates the run copy and starts the fix round there.
 
 **Usage:** type `/devscene:branch-user-review` and **keep typing your feedback on the same line** (do not hard-select from the menu). Everything after the command name is `$ARGUMENTS`. Optionally target a specific branch with a leading `<branch>: ` prefix, e.g. `/devscene:branch-user-review feat_chat_page: The send button is misaligned on mobile.`
 
