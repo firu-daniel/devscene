@@ -13,8 +13,10 @@ only when it holds gates, a `cap` escalation carrying a `RoundPassage` committin
 `plan-round` before its park, and listing a held gate's attempts when every one failed for an
 infrastructure reason; an `<ask>` at a function node parks raised by that node with the call's
 `Failed` reason, observed as a held push or a commit that landed wrong when the call completed
-with that outcome; an `<escalate>` at a function node parks raised by that node; and
-`QUESTION_NODES` is every dispatch node of the planning graph with an outcome bound to `<ask>`.
+with that outcome; an `<escalate>` at a function node parks raised by that node; a partial or capped
+round's commit that would hold a file `users_files` names is skipped and narrated, the pause files
+or the park written all the same; and `QUESTION_NODES` is every dispatch node of the planning graph
+with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -30,9 +32,11 @@ Deliberately not covered:
 
 import asyncio
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from graphscene import (
     BindingEdge,
     CallRun,
@@ -194,6 +198,7 @@ class _Run:
         pending_nodes: tuple[str, ...] = (),
         dispatched_round: int | None = None,
         time_stop: str | None = None,
+        users_files: Callable[[str], tuple[str, ...]] | None = None,
     ) -> StopKind:
         outcome = PlanningOutcome(
             kind,
@@ -217,6 +222,7 @@ class _Run:
                 observations=self.observations,
                 narrate=self.narrated.append,
                 now=_NOW,
+                users_files=users_files,
             )
         )
 
@@ -816,6 +822,94 @@ def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Pat
     assert run.act(stop, dispatched_round=4, last_round=3) == "park"
     assert run.calls() == ["--artifact plan-round --round 4", "park: absent"]
     assert run.question(1).startswith("# Planning escalated at plan_round (cap)\n")
+
+
+_STORY = "state/story_plans/feat_x_story_plan.md"
+_TASK = "state/task_plans/feat_x/task_1_plan.md"
+_NOT_COMMITTED = (
+    "not committed: you have uncommitted changes in state/story_plans/feat_x_story_plan.md, "
+    "state/task_plans/feat_x/task_1_plan.md"
+)
+
+
+class _UsersFiles:
+    def __init__(self, *paths: str) -> None:
+        self.paths = paths
+        self.kinds: list[str] = []
+
+    def __call__(self, kind: str) -> tuple[str, ...]:
+        self.kinds.append(kind)
+        return self.paths
+
+
+@pytest.mark.parametrize(
+    ("halt", "phase", "kind"),
+    [
+        (Halt("pause", "pause requested before a set of 1"), "planning", "pause"),
+        (
+            Halt("undelivered", "3 consecutive sets had an undelivered result"),
+            "planning (API overload)",
+            "undelivered",
+        ),
+    ],
+)
+def test_a_pause_skips_the_partial_commit_only_for_a_users_file(
+    tmp_path: Path, halt: Halt, phase: str, kind: StopKind
+) -> None:
+    held = _Run(tmp_path / "held")
+    users = _UsersFiles(_STORY, _TASK)
+    assert (
+        held.act(halt, pending_round=1, pending_nodes=("plan_writer",), users_files=users) == kind
+    )
+    assert users.kinds == ["plan-round-partial"]
+    assert held.calls() == []
+    assert held.narrated == [_NOT_COMMITTED, f"PAUSED: feat_x — {phase}"]
+    assert f"- phase: {phase}\n" in held.state_file("PAUSE_PROGRESS.md")
+    assert held.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+
+    free = _Run(tmp_path / "free")
+    none = _UsersFiles()
+    assert free.act(halt, pending_round=1, pending_nodes=("plan_writer",), users_files=none) == kind
+    assert none.kinds == ["plan-round-partial"]
+    assert free.calls() == ["--artifact plan-round-partial --round 1"]
+    assert free.narrated == [f"PAUSED: feat_x — {phase}"]
+    assert free.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+
+
+def test_a_cap_skips_the_round_commit_only_for_a_users_file(tmp_path: Path) -> None:
+    stop = Stop(
+        binding="<escalate>",
+        node="plan_round",
+        agent=None,
+        reason="cap",
+        summary="the plan loop reached its 5-revision cap",
+        evidence="story_index",
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(RoundPassage("plan_round", 4, "fail"),),
+    )
+    parked = "PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
+    findings = Path("state/.flow_walker_state/revision_findings/feat_x.json")
+
+    held = _Run(tmp_path / "held")
+    (held.root / findings).parent.mkdir(parents=True)
+    (held.root / findings).write_text('{"version": 1, "files": ["a.md"]}', encoding="utf-8")
+    users = _UsersFiles(_STORY, _TASK)
+    assert held.act(stop, dispatched_round=4, last_round=3, users_files=users) == "park"
+    assert users.kinds == ["plan-round"]
+    assert held.calls() == []
+    assert held.narrated == [_NOT_COMMITTED, parked]
+    assert held.question(1).startswith("# Planning escalated at plan_round (cap)\n")
+    assert not (held.root / findings).exists()
+
+    free = _Run(tmp_path / "free")
+    none = _UsersFiles()
+    assert free.act(stop, dispatched_round=4, last_round=3, users_files=none) == "park"
+    assert none.kinds == ["plan-round"]
+    assert free.calls() == ["--artifact plan-round --round 4"]
+    assert free.narrated == [parked]
+    assert free.question(1).startswith("# Planning escalated at plan_round (cap)\n")
 
 
 def test_an_interrupt_at_a_function_node_parks_raised_by_the_node(tmp_path: Path) -> None:

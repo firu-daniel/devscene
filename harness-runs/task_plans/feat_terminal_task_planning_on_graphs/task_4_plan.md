@@ -19,3 +19,8 @@
 
 - `test_run_exits.py`: a pause, an overload pause and a cap, each with a user's file named: no wrapper call, the literal narration, and the pause files or the question present. Each again with `()`: the wrapper call it makes today.
 - The existing cases of the file pass unchanged.
+
+**Deviations from plan:**
+
+- **Assumption:** a capped round whose commit is skipped still clears the kept revision findings, as `commit_round` does after its commit, because the round is closed either way. Reversible: one call in `_capped_round`.
+- **Assumption:** an exception `users_files` raises propagates, so no commit is made and no pause file or park is written; the plan names no other behaviour. Reversible: one call site, `_holds_users_files`, and no caller before Task 5.

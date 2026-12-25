@@ -42,6 +42,10 @@ in that file's history:
   through `planning_functions.commit_round`, as the retired `plan_round` after-hook did: the cap is
   taken at the round node, so the graph's `commit_round_fail` never runs for it. This is the named
   residual of the commit-node branch.
+- With `users_files`, the partial commit and the capped round's commit are each made only when it
+  answers `()` for the commit's kind. Any other answer narrates `NOT_COMMITTED_LINE` in the commit's
+  place, and the files stay on disk for the round's next commit. A capped round's kept revision
+  findings are cleared either way, since the round is closed.
 - Every return-document read names its node and field through the `Final`s below, listed in
   `RETURN_FIELD_READS`.
 It formats the values the `records` readers return and reads no record line itself.
@@ -54,6 +58,8 @@ Deliberately not covered:
   (`host/planning_functions.py`).
 - Exit statuses, the stdout line and the observation flush: `commands/run_driver.py`.
 - Reading the ledger or the configuration: `records`'.
+- Which files are the user's: the caller's `users_files`, over `host/planning_files.py` →
+  `users_planning_files`. What it raises propagates.
 """
 
 import asyncio
@@ -88,6 +94,7 @@ from devscene_flow_host.host.planning_entry import (
     STORY_INDEX_PATH,
     UI_WRITER_ENTRY,
 )
+from devscene_flow_host.host.planning_executor import clear_revision_findings
 from devscene_flow_host.host.planning_functions import (
     LANDED_WRONG_OUTCOME,
     PUSH_HELD_OUTCOME,
@@ -110,6 +117,7 @@ from devscene_flow_host.records.ledger import (
     USER_REVIEW_ENGINE,
     read_planning_marks,
 )
+from devscene_flow_host.records.text import encodable_line
 
 StopKind: TypeAlias = Literal[
     "handed_off", "unfinished", "park", "pause", "budget", "undelivered", "stop", "kill_switch"
@@ -140,6 +148,7 @@ REENTRY_COMMANDS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 PARTIAL_ARTIFACT: Final = "plan-round-partial"
+ROUND_ARTIFACT: Final = "plan-round"
 PLAN_ROUND_RAISER: Final = "plan_round"
 NOT_REPORTED: Final = "not reported in this session"
 NOT_CAPTURED: Final = "not captured in this session"
@@ -174,6 +183,7 @@ STOP_LINE: Final = (
     + ". Delete the file and re-run {command} to continue."
 )
 NO_ROUND_LINE: Final = "no round number is known for the interrupted dispatch: no partial commit"
+NOT_COMMITTED_LINE: Final = "not committed: you have uncommitted changes in {paths}"
 PAUSED_LINE: Final = "PAUSED: {branch} — {phase}"
 PARKED_LINE: Final = "PARKED: {branch} — 1 question(s) at {directory}/"
 STILL_PARKED_LINE: Final = "PARKED: {branch} — the park at {nodes} is still unanswered; no node ran"
@@ -258,6 +268,7 @@ async def act_on_exit(
     narrate: Callable[[str], None],
     now: datetime,
     reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
+    users_files: Callable[[str], tuple[str, ...]] | None = None,
 ) -> StopKind:
     actor = _Actor(
         outcome,
@@ -271,6 +282,7 @@ async def act_on_exit(
         narrate=narrate,
         now=now,
         reentry_command=reentry_command,
+        users_files=users_files,
     )
     return await actor.act()
 
@@ -290,6 +302,7 @@ class _Actor:
         narrate: Callable[[str], None],
         now: datetime,
         reentry_command: str,
+        users_files: Callable[[str], tuple[str, ...]] | None,
     ) -> None:
         self._outcome = outcome
         self._graph = graph
@@ -302,6 +315,7 @@ class _Actor:
         self._narrate = narrate
         self._now = now
         self._reentry_command = reentry_command
+        self._users_files = users_files
 
     async def act(self) -> StopKind:
         outcome = self._outcome
@@ -442,9 +456,33 @@ class _Actor:
         if round_number is None:
             self._narrate(NO_ROUND_LINE)
             return
+        if await self._holds_users_files(PARTIAL_ARTIFACT):
+            return
         await commit_artifact(
             self._wrapper, self._repo_root, PARTIAL_ARTIFACT, round_number=round_number
         )
+
+    async def _capped_round(self, round_number: int) -> None:
+        if await self._holds_users_files(ROUND_ARTIFACT):
+            # `commit_round` clears these as the round closes, so a skipped commit still must.
+            await asyncio.to_thread(
+                clear_revision_findings, self._repo_root, self._state_dir, self._branch
+            )
+            return
+        await commit_round(
+            self._wrapper, self._repo_root, self._state_dir, self._branch, round_number
+        )
+
+    async def _holds_users_files(self, kind: str) -> bool:
+        if self._users_files is None:
+            return False
+        paths = await asyncio.to_thread(self._users_files, kind)
+        if not paths:
+            return False
+        self._narrate(
+            NOT_COMMITTED_LINE.format(paths=", ".join(encodable_line(rel) for rel in paths))
+        )
+        return True
 
     async def _pause(self, phase: str, next_step: str) -> None:
         await asyncio.to_thread(
@@ -524,9 +562,7 @@ class _Actor:
         body += CONTINUE_SECTION
         rounds = [passage for passage in stop.passed if isinstance(passage, RoundPassage)]
         if stop.reason == CAP_REASON and rounds:
-            await commit_round(
-                self._wrapper, self._repo_root, self._state_dir, self._branch, rounds[-1].number
-            )
+            await self._capped_round(rounds[-1].number)
         if stop.held:
             dispatched = self._outcome.dispatched_round
             await self._partial(dispatched if dispatched is not None else self._outcome.last_round)
