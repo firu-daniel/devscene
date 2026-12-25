@@ -33,3 +33,9 @@
 - A file the user had changed, the same one the agent changed too, and one of an interrupted task: what is committed, asked, put back and copied.
 - A prompt edited while the agent is out: its task is committed without the prompt, then `PromptEdited`, and no agent goes out.
 - Without a terminal, `run_entry_loop` runs the same calls as before; `test_loop_entry.py` gains only the resumed entry.
+
+**Deviations from plan:**
+
+- At `pick_entry`, a file of the task's with a git `filter` attribute is asked about with the shared ones instead of going to `set_aside`, which refuses it. Task 2's note names the case: an unchanged Git LFS file after a headless run stopped inside a task would otherwise be refused after every answer.
+- **Assumption:** a commit that landed wrong closes the task too, since its files are at `HEAD`. Reversible: one outcome in `GuardedLoopFunctions.run`.
+- That the drive without a terminal makes the same calls as before was checked by reading the diff. `test_loop_run.py`, which holds it, is a file this task does not edit, so its run is deferred to the Run gates phase.

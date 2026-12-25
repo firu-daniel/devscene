@@ -13,7 +13,8 @@ graph, so a question qualified with another flow's name parks nothing. A meta-re
 question origin starts at `answer` while its generating entry is open and an answered review-park
 pair not on the committed index's consumed line names its index, at `generate` otherwise, at
 `meta_flip` once the generating entry is `[x]` and the meta entry is not, and is a `RecordError`
-naming the meta entry with the generating entry alone `[-]`.
+naming the meta entry with the generating entry alone `[-]`. A call that brings an agent's return
+continues the saved dispatch with no outcome, and is refused at any other step.
 
 The configuration, the readiness index, the ledger and the clarifications are planted under
 `tmp_path`; the graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the
@@ -42,6 +43,7 @@ from devscene_flow_host.host.loop_entry import (
     StartLoop,
     decide_loop_entry,
     loop_resolved,
+    resumed_loop_entry,
 )
 from devscene_flow_host.host.loop_rows import PARITY_ROW
 from devscene_flow_host.host.store import walk_state_path
@@ -224,6 +226,28 @@ def test_an_open_question_from_a_node_wins_over_the_open_ledger_entry(tmp_path: 
     _at_implement(walker)
     _question(tmp_path, 1, "implement", answered=False)
     assert _decide(walker, tmp_path, _OWNING_ROW) == LoopStillParked("implement")
+
+
+# --- A call that brings an agent's return -------------------------------------------------------
+
+
+def test_a_resumed_call_continues_the_saved_dispatch_with_no_outcome(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, done=False)
+    _at_implement(walker)
+    assert resumed_loop_entry(walker) == ContinueLoop(None)
+
+
+def test_a_resumed_call_at_any_other_step_or_with_no_walk_is_refused(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, done=False)
+    message = "^the saved walk of 'entry_loop' waits for no agent$"
+    with pytest.raises(ValueError, match=message):
+        resumed_loop_entry(walker)
+    walker.start("pick")
+    with pytest.raises(ValueError, match=message):
+        resumed_loop_entry(walker)
+    _parked_at_commit(walker)
+    with pytest.raises(ValueError, match=message):
+        resumed_loop_entry(walker)
 
 
 # --- A row with a review generator --------------------------------------------------------------
