@@ -16,9 +16,9 @@ it, the state directory's committed `docs_catalog/README.md`, as `init` leaves o
 `main`, carrying the same configuration, the commit wrapper below, a screen script that hands every
 call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
 - `check` is an end-of-run check, configured and scripted in the main checkout alone; the run copy
-  then ignores its dispatch counter, its walk state and its clarifications, as an adopting
-  repository does. With no `check` none of this is planted, and the wrapper refuses an
-  `end-of-run-fixes` commit as it does any other artifact it does not know.
+  then ignores the run's own state files in `_IGNORED`, as an adopting repository does. With no
+  `check` none of this is planted, and the wrapper refuses an `end-of-run-fixes` commit as it does
+  any other artifact it does not know.
 - `set_docs_phase` commits the configuration with `phases.docs` on or off in the run copy alone.
 - `drive` runs `main` once in this process. `killed_drive` runs it as a process of its own, holds
   the reviewer open, and ends the driver with `SIGKILL` once that session has started.
@@ -42,9 +42,11 @@ call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and
   refuse the calls named, counted from 1 over every drive, once their paths are staged.
   `kill_at_document_commit` makes one of them end the driver instead, before anything is staged or
   right after the commit landed.
+- Whatever it commits, a file staged before the call stays staged and out of the commit, as with
+  the real one.
 - For `end-of-run-fixes` the wrapper commits the `--path` values, at least one, alone, under
   `chore: Apply end-of-run fixes for feat_x`. `kill_at_fix_commit` makes the next such call end the
-  driver instead, once, before anything is staged.
+  driver instead, once, before anything is staged or right after the commit landed.
 - `summary_script` plants a fake `run-summary.sh` in the main checkout and lets the wrapper commit
   `run-summary`. Without it the main checkout has no such script, so a drive that ends with every
   box ticked logs that the section was not written and goes on, and the wrapper refuses that commit
@@ -136,7 +138,10 @@ SUMMARY_TITLE: Final = "# Run summary — feat_x\n"
 DOCS_HEADING: Final = "## Docs catalog run"
 DOCS_SECTION: Final = f"{DOCS_HEADING}\n\n**Outcome:** every document written\n"
 _UNFIXED_LINE: Final = "UNFIXED\n"
-_IGNORED: Final = "state/.dispatch_counter\nstate/.flow_walker_state\nstate/clarifications/\n"
+_IGNORED: Final = (
+    "state/.dispatch_counter\nstate/.flow_walker_state\nstate/clarifications/\nstate/scratch/\n"
+    "state/STOP\nstate/AUTONOMOUS_STOP\nstate/PAUSE\nstate/PAUSE_ACK\nstate/PAUSE_PROGRESS.md\n"
+)
 TICKED_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
@@ -184,7 +189,7 @@ _WRAPPER: Final = (
     "    subject='chore: Apply end-of-run fixes for feat_x'\n"
     '    paths=("${given[@]}")\n'
     f'    if [ -f "$refusals/{_KILL_FIXES}" ]; then\n'
-    f'      rm "$refusals/{_KILL_FIXES}"; refusal={_KILL_BEFORE}\n'
+    f'      refusal="$(cat "$refusals/{_KILL_FIXES}")"; rm "$refusals/{_KILL_FIXES}"\n'
     "    fi\n"
     "    ;;\n"
     '  "$summary")\n'
@@ -206,9 +211,12 @@ _WRAPPER: Final = (
     f'  {REFUSED}) echo "error: the commit was refused"; exit 1 ;;\n'
     f'  {REF_LOCK}) echo "error: the ref is locked"; exit 4 ;;\n'
     "esac\n"
-    'if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi\n'
-    'files="$(g diff --cached --name-only | grep -c .)"\n'
-    'g commit -q -m "$subject" >&2 || exit 1\n'
+    "staged=()\n"
+    'while IFS= read -r path; do staged+=("$path"); done \\\n'
+    '  < <(g diff --cached --name-only --no-renames -- "${paths[@]}")\n'
+    'files="${#staged[@]}"\n'
+    'if [ "$files" -eq 0 ]; then echo "error: nothing to commit"; exit 3; fi\n'
+    'g commit -q -m "$subject" --only -- "${staged[@]}" >&2 || exit 1\n'
     f'if [ "$refusal" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "$subject"\n'
     "printf 'files_committed: %s\\n' \"$files\"\n"
@@ -508,8 +516,9 @@ class DocsCatalogRun:
         kind = _KILL_AFTER if landed else _KILL_BEFORE
         (self._refusals / str(call)).write_text(kind, encoding="utf-8")
 
-    def kill_at_fix_commit(self) -> None:
-        (self._refusals / _KILL_FIXES).touch()
+    def kill_at_fix_commit(self, *, landed: bool = False) -> None:
+        kind = _KILL_AFTER if landed else _KILL_BEFORE
+        (self._refusals / _KILL_FIXES).write_text(kind, encoding="utf-8")
 
     def summary_script_calls(self) -> list[str]:
         return _lines(self._script_calls)

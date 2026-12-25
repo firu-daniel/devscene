@@ -9,38 +9,57 @@ to do.
   on any other line.
 - An agent handed out takes its next answer of `scripted_answers`: its files are written, and its
   reply goes to the `return_file:` in the form an `Agent` result has. An agent with no answer left
-  fails the case; the screen's reviewer gives its one answer to every screen, as in `drive`. The
-  prompt goes to the run's `started`, as a headless session's does.
+  fails the case; the screen's reviewer gives its answers in order, and its last one to every later
+  screen. The prompt goes to the run's `started`, as a headless session's does.
 - A question is answered only from `replies`, one per question in order. An `ask` with more
   questions than replies left is returned unanswered.
+- The agents of one drive are counted from 1 as they are handed out. `while_out` acts while an agent
+  is out, once it wrote its files and before its return is there. A `SessionCut` ends the session at
+  an agent and returns its `dispatch`; `hand_back` types that action's `then:` command later.
+- `drive_in_terminal_until_killed` makes every call a process of its own, one of which must die of
+  `SIGKILL`, at a commit a `kill_at_…_commit` of the run names.
+- `work_in_main_checkout` makes the run copy the main checkout too: one checkout, with the scripts
+  and the configuration of the main one committed in it.
 
 Deliberately not covered:
 - The notice and the tools-used lines an `Agent` result may open with, and its rewriting of control
   tags: `tests/test_agent_reply.py`.
-- A session that ends mid-way, and one that returns nothing.
+- A session that returns nothing: `tests/test_terminal_run.py`.
 """
 
 import io
+import os
 import re
 import shlex
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+import shutil
+import signal
+import subprocess
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeAlias
 
 from devscene_flow_host.commands.flow_walker import main
 from docs_catalog_drive_run import (
+    DOCS_REVIEWER,
+    DOCS_WRITER,
     FLOWS,
     SAFE,
     SCREEN_REVIEWER,
     DocsCatalogRun,
     Reviewer,
+    ScriptedAnswer,
     Session,
     scripted_answers,
 )
+from round_fixtures import git
 
 _PLUGIN_DIR: Final = Path(__file__).resolve().parents[2] / "plugin"
 _WALKER: Final = FLOWS.parent / "flow-walker.sh"
+_COMMAND: Final = (sys.executable, "-m", "devscene_flow_host.commands.flow_walker")
+_CALL_SECONDS: Final = 60.0
+_OVERLOADED: Final = "API Error: 529 Overloaded"
 _FRAME: Final = "[Subagent hand-back] The text below is the final report of a subagent. It follows:"
 _TRAILER: Final = (
     "agentId: a8c5abea7ee0c0d4a (use SendMessage with to: 'a8c5abea7ee0c0d4a' to continue)\n"
@@ -48,6 +67,9 @@ _TRAILER: Final = (
     "tool_uses: 13\n"
     "duration_ms: 34643</usage>\n"
 )
+
+# A docs agent's entry, or an answer built here.
+Scripted: TypeAlias = Mapping[str, object] | ScriptedAnswer
 
 
 @dataclass(frozen=True)
@@ -73,37 +95,64 @@ class Action:
     summary: Path | None = None
 
 
+# The action a call with these arguments prints, `None` when the call was killed.
+_Caller: TypeAlias = Callable[[Sequence[str]], Action | None]
+
+
+@dataclass(frozen=True)
+class SessionCut:
+    """The session ends once agent `agent` was handed out or, with `wrote`, once that agent's files
+    and its return file are written. Its return is not handed back."""
+
+    agent: int
+    wrote: bool
+
+
+def overload(writes: Mapping[str, str] | None = None) -> ScriptedAnswer:
+    """An agent the API refused as overloaded, after it wrote `writes`."""
+    return ScriptedAnswer(dict(writes or {}), _OVERLOADED)
+
+
 def drive_in_terminal(
     run: DocsCatalogRun,
-    reviewer: Reviewer = SAFE,
+    reviewer: Reviewer | Sequence[Reviewer] = SAFE,
     *,
-    docs_writer: Sequence[Mapping[str, object]] = (),
-    docs_reviewer: Sequence[Mapping[str, object]] = (),
+    docs_writer: Sequence[Scripted] = (),
+    docs_reviewer: Sequence[Scripted] = (),
     replies: Sequence[str] = (),
+    while_out: Mapping[int, Callable[[], None]] | None = None,
+    cut: SessionCut | None = None,
 ) -> Action:
-    """The action the run ended in."""
-    answers = scripted_answers(reviewer, docs_writer=docs_writer, docs_reviewer=docs_reviewer)
-    left = list(replies)
-    argv = ["run", "--engine", "docs", "--branch", "feat_x", "--plugin-dir", str(_PLUGIN_DIR)]
-    while True:
-        action = _call(run, argv)
-        if action.kind == "dispatch":
-            for handed in action.agents:
-                run.started.append(Session(handed.agent, handed.prompt))
-                scripted = answers.get(handed.agent)
-                assert scripted, f"no answer is scripted for {handed.agent} at {handed.node}"
-                answer = scripted[0] if handed.agent == SCREEN_REVIEWER else scripted.pop(0)
-                for relative, text in answer.writes.items():
-                    run.write(relative, text)
-                handed.return_file.parent.mkdir(parents=True, exist_ok=True)
-                handed.return_file.write_bytes(agent_result(answer.reply).encode("utf-8"))
-        elif action.kind == "ask" and len(action.questions) <= len(left):
-            for _, answer_file in action.questions:
-                assert answer_file is not None
-                answer_file.write_text(left.pop(0), encoding="utf-8")
-        else:
-            return action
-        argv = _argv_of(action)
+    """The action the run ended in, or the one the session was cut at."""
+    answers = _answers(reviewer, docs_writer, docs_reviewer)
+    session = _Session(run, answers, list(replies), while_out or {}, cut)
+    action = session.drive(lambda argv: _call(run, argv))
+    assert action is not None
+    assert cut is None or session.handed_out == cut.agent, "the session ended before its cut"
+    return action
+
+
+def drive_in_terminal_until_killed(
+    run: DocsCatalogRun,
+    *,
+    docs_writer: Sequence[Scripted] = (),
+    docs_reviewer: Sequence[Scripted] = (),
+) -> None:
+    session = _Session(run, _answers(SAFE, docs_writer, docs_reviewer))
+    action = session.drive(lambda argv: _call_in_a_process(run, argv))
+    assert action is None, f"no call was killed: {action}"
+
+
+def hand_back(run: DocsCatalogRun, action: Action) -> tuple[int, str, str]:
+    """The exit status, stdout and stderr of the command `action` ends in."""
+    return _main(run, _argv_of(action))
+
+
+def work_in_main_checkout(run: DocsCatalogRun) -> None:
+    shutil.copytree(run.main_repo, run.copy, dirs_exist_ok=True)
+    git(run.copy, "add", "--all")
+    git(run.copy, "commit", "-q", "-m", "plant the main checkout")
+    run.main_repo = run.copy
 
 
 def agent_result(reply: str) -> str:
@@ -112,12 +161,107 @@ def agent_result(reply: str) -> str:
     return f"{_FRAME}\n{indented}{_TRAILER}"
 
 
+@dataclass
+class _Session:
+    run: DocsCatalogRun
+    answers: Mapping[str, list[ScriptedAnswer]]
+    replies: list[str] = field(default_factory=list)
+    while_out: Mapping[int, Callable[[], None]] = field(default_factory=dict)
+    cut: SessionCut | None = None
+    handed_out: int = 0
+
+    def drive(self, call: _Caller) -> Action | None:
+        """The action the session ended in, `None` when a call was killed."""
+        argv = ["run", "--engine", "docs", "--branch", "feat_x", "--plugin-dir", str(_PLUGIN_DIR)]
+        while True:
+            action = call(argv)
+            if action is None:
+                return None
+            if action.kind == "dispatch":
+                for handed in action.agents:
+                    if not self._plays(handed):
+                        return action
+            elif action.kind == "ask" and len(action.questions) <= len(self.replies):
+                for _, answer_file in action.questions:
+                    assert answer_file is not None
+                    answer_file.write_text(self.replies.pop(0), encoding="utf-8")
+            else:
+                return action
+            argv = _argv_of(action)
+
+    def _plays(self, handed: HandedOut) -> bool:
+        """Whether the session goes on after this agent."""
+        self.handed_out += 1
+        self.run.started.append(Session(handed.agent, handed.prompt))
+        cut = self.cut if self.cut is not None and self.cut.agent == self.handed_out else None
+        if cut is not None and not cut.wrote:
+            return False
+        scripted = self.answers.get(handed.agent)
+        assert scripted, f"no answer is scripted for {handed.agent} at {handed.node}"
+        stays = handed.agent == SCREEN_REVIEWER and len(scripted) == 1
+        answer = scripted[0] if stays else scripted.pop(0)
+        for relative, text in answer.writes.items():
+            self.run.write(relative, text)
+        if self.handed_out in self.while_out:
+            self.while_out[self.handed_out]()
+        handed.return_file.parent.mkdir(parents=True, exist_ok=True)
+        handed.return_file.write_bytes(agent_result(answer.reply).encode("utf-8"))
+        return cut is None
+
+
+def _answers(
+    reviewer: Reviewer | Sequence[Reviewer],
+    docs_writer: Sequence[Scripted],
+    docs_reviewer: Sequence[Scripted],
+) -> dict[str, list[ScriptedAnswer]]:
+    screens = [reviewer] if isinstance(reviewer, Reviewer) else reviewer
+    return {
+        SCREEN_REVIEWER: [scripted_answers(each)[SCREEN_REVIEWER][0] for each in screens],
+        DOCS_WRITER: [_scripted(each) for each in docs_writer],
+        DOCS_REVIEWER: [_scripted(each) for each in docs_reviewer],
+    }
+
+
+def _scripted(entry: Scripted) -> ScriptedAnswer:
+    if isinstance(entry, ScriptedAnswer):
+        return entry
+    return scripted_answers(docs_writer=[entry])[DOCS_WRITER][0]
+
+
 def _call(run: DocsCatalogRun, argv: Sequence[str]) -> Action:
+    status, out, err = _main(run, argv)
+    assert (status, err) == (0, ""), err
+    return read_action(out)
+
+
+def _main(run: DocsCatalogRun, argv: Sequence[str]) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    added = ("--main-repo", str(run.main_repo), "--flows", str(FLOWS))
-    status = main([*argv, *added], stdout=out, stderr=err, cwd=run.copy)
-    assert (status, err.getvalue()) == (0, ""), err.getvalue()
-    return read_action(out.getvalue())
+    status = main(_with_places(run, argv), stdout=out, stderr=err, cwd=run.copy)
+    return status, out.getvalue(), err.getvalue()
+
+
+def _call_in_a_process(run: DocsCatalogRun, argv: Sequence[str]) -> Action | None:
+    # A killed call leaves its scratch directory behind; here it is beside the run copy.
+    scratch = run.copy.parent / "terminal-scratch"
+    scratch.mkdir(exist_ok=True)
+    ended = subprocess.run(
+        [*_COMMAND, *_with_places(run, argv)],
+        cwd=run.copy,
+        env={**os.environ, "TMPDIR": str(scratch)},
+        capture_output=True,
+        text=True,
+        timeout=_CALL_SECONDS,
+        check=False,
+    )
+    if ended.returncode == -signal.SIGKILL:
+        assert (ended.stdout, ended.stderr) == ("", "")
+        return None
+    assert (ended.returncode, ended.stderr) == (0, ""), ended.stderr
+    return read_action(ended.stdout)
+
+
+def _with_places(run: DocsCatalogRun, argv: Sequence[str]) -> list[str]:
+    return [*argv, "--main-repo", str(run.main_repo), "--flows", str(FLOWS)]
 
 
 def _argv_of(action: Action) -> list[str]:

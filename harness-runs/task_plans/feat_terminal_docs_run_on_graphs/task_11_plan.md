@@ -23,3 +23,14 @@
 - No case waits on a real backoff: `PD_BACKOFF_SECS` is `0`.
 - Every kill leaves a real process killed, never a raised exception standing in for one, where the cut is inside a call.
 - Each module's docstring lists the points it covers and names any it leaves out.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/docs_catalog_drive_run.py`, not a listed target, was changed in three places:
+  - `kill_at_fix_commit` takes `landed`. It could only kill before the fix commit, and the plan asks for both sides.
+  - The planted commit wrapper leaves a file staged before the call staged and out of its commit, as `commit-on-branch.sh` states of itself. The planted one committed the whole index, so the staged case would have tested the stand-in's fault.
+  - The planted `.gitignore` also names the scratch directory and the stop and pause files, as an adopting repository's does. Without it a pause's own files would count as the user's changes at the end-of-run fix.
+- **Assumption:** a headless drive is cut at the screen in one form only, since the screen's reviewer writes no file; reversible, one parameter.
+- **Assumption:** the user's edit of a document whose review passed is made while its reviewer is out, because the review's answer and the commit are taken in one call; reversible, one case.
+- Checked by breaking six rules in memory, one at a time, through the package's probe form: the user's changes not seen, a fix run over them, an edited checklist not seen, ticks not opened again, a stale return taken, and STOP read before the answer. The cases of each rule failed.
+- The suites that import `docs_catalog_drive_run.py` and that this task did not write were not run: deferred to the Run gates phase.
