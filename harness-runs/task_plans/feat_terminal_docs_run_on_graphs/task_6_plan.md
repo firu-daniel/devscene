@@ -30,3 +30,8 @@
   - a step killed between a fix and its commit commits that fix on the next call.
 - `test_end_of_run_parks.py`: the new question's title and body, each a literal.
 - The cases without the option pass with no expected value changed.
+
+**Deviations from plan:**
+
+- **Assumption:** "any uncommitted change" leaves out two kinds of file that `uncommitted_changes` reports in a checkout nobody has edited: one git would store as what `HEAD` holds (line-ending conversion), and one at `HEAD` under a filter driver (such as Git LFS). Counting them would park such a checkout for good, since a commit does not clear them. The cost: a real uncommitted edit to a filtered file is not asked about. It is in the record, so it is not committed unless a fix changes the same file, and the commit wrapper refuses that file. Reversible: one helper, `_users_changes`. So a record may hold those files, and "a clean tree" means clean but for them.
+- The record is cleared before the park's question is written, not after, so a step killed between the two leaves no record that would claim the user's next edit.

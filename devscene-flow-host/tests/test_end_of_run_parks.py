@@ -19,6 +19,7 @@ from devscene_flow_host.host.end_of_run_parks import (
     not_run_park,
     still_failing_park,
     unreadable_list_park,
+    users_changes_park,
 )
 from devscene_flow_host.records.end_of_run_checks import EndOfRunCheck
 
@@ -171,6 +172,40 @@ def test_a_refused_commit_of_an_earlier_drives_fixes_says_so(
     park = not_committed_park(fixed=[], configured=configured, cause="refused")
     assert park.title == f"The end-of-run fixes were not committed: {names}"
     assert f"- An earlier drive made the fixes. Configured checks: {names}\n" in park.body
+
+
+def test_a_fix_held_back_by_the_users_changes_names_the_check_and_the_paths() -> None:
+    assert users_changes_park(name="paths", paths=["a.md", "b c.md"]) == EndOfRunPark(
+        title="End-of-run check paths needs a fix, and you have uncommitted changes",
+        body=(
+            "End-of-run check `paths` failed and its fix is due, but this checkout has "
+            "uncommitted changes. The fix could mix with them, so it was not started.\n"
+            "\n"
+            "The changed files:\n"
+            "\n"
+            "- `a.md`\n"
+            "- `b c.md`\n"
+            "\n"
+            "Commit these changes, or move them out of this checkout.\n"
+            "\n"
+            "## Q1 — Are the uncommitted changes committed or moved away?\n"
+            "\n"
+            "Any answer runs the checks again. The run finishes only when they pass."
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("count", "ending"),
+    [
+        (20, "- `20.md`\n\nCommit these changes"),
+        (22, "- `20.md`\n\nand 2 more.\n\nCommit these changes"),
+    ],
+)
+def test_at_most_20_changed_paths_are_listed(count: int, ending: str) -> None:
+    body = users_changes_park(name="paths", paths=[f"{n}.md" for n in range(1, count + 1)]).body
+    assert ending in body
+    assert "- `21.md`" not in body
 
 
 def test_a_value_utf_8_cannot_encode_is_replaced() -> None:
