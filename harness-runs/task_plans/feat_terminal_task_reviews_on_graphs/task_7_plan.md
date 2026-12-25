@@ -29,3 +29,8 @@
 - An uncommitted `[-]` at `A1.5g` and `A1.5f` stays, and an uncommitted `[x]` at `G` stays, on both routes.
 - An index that differs from `HEAD` in more than ticks is left as it is.
 - The case that keeps an `A2g` ticked on disk alone in a terminal drive now uses `E`, an entry after the last review.
+
+**Deviations from plan:**
+
+- Two files outside the targets each have one docstring passage corrected, since this change made it false: `host/set_aside.py` (its opening said only a typed run takes back a tick) and `tests/test_terminal_implementation_interruptions.py` (it said a headless run does not).
+- `devscene-flow-host/README.md` and `docs/flow-graph-walker.md` still name `moved_the_walk_last`. Tasks 13 and 20 own those passages.

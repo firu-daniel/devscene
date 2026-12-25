@@ -137,21 +137,21 @@ reports commit on the way, leaves no outcome to carry it. A `docs` drive differs
   `DRIVE_NARRATION`, and the list above is taken again from its first item, in the same call. The
   documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
   interrupt no question was written for. The docs progress record keeps the work done on the entry.
-A `task` drive without a `terminal` that takes over a walk a typed call wrote last
-(`host/task_files.py` → `moved_the_walk_last`) first takes back, before step 3's gate, the ticks a
-call killed at a commit left in no commit: the ledger's `A`, and the story index's, through
-`host/set_aside.py` → `reopen_index_ticks`. Without the second, its implementation row would pass
-over the interrupted task. Any other headless drive reads both files as they are on disk.
+A `task` drive that finds a ledger and resumes no row, with a `terminal` or without, first takes
+back the ticks of the `LOOP_ROWS` rows that no commit holds, before step 3's gate: the gate and the
+setup row commit the ledger as it is on disk, and each tick must land in its own commit.
+- In the ledger, the `[x]` of every entry such a row owns: its `ledger_entry`, its generator's
+  `review_entry` and its meta-review's `entry` (`host/fix_item_entry.py` →
+  `reopen_uncommitted_tick`). A `[-]` stays, since an operator corrects a wrongly seeded parity
+  entry by hand that way, and so does any other entry's tick.
+- In each row's index, through `host/set_aside.py` → `reopen_index_ticks`. An index that differs
+  from `HEAD` in more than ticks is read as it is on disk.
 A `task` drive with a `terminal` differs in this:
 - Its table is the planning row and the implementation row. Every row after the ledger's `A` is the
   session's, which runs it from its own instructions.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
-- One that resumes no row and finds a ledger opens the tick of `A` again when no commit holds it
-  (`host/fix_item_entry.py` → `reopen_uncommitted_tick`), before step 3's gate: the gate and the
-  setup row commit the ledger as it is on disk, and the tick must land in its own commit. A later
-  entry's uncommitted tick is the session's and stays.
 - `PromptEdited` out of either table row, or out of `require_screened_prompt` before the hand-off
   of a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The
   drive then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same
@@ -262,7 +262,7 @@ from devscene_flow_host.host.ledger_creation import holds_active_round
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
-from devscene_flow_host.host.loop_rows import IMPLEMENTATION_FLOW, LOOP_ROWS, TASK_ROW
+from devscene_flow_host.host.loop_rows import LOOP_ROWS
 from devscene_flow_host.host.loop_run import FixItems, LoopRequest, run_entry_loop
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
@@ -339,7 +339,6 @@ from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
-from devscene_flow_host.host.task_files import moved_the_walk_last
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
@@ -357,8 +356,8 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENGINE,
     DOCS_ENTRY,
+    DONE_VALUE,
     FIX_PLANNING_ENTRIES,
-    IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -748,12 +747,8 @@ async def _run_start(
             reopen_uncommitted_tick(worktree, state_dir, branch)
             interrupted, unfinished = _left_by_an_earlier_drive(request, state_dir)
             request = replace(request, fix_unfinished=unfinished)
-        elif request.terminal is not None:
-            reopen_uncommitted_tick(worktree, state_dir, branch, (IMPLEMENTATION_ENTRY,))
-        elif moved_the_walk_last(worktree, state_dir, branch, IMPLEMENTATION_FLOW):
-            reopen_uncommitted_tick(worktree, state_dir, branch, (IMPLEMENTATION_ENTRY,))
-            index = loop_path(TASK_ROW.index, state_dir=state_dir, branch=branch)
-            reopen_index_ticks(worktree, index)
+        else:
+            _reopen_loop_ticks(worktree, state_dir, branch)
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped, request
@@ -779,6 +774,22 @@ async def _run_start(
         if stopped is not None:
             return stopped, request
     return None, request
+
+
+def _reopen_loop_ticks(worktree: Path, state_dir: str, branch: str) -> None:
+    entries = [entry for row in LOOP_ROWS.values() for entry in _owned_entries(row)]
+    reopen_uncommitted_tick(worktree, state_dir, branch, entries, marks=(DONE_VALUE,))
+    for row in LOOP_ROWS.values():
+        reopen_index_ticks(worktree, loop_path(row.index, state_dir=state_dir, branch=branch))
+
+
+def _owned_entries(row: LoopRow) -> list[str]:
+    entries = [] if row.ledger_entry is None else [row.ledger_entry]
+    if row.generator is not None:
+        entries.append(row.generator.review_entry)
+        if row.generator.meta is not None:
+            entries.append(row.generator.meta.entry)
+    return entries
 
 
 async def _run_table(

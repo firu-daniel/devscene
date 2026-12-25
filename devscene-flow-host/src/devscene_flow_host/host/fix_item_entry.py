@@ -11,10 +11,11 @@ a tick that no commit holds.
     open in `HEAD`, or an entry open in `HEAD` and ticked on disk. An index on disk that cannot be
     read ticks nothing;
   - otherwise `False`, so a person's edit parks.
-- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of each given ledger entry that is resolved
-  on disk and open in `HEAD`'s ledger, each judged alone, and answers whether it rewrote any. The
-  default entries are a user-review round's: `R3`, `RU`, `RG`, `R5d`, `R5c` and `R5`. Every other
-  byte of the ledger stays. With none to rewrite it writes nothing.
+- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of each given ledger entry that is one of
+  `marks` on disk and open in `HEAD`'s ledger, each judged alone, and answers whether it rewrote
+  any. The default entries are a user-review round's: `R3`, `RU`, `RG`, `R5d`, `R5c` and `R5`. The
+  default marks are `[x]` and `[-]`. Every other byte of the ledger stays. With none to rewrite it
+  writes nothing.
 - `restore_fix_files` returns to `HEAD` every modified tracked file under the state directory, less
   the branch's improvement observations file and its run reports record, which a drive writes for
   itself, and returns the paths it changed. A file `HEAD` does not hold is left alone even when it
@@ -33,7 +34,7 @@ Deliberately not covered:
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from pathlib import Path
 from typing import Final
 
@@ -105,10 +106,15 @@ def unfinished_fix(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -
 
 
 def reopen_uncommitted_tick(
-    repo_root: Path, state_dir: str, branch: str, entries: Sequence[str] = _ROUND_ENTRIES
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    entries: Sequence[str] = _ROUND_ENTRIES,
+    *,
+    marks: Collection[str] = RESOLVED_VALUES,
 ) -> bool:
     on_disk = read_ledger_entries(repo_root, state_dir, branch)
-    resolved = [entry for entry in entries if _mark(on_disk, entry) in RESOLVED_VALUES]
+    resolved = [entry for entry in entries if _mark(on_disk, entry) in marks]
     if not resolved:
         return False
     committed = read_committed_ledger_entries(repo_root, state_dir, branch)

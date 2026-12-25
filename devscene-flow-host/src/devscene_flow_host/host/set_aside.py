@@ -1,6 +1,6 @@
-"""What a task run typed in a terminal repairs before it does an interrupted task again: `set_aside`
-returns the task's files to `HEAD` and keeps a copy, and `reopen_index_ticks` takes back a tick of
-the story index that no commit holds.
+"""What a task run repairs before it does an interrupted task or finding again: `set_aside`, in a
+run typed in a terminal, returns its files to `HEAD` and keeps a copy, and `reopen_index_ticks`, on
+both routes, takes back a tick of a readiness index that no commit holds.
 
 The rule:
 - `set_aside` takes repo-relative paths and copies each one that is a file or a symbolic link on

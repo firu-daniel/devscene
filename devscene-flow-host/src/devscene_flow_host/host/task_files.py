@@ -45,9 +45,6 @@ The rule:
   them.
 - `restarted` keeps the unit open for a review done again: the `kept` files stay the run's, and
   every other present change becomes one of `users`.
-- `moved_the_walk_last` is whether a typed call, not a headless drive, wrote the saved walk last:
-  the record is of that flow and its stamp is that walk's. With no walk saved, or no record, it is
-  `False`.
 - `save` with no unit open first takes every present change as `users`, so a call killed after the
   walk moved to an agent's node and before the hand-out was saved leaves a record that names them.
 
@@ -176,12 +173,6 @@ class CommitFiles:
 
 def task_files_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     return _file(repo_root, state_dir, branch, _RECORD_SUFFIX)
-
-
-def moved_the_walk_last(repo_root: Path, state_dir: str, branch: str, flow: str) -> bool:
-    stamp = saved_walk_stamp(repo_root, state_dir, branch, flow)
-    record = TaskFilesStore(repo_root, state_dir, branch).read()
-    return stamp is not None and record is not None and record.flow == flow and record.walk == stamp
 
 
 class TaskFilesStore:

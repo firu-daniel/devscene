@@ -11,8 +11,6 @@ shared, and the answer survives the end of a call:
   while it is still the first one open;
 - a review's commit names as shared only what it takes, and a review done again keeps the files it
   is told to as the run's;
-- a typed call wrote the saved walk last only while the record is of that flow and its stamp is
-  that walk's;
 - with no task open every file is the user's, and a save names them all;
 - a shared file the user was asked about is never undone and goes into the commit; the story index
   is shared where it would be the user's; the task prompt is always the user's; the run's own
@@ -48,7 +46,6 @@ from devscene_flow_host.host.task_files import (
     TaskFilesRecord,
     TaskFilesStore,
     UndoFiles,
-    moved_the_walk_last,
     task_files_path,
 )
 from devscene_flow_host.host.walking import open_walker
@@ -304,25 +301,6 @@ def test_a_record_that_does_not_decode_is_none(run: _Run, text: str) -> None:
     assert store.read() is None
     run.write(_RECORD, text)
     assert store.read() is None
-
-
-def test_a_typed_call_moved_the_walk_last_until_another_route_writes_it(run: _Run) -> None:
-    def moved_last() -> bool:
-        return moved_the_walk_last(run.root, "state", "feat_x", "task_implementation")
-
-    run.files().save()
-    assert not moved_last()
-    run.walk_to("commit")
-    assert not moved_last()
-    run.files().save()
-    assert moved_last()
-    record = run.record()
-    store = TaskFilesStore(run.root, "state", "feat_x")
-    store.write(replace(record, flow="task_branch_review"))
-    assert not moved_last()
-    store.write(record)
-    run.touch_walk()
-    assert not moved_last()
 
 
 def test_only_the_modules_two_files_are_written(run: _Run) -> None:

@@ -32,7 +32,7 @@ rules, the graph and the commit-message policy, never taken from the output of t
 and no case asserts a duration.
 
 Deliberately not covered:
-- A headless run taken up by a headless one, which does not take back a tick no commit holds.
+- A headless run taken up by a headless one: `test_engine_run.py`, for a tick no commit holds.
 - A change of the user's own found on the way.
 - The start and the planning: `test_terminal_task_interruptions.py`.
 - What the notes of a call say: `test_terminal_loop.py`.

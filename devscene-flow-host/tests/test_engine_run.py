@@ -196,13 +196,20 @@ that commits the plan hands out the first task, a call that brings a task's retu
 that row, and the drive hands off at the first open entry after `A`. A task prompt edited while the
 implementer is out is screened once its task is committed, and the next task then goes out. Edited
 while the last one is out, it is screened before the hand-off. An `A` ticked on disk alone is opened
-again and lands as its own commit; a later entry ticked so stays ticked, and no `Flow progress`
-commit is made for it.
+again and lands as its own commit, and an `A2g` ticked so is open again; an `E` ticked so, an entry
+after the last review, stays ticked, and no `Flow progress` commit is made for it.
+
+A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
+finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
+are ticked again; each tick lands in its own commit, and no ledger-creation commit holds it. On both
+routes an uncommitted `[-]` at `A1.5g` and `A1.5f` and an uncommitted `[x]` at `G` stay. An index
+that differs from `HEAD` in more than ticks is left as it is.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
+`task_skeptic_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
 `task_run_complete.graph.json`, `user_review_setup.graph.json`,
@@ -1627,6 +1634,157 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
         "=== END UNTRUSTED DATA state/clarifications/feat_x/answer_1.md ==="
     )
     assert "context_notes:" not in str(reviewer_calls[0]["prompt"])
+
+
+# --- Ticks no commit holds ----------------------------------------------------------------------
+
+_SKEPTIC_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, ("C2g", "C2m", "C2f"), "[skeptic-drive] ")
+_SKEPTIC_INDEX: Final = "state/skeptic_reviews/feat_x_skeptic_review.md"
+_COMMITTED_STATE: Final = "fixture: the run's state"
+
+
+def _commit_state(root: Path, *rels: str) -> None:
+    commit(root, [root / rel for rel in (_LEDGER, *rels)], _COMMITTED_STATE)
+
+
+def _replace_on_disk(root: Path, rel: str, old: str, new: str) -> None:
+    text = (root / rel).read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    (root / rel).write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _new_subjects(root: Path) -> list[str]:
+    """The commits after the planted state's, the last made first."""
+    subjects = _subjects(root)
+    return subjects[: subjects.index(_COMMITTED_STATE)]
+
+
+def test_a_tasks_tick_on_disk_alone_sends_its_implementer_out_again(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": " "})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _INDEX, "[ ] **Task 2**", "[x] **Task 2**")
+    command = _agent(tmp_path, [_IMPLEMENTED])
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    [call] = read_calls(tmp_path / "agent" / "calls.jsonl")
+    assert str(call["prompt"]).startswith("Implement Task 2 ")
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x", "feat: Task 2"]
+    assert "2. [x] **Task 2** " in git(root, "show", f"HEAD~1:{_INDEX}")
+
+
+def test_a_findings_tick_on_disk_alone_sends_its_implementer_out_again(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path, ag="x")
+    files = {
+        _ARCH_INDEX: _TWO_FINDINGS_INDEX.replace("[ ] **Finding 1**", "[x] **Finding 1**"),
+        **_finding_files(_ARCH_INDEX),
+    }
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _commit_state(root, _INDEX, *files)
+    _replace_on_disk(root, _ARCH_INDEX, "[ ] **Finding 2**", "[x] **Finding 2**")
+    command = _agent(tmp_path, [_IMPLEMENTED])
+
+    outcome = _run(_request(tmp_path, root, [], table=_REVIEW_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    [call] = read_calls(tmp_path / "agent" / "calls.jsonl")
+    assert str(call["prompt"]).startswith("Implement 2. f2 ")
+    assert _new_subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "fix: Architecture review finding 2 — f2",
+    ]
+
+
+def test_an_a_ticked_on_disk_alone_lands_as_its_own_commit_in_a_headless_drive(
+    tmp_path: Path,
+) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": "x"})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _LEDGER, "- [ ] A. ", "- [x] A. ")
+    ticked = (root / _LEDGER).read_text(encoding="utf-8")
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE))
+
+    assert outcome.kind == "handed_off"
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x"]
+    assert git(root, "show", f"HEAD:{_LEDGER}") == ticked
+
+
+def test_an_a2g_ticked_on_disk_alone_sends_the_reviewer_out_again(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path)
+    _commit_state(root, _INDEX)
+    (root / _ARCH_FINDING).parent.mkdir(parents=True)
+    (root / _ARCH_INDEX).write_text(_FAIL_INDEX, encoding="utf-8")
+    (root / _ARCH_FINDING).write_text("### Finding 1 — f1\n", encoding="utf-8")
+    _replace_on_disk(root, _LEDGER, "- [ ] A2g. ", "- [x] A2g. ")
+    command = _agents(tmp_path, {"architecture-reviewer": [_PASS]})
+
+    outcome = _run(_request(tmp_path, root, [], table=_REVIEW_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    assert _agents_called(tmp_path) == ["architecture-reviewer"]
+    assert _new_subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "chore: add code review for feat_x",
+    ]
+    _assert_review_commit(root, "HEAD~1", _ARCH_CASE)
+
+
+def test_a_c2f_ticked_on_disk_alone_lands_as_its_own_commit(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path, ag="-", af="-")
+    digest = run_digest(_FLOWS, (*_RUN_FLOWS, IMPLEMENTATION_FLOW, SKEPTIC_REVIEW_FLOW))
+    _replace_on_disk(root, _LEDGER, run_digest(_FLOWS, _REVIEW_FLOWS), digest)
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [x] C2m. Skeptic meta-review PASS\n- [ ] C2f. Skeptic findings fixed\n")
+    index = root / _SKEPTIC_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(_FAIL_INDEX.replace("[ ]", "[x]"), encoding="utf-8")
+    _commit_state(root, _INDEX, _SKEPTIC_INDEX)
+    _replace_on_disk(root, _LEDGER, "- [ ] C2f. ", "- [x] C2f. ")
+    ticked = (root / _LEDGER).read_text(encoding="utf-8")
+    table = (PLANNING_PHASE, _IMPL_PHASE, _SKEPTIC_PHASE)
+
+    outcome = _run(_request(tmp_path, root, [], table=table))
+
+    assert outcome.kind == "handed_off"
+    assert _new_subjects(root) == ["chore: Flow progress C2f for feat_x"]
+    assert git(root, "show", f"HEAD:{_LEDGER}") == ticked
+
+
+@pytest.mark.parametrize("typed", [False, True], ids=["headless", "terminal"])
+def test_a_skip_mark_and_a_gates_tick_on_disk_alone_stay(tmp_path: Path, typed: bool) -> None:
+    # Parity is on, so an entry opened again would send the parity reviewer out.
+    root = _plant_reviews(tmp_path, parity=True, pg=" ", pf=" ", ag="-", af="-")
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [ ] G. Run gates passed\n")
+    _commit_state(root, _INDEX)
+    for entry, mark in (("A1.5g", "-"), ("A1.5f", "-"), ("G", "x")):
+        _replace_on_disk(root, _LEDGER, f"- [ ] {entry}. ", f"- [{mark}] {entry}. ")
+    on_disk = (root / _LEDGER).read_text(encoding="utf-8")
+    request = _request(tmp_path, root, [], table=_REVIEW_TABLE)
+
+    outcome = _run(replace(request, terminal=_terminal(root)) if typed else request)
+
+    assert outcome == EngineOutcome("handed_off")
+    assert (root / _LEDGER).read_text(encoding="utf-8") == on_disk
+    assert _new_subjects(root) == ["chore: Add flow-progress ledger for feat_x"]
+
+
+def test_an_index_changed_in_more_than_its_ticks_is_left_as_it_is(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": " "})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _INDEX, "[ ] **Task 2**", "[x] **Task 2**")
+    _replace_on_disk(root, _INDEX, " — t1 ", " — t1, reworded ")
+    on_disk = (root / _INDEX).read_text(encoding="utf-8")
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE))
+
+    assert outcome.kind == "handed_off"
+    assert (root / _INDEX).read_text(encoding="utf-8") == on_disk
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x"]
 
 
 # --- The Run gates row --------------------------------------------------------------------------
@@ -5407,16 +5565,38 @@ def test_an_a_ticked_on_disk_alone_lands_as_its_own_commit(task_run: _TaskRun) -
     assert git(task_run.root, "show", f"HEAD:{_LEDGER}") == ticked
 
 
-def test_a_later_entry_ticked_on_disk_alone_stays_ticked(task_run: _TaskRun) -> None:
+def test_an_a2g_ticked_on_disk_alone_is_open_again(task_run: _TaskRun) -> None:
     task_run.at_the_first_task()
     for _ in range(2):
         task_run.implemented()
         outcome = task_run.call()
     assert outcome == EngineOutcome("handed_off", next_entry="A2g")
-    ticked = task_run.ticks_on_disk("A2g")
+    committed = task_run.read(_LEDGER)
+    task_run.ticks_on_disk("A2g")
     before = len(task_run.subjects())
 
-    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2f")
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
+    assert task_run.read(_LEDGER) == committed
+    assert task_run.subjects()[before:] == []
+
+
+def test_an_entry_after_the_last_review_ticked_on_disk_alone_stays_ticked(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_first_task()
+    for _ in range(2):
+        task_run.implemented()
+        outcome = task_run.call()
+    assert outcome == EngineOutcome("handed_off", next_entry="A2g")
+    # `phases.qa` is off, so the run seeded `E` as skipped.
+    ledger = task_run.read(_LEDGER)
+    assert "- [-] E. " in ledger
+    task_run.write(_LEDGER, ledger.replace("- [-] E. ", "- [ ] E. "))
+    commit(task_run.root, [task_run.root / _LEDGER], "fixture: E open")
+    ticked = task_run.ticks_on_disk("E")
+    before = len(task_run.subjects())
+
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
     assert task_run.read(_LEDGER) == ticked
     # The setup row's own ledger commit, which takes the file as it is on disk.
     assert task_run.subjects()[before:] == ["chore: Add flow-progress ledger for feat_x"]
