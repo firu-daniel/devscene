@@ -22,7 +22,7 @@ A call that exits `0` prints any `note:` lines, then one action. Carry out that 
   3. Write its whole `Agent` result, an error text included, unchanged to its `return_file:` path with the file tool. Do not judge, repair or shorten it.
 
   Run `then:` once every listed agent's file is written.
-- **`action: ask`** — show the user the `## Q<k>` sections of each `question:` file and wait. Write the user's reply, as given, to the `answer_file:` printed after that question. Never answer for the user, and never write an answer the user did not give. Run `then:` once every answer file is written.
+- **`action: ask`** — show the user the whole text of each `question:` file and wait. Write the user's reply, as given, to the `answer_file:` printed after that question. Never answer for the user, and never write an answer the user did not give. Run `then:` once every answer file is written.
 - **`action: stopped`** — tell the user the `reason:`, the `note:` lines that explain it and the `go_on:` sentence, then end. The `go_on:` sentence is for the user: never carry it out yourself. When the reason is `unsafe`, also show each `question:` file, and say that only an edit of the file `go_on:` names helps and that no reply lets the run go past it.
 - **`action: done`** — finish as the citing flow states. A `summary:` line, where there is one, names the run's summary file.
 - **A non-zero exit** — report the `flow-walker:` line, which names the command to run where one helps, and end. Where the call was refused or printed no such line, report what came back and end. Never do the step by hand instead.

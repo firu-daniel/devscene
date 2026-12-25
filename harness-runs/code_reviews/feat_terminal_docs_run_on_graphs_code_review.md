@@ -17,7 +17,7 @@ The review sweep gave one hit, `devscene-flow-host/tests/test_arguments.py` for 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Show the user the whole question file on `action: ask` _(layer: plugin)_
+1. [x] **Finding 2** — Show the user the whole question file on `action: ask` _(layer: plugin)_
 2. [ ] **Finding 4** — Correct the README sentence on which document is not put back _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Leave the registers out of the user-change check once no entry is open _(layer: devscene-flow-host)_
 4. [ ] **Finding 1** — Tell the user's edit of a document from the run's by whether an agent was out _(layer: devscene-flow-host, general)_
