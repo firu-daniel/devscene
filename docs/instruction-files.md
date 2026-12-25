@@ -489,7 +489,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 
 - **A pause falls between dispatches** because the safety contract has control only there. An agent already running finishes first. Waiting for a pending commit call costs one bounded call and leaves a clean tree to resume from.
 - **`git status --porcelain` is run bare.** With `-C` it matches no allow entry and is refused. A pipe is not refused, but it hides lines the classification needs.
-- **`touch` and `rm` are not on the profile's allow list**, so a run writes the ack with `Write` or `echo`, and the watcher removes the files.
+- **`touch` and `rm` are not on the profile's allow list**, so a run writes the ack with `Write` or `echo`, and the files are removed by the watcher on a headless run and by the user in a flow typed in a terminal.
 - **A permission rule over an absolute path starts with `//`.** A single `/` is resolved against the settings file's root and matches nothing. `Read` and `Edit` rules both work this way, `Edit` covers the `Write` tool, and a `Write` path rule is never consulted.
 - **An overload pause ignores the tree state** because the commit that would clean the tree waits on a dispatch that also fails. It is safe: an entry is ticked only by its commit, so a stray edit belongs to a unit still marked `[ ]`, which the resumed run does again.
 - **A planning fork commits its round before an overload pause.** Otherwise the next session would review the committed round beside newer drafts.

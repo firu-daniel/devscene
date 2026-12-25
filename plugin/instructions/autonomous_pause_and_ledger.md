@@ -11,7 +11,7 @@ The `<…>` names that resolve from outside this file are declared here.
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
-| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the four pause sentinels included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
+| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the three pause files included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the project-command wrapper scripts and the outer-loop scripts live in. `commit-on-branch.sh` and `push-branch.sh` are both invoked as the main checkout's copy, `<MAIN_REPO>/<scripts_dir>/…`. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 
@@ -356,12 +356,11 @@ pause the run raises itself, by §2.5.
 ### 2.1 Files — FLAT under `<state_dir>/`, machine-local (never commit them)
 | File | Role | Written by | Removed by |
 |---|---|---|---|
-| `<state_dir>/PAUSE` | **request**: pause this run | the operator | the watcher, on resume |
+| `<state_dir>/PAUSE` | **request**: pause this run | the operator | the user, before typing the command again |
 | `<state_dir>/PAUSE_PROGRESS.md` | append-only pause note | the driving fork | never the fork |
-| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause | the driving fork, on a §2.2 or §2.5 pause | the watcher, on resume |
-| `<state_dir>/RESUME` | **trigger**: resume this run | the operator or the watcher | the watcher, on resume |
+| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause | the driving fork, on a §2.2 or §2.5 pause | never the fork |
 
-Never commit any of the four, and never create a `<state_dir>/pause/` directory.
+Never commit any of the three, and never create a `<state_dir>/pause/` directory.
 
 ### 2.2 Honoring a PAUSE (driving fork, folded into the safety contract)
 Before every Agent dispatch, **immediately after** the safety contract's `<state_dir>/STOP` check:
@@ -391,6 +390,8 @@ Before every Agent dispatch, **immediately after** the safety contract's `<state
      b. Create `<state_dir>/PAUSE_ACK` with the `Write` tool (an empty/one-char file) or
         `echo "" > <state_dir>/PAUSE_ACK`. **Never use `touch`**: it is refused.
      c. Emit a one-line `PAUSED: <branch> — <phase>` to the run log (ordinary assistant output — no shell).
+        Then tell the user to delete `<state_dir>/PAUSE`, naming its resolved path, and to type this flow's
+        command again to continue.
      d. **End the session.** Do NOT spin, poll, sleep, or re-dispatch.
 
 **A round's set.** A plan-writing fork whose next action is a set of gate dispatches runs this check
@@ -399,7 +400,7 @@ for every dispatch of the set to return. Honour it at the join: record every ret
 land the fork's per-round commit, and pause at the check before the next dispatch, where the **Planning
 artifacts only** commit exits 3. `<n>` / `<k>` is the set's round.
 
-Never delete `<state_dir>/PAUSE`, and never call `rm`: it is refused, and the watcher removes the file.
+Never delete `<state_dir>/PAUSE`, and never call `rm`: the user deletes the file.
 
 ### 2.3 Resuming
 The re-entered fork reads `PAUSE_PROGRESS.md` as a hint and resumes by §1.7.
