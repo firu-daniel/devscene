@@ -234,7 +234,7 @@ Current content: the file at output_path.
 
 ## Commit mechanics
 
-Commit and push each document as `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)` states, with this phase's own paths and subject: the commit call, then the push as its own call, whatever the commit returned. `<commit_call> --artifact docs-targets` pushes itself: issue no push call after it.
+Commit and push each document as `${CLAUDE_PLUGIN_ROOT}/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)` states, with this phase's own paths and subject: the commit call, then the push as its own call, whatever the commit returned. `<commit_call> --artifact docs-targets` pushes itself: issue no push call after it.
 
 **Put a skipped update back.** Before you commit `<list>` with an entry newly marked `[-]` for a writer's `error` route or a refused document commit:
 

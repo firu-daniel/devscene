@@ -37,3 +37,10 @@ Before the action come `note:` lines. Exit `1` is a refusal and `2` a fault, eac
 - `git grep -n 'docs_orchestration_instructions_autonomous.md. → .## Commit mechanics' -- plugin` has no hit outside `docs_orchestration_instructions_autonomous.md`.
 - Neither new file names `agent_return_contract.md`, `untrusted_input.md`, `review_files.md` or `main_repo_resolution.md`: each of those has a list of citers that this task does not extend.
 - Every line of the two files changes what a session running them does; a line that explains the harness to a maintainer is left out.
+
+**Deviations from plan:**
+
+- `terminal_walk.md` → `## Resolved values` says the file declares no token, in place of a table: the citing flow gives the first command and `then:` prints the rest, so the body uses none.
+- `terminal_walk.md` adds four rules the plan does not list: run each command from the root of the checkout the run is in; read the whole output when the tool cuts it or saves it to a file; never carry out the `go_on:` sentence for the user; when a call was refused or printed no `flow-walker:` line, report what came back.
+- **Assumption:** the bounds sit under their own `## The bounds` heading, which the plan does not name. It is reversible: nothing cites it.
+- `docs/instruction-files.md` → `## 1. Who cites each shared module` gains no entry here: Task 20 (general layer) adds both.
