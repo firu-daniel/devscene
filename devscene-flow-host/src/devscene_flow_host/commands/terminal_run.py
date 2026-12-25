@@ -66,7 +66,6 @@ from devscene_flow_host.commands.run_driver import (
     phase_graph,
     remove_scratch,
 )
-from devscene_flow_host.host.agent_prompts import PROMPT_PATH_TEMPLATE
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
@@ -100,7 +99,7 @@ from devscene_flow_host.host.terminal_questions import (
 )
 from devscene_flow_host.host.terminal_record import TerminalRecordStore, refusal_of, return_file
 from devscene_flow_host.host.time_budget import DEADLINE_ENV
-from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
@@ -130,7 +129,7 @@ _TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
 # The file each engine's screen reads.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
-    TASK_ENGINE: PROMPT_PATH_TEMPLATE,
+    TASK_ENGINE: TASK_PROMPT,
 }
 _TOKEN_BYTES: Final = 8
 

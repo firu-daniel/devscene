@@ -1,5 +1,5 @@
 """The rule this file exists to enforce: `check_task_prompt` has no effect, and answers
-`Completed("present")` only for a regular file at `PROMPT_PATH_TEMPLATE`'s rendered path, and
+`Completed("present")` only for a regular file at `TASK_PROMPT`'s rendered path, and
 `Completed("missing", <that path relative to the repository root>)` otherwise; `write_ledger`
 answers `present` over an existing ledger without hashing, touching only an open interactive-test
 entry, which it marks skipped for either engine, whatever remote-skipped ids it is given, on a

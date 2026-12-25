@@ -8,7 +8,7 @@ Branch `feat_terminal_task_planning_on_graphs`, reviewed 2026-12-25 over `git di
 
 1. [x] **Finding 1** — Point the walker suite's citations at rules that still exist _(layer: cli)_
 2. [x] **Finding 2** — Import `KillSwitchSignals` from the module that defines it _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — Give the task prompt's path its owner in `records/branch_artifacts.py` _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Give the task prompt's path its owner in `records/branch_artifacts.py` _(layer: devscene-flow-host)_
 
 ## Should Fix
 

@@ -2,8 +2,9 @@
 route on them and by `devscene-run-report`'s run-summary readers.
 
 The rule: each name here has one owner, this module, and every other module imports it from here; a
-`host` module that used to define one imports it under the same public name. A per-branch path is
-composed with `.format(state_dir=…, branch=…)` over a `{state_dir}`/`{branch}` template, or from a
+`host` module that used to define one imports it under the same public name, except `TASK_PROMPT`,
+which was renamed when it moved here. A per-branch path is composed with
+`.format(state_dir=…, branch=…)` over a `{state_dir}`/`{branch}` template, or from a
 directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is round 1's folder;
 round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as, except
 `DOCS_CHECKLIST`'s: each value is the path
@@ -18,9 +19,9 @@ has no extension: the index adds `.md`, a finding's file `/finding_<K>.md`; its 
 round. `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` are the paths
 `plugin/instructions/docs_orchestration_instructions_autonomous.md` names, and the first alone has a
 bash reader, `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`.
-`TASK_PLANS_FOLDER`, `TASK_PLAN_REVIEWS`, `PARITY_PLAN_REVIEWS`, `ARCHITECTURE_PLAN_REVIEWS` and
-`UI_TEST_PLAN_REVIEWS` are the paths `plugin/instructions/task_plan_writing_instructions_core.md`
-names.
+`TASK_PROMPT`, `TASK_PLANS_FOLDER`, `TASK_PLAN_REVIEWS`, `PARITY_PLAN_REVIEWS`,
+`ARCHITECTURE_PLAN_REVIEWS` and `UI_TEST_PLAN_REVIEWS` are the paths
+`plugin/instructions/task_plan_writing_instructions_core.md` names.
 `DOCS_NEEDS_REVIEW`, `DOCS_PARITY_GAPS`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every
 branch, so they carry no `{branch}`. `SCRATCH_DIRECTORY` is none of those paths: it is a directory
 name under the state directory, shared by every branch, whose contents git ignores.
@@ -41,6 +42,7 @@ STATISTICS_DIRECTORY: Final = "branch_statistics"
 STATISTICS_FILENAME: Final = "statistics.md"
 SCRATCH_DIRECTORY: Final = "scratch"
 
+TASK_PROMPT: Final = "{state_dir}/task_prompts/{branch}_task_prompt.md"
 STORY_PATH: Final = "{state_dir}/story_plans/{branch}_story_plan.md"
 TASK_PLAN_PATH: Final = "{state_dir}/task_plans/{branch}/task_{k}_plan.md"
 TASK_PLANS_FOLDER: Final = "{state_dir}/task_plans/{branch}/"

@@ -72,7 +72,6 @@ from typing import Final
 
 from graphscene import Call, Completed, Failed, NodeResult
 
-from devscene_flow_host.host.agent_prompts import PROMPT_PATH_TEMPLATE
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitRefLockError,
@@ -90,7 +89,7 @@ from devscene_flow_host.host.screen_functions import (
     ScreenFunctions,
     ScreenState,
 )
-from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import modified_tracked_files
@@ -128,7 +127,7 @@ _NO_GRAPH_FILES: Final = "no graph files to hash for the ledger's graph-hash lin
 
 
 def task_prompt_path(repo_root: Path, state_dir: str, branch: str) -> Path:
-    return repo_root / PROMPT_PATH_TEMPLATE.format(state_dir=state_dir, branch=branch)
+    return repo_root / TASK_PROMPT.format(state_dir=state_dir, branch=branch)
 
 
 class SetupFunctions:

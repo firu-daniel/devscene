@@ -101,7 +101,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
-from devscene_flow_host.host.agent_prompts import PROMPT_PATH_TEMPLATE, CorePromptBuilder
+from devscene_flow_host.host.agent_prompts import CorePromptBuilder
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME, function_origin
 from devscene_flow_host.host.claude_executor import (
     NODE_INACTIVITY_LIMIT_SECONDS,
@@ -156,6 +156,7 @@ from devscene_flow_host.host.terminal_drive import (
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.branch_artifacts import TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
@@ -307,7 +308,7 @@ class _ScreenedPromptBuilder:
         self._branch = branch
 
     def __call__(self, dispatch: Dispatch) -> str:
-        rel = PROMPT_PATH_TEMPLATE.format(state_dir=self._state_dir, branch=self._branch)
+        rel = TASK_PROMPT.format(state_dir=self._state_dir, branch=self._branch)
         line = SCREENED_LINE.format(path=rel, sha=document_digest(self._repo_root / rel))
         if line not in read_screened_lines(self._repo_root, self._state_dir, self._branch):
             raise PromptEdited(PROMPT_EDITED_CAUSE)

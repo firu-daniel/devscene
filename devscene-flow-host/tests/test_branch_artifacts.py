@@ -5,8 +5,8 @@ module uses, is the path `plugin/instructions/docs_phase_instructions.md` names;
 `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
 `fix_item_row`'s paths are built from them with their placeholders kept; `SCRATCH_DIRECTORY` is the
-state directory's `scratch`; the task files' folder and the four plan review folders are the paths
-`plugin/instructions/task_plan_writing_instructions_core.md` names.
+state directory's `scratch`; `TASK_PROMPT`, the task files' folder and the four plan review folders
+are the paths `plugin/instructions/task_plan_writing_instructions_core.md` names.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -92,6 +92,10 @@ def test_the_fix_plan_and_its_item_reviews_are_the_user_review_flows_paths() -> 
     assert branch_artifacts.FIX_ITEM_REVIEWS == (
         "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/"
     )
+
+
+def test_the_task_prompt_is_the_planning_cores_path() -> None:
+    assert branch_artifacts.TASK_PROMPT == "{state_dir}/task_prompts/{branch}_task_prompt.md"
 
 
 def test_the_plan_folders_are_the_planning_cores_paths() -> None:
