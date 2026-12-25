@@ -12,6 +12,7 @@ git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's f
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
 `uncommitted_changes` maps each committable path that differs from `HEAD` to `<mode> <blob id>`, or
 to `absent`, and runs no program the repository's own configuration names.
+`uncommittable_paths` is the submodules and the untracked embedded repositories, sorted.
 `modified_tracked_files` is the tracked paths that differ from `HEAD`, sorted, a staged new file
 among them, without untracked, ignored and filtered paths and files differing only by a line-ending
 conversion, and runs no such program either.
@@ -52,6 +53,7 @@ from devscene_flow_host.records.git_tracked import (
     is_tracked,
     modified_tracked_files,
     stored_as_committed,
+    uncommittable_paths,
     uncommitted_changes,
     unpushed_workflow_paths,
 )
@@ -450,6 +452,7 @@ def test_a_submodule_and_an_embedded_repository_are_left_out(tmp_path: Path) -> 
     (root / "module/docs/index.md").write_text("changed\n", encoding="utf-8")
     _repo(root / "embedded")
     assert uncommitted_changes(root) == {}
+    assert uncommittable_paths(root) == ("embedded/", "module")
 
 
 def test_a_sha256_repository_is_fingerprinted_in_sha256(tmp_path: Path) -> None:

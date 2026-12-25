@@ -3,6 +3,7 @@ needs a task's implementer, and a later call with a new drive goes on with what 
 - the call that takes a task's return commits it and hands out the next one, each task once;
 - a failed attempt, a blocker, a refused commit and a held push each go on from where they stand,
   and an answer reaches its own task's prompt and no other;
+- a submodule or an embedded repository in the checkout is no work of a task;
 - the user's files are neither committed nor put back; a file both changed is asked about once, and
   what an interrupted task left is put back and copied aside;
 - an edit of the flow-progress ledger goes into the task's commit;
@@ -440,6 +441,30 @@ def test_an_answer_about_a_task_with_no_work_reaches_that_task(run: _Run) -> Non
     run.implements(b="done\n")
     assert run.hands_out() == _PROMPT_2
     assert run.drive.consumed() == (1,)
+
+
+@pytest.mark.parametrize("submodule", [False, True], ids=["embedded", "submodule"])
+def test_a_repository_inside_the_checkout_is_no_work_of_a_task(run: _Run, submodule: bool) -> None:
+    inner = run.root / "vendor"
+    inner.mkdir()
+    git(inner, "init", "-q")
+    git(inner, "config", "user.name", "r")
+    git(inner, "config", "user.email", "r@r")
+    run.write("vendor/f", "f\n")
+    commit(inner, [inner / "f"], "one")
+    if submodule:
+        run.commit("vendor")
+        run.write("vendor/f", "g\n")
+        commit(inner, [inner / "f"], "two")
+    before = run.status()
+    run.hands_out()
+    run.outcome("implemented")
+    assert run.hands_out() == _PROMPT_1
+    assert _TASK_1 not in run.subjects()
+    run.implements(a="agent 1\n")
+    assert run.hands_out() == _PROMPT_2
+    assert run.committed(_TASK_1) == ["a.txt", _INDEX]
+    assert run.status() == before
 
 
 def test_a_refused_commit_is_answered_and_made_again_with_the_same_files(run: _Run) -> None:

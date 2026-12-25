@@ -72,7 +72,11 @@ from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import TASK_PROMPT
-from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
+from devscene_flow_host.records.git_tracked import (
+    stored_as_committed,
+    uncommittable_paths,
+    uncommitted_changes,
+)
 from devscene_flow_host.records.ledger import ledger_path
 from devscene_flow_host.records.readiness import read_committed_readiness
 from devscene_flow_host.records.run_reports import run_reports_path
@@ -232,7 +236,8 @@ class TaskFiles:
         index = _plain(index)
         if owners.get(index) == "user":
             owners[index] = "asked" if index in self._asked else "shared"
-        self._left_out = _owned(owners, "user")
+        # The commit wrapper stages none of these and would count each as the task's work.
+        self._left_out = _owned(owners, "user") + uncommittable_paths(self._repo_root)
         return CommitFiles(
             runs=_owned(owners, "run", "asked"),
             shared=_owned(owners, "shared"),
@@ -272,8 +277,9 @@ class TaskFiles:
             )
 
     def leave_out_file(self) -> str | None:
-        """The repo-relative list of the user's paths of the last `for_commit`, or `None` when there
-        are none."""
+        """The repo-relative list of the user's paths of the last `for_commit`, and of the
+        submodules and embedded repositories, which no commit takes, or `None` when there are
+        none."""
         if not self._left_out:
             return None
         path = _file(self._repo_root, self._state_dir, self._branch, _LEAVE_OUT_SUFFIX)

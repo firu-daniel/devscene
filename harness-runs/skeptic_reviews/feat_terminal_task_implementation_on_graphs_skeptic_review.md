@@ -15,7 +15,7 @@ One probe call started the whole `devscene-flow-host` suite by mistake, with the
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Screen an edited task prompt before the hand-off to the reviews _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Keep nested repositories and submodules from counting as a task's work _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Keep nested repositories and submodules from counting as a task's work _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Ask about a user's ignored file that a task's ignore change uncovers _(layer: devscene-flow-host, general)_
 
 ---
