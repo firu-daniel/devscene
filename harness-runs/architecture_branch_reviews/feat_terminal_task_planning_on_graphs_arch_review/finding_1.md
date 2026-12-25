@@ -24,3 +24,5 @@ The suite's own rule is that every expected action cites its rule *"by heading a
 - [ ] In *"Not covered here"*, name `decide_planning_entry` in `devscene-flow-host/src/devscene_flow_host/host/planning_entry.py` as what chooses between continuing and falling back.
 
 **Verification:** `npm test --workspace cli -- test/flow-walker-resume.test.mjs` passes, and no comment in the file cites **Continuing a saved walk.** or *walker STATE*.
+
+**Deviations from plan:** Two *walker OUTPUT* quotes the fix list does not name, on `wait` and on the held-outcome `binding` in case (11), no longer matched the header word for word. Each is now split into two quotes the header holds.
