@@ -79,6 +79,7 @@ from graphscene import (
 
 from devscene_flow_host.host.agent_reply import judge_agent_result
 from devscene_flow_host.host.claude_executor import AgentPromptBuilder, SessionUsage, UsageSink
+from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import UNDELIVERED_LIMIT, backoff_seconds
@@ -111,9 +112,12 @@ class AgentsNeeded(Exception):
 
 @dataclass(frozen=True)
 class PendingAgent:
+    """`iteration` is the dispatch's `iteration` counter, `0` where the graph has none."""
+
     node: str
     agent: str
     prompt: str
+    iteration: int = 0
 
 
 @dataclass
@@ -361,7 +365,8 @@ class TerminalExecutor:
         prompt = self._prompt_builder(dispatch)
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError(f"{dispatch.node}: the agent prompt builder returned no agent prompt")
-        self._drive.register(PendingAgent(dispatch.node, dispatch.agent, prompt))
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._drive.register(PendingAgent(dispatch.node, dispatch.agent, prompt, iteration))
         await asyncio.sleep(0)
         raise AgentsNeeded(f"{dispatch.node} needs its agent '{dispatch.agent}'")
 

@@ -10,9 +10,9 @@ took, is not a flag here, because the run mode it carried was removed; it is ref
 the verb lacks is.
 
 `run` and `returned` were never bash's. Every flag they take is required. `--engine` takes `docs`
-alone, since no other engine runs this way yet. A value with a `$` is refused, because the command
-they print for the next call must hold none. The two refusals that list the verbs keep bash's words,
-so they do not name these two.
+and `task`, since the user-review engine does not run this way yet. A value with a `$` is refused,
+because the command they print for the next call must hold none. The two refusals that list the
+verbs keep bash's words, so they do not name these two.
 
 Deliberately not covered:
 - Resolving `--flows`, `--findings`, `--plugin-dir` or `--main-repo` against the repository root,
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from typing import Final, Literal, cast
 
 from devscene_flow_host.host.phases import ENGINES
-from devscene_flow_host.records.ledger import DOCS_ENGINE
+from devscene_flow_host.records.ledger import DOCS_ENGINE, TASK_ENGINE
 
 Command = Literal["start", "next", "current", "check-round-file", "run", "returned"]
 
@@ -105,9 +105,10 @@ def parse(argv: Sequence[str]) -> Invocation:
         engine = values["--engine"]
         if engine not in ENGINES:
             raise UsageError(f"unknown engine '{engine}'")
-        if engine != DOCS_ENGINE:
+        if engine not in (DOCS_ENGINE, TASK_ENGINE):
             raise UsageError(
-                f"the '{engine}' engine is not yet run with '{command}': only '{DOCS_ENGINE}' is"
+                f"the '{engine}' engine is not yet run with '{command}': "
+                f"only '{DOCS_ENGINE}' and '{TASK_ENGINE}' are"
             )
     else:
         for required in ("--flow", "--branch", "--flows"):
