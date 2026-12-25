@@ -13,7 +13,8 @@ at the first of its six entries that holds — with the pairs `pd_pairs` keeps, 
 `graph-hash` pair, a `held-push` pair and a setup pair never reach a writer; an unreadable saved
 walk is a start carrying `lost_walk`; a start with writer pairs takes no counters, one without
 rebuilds the loop budget; and `planning_resolved` agrees with `PlanningDone` on every ledger
-`_decide` decides.
+`_decide` decides. `resumed_entry` continues a saved dispatch or set whatever is on disk, a writer
+with its pairs, and refuses a walk that waits for no agent.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -55,6 +56,7 @@ from devscene_flow_host.host.planning_entry import (
     answered_function_park,
     decide_planning_entry,
     planning_resolved,
+    resumed_entry,
 )
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
 from devscene_flow_host.host.store import walk_state_path
@@ -569,7 +571,40 @@ def test_planning_is_not_resolved_with_p2_open(tmp_path: Path) -> None:
     assert isinstance(_decide(walker, tmp_path), StartWalk)
 
 
-# --- The unreadable walk and the rebuilt budget ------------------------------------------------
+# --- The entry of a call that brings its agents' returns ---------------------------------------
+
+
+def test_a_resumed_writer_carries_its_pairs(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    walker.start(PLAN_WRITER_ENTRY)
+    pair = _pair(tmp_path, 1, "task-plan-writer")
+    _pair(tmp_path, 2, _HELD_PUSH)
+    assert resumed_entry(walker, tmp_path, _STATE_DIR, _BRANCH) == ContinueWalk(None, (pair,))
+
+
+def test_a_resumed_writer_without_pairs_carries_none(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    walker.start(PLAN_WRITER_ENTRY)
+    assert resumed_entry(walker, tmp_path, _STATE_DIR, _BRANCH) == ContinueWalk(None, ())
+
+
+def test_a_resumed_set_carries_no_pairs_whatever_is_on_disk(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    walker.start(PLAN_ROUND_ENTRY)
+    _pair(tmp_path, 1, "task-plan-writer")
+    (tmp_path / _STORY_INDEX).unlink()
+    assert resumed_entry(walker, tmp_path, _STATE_DIR, _BRANCH) == ContinueWalk(None, ())
+
+
+def test_a_walk_that_waits_for_no_agent_is_not_resumed(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    walker.start(CONVERGENCE_COMMITS_ENTRY)
+    with pytest.raises(ValueError) as caught:
+        resumed_entry(walker, tmp_path, _STATE_DIR, _BRANCH)
+    assert str(caught.value) == "the saved walk of 'task_plan_writing' waits for no agent"
+
+
+# --- The unreadable walk and the rebuilt budget------------------------------------------------
 
 
 def test_an_unreadable_saved_walk_is_a_lost_walk(tmp_path: Path) -> None:

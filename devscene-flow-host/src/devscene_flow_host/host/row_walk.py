@@ -1,10 +1,7 @@
-"""What the runners of single-walk engine rows share: the kill switch read as STOP, the row's open
-parks, a park written once, the node a halted walk waits at, what a halt records, and an executor
-built only when a walk dispatches.
+"""What the runners of single-walk engine rows share: the row's open parks, a park written once, the
+node a halted walk waits at, what a halt records, and an executor built only when a walk dispatches.
 
 The rule:
-- `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
-  `kill_switch_present(main_repo)`; `halted_by`, `time_stop` and `pause_requested` pass through.
 - `HeldPushSignals` is any signals whose `pause_requested` is also true once the row's
   `HeldPushLatch` is held, the inner one then not asked; `stop_requested` passes through.
 - `raise_after_held_push` raises `HeldPushError` for a `pause` `Halt` while the latch is held, and
@@ -57,7 +54,8 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
-from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
+from devscene_flow_host.host.run_control import KillSwitchSignals as KillSwitchSignals
+from devscene_flow_host.host.run_control import kill_switch_present
 from devscene_flow_host.host.run_exits import (
     PARKED_LINE,
     PAUSED_LINE,
@@ -77,26 +75,6 @@ ASK_BINDING: Final = "<ask>"
 PAUSE_NEXT_STEP: Final = "call {node}"
 BUDGET_NEXT_STEP: Final = "call {node}; {detail}"
 UNBOUND_EXIT: Final = "the walk of '{flow}' ended in {exit}, which this row does not act on"
-
-
-class KillSwitchSignals:
-    def __init__(self, inner: FileRunSignals, main_repo: Path) -> None:
-        self._inner = inner
-        self._main_repo = main_repo
-
-    @property
-    def halted_by(self) -> HaltedBy | None:
-        return self._inner.halted_by
-
-    @property
-    def time_stop(self) -> str | None:
-        return self._inner.time_stop
-
-    def stop_requested(self) -> bool:
-        return self._inner.stop_requested() or kill_switch_present(self._main_repo)
-
-    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
-        return self._inner.pause_requested(pending)
 
 
 class HeldPushSignals:

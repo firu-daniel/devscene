@@ -176,13 +176,13 @@ from devscene_flow_host.host.setup_functions import (
     MODIFIED_OUTCOME,
     SetupFunctions,
 )
-from devscene_flow_host.host.single_row import BAD_ROW_STATE
 from devscene_flow_host.host.terminal_drive import (
     AgentsNeeded,
     TerminalDrive,
     TerminalExecutor,
     TerminalSessions,
 )
+from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
 from devscene_flow_host.records.clarifications import (

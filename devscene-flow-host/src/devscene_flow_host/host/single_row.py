@@ -128,7 +128,6 @@ from devscene_flow_host.records.ledger import (
 )
 
 NO_AGENT: Final = "the {row} row dispatches no agent, and node '{node}' asked for one"
-BAD_ROW_STATE: Final = "the terminal record's state of '{flow}' does not decode: {cause}"
 
 
 @dataclass(frozen=True)

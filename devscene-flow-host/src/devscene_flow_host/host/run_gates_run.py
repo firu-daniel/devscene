@@ -26,7 +26,7 @@ The rule:
   drive neither publishes nor restores here.
 - The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT)`,
   wrapped in `GateFixBoundary`, as its boundary and a `TimeBudget` over `read_deadline(environ)`,
-  wrapped in `host/row_walk.py` → `KillSwitchSignals` over the main checkout; a
+  wrapped in `host/run_control.py` → `KillSwitchSignals` over the main checkout; a
   `FileDispatchCounter` never reset, created at `0` when its file is absent; `planning_limits()`;
   `call_failures.FAILURE_OUTCOME`; a `NodeSessions` as launch, call, usage and stream sink, closed
   in a `finally`.

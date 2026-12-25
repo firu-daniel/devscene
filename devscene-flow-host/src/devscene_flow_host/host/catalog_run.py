@@ -69,13 +69,12 @@ from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_complete_step import WRITTEN_OUTCOME
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import (
-    BAD_ROW_STATE,
     RowOutcome,
     RowRequest,
     run_single_row,
 )
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalExecutor
-from devscene_flow_host.host.terminal_record import TerminalRecordStore
+from devscene_flow_host.host.terminal_record import BAD_ROW_STATE, TerminalRecordStore
 from devscene_flow_host.host.users_changes import (
     ChecklistEdited,
     ChecklistEditLatch,

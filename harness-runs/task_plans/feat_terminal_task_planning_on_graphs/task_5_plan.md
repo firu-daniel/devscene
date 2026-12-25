@@ -30,3 +30,11 @@
 - The story index edited while the three gates are out: the call that takes their returns makes no round commit and parks with the guard's text naming that file. The same with a story index written by hand before the first call, once the writer and the gates have returned.
 - A prompt edited while the gates are out: their returns are taken and the round is committed, then `PromptEdited`, and no agent is handed out.
 - `test_planning_entry.py`: `resumed_entry` for a writer with pairs, a writer without, and a set.
+
+**Deviations from plan:**
+
+- `KillSwitchSignals` moved from `host/row_walk.py` to `host/run_control.py`, and `BAD_ROW_STATE` from `host/single_row.py` to `host/terminal_record.py`. Both old modules import `planning_run`, so importing them there would be a cycle. `row_walk` re-exports the class, as `run_exits` does a name of its own; the two importers of the constant and one docstring citation name the new owner. No behaviour changes.
+- A story index alone on disk makes the walk start at `plan_round`, not at the writer. The verification case with a hand-written story index therefore plants an answered writer pair, so that the writer and the gates both go out.
+- **Assumption:** `vouch` is also called when any other exception ends the call, not only `PromptEdited`. Without it a walk that moved before the exception would read as a headless run's at the next call, and the user's files as the run's. Reversible: one `except` clause.
+- **Assumption:** when an exception ends the call, `AgentsNeeded` included, the row passes the pairs it consumed to `TerminalDrive.note_consumed` itself, because no outcome reaches the engine. Reversible: `note_consumed` keeps each index once, so Task 6 may note them too.
+- **Assumption:** `resumed_entry` raises `ValueError` when the saved step is neither a `Dispatch` nor a `DispatchSet`. The command already refuses a hand-out whose walk changed. Reversible: no caller but `run_planning`.
