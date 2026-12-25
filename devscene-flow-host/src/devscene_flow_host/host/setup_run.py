@@ -2,6 +2,9 @@
 `continue_run` to its `RunExit`, and acted on.
 
 The rule:
+- With a `terminal` that `resumes` the graph's flow, a saved `Dispatch` or `DispatchSet` is
+  continued with `outcome=None`, whatever `restart` is. `ScreenState` is rebuilt from the drive's
+  `row_state()` first; a state that does not decode is a `ValueError` naming the flow.
 - With `restart` set, the round's ledger is not written yet, so a saved walk belongs to an earlier
   start: a saved `Interrupt` is `park`, as a screen park below is, while any top-level question is
   open, and anything else is `start_run` from the graph's start. A docs catalog run sets it on
@@ -40,6 +43,16 @@ The rule:
   `host/agent_flags.py`'s session args, agent args and session environment, and
   `NODE_INACTIVITY_LIMIT_SECONDS`. It is built on every drive, so the reviewer's contract and
   prompt block are read even when nothing is screened.
+- With a `terminal`, `TerminalSessions` takes the place of `NodeSessions` and `TerminalExecutor`
+  that of `ClaudeExecutor`, with the same prompt builder and usage sink, and the executor, limits,
+  signals and counter pass through the `TerminalDrive`'s wrappers. When `AgentsNeeded` passes, the
+  row calls `hold` with its `ScreenState` and no checklist digest, and the exception goes on.
+- With a `terminal`, a file that changed while its reviewer was out is screened again: the script
+  hashes it at `verdict`, so the answer would otherwise pass text no reviewer read. The target is
+  forgotten before `screen_verdict`, which then answers `absent`.
+- `screened_checklist` is set only with a `terminal`, when the row passes: a SHA-256 the screen
+  passed for the branch's docs checklist, and that of the file on disk when it is one of them. An
+  edit the screen did not see therefore never matches it.
 - Acting on the exit:
   - `Halt("pause")` with the latch held is `HeldPushError`, raised before any pause file is written;
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
@@ -84,7 +97,7 @@ import asyncio
 import functools
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from importlib.resources import files
 from pathlib import Path
@@ -93,15 +106,21 @@ from typing import Final, Literal, TypeAlias
 from graphscene import (
     Call,
     Completed,
+    Dispatch,
+    DispatchCounter,
     DispatchNode,
+    DispatchSet,
     End,
+    Executor,
     Failed,
     FlowGraph,
+    FunctionHost,
     FunctionNode,
     Halt,
     Interrupt,
     NodeResult,
     RunExit,
+    RunSignals,
     Stop,
     Walker,
     continue_run,
@@ -117,6 +136,7 @@ from devscene_flow_host.host.call_failures import (
 )
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
@@ -143,7 +163,7 @@ from devscene_flow_host.host.run_exits import (
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, write_pause
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_dispatch import ScreenPromptBuilder, ScreenReplySink
-from devscene_flow_host.host.screen_functions import ScreenState
+from devscene_flow_host.host.screen_functions import SCREEN_VERDICT, ScreenState, ScreenTarget
 from devscene_flow_host.host.setup_functions import (
     CHECK_DOCS_CHECKLIST,
     CHECK_REVIEW_FILE,
@@ -153,7 +173,15 @@ from devscene_flow_host.host.setup_functions import (
     MODIFIED_OUTCOME,
     SetupFunctions,
 )
+from devscene_flow_host.host.single_row import BAD_ROW_STATE
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    TerminalDrive,
+    TerminalExecutor,
+    TerminalSessions,
+)
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
 from devscene_flow_host.records.clarifications import (
     CLARIFICATIONS_DIRECTORY,
     read_answered_pairs,
@@ -223,7 +251,8 @@ class SetupRequest:
     """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`; `restart`
     is set while the round's ledger is not written yet, and on every launch of a docs catalog run,
     which keeps no walk between launches; `interrupted_paths` is what an interrupted drive of the
-    round may have left modified."""
+    round may have left modified; `terminal` is set only in a run typed in a terminal, whose session
+    starts the agents."""
 
     branch: str
     worktree: Path
@@ -247,12 +276,16 @@ class SetupRequest:
     run_reports: RunReportsTarget | None = None
     restart: bool = False
     interrupted_paths: tuple[str, ...] = ()
+    terminal: TerminalDrive | None = None
 
 
 @dataclass(frozen=True)
 class SetupOutcome:
+    """`screened_checklist` is the SHA-256 of the checklist a terminal run may commit."""
+
     kind: SetupKind
     consumed: tuple[int, ...] = ()
+    screened_checklist: str | None = None
 
 
 async def run_setup(request: SetupRequest) -> SetupOutcome:
@@ -260,6 +293,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
     worktree = request.worktree
     state_dir = request.state_dir
     branch = request.branch
+    terminal = request.terminal
     walker = open_walker(worktree, branch, graph)
     try:
         saved = await asyncio.to_thread(walker.current)
@@ -275,7 +309,15 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
 
     outcome: str | None = None
     continuing = False
-    if request.restart:
+    screen_state = ScreenState()
+    if (
+        terminal is not None
+        and terminal.resumes(graph.flow)
+        and isinstance(saved, (Dispatch, DispatchSet))
+    ):
+        screen_state = _screen_state(graph.flow, terminal.row_state())
+        continuing = True
+    elif request.restart:
         if isinstance(saved, Interrupt) and read_open_questions(worktree, state_dir, branch):
             return _still_parked(request, saved)
     elif isinstance(saved, Interrupt) and saved.binding == SCREEN_PARK_BINDING:
@@ -298,24 +340,37 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         continuing = saved.node not in AFTER_SCREEN_NODES
 
     limits = planning_limits()
-    sessions = NodeSessions(
-        log_path=request.log_path,
-        formatter=request.formatter,
-        observations=request.observations,
-        narrate=request.narrate,
-        backoff_seconds=limits.backoff_seconds,
-        undelivered_limit=UNDELIVERED_LIMIT,
-        run_reports=request.run_reports,
-    )
+    sessions: NodeSessions
+    if terminal is not None:
+        limits = terminal.limits(limits)
+        sessions = TerminalSessions(
+            drive=terminal,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+        )
+    else:
+        sessions = NodeSessions(
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
     latch = HeldPushLatch()
     exit_: RunExit
     try:
-        signals = HeldPushSignals(FileRunSignals(worktree, state_dir), latch)
-        counter = FileDispatchCounter(worktree, state_dir)
+        signals: RunSignals = HeldPushSignals(FileRunSignals(worktree, state_dir), latch)
+        file_counter = FileDispatchCounter(worktree, state_dir)
         if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
-            counter.reset()
-        screen_state = ScreenState()
-        functions = SetupFunctions(
+            file_counter.reset()
+        counter: DispatchCounter = file_counter
+        functions: FunctionHost = SetupFunctions(
             repo_root=worktree,
             state_dir=state_dir,
             branch=branch,
@@ -328,6 +383,11 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             interrupted_paths=request.interrupted_paths,
         )
         executor = _executor(request, sessions, screen_state)
+        if terminal is not None:
+            functions = _EditAwareFunctions(functions, screen_state, worktree)
+            signals = terminal.signals(signals)
+            counter = terminal.counter(counter)
+            executor = terminal.wrap(executor)
         if continuing:
             exit_ = await continue_run(
                 walker,
@@ -355,12 +415,83 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
                 functions=functions,
                 call_sink=sessions,
             )
+    except AgentsNeeded:
+        if terminal is not None:
+            await asyncio.to_thread(
+                terminal.hold, graph.flow, _row_state(screen_state), checklist=None
+            )
+        raise
     finally:
         sessions.close()
 
     raise_after_held_push(exit_, latch)
     kind = await _act(request, walker, sessions, exit_)
+    if terminal is not None and kind == "passed":
+        return SetupOutcome(kind, consumed, _screened_checklist(request, screen_state))
     return SetupOutcome(kind, consumed)
+
+
+def _row_state(state: ScreenState) -> dict[str, object]:
+    passed = sorted(state.passed, key=lambda target: (target.path, target.sha))
+    return {
+        "target": None if state.target is None else asdict(state.target),
+        "safe": None if state.safe is None else asdict(state.safe),
+        "passed": [asdict(target) for target in passed],
+    }
+
+
+def _screen_state(flow: str, stored: Mapping[str, object]) -> ScreenState:
+    state = ScreenState()
+    try:
+        if set(stored) != {"target", "safe", "passed"}:
+            raise ValueError("its keys are not the screen's")
+        passed = stored["passed"]
+        if not isinstance(passed, list):
+            raise ValueError("passed is not a list")
+        target, safe = stored["target"], stored["safe"]
+        state.target = None if target is None else _screen_target(target)
+        state.safe = None if safe is None else _screen_target(safe)
+        state.passed = {_screen_target(item) for item in passed}
+    except ValueError as error:
+        raise ValueError(BAD_ROW_STATE.format(flow=flow, cause=error)) from None
+    return state
+
+
+def _screen_target(value: object) -> ScreenTarget:
+    if not isinstance(value, dict) or set(value) != {"path", "sha"}:
+        raise ValueError("a screened file is not a path and a sha")
+    path, sha = value["path"], value["sha"]
+    if not isinstance(path, str) or not isinstance(sha, str):
+        raise ValueError("a screened file's path or sha is not a string")
+    return ScreenTarget(path, sha)
+
+
+def _screened_checklist(request: SetupRequest, state: ScreenState) -> str | None:
+    checklist = DOCS_CHECKLIST.format(state_dir=request.state_dir, branch=request.branch)
+    passed = sorted(target.sha for target in state.passed if target.path == checklist)
+    on_disk = document_digest(request.worktree / checklist)
+    # An edit between two screens leaves more than one passed digest.
+    return on_disk if on_disk in passed else next(iter(passed), None)
+
+
+class _EditAwareFunctions:
+    """Forgets the target before `screen_verdict` when its file changed since the hand-out."""
+
+    def __init__(self, inner: FunctionHost, state: ScreenState, repo_root: Path) -> None:
+        self._inner = inner
+        self._state = state
+        self._repo_root = repo_root
+
+    def provides(self, function: str) -> bool:
+        return self._inner.provides(function)
+
+    async def run(self, call: Call) -> NodeResult:
+        target = self._state.target
+        if call.function == SCREEN_VERDICT and target is not None:
+            on_disk = await asyncio.to_thread(document_digest, self._repo_root / target.path)
+            if on_disk != target.sha:
+                self._state.target = None
+        return await self._inner.run(call)
 
 
 def _starts_over(request: SetupRequest, node: str) -> bool:
@@ -372,13 +503,29 @@ def _still_parked(request: SetupRequest, saved: Interrupt) -> SetupOutcome:
     return SetupOutcome("park")
 
 
-def _executor(
-    request: SetupRequest, sessions: NodeSessions, screen_state: ScreenState
-) -> ClaudeExecutor:
+def _executor(request: SetupRequest, sessions: NodeSessions, screen_state: ScreenState) -> Executor:
     graph = request.graph
     plugin_dir = request.plugin_dir
     worktree = request.worktree
     contracts = graph_contracts(graph, plugin_dir)
+    usage_sink = ScreenReplySink(
+        sessions, repo_root=worktree, state_dir=request.state_dir, branch=request.branch
+    )
+    prompt_builder = ScreenPromptBuilder(
+        graph,
+        plugin_dir=plugin_dir,
+        state=screen_state,
+        engine=request.engine,
+        branch=request.branch,
+    )
+    if request.terminal is not None:
+        return TerminalExecutor(
+            contracts=contracts,
+            prompt_builder=prompt_builder,
+            usage_sink=usage_sink,
+            cwd=worktree,
+            drive=request.terminal,
+        )
     return ClaudeExecutor(
         command=request.command,
         plugin_dir=plugin_dir,
@@ -386,17 +533,9 @@ def _executor(
         cwd=worktree,
         contracts=contracts,
         inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
-        usage_sink=ScreenReplySink(
-            sessions, repo_root=worktree, state_dir=request.state_dir, branch=request.branch
-        ),
+        usage_sink=usage_sink,
         stream_sink=sessions,
-        agent_prompt_builder=ScreenPromptBuilder(
-            graph,
-            plugin_dir=plugin_dir,
-            state=screen_state,
-            engine=request.engine,
-            branch=request.branch,
-        ),
+        agent_prompt_builder=prompt_builder,
         session_args=session_args(
             request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
         ),

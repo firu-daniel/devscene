@@ -28,3 +28,10 @@
   - three unusable returns from `docs-writer` leave the entry open and put the document back, as today.
 - `test_terminal_rows.py` also asserts that the passed setup row's `screened_checklist` is the planted checklist's digest, a literal, and has a case for a setup request and a row request without a `terminal`: `screened_checklist` is `None`, and nothing is written under `terminal_runs/`.
 - `git diff` shows every new branch in the three modules behind `terminal is not None`, and no change to an existing test file.
+
+**Deviations from plan:**
+
+- Added to `run_setup`, with a `terminal` only: a file that changed while its reviewer was out is screened again (`_EditAwareFunctions`). `prompt-injection-screen.sh verdict` hashes the file when it runs, so an edit made in that window would have passed, and been committed, with no reviewer having read it. That breaks the story's rule that a checklist edit is screened first. The script and `screen_functions.py` are unchanged.
+- **Assumption:** when a run passed more than one version of the checklist, `screened_checklist` is the digest of the file on disk if the screen passed it, else one of the passed digests; reversible, since every one of them passed the screen and an unscreened edit matches none.
+- **Assumption:** the undecodable-state message is one constant, `single_row.py` → `BAD_ROW_STATE`, used by both rows; reversible, a text only.
+- **Assumption:** the rows narrate through the request's own `narrate`, so whoever builds a request with a `terminal` gives it `TerminalDrive.narrate` behind its narrator, as Task 3's note states; reversible, since only Task 9 builds a drive.

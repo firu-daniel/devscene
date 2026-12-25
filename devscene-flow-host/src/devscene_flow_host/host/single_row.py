@@ -17,6 +17,8 @@ The rule:
     its `resume_outcome` when `host/call_failures.py` → `answered_function_interrupt` holds for
     this graph's own answered pairs; otherwise it is `park` as above;
   - a saved `Call` is continued with `outcome=None`, so no node before it runs again;
+  - with a `terminal` that `resumes` the graph's flow, a saved `Dispatch` or `DispatchSet` is
+    continued with `outcome=None`, so its agent's return is taken;
   - anything else is `start_run` from the graph's start.
 - The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES)` as its boundary, a
   `TimeBudget` over `read_deadline(environ)` and `first_exempt=not worked_in_this_drive`, wrapped
@@ -26,6 +28,9 @@ The rule:
   `0` when its file is absent; `planning_limits()`; `call_failures.FAILURE_OUTCOME`; one
   `NodeSessions` as launch, call, usage and stream sink, closed in a `finally`; and `executor`
   called at the first dispatch, so a drive that dispatches nothing never builds one.
+- With a `terminal`, `TerminalSessions` takes the place of `NodeSessions`, and the executor, limits,
+  signals and counter pass through the `TerminalDrive`'s wrappers. `AgentsNeeded` leaves this
+  function unchanged: the caller, which owns the row's state, calls `hold`.
 - Acting on the exit:
   - `Halt("pause")` with `latch` held is `HeldPushError`, raised before any pause file is written;
   - `End` is `handed_off`;
@@ -60,6 +65,8 @@ from typing import Final
 from graphscene import (
     Call,
     Dispatch,
+    DispatchCounter,
+    DispatchSet,
     End,
     Executor,
     FlowGraph,
@@ -69,6 +76,7 @@ from graphscene import (
     Interrupt,
     NodeResult,
     RunExit,
+    RunSignals,
     Stop,
     Walker,
     continue_run,
@@ -106,6 +114,7 @@ from devscene_flow_host.host.run_control import (
 )
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, STILL_PARKED_LINE, StopKind
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
+from devscene_flow_host.host.terminal_drive import TerminalDrive, TerminalSessions
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
@@ -117,11 +126,15 @@ from devscene_flow_host.records.ledger import (
 )
 
 NO_AGENT: Final = "the {row} row dispatches no agent, and node '{node}' asked for one"
+BAD_ROW_STATE: Final = "the terminal record's state of '{flow}' does not decode: {cause}"
 
 
 @dataclass(frozen=True)
 class RowRequest:
-    """`RunGatesRequest`'s fields but its process-table reader, meaning what they mean there."""
+    """`RunGatesRequest`'s fields but its process-table reader, meaning what they mean there.
+
+    `terminal` is set only in a run typed in a terminal, whose session starts the agents.
+    `screened_checklist` is the SHA-256 of the checklist such a run may commit."""
 
     branch: str
     worktree: Path
@@ -140,6 +153,8 @@ class RowRequest:
     venv: Path | None
     scratch: Path
     run_reports: RunReportsTarget | None = None
+    terminal: TerminalDrive | None = None
+    screened_checklist: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +199,7 @@ async def run_single_row(
     worktree = request.worktree
     state_dir = request.state_dir
     branch = request.branch
+    terminal = request.terminal
     walker = open_walker(worktree, branch, graph)
     try:
         saved = await asyncio.to_thread(walker.current)
@@ -211,17 +227,36 @@ async def run_single_row(
             request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=saved.node))
             return RowOutcome("park")
         outcome, continuing = saved.resume_outcome, True
+    if (
+        terminal is not None
+        and terminal.resumes(graph.flow)
+        and isinstance(saved, (Dispatch, DispatchSet))
+    ):
+        continuing = True
 
     limits = planning_limits()
-    sessions = NodeSessions(
-        log_path=request.log_path,
-        formatter=request.formatter,
-        observations=request.observations,
-        narrate=request.narrate,
-        backoff_seconds=limits.backoff_seconds,
-        undelivered_limit=UNDELIVERED_LIMIT,
-        run_reports=request.run_reports,
-    )
+    sessions: NodeSessions
+    if terminal is not None:
+        limits = terminal.limits(limits)
+        sessions = TerminalSessions(
+            drive=terminal,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+        )
+    else:
+        sessions = NodeSessions(
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=limits.backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
     signals = KillSwitchSignals(
         FileRunSignals(
             worktree,
@@ -232,13 +267,18 @@ async def run_single_row(
         ),
         request.main_repo,
     )
-    run_signals = HeldPushSignals(signals, latch)
+    run_signals: RunSignals = HeldPushSignals(signals, latch)
     exit_: RunExit
     try:
-        counter = FileDispatchCounter(worktree, state_dir)
+        file_counter = FileDispatchCounter(worktree, state_dir)
         if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
-            counter.reset()
-        first_dispatch = FirstDispatchExecutor(lambda: executor(sessions))
+            file_counter.reset()
+        counter: DispatchCounter = file_counter
+        first_dispatch: Executor = FirstDispatchExecutor(lambda: executor(sessions))
+        if terminal is not None:
+            run_signals = terminal.signals(run_signals)
+            counter = terminal.counter(counter)
+            first_dispatch = terminal.wrap(first_dispatch)
         if continuing:
             exit_ = await continue_run(
                 walker,
