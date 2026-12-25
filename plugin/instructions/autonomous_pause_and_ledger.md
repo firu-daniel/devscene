@@ -191,11 +191,11 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 | Fork | Entries |
 |---|---|
-| orchestrator | `A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
+| orchestrator | `A1.5g–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
-`P0` to `P3` are resolved before a task run's session reads the ledger: flip none of them.
+`P0` to `P3` and `A` are resolved before a task run's session reads the ledger: flip none of them.
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
