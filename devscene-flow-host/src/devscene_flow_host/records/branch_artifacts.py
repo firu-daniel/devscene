@@ -18,6 +18,9 @@ has no extension: the index adds `.md`, a finding's file `/finding_<K>.md`; its 
 round. `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` are the paths
 `plugin/instructions/docs_orchestration_instructions_autonomous.md` names, and the first alone has a
 bash reader, `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`.
+`TASK_PLANS_FOLDER`, `TASK_PLAN_REVIEWS`, `PARITY_PLAN_REVIEWS`, `ARCHITECTURE_PLAN_REVIEWS` and
+`UI_TEST_PLAN_REVIEWS` are the paths `plugin/instructions/task_plan_writing_instructions_core.md`
+names.
 `DOCS_NEEDS_REVIEW`, `DOCS_PARITY_GAPS`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every
 branch, so they carry no `{branch}`. `SCRATCH_DIRECTORY` is none of those paths: it is a directory
 name under the state directory, shared by every branch, whose contents git ignores.
@@ -40,6 +43,11 @@ SCRATCH_DIRECTORY: Final = "scratch"
 
 STORY_PATH: Final = "{state_dir}/story_plans/{branch}_story_plan.md"
 TASK_PLAN_PATH: Final = "{state_dir}/task_plans/{branch}/task_{k}_plan.md"
+TASK_PLANS_FOLDER: Final = "{state_dir}/task_plans/{branch}/"
+TASK_PLAN_REVIEWS: Final = "{state_dir}/task_plan_reviews/{branch}/"
+PARITY_PLAN_REVIEWS: Final = "{state_dir}/business_parity_reviews/{branch}/"
+ARCHITECTURE_PLAN_REVIEWS: Final = "{state_dir}/architecture_reviews/{branch}/"
+UI_TEST_PLAN_REVIEWS: Final = "{state_dir}/ui_test_plan_reviews/{branch}/"
 PARITY_INDEX: Final = "{state_dir}/business_parity_branch_reviews/{branch}_parity_review.md"
 ARCH_INDEX: Final = "{state_dir}/architecture_branch_reviews/{branch}_arch_review.md"
 CODE_REVIEW_INDEX: Final = "{state_dir}/code_reviews/{branch}_code_review.md"

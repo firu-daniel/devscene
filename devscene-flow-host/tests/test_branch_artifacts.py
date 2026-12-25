@@ -5,7 +5,8 @@ module uses, is the path `plugin/instructions/docs_phase_instructions.md` names;
 `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
 `fix_item_row`'s paths are built from them with their placeholders kept; `SCRATCH_DIRECTORY` is the
-state directory's `scratch`.
+state directory's `scratch`; the task files' folder and the four plan review folders are the paths
+`plugin/instructions/task_plan_writing_instructions_core.md` names.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -19,6 +20,7 @@ import pytest
 
 from devscene_flow_host.host import (
     clarification_digest_step,
+    closing_observations,
     gate_rounds,
     loop_rows,
     observations,
@@ -89,6 +91,27 @@ def test_the_fix_plan_and_its_item_reviews_are_the_user_review_flows_paths() -> 
     assert branch_artifacts.REVIEW_FIX_PLAN == "{state_dir}/user_reviews/{branch}_fix_plan{suffix}"
     assert branch_artifacts.FIX_ITEM_REVIEWS == (
         "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/"
+    )
+
+
+def test_the_plan_folders_are_the_planning_cores_paths() -> None:
+    assert branch_artifacts.TASK_PLANS_FOLDER == "{state_dir}/task_plans/{branch}/"
+    assert branch_artifacts.TASK_PLAN_REVIEWS == "{state_dir}/task_plan_reviews/{branch}/"
+    assert branch_artifacts.PARITY_PLAN_REVIEWS == "{state_dir}/business_parity_reviews/{branch}/"
+    assert (
+        branch_artifacts.ARCHITECTURE_PLAN_REVIEWS == "{state_dir}/architecture_reviews/{branch}/"
+    )
+    assert branch_artifacts.UI_TEST_PLAN_REVIEWS == "{state_dir}/ui_test_plan_reviews/{branch}/"
+
+
+def test_the_closing_observations_hold_the_four_review_folder_objects() -> None:
+    folders = closing_observations.PLAN_REVIEW_FOLDERS
+    assert len(folders) == 4
+    assert (
+        folders["the plan's business parity review"] is branch_artifacts.PARITY_PLAN_REVIEWS
+        and folders["the plan's architecture review"] is branch_artifacts.ARCHITECTURE_PLAN_REVIEWS
+        and folders["the plan review"] is branch_artifacts.TASK_PLAN_REVIEWS
+        and folders["the UI-test plan review"] is branch_artifacts.UI_TEST_PLAN_REVIEWS
     )
 
 
