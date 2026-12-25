@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md`, the rule on rendered lines and `flow-walker.sh`'s wire grammar, says `run` and `returned` drive the task engine up to the ledger's `A`, every task committed. They now drive it through the four review rows until `C2f` is resolved. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md`, the rule on a commit step being `<commit_call>` with its arguments, says the session of a task run typed in a terminal commits nothing until every task is committed and the ledger's `A` is ticked. It now commits nothing until the reviews' findings are fixed and `C2f` is resolved. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 3
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says that `run` and `returned` drive the task engine up to the ledger's `A`, every task committed. After this branch they drive it through the four reviews and their fixes, up to `C2f`. Restate that sentence by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
