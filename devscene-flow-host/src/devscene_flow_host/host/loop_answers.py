@@ -45,6 +45,11 @@ The rule:
   review commit lands after its delivery (`harness-runs/lessons.md` → *"An answered park is
   archived only once the unit it rules on has landed"*). `consumed()` is those indices in the
   order marked.
+- `ReviewAnswers.state` is the delivered pairs' indices, ascending, as a JSON list, empty before
+  `deliver`. `ReviewAnswers.restored` is, in a new process, such an object over the pairs pending
+  now: only a pair the state names counts as delivered, so one answered in between is not consumed
+  before a reviewer was given it, and an index no pending pair has is dropped. A value `state` does
+  not write is a `ValueError` naming the wrong part.
 
 Deliberately not covered:
 - Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
@@ -177,19 +182,43 @@ class ReviewAnswers:
     def __init__(self, pairs: Sequence[ReviewParkPair], label: str) -> None:
         self._pairs = tuple(pairs)
         self._label = label
-        self._delivered = False
+        self._delivered: frozenset[int] = frozenset()
         self._consumed: list[int] = []
 
+    @classmethod
+    def restored(
+        cls, pairs: Sequence[ReviewParkPair], label: str, state: object
+    ) -> "ReviewAnswers":
+        delivered = _state_indices(state)
+        answers = cls(pairs, label)
+        answers._delivered = delivered & {pair.index for pair in answers._pairs}
+        return answers
+
+    def state(self) -> list[int]:
+        return sorted(self._delivered)
+
     def deliver(self) -> tuple[ReviewParkPair, ...]:
-        self._delivered = True
+        self._delivered = frozenset(pair.index for pair in self._pairs)
         return self._pairs
 
     def review_committed(self, label: str) -> None:
-        if not self._delivered or label != self._label:
+        if label != self._label:
             return
         for pair in self._pairs:
-            if pair.index not in self._consumed:
+            if pair.index in self._delivered and pair.index not in self._consumed:
                 self._consumed.append(pair.index)
 
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)
+
+
+def _state_indices(state: object) -> frozenset[int]:
+    if not isinstance(state, list):
+        raise ValueError("the review answers' delivered pairs are not a list")
+    for index in state:
+        if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+            raise ValueError("the review answers' delivered pairs carry a value that is no index")
+    indices = frozenset(state)
+    if state != sorted(indices):
+        raise ValueError("the review answers' delivered pairs are not ascending")
+    return indices

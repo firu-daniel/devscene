@@ -47,7 +47,12 @@ joined by `; `, each a `ValueError` with none. The executor narrates
 return with questions into `questions` with the memory recorded, refuses a meta `PASS` or `FAIL`
 naming no findings file on disk, and records only a meta `FAIL`'s findings file, repo-relative
 when it sits under the root, verbatim otherwise. The meta-row cases read this checkout's core
-under `plugin/`, read-only, through a graph built by `entry_loop_graph`.
+under `plugin/`, read-only, through a graph built by `entry_loop_graph`. A `ReviewMemory` restored
+from another's `state()` through JSON builds the same revision prompt, and any other state is a
+`ValueError` naming the wrong part.
+
+With a `heartbeat` callable the executor's line before each agent goes there, exactly one per
+dispatch, and every other line to `narrate`; without one, `narrate` gets them all, in order.
 
 On a `verdicts` generator `PASS` and `FAIL` take the same index and entry checks on the return
 document's `index_path`, except that questions make either `questions`, recorded, before the
@@ -1474,6 +1479,39 @@ def test_a_revision_with_no_recorded_findings_file_is_a_value_error(tmp_path: Pa
         _meta_builder(root, ReviewMemory())(_meta_dispatch("revise"))
 
 
+def test_a_restored_memory_builds_the_same_revision_prompt(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    review.record_findings("state/review_plan_reviews/feat_x/review_1.md")
+    review.record_questions(("Which cache?",))
+    state = json.loads(json.dumps(review.state()))
+
+    restored = ReviewMemory.restored(state)
+
+    assert state == "state/review_plan_reviews/feat_x/review_1.md"
+    assert restored.questions() == ()
+    dispatch = _meta_dispatch("revise", iteration=1)
+    prompt = _meta_builder(root, restored)(dispatch)
+    assert prompt == (
+        "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the "
+        "per-finding files in state/code_reviews/feat_x_code_review/ per findings at "
+        "state/review_plan_reviews/feat_x/review_1.md."
+    )
+    assert prompt == _meta_builder(root, review)(dispatch)
+
+
+def test_a_memory_with_no_findings_file_is_restored_empty() -> None:
+    assert ReviewMemory().state() is None
+    assert ReviewMemory.restored(None).findings() is None
+
+
+@pytest.mark.parametrize("state", [7, True, ["review_1.md"], {"findings": None}, "", " "])
+def test_a_memory_state_of_another_shape_is_a_value_error(state: object) -> None:
+    with pytest.raises(ValueError) as caught:
+        ReviewMemory.restored(state)
+    assert str(caught.value) == "the review memory's findings file is neither a path nor null"
+
+
 def test_the_answer_prompt_joins_every_pair_and_takes_the_notes(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
     pairs = (
@@ -1596,6 +1634,110 @@ def test_the_pass_2_counts_are_narrated(tmp_path: Path) -> None:
         "[Bp · review-plan · iter 0] → branch-reviewer",
         "Bp: Pass 2 reconciliation: carried_over 2, skipped_covered 0, skipped_stale 5",
     ]
+
+
+def _heartbeat_run(
+    row: LoopRow,
+    root: Path,
+    dispatch: Dispatch,
+    result: Completed,
+    document: Mapping[str, object],
+    narrated: list[str],
+    beats: list[str] | None,
+) -> None:
+    executor = EntryLoopExecutor(
+        _Inner(result),
+        row=row,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=UnitNotes(),
+        findings=FindingsMemory(),
+        documents=lambda _node: document,
+        narrate=narrated.append,
+        review=ReviewMemory(),
+        heartbeat=None if beats is None else beats.append,
+    )
+    asyncio.run(executor.run(dispatch))
+
+
+_COUNTS = {"carried_over": 2, "skipped_covered": 0, "skipped_stale": 5}
+_PASS_2_LINE = "Bp: Pass 2 reconciliation: carried_over 2, skipped_covered 0, skipped_stale 5"
+_READ_AS_FAIL_LINE = (
+    "A2: architecture-reviewer returned PASS over "
+    "state/architecture_branch_reviews/feat_x_arch_review.md, which lists a finding; read as FAIL"
+)
+
+
+@pytest.mark.parametrize("apart", [True, False], ids=["heartbeat", "narrate-only"])
+@pytest.mark.parametrize(
+    ("row", "dispatch", "result", "beat", "others"),
+    [
+        (
+            _ARCH_ROW,
+            _generate(),
+            Completed("PASS", _ARCH_INDEX_REL),
+            "[A2 · arch-review · iter 0] → architecture-reviewer",
+            [_READ_AS_FAIL_LINE],
+        ),
+        (
+            _META_ROW,
+            _meta_dispatch("generate"),
+            Completed("returned"),
+            "[Bp · review-plan · iter 0] → branch-reviewer",
+            [_PASS_2_LINE],
+        ),
+        (
+            _META_ROW,
+            _meta_dispatch("answer"),
+            Completed("returned"),
+            "[Bp · review-plan · answers · iter 0] → branch-reviewer",
+            [_PASS_2_LINE],
+        ),
+        (
+            _META_ROW,
+            _meta_dispatch("revise", iteration=1),
+            Completed("returned"),
+            "[Bp · review-plan · iter 1] → branch-reviewer",
+            [_PASS_2_LINE],
+        ),
+        (
+            _META_ROW,
+            _meta_dispatch("meta", iteration=1),
+            Completed("PASS", _CODE_INDEX_REL),
+            "[Bp · meta-review · iter 1] → review-plan-reviewer",
+            [],
+        ),
+        (
+            _TASK_ROW,
+            _dispatch("layer-implementer"),
+            Completed("implemented"),
+            "[A · Task 2 · cli · iter 0] → layer-implementer",
+            [],
+        ),
+    ],
+    ids=["arch-generate", "generate", "answer", "revise", "meta", "implement"],
+)
+def test_the_heartbeat_alone_goes_to_its_own_callable(
+    tmp_path: Path,
+    row: LoopRow,
+    dispatch: Dispatch,
+    result: Completed,
+    beat: str,
+    others: list[str],
+    apart: bool,
+) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+    _plant_file(root, _ARCH_INDEX_REL, _REVIEW_WITH_A_SHOULD_FIX)
+    _plant_code_index(root)
+    document = {"index_path": _CODE_INDEX_REL, **_COUNTS}
+    narrated: list[str] = []
+    beats: list[str] = []
+
+    _heartbeat_run(row, root, dispatch, result, document, narrated, beats if apart else None)
+
+    assert beats == ([beat] if apart else [])
+    assert narrated == (others if apart else [beat, *others])
 
 
 def test_a_returned_naming_another_index_fails_the_dispatch(tmp_path: Path) -> None:

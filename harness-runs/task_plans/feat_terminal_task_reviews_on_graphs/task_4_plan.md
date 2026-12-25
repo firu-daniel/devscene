@@ -26,3 +26,7 @@
 - `test_loop_prompts.py`: a revision prompt built from a restored memory equals the one built in the same process, byte for byte; every wrong shape of a state is refused with its literal message.
 - `test_loop_answers.py`: a delivered pair, restored, is used at the review's commit; a pair not in the state is not.
 - With a `heartbeat` callable, each of the five review nodes and an implementer sends it exactly one line, and `narrate` gets the reconciliation line; without one, `narrate` gets every line in today's order.
+
+**Deviations from plan:**
+
+- **Assumption:** an index in a `ReviewAnswers` state that no pair pending now has is dropped, not refused, since `state()` wrote it and the pair may have been used in between; reversible, as one line of `ReviewAnswers.restored`.
