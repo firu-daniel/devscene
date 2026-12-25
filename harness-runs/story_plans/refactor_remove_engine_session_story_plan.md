@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_remove_engine_sessi
 7. [x] **Task 7** — Remove the headless arms and the gate launcher binding from the implementation forks and cores _(layer: plugin)_ _(points: 20)_
 8. [x] **Task 8** — Correct the closing-step modules and the plugin's flow documents _(layer: plugin)_ _(points: 15)_
 9. [x] **Task 9** — Move the suites that pin plugin text to the text that remains _(layer: cli)_ _(points: 10)_
-10. [ ] **Task 10** — Bring the flow host's ledger templates and README in line _(layer: devscene-flow-host)_ _(points: 10)_
+10. [x] **Task 10** — Bring the flow host's ledger templates and README in line _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Correct the flow host's source comments _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Correct the flow host suites' names and docstrings _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Correct the run report's comments _(layer: devscene-run-report)_ _(points: 5)_
