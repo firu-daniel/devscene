@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/plugin.md: `## The sections an asset carries` cites `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## What this file does NOT redefine`, a heading this branch removed, and `## Naming` lists that file as a fork of the planning core, which it no longer is. `## Cores, forks and the single-owner rule` names only a docs catalog run as one whose session commits nothing; a task run typed in a terminal now commits nothing itself up to its committed plan. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says `run` and `returned` drive the docs engine through `run_engine` with a `TerminalDrive`; they now also drive the `task` engine's setup and planning rows. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/devscene-flow-host.md: the rule listing the only facts `run_engine` sets on `EngineRequest`, and the rule that `run` and `returned` drive the docs engine, no longer cover a task run typed in a terminal. The restatement would say that both verbs drive the `docs` and `task` engines, that a typed task run drives only the setup and planning rows and hands off at the ledger's first open entry, and that `.flow_walker_state/planning_files/` is one more record kept beside the walk. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
