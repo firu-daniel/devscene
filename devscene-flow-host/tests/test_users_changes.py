@@ -67,6 +67,7 @@ _OPEN_SHA: Final = "26f4678797da5cf032b9c460d419889f478b0be2b954c183612125e87c29
 _EDITED: Final = _OPEN.replace("usecases: guide", "usecases: the edited guide")
 _GUIDE_TICKED: Final = _OPEN.replace("- [ ] `guide`", "- [x] `guide`")
 _ALL_TICKED: Final = _OPEN.replace("- [ ]", "- [x]")
+_ALL_TICKED_SHA: Final = "660a01b96e054c1c35cfffd34bfbb7db4af189345735bf2278bc979f25fbc6f4"
 _SECTION: Final = "## Docs catalog run\n\n**Outcome:** every document written\n"
 _TITLED: Final = f"# Run summary — feat_x\n\n{_SECTION}"
 # The SHA-256 test vector FIPS 180-2 publishes for `abc`.
@@ -315,9 +316,8 @@ def test_a_file_in_the_review_folder_before_any_record_is_asked_about(tmp_path: 
         (None, "my notes\n"),
         (None, f"{_TITLED}\n## Mine\n"),
         ("# Run summary\n", f"# My summary\n\n{_SECTION}"),
-        (f"# Run summary\n\n{_SECTION}", f"# Run summary\n\n{_SECTION}mine\n"),
     ],
-    ids=["no-section", "a-section-after", "the-head-edited", "a-committed-section-edited"],
+    ids=["no-section", "a-section-after", "the-head-edited"],
 )
 def test_an_edited_run_summary_is_asked_about(
     tmp_path: Path, committed: str | None, text: str
@@ -362,6 +362,19 @@ def test_an_edited_register_is_not_the_rows_once_every_entry_is_ticked(
     run.write(rel, "- kept\n- mine\n")
     assert run.changes() == ()
     assert run.read(rel) == "- kept\n- mine\n"
+
+
+def test_an_edited_run_summary_is_not_the_rows_once_head_holds_its_section(
+    tmp_path: Path,
+) -> None:
+    committed = f"# Run summary\n\n{_SECTION}"
+    run = _Run(tmp_path, {_CHECKLIST: _ALL_TICKED, _SUMMARY: committed})
+    run.write(_SUMMARY, f"{committed}mine\n")
+    assert run.changes() == ()
+    assert run.call(_ALL_TICKED_SHA) == RowOutcome("handed_off")
+    assert run.questions() == []
+    assert run.read(_SUMMARY) == f"{committed}mine\n"
+    assert run.head() == run.planted
 
 
 @pytest.mark.parametrize("step", ["open", "failed"])

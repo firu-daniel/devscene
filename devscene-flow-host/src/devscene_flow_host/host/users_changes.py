@@ -5,8 +5,8 @@ checklist changed after it was screened.
 The rule:
 - `users_changes` looks only at the paths the documents row would put back or commit: the document
   of every open entry, the `INDEX`'s when its entry is open, `needs_review.md` and `parity_gaps.md`
-  while an entry is open, the review folder of the first open entry, and the branch's run summary.
-  Any other changed file is neither named nor touched.
+  while an entry is open, the review folder of the first open entry, and the branch's run summary
+  until `HEAD` holds the run's section. Any other changed file is neither named nor touched.
 - A changed path is the user's unless the docs progress record and `HEAD` show it to be the run's:
   - the record's document while `agent_out` is set, and otherwise while its digest is the record's;
   - the record's review folder;
@@ -58,10 +58,15 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_checklist import checklist_entries, checklist_text
 from devscene_flow_host.records.git_tracked import (
     committed_file,
+    committed_text,
     stored_as_committed,
     uncommitted_changes,
 )
-from devscene_flow_host.records.run_reports import DOCS_CATALOG_HEADING, run_summary_path
+from devscene_flow_host.records.run_reports import (
+    DOCS_CATALOG_HEADING,
+    holds_section,
+    run_summary_path,
+)
 
 _TITLE_MARK: Final = b"# "
 _SECTION_MARK: Final = b"## "
@@ -100,7 +105,7 @@ def users_changes(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
         if rel == parity_gaps:
             return not _is_saved_parity_gaps(repo_root, record, rel)
         if rel == summary:
-            return not _is_written_summary(repo_root, rel)
+            return not _section_at_head(repo_root, rel) and not _is_written_summary(repo_root, rel)
         if folder is None or not PurePosixPath(rel).is_relative_to(folder):
             return False
         return record is None or folder != _plain(review_folder(state_dir, record.slug))
@@ -168,6 +173,11 @@ def _is_saved_parity_gaps(repo_root: Path, record: TargetProgress | None, rel: s
     return on_disk == with_parity_gaps(head, slug=record.slug, gaps=added)
 
 
+def _section_at_head(repo_root: Path, rel: str) -> bool:
+    text = committed_text(repo_root, rel)
+    return text is not None and holds_section(text, DOCS_CATALOG_HEADING)
+
+
 def _is_written_summary(repo_root: Path, rel: str) -> bool:
     on_disk = _regular_bytes(repo_root / rel)
     if on_disk is None:
@@ -180,7 +190,7 @@ def _is_written_summary(repo_root: Path, rel: str) -> bool:
             return False
     else:
         before = head + (b"\n" if head.endswith(b"\n") else b"\n\n")
-        if heading in head.split(b"\n") or not on_disk.startswith(before):
+        if not on_disk.startswith(before):
             return False
         section = on_disk[len(before) :]
     first, *others = section.split(b"\n")

@@ -14,7 +14,7 @@ De-duplicated against the committed code review (4 findings) and architecture re
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Leave the run summary out of the user-change check once `HEAD` holds its section _(layer: devscene-flow-host)_
+1. [x] **Finding 2** — Leave the run summary out of the user-change check once `HEAD` holds its section _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — Drop a headless park's end-of-run record in the user's checkout _(layer: devscene-flow-host)_
 
 ---
