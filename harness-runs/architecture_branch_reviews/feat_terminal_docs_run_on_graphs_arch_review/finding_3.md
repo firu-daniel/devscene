@@ -18,3 +18,8 @@ The two agree today and no output is wrong, so this is a Should Fix.
 4. In `devscene-flow-host/tests/test_docs_documents_dispatch.py`, add a case for each branch of `agent_heartbeat`: a document node with a record, a document node with no record, and a node outside `DOCUMENT_NODES` while a record exists.
 
 The printed lines do not change, so the expected values in `devscene-flow-host/tests/test_terminal_run.py` stay as they are.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/README.md` → `## The layers` lists the host's names per module, so the two new functions were added to its `host/docs_documents_dispatch.py` entry.
+- That the printed lines do not change rests on reading, not on a run: `devscene-flow-host/tests/test_terminal_run.py` was not edited, so its run is deferred to the Run gates phase. The screener's node, `screen`, is not in `DOCUMENT_NODES`, so it still gets iteration 0; the documents row's nodes read the same progress record as before.

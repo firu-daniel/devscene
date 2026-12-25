@@ -49,17 +49,13 @@ from graphscene import DispatchNode, FlowGraph
 
 from devscene_flow_host.commands.arguments import RETURNED_COMMAND, RUN_COMMAND, Invocation
 from devscene_flow_host.commands.run_driver import STOP_WORDS, phase_graph, remove_scratch
+from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.drive_end import end_drive
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.phases import (
-    DOCS_CATALOG_PHASE,
-    PHASE_TABLES,
-    SETUP_TABLES,
-    table_graph_files,
-)
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, table_graph_files
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -252,7 +248,7 @@ class _Call:
         if record is None:
             raise ValueError("an agent is needed and the terminal record cannot be read")
         plugin = read_plugin_name(self.plugin_dir)
-        iteration = str(self._iteration(record.flow))
+        progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch)
         # The agents handed out by this call were the last ones counted.
         before = FileDispatchCounter(self.repo_root, self.state_dir).total() - len(agents)
         token = secrets.token_hex(_TOKEN_BYTES)
@@ -265,20 +261,13 @@ class _Call:
             lines += [
                 f"node: {agent.node}",
                 f"agent: {plugin}:{agent.agent}",
-                f"heartbeat: {node.heartbeat.replace('{iteration}', iteration)}  (#{number})",
+                f"heartbeat: {agent_heartbeat(agent.node, node, progress)}  (#{number})",
                 f"return_file: {path}",
                 f"prompt: <<{token}",
                 agent.prompt,
                 token,
             ]
         return [*lines, f"then: {self._command(RETURNED_COMMAND, '--step', record.step)}"]
-
-    def _iteration(self, flow: str) -> int:
-        """The revisions the document has had, as the documents row's own heartbeat counts them."""
-        if flow != DOCS_CATALOG_PHASE.flow:
-            return 0
-        progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch).read()
-        return 0 if progress is None else progress.fixes
 
     def _ended(self, outcome: EngineOutcome) -> list[str]:
         if outcome.kind == "handed_off":

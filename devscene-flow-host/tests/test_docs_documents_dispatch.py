@@ -34,6 +34,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     DocsDocumentsPromptBuilder,
     DocsDocumentsState,
     DocumentTargetState,
+    agent_heartbeat,
 )
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
@@ -370,6 +371,26 @@ def test_the_heartbeat_carries_the_revisions_made(tmp_path: Path) -> None:
     assert run.log.read_text(encoding="utf-8") == (
         "[D · docs review · iter 2] → docs-reviewer\nD: docs target guide: docs/guide.md\n"
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "record", "expected"),
+    [
+        ("review", replace(_WRITTEN, fixes=2), "[D · docs review · iter 2] → docs-reviewer"),
+        ("review", None, "[D · docs review · iter 0] → docs-reviewer"),
+        ("survey", replace(_WRITTEN, fixes=2), "[D · docs survey · iter 0] → docs-writer"),
+    ],
+    ids=["document", "document-without-a-record", "no-document"],
+)
+def test_an_agents_heartbeat_counts_revisions_for_a_document_only(
+    tmp_path: Path, name: str, record: TargetProgress | None, expected: str
+) -> None:
+    progress = DocsProgressStore(tmp_path, "state", "feat_x")
+    if record is not None:
+        progress.write(record)
+    node = _GRAPH.nodes[name]
+    assert isinstance(node, DispatchNode)
+    assert agent_heartbeat(name, node, progress) == expected
 
 
 _AFTER_WRITTEN: Final = {

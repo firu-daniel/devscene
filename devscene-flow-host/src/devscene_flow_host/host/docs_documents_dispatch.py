@@ -9,6 +9,7 @@ after it loses nothing, and no answer of an agent faults the run.
   node with no `promptSource` or whose heading carries a block count other than 1. Each call fills
   the block's tokens in one pass. The findings file and the iteration come from the progress record,
   so a retried dispatch gets the same prompt. A value not held is a `ValueError`, before any launch.
+- Only `document_heartbeat` and `agent_heartbeat` decide the iteration a heartbeat carries.
 - `DocsDocumentsExecutor.run` narrates the node's `heartbeat` and `TARGET_LINE`, then acts on the
   inner result:
   - `written`, `PASS` and `FAIL` are checked against the files on disk and move the record's step;
@@ -204,7 +205,7 @@ class DocsDocumentsExecutor:
             record = _held_record(self._progress)
         except OSError as error:
             return self._logged(name, target, Failed("agent", self._clean(str(error))))
-        self._narrate(node.heartbeat.replace("{iteration}", str(record.fixes)))
+        self._narrate(document_heartbeat(node, record))
         self._narrate(TARGET_LINE.format(phase=self._phase, slug=target.slug, path=target.path))
         result = await self._inner.run(dispatch)
         if isinstance(result, Failed):
@@ -399,6 +400,18 @@ class DocsDocumentsExecutor:
 
     def _flat(self, text: str) -> str:
         return encodable_line(text).strip()
+
+
+def document_heartbeat(node: DispatchNode, record: TargetProgress) -> str:
+    return node.heartbeat.replace("{iteration}", str(record.fixes))
+
+
+def agent_heartbeat(name: str, node: DispatchNode, progress: DocsProgressStore) -> str:
+    """The heartbeat of any agent of a docs run; one that works on no document is at iteration 0."""
+    record = progress.read() if name in DOCUMENT_NODES else None
+    if record is None:
+        return node.heartbeat.replace("{iteration}", "0")
+    return document_heartbeat(node, record)
 
 
 def _held_target(target: _Target | None) -> _Target:

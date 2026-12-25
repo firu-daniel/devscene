@@ -8,7 +8,7 @@ Branch `feat_terminal_docs_run_on_graphs`, reviewed 2026-12-25 against `origin/d
 
 1. [x] **Finding 1** — List the two new walker verbs among the differences _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Give the scratch directory's name one owner _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — Move the heartbeat iteration rule into the host layer _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Move the heartbeat iteration rule into the host layer _(layer: devscene-flow-host)_
 
 ## Should Fix
 
