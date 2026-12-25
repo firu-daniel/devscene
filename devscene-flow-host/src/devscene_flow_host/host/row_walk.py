@@ -54,8 +54,7 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
-from devscene_flow_host.host.run_control import KillSwitchSignals as KillSwitchSignals
-from devscene_flow_host.host.run_control import kill_switch_present
+from devscene_flow_host.host.run_control import KillSwitchSignals, kill_switch_present
 from devscene_flow_host.host.run_exits import (
     PARKED_LINE,
     PAUSED_LINE,

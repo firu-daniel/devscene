@@ -69,9 +69,9 @@ from devscene_flow_host.host.row_walk import (
     ASK_BINDING,
     NO_NODE,
     UNBOUND_EXIT,
-    KillSwitchSignals,
     act_on_halt,
 )
+from devscene_flow_host.host.run_control import KillSwitchSignals
 from devscene_flow_host.host.run_exits import PARKED_LINE, REENTRY_COMMANDS, StopKind, act_on_exit
 from devscene_flow_host.host.run_gates import ROUND_CAP_OUTCOME
 from devscene_flow_host.host.run_gates_run import (

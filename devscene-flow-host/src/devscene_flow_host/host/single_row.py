@@ -100,7 +100,6 @@ from devscene_flow_host.host.row_walk import (
     UNBOUND_EXIT,
     FirstDispatchExecutor,
     HeldPushSignals,
-    KillSwitchSignals,
     act_on_halt,
     open_park_nodes,
     park_once,
@@ -112,6 +111,7 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, STILL_PARKED_LINE, StopKind

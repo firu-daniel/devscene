@@ -1,6 +1,7 @@
-"""The rule this file exists to enforce: `host/row_walk.py` → `KillSwitchSignals` requests STOP for
-the main checkout's kill switch as well as the run copy's `STOP`; `HeldPushSignals` requests a pause
-once a push is held, and `raise_after_held_push` raises for that pause alone;
+"""The rule this file exists to enforce: `host/run_control.py` → `KillSwitchSignals` requests STOP
+for the main checkout's kill switch as well as the run copy's `STOP`; and in `host/row_walk.py`,
+`HeldPushSignals` requests a pause once a push is held, and `raise_after_held_push` raises for that
+pause alone;
 `open_park_nodes` finds an open question by its exact raiser,
 `<flow> <node> (script-driven planning)`, in question order and without duplicates;
 `park_once` writes one park per raiser and, while it is open, narrates the text
@@ -33,14 +34,13 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.push_points import HeldPushError, HeldPushLatch
 from devscene_flow_host.host.row_walk import (
     HeldPushSignals,
-    KillSwitchSignals,
     act_on_halt,
     open_park_nodes,
     park_once,
     pending_node,
     raise_after_held_push,
 )
-from devscene_flow_host.host.run_control import FileRunSignals
+from devscene_flow_host.host.run_control import FileRunSignals, KillSwitchSignals
 from devscene_flow_host.host.walking import open_walker
 
 _ROOT: Final = Path(__file__).resolve().parents[2]

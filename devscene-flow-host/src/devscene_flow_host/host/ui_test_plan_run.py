@@ -60,7 +60,6 @@ from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.row_walk import (
     FirstDispatchExecutor,
     HeldPushSignals,
-    KillSwitchSignals,
     raise_after_held_push,
 )
 from devscene_flow_host.host.run_control import (
@@ -69,6 +68,7 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import STILL_PARKED_LINE

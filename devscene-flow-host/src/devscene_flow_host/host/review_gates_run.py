@@ -112,13 +112,14 @@ from devscene_flow_host.host.open_fix import open_fix_callbacks
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.review_gate_fixes import start_round_fixes
 from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
-from devscene_flow_host.host.row_walk import FirstDispatchExecutor, KillSwitchSignals
+from devscene_flow_host.host.row_walk import FirstDispatchExecutor
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
     MAX_CONCURRENT_DISPATCHES,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
+    KillSwitchSignals,
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import STILL_PARKED_LINE

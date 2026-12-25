@@ -50,8 +50,7 @@ from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
-from devscene_flow_host.host.row_walk import KillSwitchSignals
-from devscene_flow_host.host.run_control import FileRunSignals
+from devscene_flow_host.host.run_control import FileRunSignals, KillSwitchSignals
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.round_parks import read_open_round_parks
