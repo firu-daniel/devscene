@@ -7,6 +7,13 @@
       ],
       "returns": 2
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` — two rules are now false. `## Errors` says the command reaches the walk only through `start_walk`, `record_outcome` and `current_step`, but `run` and `returned` drive the engine through `run_engine`. `## Records, and which one is the truth` lists the facts `run_engine` alone sets on `EngineRequest` without `screened_checklist`. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` — the commit-step bullet of `## Cores, forks and the single-owner rule` says the autonomous docs flow commits its documents through the wrapper's subject form, and cites `## Commit mechanics (single source of truth)` and `## The run's section of the run summary` in `plugin/instructions/docs_orchestration_instructions_autonomous.md`. The flow host now makes those commits, the first section moved to `plugin/instructions/commit_calls.md`, and the second is gone. Follow-up: `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — `.claude/context/devscene-flow-host.md`: `## Errors` says that `devscene-flow-walker` reaches the walk only through `start_walk`, `record_outcome` and `current_step`, never `Walker`'s own methods. The new `run` and `returned` verbs drive the docs engine through `run_engine` instead. The restatement would keep the rule for `start`, `next`, `current` and `check-round-file`, and add that `run` and `returned` go through `run_engine` with a `TerminalDrive`. In `## Records, and which one is the truth`, the list of facts passed on `EngineRequest` would also name its `terminal` value. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
