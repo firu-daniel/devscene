@@ -21,3 +21,11 @@
 
 - Each case compares the working tree, git's index and every commit's files with literals.
 - The module docstring lists what cannot be told apart in the reviews, each with the case that shows it, in the words of `host/task_files.py`'s docstring: an edit made while an agent is out, one made between a cut session and the next command, one made before a session takes over from a headless run that stopped inside a review or a fix, and a tick set by hand in a review's index, which is taken back.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` is unchanged: Task 9 already gave it every answer, cut, refused commit and held push these cases need.
+- The task prompt edited while the code reviewer is out: its return is taken, and after the screen the review starts over whole, as `host/engine_run.py` states for a review whose commit has not landed. The case asserts the second review, and the first one's files under `state/scratch/`.
+- An edit made while a reviewer is out goes into the review's commit only in a file that commit takes. In any other file it stays uncommitted. One case asserts both.
+- The text of the ledger, the run reports record and the observations is not compared here, only the commits that hold them: they are the run's own records, and `test_terminal_reviews_agreement.py` and `test_terminal_reviews_interruptions.py` compare them.
+- **Assumption:** the parity review has no case of its own, because its graph differs from the architecture review's in names alone; reversible, as one more case.
