@@ -2,11 +2,9 @@
 added to a file every branch shares.
 
 The rule: a commit is the run's own when its paths name the branch's checklist,
-`devscene_flow_host.records.branch_artifacts` → `DOCS_CHECKLIST`. Two writers commit it, each with
-every entry: the driver's `docs-catalog-document` commit
-(`cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`), and the session of a flow
-typed in a terminal
-(`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop`, step 6).
+`devscene_flow_host.records.branch_artifacts` → `DOCS_CHECKLIST`. One writer commits it with
+every entry, on a headless run and on one typed in a terminal: the flow host's
+`docs-catalog-document` commit (`cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`).
 The docs phase of a task run or a round commits `DOCS_TARGETS` instead, and another branch's run its
 own checklist. No bash reader of this boundary exists.
 
