@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_gr
 17. [x] **Task 16** — Add the shared terminal-walk module and move the commit rules out of the docs flow _(layer: plugin)_ _(points: 15)_
 18. [x] **Task 17** — Cut the docs flow's instructions down to the session's part and the prompts _(layer: plugin)_ _(points: 20)_
 19. [x] **Task 18** — Take the docs engine out of the screen's session steps and update the flow document _(layer: plugin)_ _(points: 15)_
-20. [ ] **Task 19** — Update this repository's own copies of the shipped scripts _(layer: general)_ _(points: 5)_
+20. [x] **Task 19** — Update this repository's own copies of the shipped scripts _(layer: general)_ _(points: 5)_
 21. [ ] **Task 20** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 22. [ ] **Task 21** — Document how a docs catalog run typed in a terminal runs _(layer: general)_ _(points: 20)_
 
