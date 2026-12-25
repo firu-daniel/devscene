@@ -61,6 +61,7 @@ _FULL: Final = TargetProgress(
     missed=("run-driver", "ledger"),
     reports=("first report", "second \ud83d report"),
     gaps=("no export", "no import — 'β'"),
+    agent_out=True,
 )
 _BARE: Final = TargetProgress(
     surveyed="abc123",
@@ -77,7 +78,7 @@ _BARE: Final = TargetProgress(
     reports=(),
 )
 _DOCUMENT: Final[dict[str, object]] = {
-    "version": 2,
+    "version": 3,
     "surveyed": "abc123",
     "slug": "walk-store",
     "path": "docs/walk-store.md",
@@ -91,6 +92,7 @@ _DOCUMENT: Final[dict[str, object]] = {
     "missed": [],
     "reports": [],
     "gaps": [],
+    "agent_out": False,
 }
 
 
@@ -181,9 +183,9 @@ def test_a_document_without_one_of_its_keys_is_none(tmp_path: Path, key: str) ->
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("version", 1),
-        ("version", 3),
-        ("version", "2"),
+        ("version", 2),
+        ("version", 4),
+        ("version", "3"),
         ("version", True),
         ("extra", 0),
         ("surveyed", None),
@@ -207,6 +209,9 @@ def test_a_document_without_one_of_its_keys_is_none(tmp_path: Path, key: str) ->
         ("reports", ["a", None]),
         ("gaps", "no export"),
         ("gaps", [1]),
+        ("agent_out", 0),
+        ("agent_out", "true"),
+        ("agent_out", None),
     ],
 )
 def test_a_wrong_version_or_type_is_none(tmp_path: Path, key: str, value: object) -> None:
@@ -214,9 +219,12 @@ def test_a_wrong_version_or_type_is_none(tmp_path: Path, key: str, value: object
     assert _store(tmp_path).read() is None
 
 
-def test_a_file_of_the_first_version_is_none(tmp_path: Path) -> None:
-    first = {key: value for key, value in _DOCUMENT.items() if key != "gaps"}
-    _plant(tmp_path, json.dumps({**first, "version": 1}))
+@pytest.mark.parametrize(("version", "absent"), [(1, {"gaps", "agent_out"}), (2, {"agent_out"})])
+def test_a_file_of_an_earlier_version_is_none(
+    tmp_path: Path, version: int, absent: set[str]
+) -> None:
+    earlier = {key: value for key, value in _DOCUMENT.items() if key not in absent}
+    _plant(tmp_path, json.dumps({**earlier, "version": version}))
     assert _store(tmp_path).read() is None
 
 

@@ -181,7 +181,7 @@ class CatalogCommits:
             self._state.left = True
             self._narrate(CHECKLIST_STAYS_OPEN_LINE.format(cause=cause))
             return Completed(LEFT_OUTCOME)
-        await self._attempt(
+        is_back = await self._attempt(
             f"the document of {self._clean(target.slug)} was not put back",
             lambda: put_back(self._repo_root, target.path),
         )
@@ -196,6 +196,7 @@ class CatalogCommits:
                 summary=None,
                 missed=(),
                 gaps=(),
+                agent_out=record.agent_out and not is_back,
             )
             await self._attempt(
                 "the progress record was not set back", lambda: self._progress.write(reopened)
@@ -300,11 +301,14 @@ class CatalogCommits:
         self._narrate(STAYS_OPEN_LINE.format(slug=self._clean(slug), cause=cause))
         return Completed(LEFT_OUTCOME)
 
-    async def _attempt(self, what: str, act: Callable[[], None]) -> None:
+    async def _attempt(self, what: str, act: Callable[[], None]) -> bool:
+        """Whether `act` succeeded."""
         try:
             await asyncio.to_thread(act)
         except Exception as error:
             self._narrate(ENTRY_NOT_DONE_LINE.format(what=what, cause=self._cause(error)))
+            return False
+        return True
 
     def _cause(self, error: Exception) -> str:
         return self._clean(str(error)) or type(error).__name__

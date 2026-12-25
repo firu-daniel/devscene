@@ -24,6 +24,8 @@ The rule:
 - `append_parity_gaps` writes one line per gap under the section `## <slug>`, which ends at the next
   `## ` line. It leaves out a gap that section already holds as a whole line, keeps every other
   byte, and writes nothing when no gap is left.
+- `with_needs_review` and `with_parity_gaps` give the bytes those two write over given ones, and
+  write nothing.
 
 Deliberately not covered:
 - When a document is skipped, or an entry or a gap recorded: the caller's.
@@ -125,13 +127,19 @@ def append_needs_review(repo_root: Path, state_dir: str, entries: Sequence[str])
         existing = path.read_bytes()
     except FileNotFoundError:
         existing = b""
+    edited = with_needs_review(existing, entries)
+    if edited != existing:
+        replace_file(path, edited)
+
+
+def with_needs_review(existing: bytes, entries: Sequence[str]) -> bytes:
     held = set(existing.splitlines())
     # A dict drops an entry given twice and keeps the order.
     added = [line for line in dict.fromkeys(e.encode("utf-8") for e in entries) if line not in held]
     if not added:
-        return
+        return existing
     gap = b"\n" if existing and not existing.endswith(b"\n") else b""
-    replace_file(path, existing + gap + b"\n".join(added) + b"\n")
+    return existing + gap + b"\n".join(added) + b"\n"
 
 
 def append_parity_gaps(repo_root: Path, state_dir: str, *, slug: str, gaps: Sequence[str]) -> None:
@@ -142,6 +150,16 @@ def append_parity_gaps(repo_root: Path, state_dir: str, *, slug: str, gaps: Sequ
         existing = path.read_bytes()
     except FileNotFoundError:
         existing = b""
+    edited = with_parity_gaps(existing, slug=slug, gaps=gaps)
+    if edited != existing:
+        replace_file(path, edited)
+
+
+def gap_line(gap: str) -> bytes:
+    return f"- {one_line(gap)}".encode()
+
+
+def with_parity_gaps(existing: bytes, *, slug: str, gaps: Sequence[str]) -> bytes:
     lines = existing.splitlines()
     heading = _SECTION_MARK + one_line(slug).encode("utf-8")
     held: set[bytes] = set()
@@ -157,14 +175,14 @@ def append_parity_gaps(repo_root: Path, state_dir: str, *, slug: str, gaps: Sequ
     elif lines and lines[-1].strip():
         opening = [b"", heading]
     # A dict drops a gap given twice and keeps the order.
-    wanted = dict.fromkeys(f"- {one_line(gap)}".encode() for gap in gaps)
+    wanted = dict.fromkeys(gap_line(gap) for gap in gaps)
     added = [line for line in wanted if line not in held]
     if not added:
-        return
+        return existing
     before = b"".join(existing.splitlines(keepends=True)[:at])
     line_end = b"\n" if before and not before.endswith((b"\n", b"\r")) else b""
     block = line_end + b"\n".join([*opening, *added]) + b"\n"
-    replace_file(path, before + block + existing[len(before) :])
+    return before + block + existing[len(before) :]
 
 
 def report_entries(record: TargetProgress, *, branch: str) -> list[str]:

@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: branch `b`'s record of what was uncommitted before the
 first end-of-run fix, and of the commit `HEAD` named then, is kept in its own file,
 `<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`; no file is `None`, an
-empty mapping is a record, a file that cannot be decoded is no commit and an empty mapping, and a
-path that is not UTF-8 survives the round trip. `unfinished_end_of_run` is true only while the
+empty mapping is a record, a file that cannot be decoded is no commit and an empty mapping, one
+without the `parked` key is not parked, and a path that is not UTF-8 survives the round trip.
+`unfinished_end_of_run` is true only while the
 ledger `HEAD` holds has `R5` resolved, done or skipped, and the branch has a record, an undecodable
 one included; an `R5` tick on disk alone and a `HEAD` with no ledger make it false.
 `unfinished_docs_end_of_run` is true only while the checklist `HEAD` holds has an entry and no open
@@ -80,6 +81,18 @@ def test_a_write_reads_back_and_replaces_the_one_before(tmp_path: Path) -> None:
         _HEAD, {"a b.md": "100644 0a1b", "gone.md": "absent"}
     )
     assert [path.name for path in tmp_path.joinpath(*_DIRECTORY).iterdir()] == ["feat%2Fx.json"]
+
+
+def test_a_parked_record_reads_back_parked(tmp_path: Path) -> None:
+    _record(tmp_path).write(RecordedTree(_HEAD, {"a.md": "absent"}, parked=True))
+    assert _record(tmp_path).read() == RecordedTree(_HEAD, {"a.md": "absent"}, parked=True)
+
+
+def test_a_file_without_the_parked_key_is_not_parked(tmp_path: Path) -> None:
+    path = tmp_path.joinpath(*_DIRECTORY, "feat%2Fx.json")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'{"version": 1, "head": "0a1b", "changes": {"a.md": "absent"}}')
+    assert _record(tmp_path).read() == RecordedTree("0a1b", {"a.md": "absent"}, parked=False)
 
 
 def test_a_path_that_is_not_utf_8_keeps_its_bytes(tmp_path: Path) -> None:

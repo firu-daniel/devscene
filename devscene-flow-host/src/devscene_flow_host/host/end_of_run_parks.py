@@ -11,6 +11,8 @@ The rule:
   list that cannot be read.
 - `not_committed_park` names the checks whose fixes ran; with `fixed` empty, an earlier drive made
   the fixes, and it names every configured check, or the key when the list cannot be read.
+- `users_changes_park` names the check whose fix is due and lists at most `CHANGED_PATHS_SHOWN` of
+  the changed paths, then how many more.
 - Every value but the output is made one line that UTF-8 can encode.
 
 Deliberately not covered:
@@ -34,11 +36,15 @@ END_OF_RUN_TEMPLATE_DIRECTORY: Final = "end_of_run_templates"
 STILL_FAILING_TEMPLATE: Final = "still_failing.md"
 NOT_RUN_TEMPLATE: Final = "not_run.md"
 NOT_COMMITTED_TEMPLATE: Final = "not_committed.md"
+USERS_CHANGES_TEMPLATE: Final = "users_changes.md"
 OUTPUT_LINES: Final = 60
+CHANGED_PATHS_SHOWN: Final = 20
 
 STILL_FAILING_TITLE: Final = "End-of-run check {name} still fails"
 NOT_RUN_TITLE: Final = "End-of-run check {name} could not be run"
 NOT_COMMITTED_TITLE: Final = "The end-of-run fixes were not committed: {names}"
+USERS_CHANGES_TITLE: Final = "End-of-run check {name} needs a fix, and you have uncommitted changes"
+MORE_CHANGED_PATHS: Final = "\nand {count} more.\n"
 FIX_EXITED: Final = "The fix exited {code}."
 FIX_NOT_STARTED: Final = "The fix did not run: no further fix was allowed."
 UNDONE_NOTE: Final = (
@@ -110,6 +116,18 @@ def not_committed_park(
         NOT_COMMITTED_TEMPLATE, checks=line.format(names=names), cause=encodable_line(cause)
     )
     return EndOfRunPark(NOT_COMMITTED_TITLE.format(names=names), body)
+
+
+def users_changes_park(*, name: str, paths: Sequence[str]) -> EndOfRunPark:
+    name = encodable_line(name)
+    more = len(paths) - CHANGED_PATHS_SHOWN
+    body = _render(
+        USERS_CHANGES_TEMPLATE,
+        name=name,
+        paths="\n".join(f"- `{encodable_line(rel)}`" for rel in paths[:CHANGED_PATHS_SHOWN]),
+        more=MORE_CHANGED_PATHS.format(count=more) if more > 0 else "",
+    )
+    return EndOfRunPark(USERS_CHANGES_TITLE.format(name=name), body)
 
 
 def _fenced(output: str) -> str:

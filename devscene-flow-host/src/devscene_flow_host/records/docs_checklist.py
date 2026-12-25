@@ -9,8 +9,8 @@ of the text, line endings kept. It refuses no entry, so a malformed one hides no
 file is missing and a `RecordError` when it is not UTF-8.
 
 The entry's fields have no bash reader; their shape is
-`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Checklist entry format
-(parse contract)`. `catalog_entry` reads them: the box line is `` `<slug>` · <type> · <path> `` with
+`cli/templates/state-dir/docs_catalog/README.md` → `## Checklist entry format (parse contract)`.
+`catalog_entry` reads them: the box line is `` `<slug>` · <type> · <path> `` with
 a type of `DOC_TYPES`, `title:` opens a line before the `entry:` line, and the entry is everything
 after `entry:`. Anything else is a `RecordError`. `existing_documents` reads the entry's `existing:`
 token, whose paths are relative to `docs.root`, as repo-relative paths. The token ends at a `;` with

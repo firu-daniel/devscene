@@ -15,8 +15,8 @@ The rule:
   every path whose fingerprint differs from it is committed before every return. No such path is no
   call, and no record is no commit.
 - A commit that did not land, or left such a path, parks with the record kept. Otherwise `passed`
-  clears the record, and `park` rewrites it once its question is written, so an edit a person leaves
-  uncommitted is committed on resume.
+  clears the record, and `park`, without `users_checkout`, rewrites it once its question is written,
+  so an edit a person leaves uncommitted is committed on resume.
 - The commit wrapper refuses a path under a git filter driver, so only a person commits one. At the
   start of a drive with a record, before a file is put back or a script runs, an owed filtered path
   whose entry at `HEAD` has changed since the record, or any owed filtered path when the repository
@@ -27,19 +27,30 @@ The rule:
 - No unattended run may commit a file under the root's `WORKFLOWS_DIRECTORY`: an owed one is put
   back to what `HEAD` holds after each fix, and at the start when there is a record. Nothing is
   written through a symbolic link, since the file behind it may be outside the run copy.
+- With `users_checkout` set, the run copy is a checkout the user works in:
+  - A first fix, with no record yet, is not started over an uncommitted change: the step parks with
+    `users_changes_park`. Not counted are a file git would store as what `HEAD` holds, and a file at
+    `HEAD` that is under a filter driver, which cannot be judged without running the filter.
+  - A step that parks clears its record once nothing is owed, before it writes the question, so an
+    edit left uncommitted while answering stays the user's and is not committed.
+  - A record a headless step left at its question is cleared at the start, since every change after
+    it is the user's. Any other record is a fix cut short, by either route, and is finished as
+    above.
 
 Deliberately not covered:
-- When a drive runs the step and what its command prints: `commands/run_driver.py`'s.
+- When a drive runs the step: `host/drive_end.py`'s. What its command prints: the command's.
 - An observation of a failed push: the observations file is already committed.
 - An uncommitted edit already in such a settled filtered file when the drive started: it is recorded
   with the file, so it is neither committed nor asked about.
+- With `users_checkout` set, an edit the user makes while a record of a fix cut short exists: it
+  counts as the fix's.
 - A `RecordError` of git and an `OSError`, which propagate; the record makes the next drive safe.
 """
 
 import asyncio
 import os
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final, Literal
 
@@ -54,6 +65,7 @@ from devscene_flow_host.host.end_of_run_parks import (
     not_run_park,
     still_failing_park,
     unreadable_list_park,
+    users_changes_park,
 )
 from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
 from devscene_flow_host.host.end_of_run_scripts import ScriptNotRunError, ScriptRun, run_script
@@ -64,10 +76,12 @@ from devscene_flow_host.records.clarifications import read_answered_pairs, read_
 from devscene_flow_host.records.end_of_run_checks import EndOfRunCheck, read_end_of_run_checks
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import (
+    ABSENT,
     EXECUTABLE_MODE,
     LINK_MODE,
     WORKFLOWS_DIRECTORY,
     committed_file,
+    committed_files,
     filtered_paths,
     head_commit,
     holds_commit,
@@ -107,6 +121,7 @@ class EndOfRunRequest:
     branch: str
     environ: Mapping[str, str]
     narrate: Callable[[str], None]
+    users_checkout: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,7 +165,11 @@ class _EndOfRunStep:
             park = unreadable_list_park(str(error))
         if not checks and park is None:
             return True
-        if await asyncio.to_thread(self._record.read) is not None:
+        recorded = await asyncio.to_thread(self._record.read)
+        if recorded is not None and recorded.parked and self._request.users_checkout:
+            # Nothing of a fix was owed at that question: every later change is the user's.
+            await asyncio.to_thread(self._clear_record)
+        elif recorded is not None:
             await asyncio.to_thread(self._settle_committed)
             await self._put_workflows_back()
         if park is None:
@@ -191,7 +210,9 @@ class _EndOfRunStep:
         return run
 
     async def _fix(self, check: EndOfRunCheck) -> EndOfRunPark | None:
-        await asyncio.to_thread(self._record_once)
+        users = await asyncio.to_thread(self._record_once)
+        if users:
+            return users_changes_park(name=check.name, paths=users)
         run = await self._run(check, check.fix, FIX_LINE)
         # A fix that could not be run to its end may still have changed files.
         await self._put_workflows_back()
@@ -237,8 +258,13 @@ class _EndOfRunStep:
             if recorded:
                 await asyncio.to_thread(self._clear_record)
             return True
+        users_checkout = self._request.users_checkout
+        # Before the question: a step killed between the two must not leave a record that would
+        # claim the user's next edit.
+        if recorded and users_checkout:
+            await asyncio.to_thread(self._clear_record)
         await self._write_park(park)
-        if recorded:
+        if recorded and not users_checkout:
             await asyncio.to_thread(self._write_record)
         return False
 
@@ -302,7 +328,8 @@ class _EndOfRunStep:
                 return
             now = self._tree()
             kept = {rel: found for rel, found in now.changes.items() if rel in settled}
-            self._record.write(RecordedTree(now.head, {**recorded.changes, **kept}))
+            changes = {**recorded.changes, **kept}
+            self._record.write(RecordedTree(now.head, changes, parked=recorded.parked))
 
     def _tree(self) -> RecordedTree:
         return RecordedTree(head_commit(self._worktree), uncommitted_changes(self._worktree))
@@ -327,14 +354,25 @@ class _EndOfRunStep:
         )
         self._narrate(PARKED_LINE.format(question=question, title=park.title))
 
-    def _record_once(self) -> None:
+    def _record_once(self) -> tuple[str, ...]:
+        """The user's changed paths, with no record written, or `()` with one in place."""
         with self._store.lock():
-            if self._record.read() is None:
-                self._record.write(self._tree())
+            recorded = self._record.read()
+            if recorded is None:
+                tree = self._tree()
+                if self._request.users_checkout:
+                    users = _users_changes(self._worktree, tree.changes)
+                    if users:
+                        return users
+                self._record.write(tree)
+            elif recorded.parked:
+                # A fix is about to start: killed after it, the step leaves a fix cut short.
+                self._record.write(replace(recorded, parked=False))
+        return ()
 
     def _write_record(self) -> None:
         with self._store.lock():
-            self._record.write(self._tree())
+            self._record.write(replace(self._tree(), parked=True))
 
     def _clear_record(self) -> None:
         with self._store.lock():
@@ -342,6 +380,16 @@ class _EndOfRunStep:
 
     def _narrate(self, line: str) -> None:
         self._request.narrate(encodable_line(line))
+
+
+def _users_changes(worktree: Path, changes: Mapping[str, str]) -> tuple[str, ...]:
+    """`changes` less the files that differ from `HEAD` in a checkout nobody has edited."""
+    if not changes:
+        return ()
+    held = set(committed_files(worktree, "."))
+    present = [rel for rel, found in changes.items() if found != ABSENT and rel in held]
+    left_out = filtered_paths(worktree, present) | stored_as_committed(worktree, present)
+    return tuple(rel for rel in changes if rel not in left_out)
 
 
 def _restore(worktree: Path, rel: str) -> None:

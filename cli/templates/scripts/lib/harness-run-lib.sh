@@ -130,7 +130,10 @@
 # `commands.*`) from the main checkout. They skip
 # `hr_worktree_config_check_var` because no runner lets git read the record's
 # `config.worktree`; the section THE WATCHER FAMILY'S GIT IN A RUN'S COPY holds
-# the detail. The target check's clone arm reads the main checkout's
+# the detail. `flow-walker.sh` places the main checkout with
+# `hr_wrapper_main_of` for `run` and `returned`, only to hand it to
+# `devscene-flow-walker` as `--main-repo`; it reads no configured value from it.
+# The target check's clone arm reads the main checkout's
 # registry and configuration, plus the clone's `HEAD`,
 # `objects/info/alternates`, `.git/config` and the absence of the three
 # planted files, once each. Nothing
@@ -284,7 +287,7 @@
 # section in the run summary; `HR_DOCS_SUMMARY_HEADING` spells it, so a change
 # there is an edit here.
 #
-# MIRROR OF `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+# MIRROR OF `cli/templates/state-dir/docs_catalog/README.md`
 # → `## Checklist entry format (parse contract)`, which owns the docs
 # checklist's entry-box form, and of the user-review file name
 # `<branch>_review[_<n>].md`; `hr_run_ledger_state` keys on both, so a change
@@ -1010,8 +1013,8 @@ hr_main_checkout_of() {
 
 # Print the canonical main checkout of the wrapper whose own directory is
 # <script_dir>, for `push-branch.sh`, `refresh-branch.sh`, `commit-on-branch.sh`,
-# `launch-sandboxed-gates.sh` and the watcher family's callers the header's
-# JURISDICTION lists, and no others. Return 1,
+# `launch-sandboxed-gates.sh`, `flow-walker.sh` and the watcher family's callers
+# the header's JURISDICTION lists, and no others. Return 1,
 # printing nothing, when it cannot be placed. The checkout `hr_checkout_top_nogit`
 # finds from <script_dir> is taken as it stands when its `.git` is a real
 # directory — not a symbolic link — holding no `commondir`; one whose `.git` is

@@ -8,9 +8,9 @@ slug, type, path, title and raw entry text, and refuses each malformed part with
 `DOCS_PARITY_GAPS` are the docs catalog's paths.
 
 Every expected value is a literal written from
-`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Checklist entry format
-(parse contract)` and `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`, never
-taken from the output of the code under test; an expected digest is the SHA-256 of a literal.
+`cli/templates/state-dir/docs_catalog/README.md` → `## Checklist entry format (parse contract)` and
+`cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`, never taken from the output
+of the code under test; an expected digest is the SHA-256 of a literal.
 
 Deliberately not covered:
 - That `hr_run_ledger_state` itself counts the same lines: no case runs the bash reader.

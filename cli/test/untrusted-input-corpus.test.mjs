@@ -189,6 +189,17 @@ test('an agent naming task data by path carries the rule pointer and is in the r
   }
 });
 
+/**
+ * `report` is `{ file: count }` for the report literal. The module's own count is not pinned: its
+ * definition and its report-route table both carry it.
+ */
+function assertReportCarriers(report) {
+  const others = Object.keys(report).filter((file) => file !== MODULE && file !== DOCS_ORCHESTRATION);
+  assert.deepEqual(others, [], `the report literal is carried outside its homes: ${others.join(', ')}`);
+  assert.ok((report[MODULE] ?? 0) > 0, `${MODULE} does not carry the report literal`);
+  assert.ok((report[DOCS_ORCHESTRATION] ?? 0) <= 1, `${DOCS_ORCHESTRATION} carries the report literal more than once`);
+}
+
 test('untrusted_input.md — its headings once each, its literals at their homes only', () => {
   const lines = read(MODULE).split('\n');
   for (const heading of [
@@ -203,10 +214,50 @@ test('untrusted_input.md — its headings once each, its literals at their homes
   assert.deepEqual(Object.keys(carriers(MARKER_BEGIN)), [MODULE]);
   assert.deepEqual(Object.keys(carriers(MARKER_END)), [MODULE]);
 
-  // The module's own count is not pinned: its definition and its report-route table both carry it.
-  const report = carriers(REPORT_LITERAL);
-  assert.deepEqual(Object.keys(report).sort(), [DOCS_ORCHESTRATION, MODULE].sort());
-  assert.equal(report[DOCS_ORCHESTRATION], 1);
+  assertReportCarriers(carriers(REPORT_LITERAL));
+});
+
+test('the report-literal check accepts the module alone', () => {
+  assertReportCarriers({ 'plugin/instructions/untrusted_input.md': 2 });
+});
+
+test('the report-literal check accepts the module with the docs instruction file at one', () => {
+  assertReportCarriers({
+    'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
+    'plugin/instructions/untrusted_input.md': 2,
+  });
+});
+
+test('the report-literal check rejects a record without the module', () => {
+  assert.throws(
+    () => assertReportCarriers({ 'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1 }),
+    { message: 'plugin/instructions/untrusted_input.md does not carry the report literal' },
+  );
+});
+
+test('the report-literal check rejects the docs instruction file at two', () => {
+  assert.throws(
+    () =>
+      assertReportCarriers({
+        'plugin/instructions/docs_orchestration_instructions_autonomous.md': 2,
+        'plugin/instructions/untrusted_input.md': 2,
+      }),
+    {
+      message:
+        'plugin/instructions/docs_orchestration_instructions_autonomous.md carries the report literal more than once',
+    },
+  );
+});
+
+test('the report-literal check rejects any third file', () => {
+  assert.throws(
+    () =>
+      assertReportCarriers({
+        'plugin/agents/docs-writer.md': 1,
+        'plugin/instructions/untrusted_input.md': 2,
+      }),
+    { actual: ['plugin/agents/docs-writer.md'], expected: [] },
+  );
 });
 
 /** The `plugin/` paths `ROSTER_DOC`'s section for `MODULE` lists, sorted. */

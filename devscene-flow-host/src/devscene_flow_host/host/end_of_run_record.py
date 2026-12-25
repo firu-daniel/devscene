@@ -68,10 +68,12 @@ def end_of_run_record_path(repo_root: Path, state_dir: str, branch: str) -> Path
 
 @dataclass(frozen=True)
 class RecordedTree:
-    """`head` is `None` only for a file that could not be decoded."""
+    """`head` is `None` only for a file that could not be decoded. `parked` is true when the step
+    wrote it after its question, with nothing of a fix left to commit."""
 
     head: str | None
     changes: Mapping[str, str]
+    parked: bool = False
 
 
 class EndOfRunRecord:
@@ -88,7 +90,12 @@ class EndOfRunRecord:
         return _decode(raw)
 
     def write(self, tree: RecordedTree) -> None:
-        document = {"version": _VERSION, "head": tree.head, "changes": dict(tree.changes)}
+        document = {
+            "version": _VERSION,
+            "head": tree.head,
+            "changes": dict(tree.changes),
+            "parked": tree.parked,
+        }
         replace_file(self._path, json.dumps(document).encode("ascii"))
 
     def clear(self) -> None:
@@ -126,4 +133,4 @@ def _decode(raw: bytes) -> RecordedTree:
         return undecodable
     if not all(isinstance(value, str) for value in changes.values()):
         return undecodable
-    return RecordedTree(head, changes)
+    return RecordedTree(head, changes, parked=document.get("parked") is True)

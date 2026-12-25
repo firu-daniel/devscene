@@ -9,17 +9,18 @@ after it loses nothing, and no answer of an agent faults the run.
   node with no `promptSource` or whose heading carries a block count other than 1. Each call fills
   the block's tokens in one pass. The findings file and the iteration come from the progress record,
   so a retried dispatch gets the same prompt. A value not held is a `ValueError`, before any launch.
-- `DocsDocumentsExecutor.run` narrates the node's `heartbeat` and `TARGET_LINE`, then acts on the
-  inner result:
+- Only `document_heartbeat` and `agent_heartbeat` decide the iteration a heartbeat carries.
+- `DocsDocumentsExecutor.run` narrates the node's `heartbeat` and `TARGET_LINE`, stores `agent_out`
+  in the record before a `write`, `revise` or `index` agent goes out, then acts on the inner result:
   - `written`, `PASS` and `FAIL` are checked against the files on disk and move the record's step;
   - `phase_disabled` and `blocker` keep the step and put their reason in `cause`;
   - a refused answer is `Failed("infra")`, so GraphScene retries the dispatch, and an `OSError` is
     `Failed("agent")`. Every `Failed` but `undelivered` keeps the step and puts its reason in
-    `cause`. `undelivered` is returned as it came, with nothing recorded.
+    `cause`. `undelivered` is returned as it came, with nothing further recorded.
   A `cause` is also one `FAILED_LINE`.
 - A refused `doc_path` that is a document of the docs tree goes back to `HEAD`, or is deleted when
-  untracked, so no later commit takes it. A failure to do so is one `NOT_PUT_BACK_LINE`, and the
-  refusal stays as it is.
+  untracked, so no later commit takes it. A path `may_put_back` refuses stays as it is. That, and a
+  failure to put a document back, is one `NOT_PUT_BACK_LINE`, and the refusal stays as it is.
 - The executor reads only a target's `slug` and `path`, so a docs catalog run can hand it a state of
   its own. `phase` opens each of its own lines; the heartbeat is the graph's.
 - With `keep_gaps`, the `parity_gaps` of an accepted `written` answer are added to the record's
@@ -64,6 +65,7 @@ from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, ren
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_targets import DocsTarget
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.survey_range import SurveyRange
 from devscene_flow_host.records.text import encodable_line
@@ -77,6 +79,7 @@ TARGET_LINE: Final = "{phase}: docs target {slug}: {path}"
 NOTE_LINE: Final = "{phase}: docs {node} of {slug} note: {note}"
 FAILED_LINE: Final = "{phase}: docs {node} of {slug} failed: {cause}"
 NOT_PUT_BACK_LINE: Final = "{phase}: docs {node} of {slug}: '{path}' was not put back: {cause}"
+CHANGED_BEFORE_CAUSE: Final = "it was already uncommitted when the agent went out"
 _WRITTEN_DOCUMENT_LINE: Final = "- {slug} · {action} · {path}"
 
 _Target = TypeVar("_Target")
@@ -174,6 +177,7 @@ class DocsDocumentsExecutor:
         observations: Observations,
         phase: str = "D",
         keep_gaps: bool = False,
+        may_put_back: Callable[[str], bool] = lambda rel: True,
     ) -> None:
         self._inner = inner
         self._graph = graph
@@ -186,6 +190,7 @@ class DocsDocumentsExecutor:
         self._observations = observations
         self._phase = phase
         self._keep_gaps = keep_gaps
+        self._may_put_back = may_put_back
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
         )
@@ -198,9 +203,12 @@ class DocsDocumentsExecutor:
         target = _held_target(self._state.target)
         try:
             record = _held_record(self._progress)
+            if name != REVIEW_NODE and not record.agent_out:
+                record = replace(record, agent_out=True)
+                self._progress.write(record)
         except OSError as error:
             return self._logged(name, target, Failed("agent", self._clean(str(error))))
-        self._narrate(node.heartbeat.replace("{iteration}", str(record.fixes)))
+        self._narrate(document_heartbeat(node, record))
         self._narrate(TARGET_LINE.format(phase=self._phase, slug=target.slug, path=target.path))
         result = await self._inner.run(dispatch)
         if isinstance(result, Failed):
@@ -255,7 +263,7 @@ class DocsDocumentsExecutor:
             gaps = dict.fromkeys([*record.gaps, *self._texts(document, "parity_gaps")])
             record = replace(record, gaps=tuple(gaps))
         if node == INDEX_NODE:
-            return replace(record, step=PASSED_STEP, digest=digest, cause=None)
+            return replace(record, step=PASSED_STEP, digest=digest, cause=None, agent_out=False)
         return replace(
             record,
             step=WRITTEN_STEP,
@@ -263,6 +271,7 @@ class DocsDocumentsExecutor:
             review_path=next_review_path(self._repo_root, self._state_dir, target.slug),
             cause=None,
             fixes=record.fixes + (1 if node == REVISE_NODE else 0),
+            agent_out=False,
         )
 
     def _check_doc_path(
@@ -288,8 +297,11 @@ class DocsDocumentsExecutor:
             if rel is None:
                 return
             docs_root = read_config(self._repo_root).docs_root
-            if docs_root is not None and in_docs_root(rel, docs_root):
-                put_back(self._repo_root, rel)
+            if docs_root is None or not in_docs_root(rel, docs_root):
+                return
+            if not self._may_put_back(rel):
+                raise RecordError(CHANGED_BEFORE_CAUSE)
+            put_back(self._repo_root, rel)
         except Exception as error:
             self._narrate(
                 NOT_PUT_BACK_LINE.format(
@@ -392,6 +404,18 @@ class DocsDocumentsExecutor:
 
     def _flat(self, text: str) -> str:
         return encodable_line(text).strip()
+
+
+def document_heartbeat(node: DispatchNode, record: TargetProgress) -> str:
+    return node.heartbeat.replace("{iteration}", str(record.fixes))
+
+
+def agent_heartbeat(name: str, node: DispatchNode, progress: DocsProgressStore) -> str:
+    """The heartbeat of any agent of a docs run; one that works on no document is at iteration 0."""
+    record = progress.read() if name in DOCUMENT_NODES else None
+    if record is None:
+        return node.heartbeat.replace("{iteration}", "0")
+    return document_heartbeat(node, record)
 
 
 def _held_target(target: _Target | None) -> _Target:

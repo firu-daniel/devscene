@@ -56,7 +56,7 @@ _STEPS: Final = (
     REFUSED_STEP,
     UNREVIEWED_STEP,
 )
-_VERSION: Final = 2
+_VERSION: Final = 3
 _VERSION_KEY: Final = "version"
 
 
@@ -73,7 +73,8 @@ class TargetProgress:
     failed review's one line. `cause` is why the last attempt at the current step failed. `missed`
     holds the slugs reviews reported as missed, `reports` the instructions an agent reported instead
     of following, and `gaps` the parity gaps the writer reported, kept until the document is
-    committed.
+    committed. `agent_out` is true from the hand-out of an agent that writes the document until its
+    answer is accepted or the document is put back.
     """
 
     surveyed: str
@@ -89,6 +90,7 @@ class TargetProgress:
     missed: tuple[str, ...]
     reports: tuple[str, ...]
     gaps: tuple[str, ...] = ()
+    agent_out: bool = False
 
 
 def docs_progress_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -184,6 +186,9 @@ def _decode(raw: bytes) -> TargetProgress:
     rewrites = document["rewrites"]
     if type(rewrites) is not int or rewrites < 0:
         raise ValueError("rewrites is not a count")
+    agent_out = document["agent_out"]
+    if not isinstance(agent_out, bool):
+        raise ValueError("agent_out is not a boolean")
     return TargetProgress(
         surveyed=_string(document["surveyed"]),
         slug=_string(document["slug"]),
@@ -198,6 +203,7 @@ def _decode(raw: bytes) -> TargetProgress:
         missed=_strings(document["missed"]),
         reports=_strings(document["reports"]),
         gaps=_strings(document["gaps"]),
+        agent_out=agent_out,
     )
 
 

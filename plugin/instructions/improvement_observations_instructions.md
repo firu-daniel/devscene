@@ -213,7 +213,7 @@ grep -nF -e '<home directory>' -e '<checkout root>' -e '<checkout root>' '<absol
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact observations --push
 ```
 
-Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone and never compounded (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6; `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`).
+Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone and never compounded (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6; `${CLAUDE_PLUGIN_ROOT}/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)`).
 
 **Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it.
 

@@ -5,7 +5,8 @@ resolves a relative `findings_file` against the session's directory, returns an 
 as `Completed`, reads the usage fields on every classification, and reports a declared tool `init`
 lacks as withheld unless it is an MCP tool, or `Glob` or `Grep` beside a granted `Bash`; and
 `reply_text` returns the last `result` event's `result` string byte-for-byte, or `None` with no
-such event or a non-string `result`.
+such event or a non-string `result`; and `judge_return` judges a reply's text alone by clauses 6 to
+10.
 
 Every stream is built from `session_events`, and every expected reason and field is a literal
 written from the task plan's rules, never taken from `judge_session`'s output.
@@ -22,7 +23,7 @@ from types import MappingProxyType
 
 from graphscene import Completed, Failed
 
-from devscene_flow_host.host.session_stream import judge_session, reply_text
+from devscene_flow_host.host.session_stream import judge_return, judge_session, reply_text
 from devscene_flow_host.records.plugin_contracts import AgentContract
 from session_events import init_event, result_event, return_block
 
@@ -326,6 +327,16 @@ def test_a_usage_field_of_the_wrong_type_is_none() -> None:
     assert reading.cache_read_input_tokens is None
     assert reading.model_usage == {}
     assert reading.permission_denials == 0
+
+
+def test_judge_return_judges_a_reply_with_no_stream_around_it() -> None:
+    text = 'Done.\n\n```json\n{"outcome": "PASS", "findings_file": "reviews/r1.md"}\n```\n'
+    result, document = judge_return(text, _contract(), _CWD)
+    assert result == Completed("PASS", "/work/run/reviews/r1.md")
+    assert document == {"outcome": "PASS", "findings_file": "reviews/r1.md"}
+    result, document = judge_return(None, _contract(), _CWD)
+    assert result == Failed("infra", "the result carries no return block")
+    assert document is None
 
 
 _REPLY = (

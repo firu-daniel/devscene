@@ -101,7 +101,7 @@ Write one block per dispatch that carried an addition, and one per dispatch whos
 ## Write point — once per phase, never per dispatch
 
 - **Write once at the end of each phase that owes a block**, before the flow leaves that phase and before any durable phase-completion marker its fork records for it.
-- **A flow with no phases writes once, at its terminal point**: a planning loop at its `## Convergence`, before the hand-off; the docs flow before its Done summary, never per entry.
+- **A flow with no phases writes once, at its terminal point**: a planning loop at its `## Convergence`, before the hand-off.
 - **A phase that owes no block writes nothing** — no empty block, no empty commit, no note.
 - **Resume safety.** Read the existing file before appending and skip any block whose `## <dispatch key>` is already present. Never rewrite, re-label or reorder a block that is already there.
 
@@ -119,7 +119,7 @@ In a flow that pushes none:
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions
 ```
 
-Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`.
+Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)`.
 
 The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch), 3 (nothing to commit) or 4 (the branch moved or its ref could not be locked, and nothing was committed).
 

@@ -8,55 +8,37 @@ description: Run the current branch's documentation checklist end-to-end autonom
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<slug>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime.
+`<branch>` is an ordinary path placeholder, which step 2 resolves. The tokens below resolve at runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus this flow builds. Read **only** when `phases.docs` is `true`. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the outer-loop scripts live in. This file names one of them — `push-branch.sh`, in the hard boundary, under `<MAIN_REPO>` — and does not invoke it. |
+| `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — a run copy, or the main repo — which step 1 derives. A command spells it as the literal absolute path it resolves to, never through a substitution or a variable. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
-| `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — a run copy, or the main repo — which step 1 derives from a **bare** `git rev-parse --show-toplevel` and writes `$REPO_ROOT`. A command spells it as the literal absolute path it resolves to, never through a substitution or a variable. |
+| `<plugin_root>` | derived at runtime | The plugin's absolute root, which step 4 takes. |
 | `<protected_branches>` | config value | `protectedBranches` — the branches the hard boundary below forbids merging into, pushing to, or opening a PR against. The effective set is these together with the branch `defaultBranch` names. |
 
 ---
 
 ## Context
 
-This is the **docs-catalog** autonomous engine command — a **lean sibling** of `/devscene:branch-start-plan-autonomous`. It walks a pre-authored documentation checklist and, for each entry, dispatches a `docs-writer` to produce one doc and a `docs-reviewer` to accuracy-check it, commits the doc, and moves on — ending at "branch ready for review." It builds the documentation corpus under `<docs_root>`: one doc per business feature and one per cross-cutting concept, plus an `INDEX.md` retrieval map.
+The flow host runs the branch's documentation checklist: it checks and screens the checklist, chooses each entry, builds each prompt, reads each return, ticks, commits and pushes. You are the session it runs from. You start the agents it names, hand back what they return, and put its questions to the user. Do none of the flow host's work yourself, and never write or review a document.
 
-It is **much leaner than the code engine**. There is:
-
-- **No planning phase.** The curated checklist **is** the plan (hand-authored, not generated). There is no `task-plan-writer` / `ui-tests-plan-writer` and no approval gate.
-- **No code reviewers and no interactive tests.** The per-unit `layer-reviewer`, `business-parity-reviewer`, `architecture-reviewer`, `branch-reviewer`, `skeptic-reviewer`, and the interactive-test (QA) phase are not run. The single review that fits — "does the doc match the code?" — is the `docs-reviewer`, dispatched once per doc.
-- **No flow-progress ledger.** The checklist's `[ ]`→`[x]` markers **are** the resume ledger (see the orchestration file); the prompt-injection screen keeps none here either (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 5).
-- **No clarification channel.** A writer that cannot verify a claim marks it `⚠️ unverified` and continues; it never parks to ask a human. The one exception is the prompt-injection screen, which parks on `UNSAFE` (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 6).
-
-You are the **orchestrator** for the whole session. You do not write docs and you do not review them — you dispatch `docs-writer` / `docs-reviewer`, flip checklist boxes, and commit. Everything else you delegate.
-
-**This command runs in the checkout it is typed in**, a run copy or the main repo. It creates no run copy, and it resolves every path relative to that checkout.
-
-## How it starts
-
-The user types `/devscene:branch-start-docs-autonomous` in a terminal session on the branch and watches the `[docs · <slug> · …]` heartbeat live. Report there whatever stops the run.
+**This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
 ## Steps
 
-1. **Derive anchors once, at session start — never hardcode an absolute machine path:**
-   - `REPO_ROOT=$(git rev-parse --show-toplevel)` — the current checkout (a run copy, or the main repo). Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable.
+1. **Take the checkout root** from a **bare** `git rev-parse --show-toplevel` → `<repo_root>`. Never nest it as `$(…)` in another command, or carry it across Bash calls in a shell variable.
 
-2. **Global kill switch — check at session start.** If `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists (the global switch in the **main** repo — `<MAIN_REPO>` resolves per its `## Resolved values` row), halt immediately and report it. Do NOT delete it.
+2. **Take the branch** from a bare `git branch --show-current` → `<branch>`. If it prints nothing, stop and tell the user that no branch is checked out.
 
-3. **Determine the current git branch** with `git branch --show-current` → `<branch>`.
+3. **Resolve `<MAIN_REPO>`** per its `## Resolved values` row.
 
-4. **Confirm the checklist exists** at `$REPO_ROOT/<state_dir>/docs_catalog/<branch>_docs.md`. If missing, stop and tell the user.
+4. **Take `<plugin_root>`**: it is `${CLAUDE_PLUGIN_ROOT}`, the path as this line shows it. A file you open with `Read` shows that token unfilled; put this path in its place there.
 
-**Prompt-injection screen — after step 4 and before step 5.** Run the prompt-injection screen: read `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` and follow it with engine `docs`; only on its pass does step 5 run.
-
-5. **Run the docs loop.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` and follow it. It is the canonical docs orchestration loop (checklist parse, per-entry writer→reviewer→commit, resume-from-checkbox, PAUSE honor, INDEX build, the run's section of the run summary). Do not duplicate or reinterpret it here.
+5. **Run the flow.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` and follow it.
 
 ## Hard boundary
 
 The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final review and opens the PR out-of-band.
 
-The flow **does** push its own **non-protected** run branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — expected behaviour, not a boundary violation (`push-branch.sh` self-refuses a branch in `<protected_branches>`).
+The flow host pushes the run's own branch, which is expected behaviour and not a boundary violation. Never push yourself.

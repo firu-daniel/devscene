@@ -123,6 +123,19 @@ On the `docs` engine the drive is steps 1 and 2, then, in this order:
   write or commit is logged and the row still hands off;
 - a hand-off at `NEXT_DONE`, narrated as step 9 narrates, since the documents row hands off only
   when no checklist entry is open.
+With a `terminal`, which on another engine is a `ValueError` worded `TERMINAL_ENGINE` before
+anything else, a `docs` drive differs in this:
+- One that `resumes` a row's flow takes none of the start's steps again: no kill-switch or STOP exit
+  before the returned answer is recorded, no held-push check and no box opened again. The branch
+  check stays. A resumed setup row that passes goes on as above, its documents row started fresh. A
+  resumed documents row runs with no setup row before it and keeps its saved walk.
+- The documents row is handed `screened_checklist`: the setup row's each time that row passes, and
+  the record's (`host/terminal_record.py`) when the documents row is the one that resumes.
+- `ChecklistEdited` out of the documents row is narrated as `CHECKLIST_EDITED_NARRATION` with
+  `DRIVE_NARRATION`, and the list above is taken again from its first item, in the same call. The
+  documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
+  interrupt no question was written for. The docs progress record keeps the work done on the entry.
+- `AgentsNeeded` passes `run_engine` unchanged, with no reports commit on the way.
 Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate
 to compare and no entry to pick, and a ledger file on the branch is another engine's, neither read
 nor written.
@@ -294,7 +307,10 @@ from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
+from devscene_flow_host.host.terminal_drive import TerminalDrive
+from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
+from devscene_flow_host.host.users_changes import ChecklistEdited
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import (
     AnsweredPair,
@@ -338,6 +354,10 @@ RESOLVED_NARRATION: Final = "phase {flow}: resolved"
 HANDOFF_NARRATION: Final = "hand-off: next {entry}"
 REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its tick: {line}"
 NOT_REOPENED_NARRATION: Final = "checklist: uncommitted ticks not opened again: {reason}"
+CHECKLIST_EDITED_NARRATION: Final = (
+    "checklist: changed since it was screened; it is screened again before the run goes on"
+)
+TERMINAL_ENGINE: Final = "the '{engine}' engine does not run in a terminal"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 UNOWNED_OPEN_ENTRY: Final = (
@@ -363,7 +383,9 @@ class EngineRequest:
     test fix that has not landed, handed the fix row and the round Run gates row, `fixes_planned`,
     whether this drive ran the fix-planning row, and `row_ran`, whether it ran any row of the
     table, handed the UI-test plan, round Run gates, round docs, round statistics, round
-    observations, round clarification-digest and round completion rows, the last owning `R5`."""
+    observations, round clarification-digest and round completion rows, the last owning `R5`, and
+    `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
+    the documents row. `terminal` is set only in such a run, on the `docs` engine alone."""
 
     branch: str
     worktree: Path
@@ -389,6 +411,8 @@ class EngineRequest:
     fix_unfinished: bool = False
     fixes_planned: bool = False
     row_ran: bool = False
+    terminal: TerminalDrive | None = None
+    screened_checklist: str | None = None
 
 
 @dataclass(frozen=True)
@@ -417,6 +441,8 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
+    if request.terminal is not None and request.engine != DOCS_ENGINE:
+        raise ValueError(TERMINAL_ENGINE.format(engine=request.engine))
     consumed: list[int] = []
     try:
         return await _drive(request, consumed)
@@ -485,8 +511,6 @@ async def _raise_on_held_push(request: EngineRequest, *, confirm: bool = False) 
 
 
 def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
-    if request.engine == DOCS_ENGINE:
-        return ()
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
@@ -541,8 +565,6 @@ def _raised_by_the_start(pair: AnsweredPair) -> bool:
 
 
 def _ledger_is_this_drives(request: EngineRequest, state_dir: str) -> bool:
-    if request.engine == DOCS_ENGINE:
-        return False
     if request.engine == USER_REVIEW_ENGINE:
         return holds_active_round(request.worktree, state_dir, request.branch)
     return ledger_path(request.worktree, state_dir, request.branch).is_file()
@@ -608,13 +630,16 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
-    signal = _halting_signal(request, state_dir)
+    resumed = _resumed_flow(request)
+    signal = None if resumed is not None else _halting_signal(request, state_dir)
     if signal is not None:
         return EngineOutcome(await _act_before_rows(request, state_dir, signal))
     current = read_current_branch(worktree)
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
     request.observations.start()
+    if resumed is not None:
+        return await _run_docs_rows(request, state_dir, consumed, resumed)
 
     questions = read_open_questions(worktree, state_dir, branch)
     if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
@@ -624,10 +649,20 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
         _extend(consumed, answered)
         await _raise_on_held_push(request, confirm=bool(answered))
 
+    if request.engine == DOCS_ENGINE:
+        return await _run_docs_rows(request, state_dir, consumed, None)
     outcome = await _run_rows(request, state_dir, consumed)
     if outcome.kind == "park":
         return replace(outcome, held=_held(request, outcome.consumed))
     return outcome
+
+
+def _resumed_flow(request: EngineRequest) -> str | None:
+    terminal = request.terminal
+    if terminal is None:
+        return None
+    rows = request.setup + request.table
+    return next((phase.flow for phase in rows if terminal.resumes(phase.flow)), None)
 
 
 async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int]) -> EngineOutcome:
@@ -646,48 +681,16 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
             return stopped
     elif request.engine == USER_REVIEW_ENGINE:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
-    elif request.engine == DOCS_ENGINE and not unfinished_docs_end_of_run(
-        worktree, state_dir, branch
-    ):
-        for line in reopen_uncommitted_ticks(worktree, state_dir, branch):
-            drive(REOPENED_NARRATION.format(line=line))
 
-    for phase in request.setup:
-        setup = await _committing_reports(
-            request,
-            run_setup(
-                SetupRequest(
-                    branch=branch,
-                    worktree=worktree,
-                    main_repo=request.main_repo,
-                    state_dir=state_dir,
-                    graph=request.graphs[phase.flow],
-                    log_path=request.log_path,
-                    formatter=request.formatter,
-                    observations=request.observations,
-                    narrate=request.narrator(phase.narration),
-                    plugin_dir=request.plugin_dir,
-                    command=request.command,
-                    shared_args=request.shared_args,
-                    environ=request.environ,
-                    venv=request.venv,
-                    scratch=request.scratch,
-                    plugin_dir_added=request.plugin_dir_added,
-                    engine=request.engine,
-                    graph_files=request.graph_files,
-                    remote_skipped=request.remote_skipped,
-                    run_reports=request.run_reports,
-                    restart=request.engine in (USER_REVIEW_ENGINE, DOCS_ENGINE) and not gated,
-                    interrupted_paths=interrupted,
-                ),
-            ),
-        )
-        _extend(consumed, setup.consumed)
-        if setup.kind != "passed":
-            return EngineOutcome(setup.kind, consumed=tuple(consumed))
-        await _raise_on_held_push(request)
-    if request.engine == DOCS_ENGINE:
-        return await _run_docs_table(request, state_dir, drive, consumed)
+    stopped, _ = await _run_setup_rows(
+        request,
+        state_dir,
+        consumed,
+        restart=request.engine == USER_REVIEW_ENGINE and not gated,
+        interrupted=interrupted,
+    )
+    if stopped is not None:
+        return stopped
 
     try:
         require_ledger(worktree, state_dir, branch)
@@ -735,15 +738,93 @@ async def _run_rows(request: EngineRequest, state_dir: str, consumed: list[int])
     return _hand_off(drive, consumed)
 
 
+async def _run_setup_rows(
+    request: EngineRequest,
+    state_dir: str,
+    consumed: list[int],
+    *,
+    restart: bool,
+    interrupted: tuple[str, ...] = (),
+) -> tuple[EngineOutcome | None, str | None]:
+    """The outcome that stops the drive, or `None` when every row passed; then the last row's
+    `screened_checklist`."""
+    screened: str | None = None
+    for phase in request.setup:
+        setup = await _committing_reports(
+            request,
+            run_setup(
+                SetupRequest(
+                    branch=request.branch,
+                    worktree=request.worktree,
+                    main_repo=request.main_repo,
+                    state_dir=state_dir,
+                    graph=request.graphs[phase.flow],
+                    log_path=request.log_path,
+                    formatter=request.formatter,
+                    observations=request.observations,
+                    narrate=request.narrator(phase.narration),
+                    plugin_dir=request.plugin_dir,
+                    command=request.command,
+                    shared_args=request.shared_args,
+                    environ=request.environ,
+                    venv=request.venv,
+                    scratch=request.scratch,
+                    plugin_dir_added=request.plugin_dir_added,
+                    engine=request.engine,
+                    graph_files=request.graph_files,
+                    remote_skipped=request.remote_skipped,
+                    run_reports=request.run_reports,
+                    restart=restart,
+                    interrupted_paths=interrupted,
+                    terminal=request.terminal,
+                ),
+            ),
+        )
+        _extend(consumed, setup.consumed)
+        if setup.kind != "passed":
+            return EngineOutcome(setup.kind, consumed=tuple(consumed)), None
+        screened = setup.screened_checklist
+        await _raise_on_held_push(request)
+    return None, screened
+
+
+async def _run_docs_rows(
+    request: EngineRequest, state_dir: str, consumed: list[int], resumed: str | None
+) -> EngineOutcome:
+    """`resumed` is the flow of the row a terminal drive goes on with, or `None`."""
+    worktree, branch = request.worktree, request.branch
+    drive = request.narrator(DRIVE_NARRATION)
+    flows = [phase.flow for phase in request.table]
+    if resumed in flows:
+        store = TerminalRecordStore(worktree, state_dir, branch)
+        record = await asyncio.to_thread(store.read)
+        checklist = None if record is None else record.checklist
+        request = replace(request, screened_checklist=checklist)
+    while True:
+        if resumed is None and not unfinished_docs_end_of_run(worktree, state_dir, branch):
+            for line in reopen_uncommitted_ticks(worktree, state_dir, branch):
+                drive(REOPENED_NARRATION.format(line=line))
+        if resumed not in flows:
+            stopped, screened = await _run_setup_rows(request, state_dir, consumed, restart=True)
+            if stopped is not None:
+                return stopped
+            request = replace(request, screened_checklist=screened)
+            discard_walk(worktree, state_dir, branch, flows)
+        try:
+            return await _run_docs_table(request, state_dir, drive, consumed)
+        except ChecklistEdited:
+            if request.terminal is None:
+                raise
+            drive(CHECKLIST_EDITED_NARRATION)
+            resumed = None
+
+
 async def _run_docs_table(
     request: EngineRequest,
     state_dir: str,
     drive: Callable[[str], None],
     consumed: list[int],
 ) -> EngineOutcome:
-    worktree = request.worktree
-    flows = [phase.flow for phase in request.table]
-    discard_walk(worktree, state_dir, request.branch, flows)
     for phase in request.table:
         result = await _committing_reports(request, _runner(phase)(request, phase, state_dir))
         _extend(consumed, result.consumed)
@@ -1004,6 +1085,8 @@ def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) ->
         venv=request.venv,
         scratch=request.scratch,
         run_reports=request.run_reports,
+        terminal=request.terminal,
+        screened_checklist=request.screened_checklist,
     )
 
 

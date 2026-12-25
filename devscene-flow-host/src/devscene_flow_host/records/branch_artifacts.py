@@ -19,7 +19,8 @@ round. `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` are the paths
 `plugin/instructions/docs_orchestration_instructions_autonomous.md` names, and the first alone has a
 bash reader, `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`.
 `DOCS_NEEDS_REVIEW`, `DOCS_PARITY_GAPS`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every
-branch, so they carry no `{branch}`.
+branch, so they carry no `{branch}`. `SCRATCH_DIRECTORY` is none of those paths: it is a directory
+name under the state directory, shared by every branch, whose contents git ignores.
 
 Deliberately not covered:
 - A name read or written by one module alone, which stays in that module (`host/loop_rows.py` →
@@ -35,6 +36,7 @@ OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 CLARIFICATION_DIGEST_DIRECTORY: Final = "clarification_digests"
 STATISTICS_DIRECTORY: Final = "branch_statistics"
 STATISTICS_FILENAME: Final = "statistics.md"
+SCRATCH_DIRECTORY: Final = "scratch"
 
 STORY_PATH: Final = "{state_dir}/story_plans/{branch}_story_plan.md"
 TASK_PLAN_PATH: Final = "{state_dir}/task_plans/{branch}/task_{k}_plan.md"

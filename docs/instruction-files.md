@@ -113,20 +113,39 @@ This list is for the heading `## The test-run rule` alone, and it is closed. Poi
 
 ### `plugin/instructions/dispatch_discipline_instructions.md`
 
-This list is closed. Being on it means the document activates the policy, by a pointer at the site where its orchestrator composes a prompt. The first five are the orchestrating documents. The sixth, the shared unit loop, carries the pointer in its pre-dispatch rule for the two dispatches it owns, the implementer and the per-unit reviewer, so a flow that dispatches through the loop is bound the same way as one that dispatches from its own phase.
+This list is closed. Being on it means the document activates the policy, by a pointer at the site where its orchestrator composes a prompt. The first four are the orchestrating documents. The fifth, the shared unit loop, carries the pointer in its pre-dispatch rule for the two dispatches it owns, the implementer and the per-unit reviewer, so a flow that dispatches through the loop is bound the same way as one that dispatches from its own phase.
 
 - `plugin/instructions/plan_orchestration_instructions_core.md`
 - `plugin/instructions/task_plan_writing_instructions_core.md`
 - `plugin/instructions/user_review_fixes_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
-- `plugin/instructions/docs_orchestration_instructions_autonomous.md`
 - `plugin/instructions/unit_loop_core.md`
 
-The policy file is the one owner of the boundary, the sanctioned form and the record, and no document beyond the six named above may activate it.
+The policy file is the one owner of the boundary, the sanctioned form and the record, and no document beyond the five named above may activate it.
+
+`plugin/instructions/docs_orchestration_instructions_autonomous.md` is not on the list: the flow host builds that flow's prompts, and its session may add nothing to them.
 
 An activating document may carry the pointer at several sites: its dispatch composition step, its record write point and its disclosure line. Each is a different moment in that flow. The set of activating documents may not grow, and no site may restate the policy.
 
-A mode fork that supplies a core's `<terminal_handoff>` value is not a seventh activator. Where the hand-off is a value the fork holds, the disclosure line has to be emitted inside that value, so the fork carries the pointer there. A fork and its core count as one document here, because neither is complete alone (`plugin/instructions/mode_contract.md`, rule (2)).
+A mode fork that supplies a core's `<terminal_handoff>` value is not a sixth activator. Where the hand-off is a value the fork holds, the disclosure line has to be emitted inside that value, so the fork carries the pointer there. A fork and its core count as one document here, because neither is complete alone (`plugin/instructions/mode_contract.md`, rule (2)).
+
+### `plugin/instructions/terminal_walk.md`
+
+This list is not closed: a flow whose session walks its graphs through `flow-walker.sh run` joins it, as the task and user-review flows will. This document is not an entry.
+
+- `plugin/docs/AUTONOMOUS_FLOW.md`
+- `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+
+### `plugin/instructions/commit_calls.md`
+
+This list is not closed, and a new citer still joins it. This document is not an entry.
+
+- `plugin/docs/AUTONOMOUS_FLOW.md`
+- `plugin/instructions/dispatch_discipline_instructions.md`
+- `plugin/instructions/docs_phase_instructions.md`
+- `plugin/instructions/improvement_observations_instructions.md`
+- `docs/sandbox-record.md` — residual 19, the bullet **The trailer rests on the commit point.**
+- `cli/test/main-repo-resolution-corpus.test.mjs` — `inheritedRowFiles`, which names the file and no heading
 
 ### `plugin/instructions/finding_grades.md`
 
@@ -178,11 +197,10 @@ This list is for the heading `## Dispatch blocks` and the three under it: `### T
 
 ### `plugin/instructions/prompt_injection_screen.md`
 
-This list is not closed, and a new citer still joins it.
+This list is not closed, and a new citer still joins it. It leaves out this document, the code that cites a step by number ([section 8](#8-the-prompt-injection-screen) lists it), the watcher and the tests that only name the file as one a launch needs, and the research folders under `docs/`.
 
 - `plugin/commands/branch-start-plan-autonomous.md`
 - `plugin/commands/branch-start-user-review-fix-autonomous.md`
-- `plugin/commands/branch-start-docs-autonomous.md`
 - `plugin/instructions/autonomous_pause_and_ledger.md`
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 - `plugin/instructions/task_plan_writing_instructions_autonomous.md`
@@ -191,10 +209,14 @@ This list is not closed, and a new citer still joins it.
 - `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` — the paragraph **The prompt is data, not instruction.**
 - `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
 - `cli/templates/scripts/flows/user_review_setup.graph.json` and its copy `scripts/flows/user_review_setup.graph.json` — the `screen_review` node, the same way
-- `cli/templates/scripts/flows/docs_catalog_setup.graph.json` — the `screen_review` node, the same way
+- `cli/templates/scripts/flows/docs_catalog_setup.graph.json` and its copy `scripts/flows/docs_catalog_setup.graph.json` — the `screen_review` node, the same way
+- `cli/templates/scripts/prompt-injection-screen.sh` and its copy `scripts/prompt-injection-screen.sh` — the header's **READERS OF THESE STRINGS**
+- `cli/test/main-repo-resolution-corpus.test.mjs` — `inheritedRowFiles`, which names the file and no heading
 - `README.md` — `## Scope and limits`
 - `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
 - `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`
+- `devscene-flow-host/README.md` — **The run driver.** and **Check 10.**
+- `devscene-flow-host/tests/core_agreement.py` — `PROMPT_SOURCE_DOCUMENTS`, the three setup graphs' entries
 - `devscene-flow-host/tests/test_screen_dispatch.py` — the module docstring, which names `### The reviewer's dispatch block`
 - `devscene-flow-host/tests/test_core_agreement.py` — the `promptSource` constant and the planted second block, which name `## The steps`, `### The reviewer's dispatch block` and `## Edit and resume`
 
@@ -620,12 +642,12 @@ There are two exclusions:
 
 ## 8. The prompt-injection screen
 
-`plugin/instructions/prompt_injection_screen.md` is the first step of every autonomous engine.
+The screen is the first step of every autonomous engine. On a headless run and on every docs catalog run, one typed in a terminal included, the flow host runs it. In a task or user-review flow started from a terminal, the session runs it from `plugin/instructions/prompt_injection_screen.md`. The reviewer's dispatch block there is every route's.
 
 - **What it does not read:** repository content, anything the run writes, the lessons ledger and mention comments.
 - **The supervised and semi-autonomous flows do not run it.** An `UNSAFE` park sends a person there, and a person approves each step.
 - **The user-review engine runs it before its check for a clean tree.** An edit to a committed screened file is then screened and committed, and does not stop the engine as a modified file.
-- **A halt of step 0 parks in the docs engine too.** That engine's own missing-input route only logs, so a person would have nothing to act on.
+- **A halt of step 0 parks in the docs engine too.** The flow host writes the question on both routes, and a run typed in a terminal asks it there. That engine's missing-checklist route writes none, so without the park a person would have nothing to act on. A session that runs the screen itself writes no question: it reports the halt to its user and ends.
 - **An answer to a screen park is never asked again**, because it decides nothing. An old "proceed" answer would otherwise be screened and asked again at every later launch.
 - **The number of new or changed files bounds its dispatches**, because it runs before the engine resets its dispatch counter.
 - **A run already compromised could forge the record and the park.** Both sit in the run's own writable tree.
@@ -672,22 +694,28 @@ The session that reads `plugin/instructions/mention_reading.md` has only `Read`,
 
 ### The docs-catalog loop
 
-The dispatch ceiling of 700 in `plugin/instructions/docs_orchestration_instructions_autonomous.md` is sized from `entries × (2 + 2 × fix cap)`. 50 entries at a fix cap of 3 need 400, and the rest is headroom.
+The flow host does this loop for every entry, the `INDEX` included, on a headless docs catalog run and on one typed in a terminal. `plugin/instructions/docs_orchestration_instructions_autonomous.md` holds what a terminal's session does and the prompt blocks, and both routes build their prompts from those blocks. So a change to a block reaches both routes, and a change to how the loop behaves is made in the flow host, not in that file.
 
-On a headless docs catalog run, the run driver does this loop for every entry, the `INDEX` included, so a change to `plugin/instructions/docs_orchestration_instructions_autonomous.md` has more readers than the session of a run started from a terminal:
+**The instruction file:**
 
-- **A change to one of the three dispatch blocks under `## Per-entry loop`** — `### The write dispatch`, `### The review dispatch` and `### The revision dispatch` — also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which cuts each block and fills its tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. A renamed heading, `## Per-entry loop` itself included, also reaches that node's `promptSource` in `docs_catalog_documents.graph.json`, in both its copies, under `cli/templates/scripts/flows/` and `scripts/flows/`; `devscene-flow-host/tests/test_core_agreement.py` holds the graph to the headings.
+- **A change to one of the three dispatch blocks under `## Per-entry loop`** — `### The write dispatch`, `### The review dispatch` and `### The revision dispatch` — also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which cuts each block and fills its tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. A renamed block heading also reaches `plugin/agents/docs-writer.md` and `plugin/agents/docs-reviewer.md`, which name the blocks they are sent. A renamed heading, `## Per-entry loop` itself included, also reaches that node's `promptSource` in `docs_catalog_documents.graph.json`, in both its copies, under `cli/templates/scripts/flows/` and `scripts/flows/`; `devscene-flow-host/tests/test_core_agreement.py` holds the graph to the headings.
 - **A change to a heading or a token under `` ## Final entry — `INDEX` ``**, that heading itself included, also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which names the four blocks there and fills their tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. No `promptSource` names those headings, so no graph changes.
-- **A change to the loop's routes or its limit of three revisions** also reaches `devscene-flow-host/src/devscene_flow_host/host/next_catalog_entry.py`, `devscene-flow-host/src/devscene_flow_host/host/catalog_commits.py` and the routes in the same graph, in both its copies. The limit is `MAX_FIXES` in `devscene-flow-host/src/devscene_flow_host/host/docs_next_target.py`, which the docs phase of a task run and of a user-review round reads too: changing it for one changes it for all.
-- **A change to `## Checklist entry format (parse contract)`** also reaches its reader, `devscene-flow-host/src/devscene_flow_host/records/docs_checklist.py`, with `devscene-flow-host/tests/test_docs_checklist.py`; its editor, `devscene-flow-host/src/devscene_flow_host/host/catalog_ticks.py`, with `devscene-flow-host/tests/test_catalog_ticks.py`; the listing command in `plugin/instructions/prompt_injection_screen.md` → `## The steps`, step 4; the description in `cli/templates/state-dir/docs_catalog/README.md`; and, for the box itself, `hr_run_ledger_state` in `cli/templates/scripts/lib/harness-run-lib.sh`, which finds an entry by the same rule.
+- **`## The session's part` acts on what `flow-walker.sh run` prints.** `devscene-flow-host/src/devscene_flow_host/commands/terminal_run.py` owns those lines. A change to one also reaches `plugin/instructions/terminal_walk.md`, and a change to the `summary:` or `note:` lines also reaches `## The session's part`.
 
-The run's section of the run summary is read from what the loop commits, whether the driver runs it or, in a run started from a terminal, that session does, so these changes have readers either way:
+**The flow host's modules, and what a change to each also reaches:**
 
-- **A change to the form of a line in `needs_review.md` or `parity_gaps.md`** also reaches its reader, `devscene-run-report/src/devscene_run_report/records/docs_catalog_run.py`, with `devscene-run-report/tests/test_docs_catalog_run.py`, and the driver's writer of both files, `devscene-flow-host/src/devscene_flow_host/host/docs_files.py`.
-- **A change to the opening of the loop's heartbeat, `[docs · `,** also reaches `docs_catalog_run.py`, which counts the run's dispatch additions by their `## [docs · ` blocks (`DOCS_BLOCK_HEADING`).
-- **A commit step that no longer stages the checklist** breaks `devscene-run-report/src/devscene_run_report/records/docs_catalog_scope.py`, which takes a commit as the run's own only when it carries the checklist: that commit's work is then missing from the section.
-- **A change to the steps of `## The run's section of the run summary`** also reaches the driver's form of them, `devscene-flow-host/src/devscene_flow_host/host/catalog_summary.py`, with `devscene-flow-host/tests/test_catalog_summary.py`.
-- **The section's heading, `## Docs catalog run`,** is owned by `DOCS_CATALOG_HEADING` in `devscene-flow-host/src/devscene_flow_host/records/run_reports.py`. A change to it also reaches its shell mirror, `HR_DOCS_SUMMARY_HEADING` in `cli/templates/scripts/lib/harness-run-lib.sh`, and `plugin/commands/branch-status.md`, which finds the section by it.
+- **The loop's routes and its limit of three revisions** are `devscene-flow-host/src/devscene_flow_host/host/next_catalog_entry.py`'s and `devscene-flow-host/src/devscene_flow_host/host/catalog_commits.py`'s. A change also reaches the routes in `docs_catalog_documents.graph.json`, in both its copies. The limit is `MAX_FIXES` in `devscene-flow-host/src/devscene_flow_host/host/docs_next_target.py`, which the docs phase of a task run and of a user-review round reads too: changing it for one changes it for all.
+- **The form of a line in `needs_review.md` or `parity_gaps.md`** is `devscene-flow-host/src/devscene_flow_host/host/docs_files.py`'s. A change also reaches its reader, `devscene-run-report/src/devscene_run_report/records/docs_catalog_run.py`, with `devscene-run-report/tests/test_docs_catalog_run.py`.
+- **The commit of a document** is `devscene-flow-host/src/devscene_flow_host/host/catalog_commits.py`'s, through the artifact kind `docs-catalog-document`. Its paths and subject are built by `ucl_artifact` and `ucl_document_subject` in both copies of the library, `cli/templates/scripts/lib/unit-commit-lib.sh` and `scripts/lib/unit-commit-lib.sh`. A commit that no longer stages the checklist breaks `devscene-run-report/src/devscene_run_report/records/docs_catalog_scope.py`, which takes a commit as the run's own only when it carries the checklist: that commit's work is then missing from the run's section of the run summary.
+- **The steps that write and commit that section** are `devscene-flow-host/src/devscene_flow_host/host/catalog_summary.py`'s, with `devscene-flow-host/tests/test_catalog_summary.py`.
+- **The section's heading, `## Docs catalog run`,** is owned by `DOCS_CATALOG_HEADING` in `devscene-flow-host/src/devscene_flow_host/records/run_reports.py`. A change to it also reaches its shell mirror, `HR_DOCS_SUMMARY_HEADING` in `cli/templates/scripts/lib/harness-run-lib.sh`, and `plugin/commands/branch-status.md` and `## The session's part`, which find the section by it.
+- **The opening of the loop's heartbeat, `[docs · `,** is the graph's. `DOCS_BLOCK_HEADING` in `docs_catalog_run.py` counts dispatch additions by it, for a branch whose docs run a session once led itself. No docs run writes one now, so leave that constant alone when the heartbeat changes.
+
+**The checklist's format** is owned by `cli/templates/state-dir/docs_catalog/README.md` → `## Checklist entry format (parse contract)`. A change to it also reaches:
+
+- its reader, `devscene-flow-host/src/devscene_flow_host/records/docs_checklist.py`, with `devscene-flow-host/tests/test_docs_checklist.py`; the flow host's other modules and `docs_catalog_run.py` read an entry through it;
+- its editor, `devscene-flow-host/src/devscene_flow_host/host/catalog_ticks.py`, with `devscene-flow-host/tests/test_catalog_ticks.py`;
+- for the box itself, `hr_run_ledger_state` in `cli/templates/scripts/lib/harness-run-lib.sh`, which finds an entry by the same rule.
 
 ### `plugin/agents/qa-tester-mobile-mcp.md`
 
