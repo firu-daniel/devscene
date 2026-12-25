@@ -30,22 +30,32 @@ The rule:
   node it hands out, then writes the record. `users_paths` is what is uncommitted at that moment.
 - `narrate` drops a line said inside a node's executor while that node's return is owed and not yet
   taken: the call that handed the agent out has said it.
-- `TerminalSessions` keeps `NodeSessions`' three answers. It writes no file, starts no formatter,
-  and narrates only a fresh failure that will be tried again. Its attempt lines carry `Launch.seq`,
-  the number the agent was handed out under.
+- `note_consumed` keeps the clarification pairs a call has used for `consumed()`, first-seen order,
+  each once. They live for one call, are not in the record, and outlast an `abandon`.
+- `abandon` forgets the step: its members and their results, the pending agents, the flow and the
+  counted dispatches. The next set GraphScene clears starts a new step with nothing stored. It
+  touches no file.
+- `TerminalSessions` keeps `NodeSessions`' three answers. It starts no formatter, writes no file but
+  the run reports record, and narrates only a fresh failure that will be tried again and a report
+  that could not be recorded. Its attempt lines carry `Launch.seq`, the number the agent was handed
+  out under.
+- `returns` is what earlier calls took: `return_document` answers from it until this call takes the
+  node's return again, and `return_documents` gives both together.
+- With a `RunReportsTarget`, a fresh `Completed` `Launch` goes to `NodeSessions`' report rule with
+  the return document this call took for it, never one from `returns`. A replayed launch records
+  nothing, so one return is one report.
 
 Deliberately not covered:
 - A record whose hand-out is no longer current: `host/terminal_record.py` → `refusal_of`, asked by
   the command before it builds a drive.
 - Printing the agents and the exit status: the command's.
-- Observations and run reports, which `NodeSessions` writes: a docs catalog run keeps no
-  observations file, and `records/run_reports.py` → `REPORTING_OUTCOMES` names none of its agents.
+- Observations, which `NodeSessions` writes: none is added here.
 - A wait after an `infra` failure: the agent is handed out again at once.
 """
 
 import asyncio
 import json
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
@@ -69,7 +79,7 @@ from graphscene import (
 
 from devscene_flow_host.host.agent_reply import judge_agent_result
 from devscene_flow_host.host.claude_executor import AgentPromptBuilder, SessionUsage, UsageSink
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import UNDELIVERED_LIMIT, backoff_seconds
 from devscene_flow_host.host.terminal_record import (
@@ -130,6 +140,7 @@ class TerminalDrive:
         self._store = TerminalRecordStore(repo_root, state_dir, branch)
         self._members: dict[str, _Member] = {}
         self._pending: dict[str, PendingAgent] = {}
+        self._consumed: dict[int, None] = {}
         record = self._store.read()
         self._flow = None if record is None else record.flow
         self._row_state: Mapping[str, object] = (
@@ -149,6 +160,18 @@ class TerminalDrive:
 
     def pending(self) -> tuple[PendingAgent, ...]:
         return tuple(self._pending.values())
+
+    def note_consumed(self, indices: Iterable[int]) -> None:
+        self._consumed.update(dict.fromkeys(indices))
+
+    def consumed(self) -> tuple[int, ...]:
+        return tuple(self._consumed)
+
+    def abandon(self) -> None:
+        self._members.clear()
+        self._pending.clear()
+        self._flow = None
+        self._counted = 0
 
     def narrate(self, line: str) -> None:
         if not _SAID_BEFORE.get():
@@ -218,9 +241,7 @@ class TerminalDrive:
 
     def set_starts(self) -> None:
         if self._is_over():
-            self._members.clear()
-            self._flow = None
-            self._counted = 0
+            self.abandon()
 
     def has_answers_to_take(self) -> bool:
         return any(each.owed or each.taken < len(each.results) for each in self._members.values())
@@ -385,6 +406,8 @@ class TerminalSessions(NodeSessions):
         narrate: Callable[[str], None],
         backoff_seconds: float,
         undelivered_limit: int,
+        run_reports: RunReportsTarget | None = None,
+        returns: Mapping[str, Mapping[str, object]] = MappingProxyType({}),
     ) -> None:
         super().__init__(
             log_path=log_path,
@@ -393,19 +416,31 @@ class TerminalSessions(NodeSessions):
             narrate=narrate,
             backoff_seconds=backoff_seconds,
             undelivered_limit=undelivered_limit,
+            run_reports=run_reports,
         )
         self._drive = drive
+        self._returns.update(returns)
+        # Each node's return taken in this call, until its `Launch`.
+        self._unreported: dict[str, Mapping[str, object]] = {}
+
+    def return_documents(self) -> Mapping[str, Mapping[str, object]]:
+        return MappingProxyType(dict(self._returns))
 
     def record(self, item: SessionUsage | Launch) -> None:
         if isinstance(item, SessionUsage):
             if item.return_document is not None:
                 self._returns[item.node] = item.return_document
+                self._unreported[item.node] = item.return_document
             return
         self._results[item.node] = item.result
         self._track_attempts(item.node, item.attempt, item.max_attempts, item.result, str(item.seq))
         self._drive.launched(item)
-        if not self._drive.replayed(item.node):
-            self._narrate_retry(item)
+        if self._drive.replayed(item.node):
+            return
+        document = self._unreported.pop(item.node, None)
+        if isinstance(item.result, Completed):
+            self._record_report(item.agent, document)
+        self._narrate_retry(item)
 
     def _narrate_retry(self, launch: Launch) -> None:
         result = launch.result
