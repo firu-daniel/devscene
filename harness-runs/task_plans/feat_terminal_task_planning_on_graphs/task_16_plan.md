@@ -17,7 +17,7 @@
 - [ ] `terminal_walk.md`: the `action: done` rule names the `next:` line beside `summary:`. The bounds cover any flow: never edit a file the run writes, a plan, review, ledger, checklist or document included, except the `return_file:` and `answer_file:` paths printed. The committing bound holds while the walk runs, since a task run's session commits afterwards.
 - [ ] `autonomous_pause_and_ledger.md` §1.4, §1.5 and §1.7: the task engine's ledger exists when the session first reads it, so its creation steps, `P0` handling and the planner row of the flip table go, and step 4's `P1` and `P2` bullets keep only what a fix plan's `R1` needs. §1.3's templates, §1.6 and §1.8 stay word for word: the flow host's ledger templates are copied from the first, and tests pin the second.
 - [ ] The same file §2.2, §2.3 and §2.5: **Planning artifacts only** and **A round's set.** name the fix-plan fork alone.
-- [ ] `prompt_injection_screen.md`: the session's steps are a user-review round's alone. The script call reads `--engine user_review`, step 5 hands over to the fix-plan fork, and one sentence says that the flow host runs the screen for the `task` and `docs` engines. `### The reviewer's dispatch block` keeps its text and its three engines, because every route cuts the prompt from it.
+- [ ] `prompt_injection_screen.md`: the session's steps are a user-review round's alone. The script call reads `--engine user_review`, and step 5 hands over to the fix-plan fork. `### The reviewer's dispatch block` keeps its text and its three engines, because every route cuts the prompt from it.
 
 **Verification:**
 

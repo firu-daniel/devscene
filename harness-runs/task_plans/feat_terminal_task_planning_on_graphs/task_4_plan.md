@@ -2,7 +2,7 @@
 
 **Goal:** `act_on_exit` makes two commits of its own once a planning walk has stopped: the partial round before a pause, and the last round at the revision cap. In a terminal neither may take a file the user changed.
 
-**Depends on:** Task 3, whose `users_planning_files(repo_root, state_dir, branch, *, kind, taken)` returns the user's files under a commit kind's paths, `()` when there are none.
+**Depends on:** Task 3, whose `users_planning_files(repo_root, state_dir, branch, start, *, kind, taken)` returns the user's files under a commit kind's paths, `()` when there are none. `start` is Task 3's `PlanningStart`, which Task 5 reads before the walk moves and binds into the callable below; this module never reads one.
 
 ### Targets
 

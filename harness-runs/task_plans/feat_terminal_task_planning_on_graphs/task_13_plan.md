@@ -25,4 +25,3 @@
 
 - The five files pass on the tree this task leaves, where the planning file still has all its sections.
 - The new literal cases cover the tree after Tasks 17, 18 and 22, with the breaking input held as data; no file is planted in the checkout.
-- `cli/test/assumption-line-corpus.test.mjs` and `cli/test/main-repo-resolution-corpus.test.mjs` need no change: the planning file keeps its ask-vs-assume section and its `<MAIN_REPO>` row.
