@@ -13,19 +13,16 @@
  *
  * Not covered here, deliberately: the choice between continuing and falling back. It reads the
  * flow-progress ledger and whether a plan artifact exists, which the walker cannot observe; it is the
- * orchestrator's prose (`plugin/instructions/task_plan_writing_instructions_core.md`,
- * `plugin/instructions/task_plan_writing_instructions_autonomous.md`). This suite pins each half the
- * walker owns. The re-entry reset and the cap budget after an answered cap park are
+ * orchestrator's prose (`plugin/instructions/task_plan_writing_instructions_core.md`). This suite
+ * pins each half the walker owns. The re-entry reset and the cap budget after an answered cap park are
  * `cli/test/flow-walker-ui-and-reentry.test.mjs`'s.
  *
  * Citations abbreviated below: *core* is `plugin/instructions/task_plan_writing_instructions_core.md`
  * → `## The walker — routing is its, judgement is yours` → **Continuing a saved walk.**; *setup* is
- * that file's `## Setup (once per session)` step 5; *Override 2* and *Override 5* are
- * `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
- * and `## Override 5 — pause/resume + flow-progress ledger (planning half)`; *§1.6* is
+ * that file's `## Setup (once per session)` step 5; *§1.6* is
  * `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.6 How to flip / create — direct
- * `commit-on-branch.sh`, never a bare `git commit``; *walker STATE*, *walker ROUNDS* and *walker
- * OUTPUT* are those paragraphs of the header of `cli/templates/scripts/flow-walker.sh`.
+ * `commit-on-branch.sh`, never a bare `git commit``; *walker STATE*, *walker USAGE*, *walker ROUNDS*
+ * and *walker OUTPUT* are those paragraphs of the header of `cli/templates/scripts/flow-walker.sh`.
  *
  * Every fixture repository is built under the system temp directory and torn down in process.
  */
@@ -283,7 +280,8 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
   const actions = await run(dir, TO_UI_LOOP);
   assert.deepEqual(actions.at(-1), atUiLoop);
 
-  // Override 5: "A `ledger:` line the walker prints again is re-applied".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed", its
+  // `ledger:` line included.
   const first = await assertCurrentUnchanged(dir, atUiLoop);
   const second = await assertCurrentUnchanged(dir, atUiLoop);
   assert.equal(second.stdout, first.stdout);
@@ -406,9 +404,8 @@ test('(7) with no saved walk, a draft on disk — committed or not — is review
     await assertNoSavedWalk(dir);
     assert.ok(!existsSync(walkerStatePath(dir, BRANCH)), `${label}: current wrote the walker state`);
 
-    // Override 2: "send the draft back through review — never rewrite it, never skip it"; setup:
-    // "**review** (send the existing draft back through its loop's gates, neither rewritten nor
-    // skipped)"; walker STATE: "no round file opens round 0's whole set".
+    // setup: "**review** (send the existing draft back through its loop's gates, neither rewritten
+    // nor skipped)"; walker STATE: "no round file opens round 0's whole set".
     const actions = await run(dir, [REVIEW_ENTRY, ...gates(0, { architecture: 'FAIL' })]);
     assert.deepEqual(
       actions,
@@ -418,7 +415,7 @@ test('(7) with no saved walk, a draft on disk — committed or not — is review
     assert.ok(!has(actions.slice(0, 1), 'node', 'plan_writer'), `${label}: the fallback rewrote the draft`);
     assert.ok(!has(actions, 'node', 'ui_writer'), `${label}: the fallback skipped past the task-plan loop`);
     assert.ok(!has(actions, 'prompt', 'initial'), `${label}: the draft was rewritten from the initial prompt`);
-    // Override 2(b): "a story index that exists and looks complete is never enough".
+    // walker ROUNDS: "convergence is never inferred from files".
     assert.ok(!has(actions, 'ledger', 'P1'), `${label}: a draft on disk was treated as converged`);
   }
 

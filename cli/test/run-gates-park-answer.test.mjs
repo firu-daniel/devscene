@@ -64,6 +64,20 @@ function lineStarting(sec, prefix) {
   return line;
 }
 
+const PLANNING_CARRIER = '## Override 2 — resumability';
+const IMPLEMENTATION_CARRIER = '### `<escalate>` — the clarification reroute';
+
+/**
+ * Whether the task flow states `sentence` in one of its two carriers: the planning file's
+ * `PLANNING_CARRIER` section, which that file may lack, or the implementation fork's
+ * `IMPLEMENTATION_CARRIER` section, which must exist.
+ */
+function taskFlowCarries(planning, implementation, sentence) {
+  const carriers = [section(implementation, IMPLEMENTATION_CARRIER)];
+  if (planning.text.split('\n').includes(PLANNING_CARRIER)) carriers.push(section(planning, PLANNING_CARRIER));
+  return carriers.some((sec) => sec.text.includes(sentence));
+}
+
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
   const g2 = section(CORE, '### G.2 Write and review the test fix plan');
   assert.ok(
@@ -97,12 +111,11 @@ test('(b) the consumed marker is written by the agent and tested by the core G.0
   assert.ok(g0.text.includes(`grep -c '^${MARKER}'`), `${g0.where}: "grep -c '^${MARKER}'" not found`);
 });
 
-test('(c) the test-fix-plan-writer origin is named by the core G.2 and by all three forks', () => {
+test('(c) the test-fix-plan-writer origin is named by the core G.2 and by both implementation forks', () => {
   const sites = [
     section(CORE, '### G.2 Write and review the test fix plan'),
-    section(TASK_FORK, '### `<escalate>` — the clarification reroute'),
+    section(TASK_FORK, IMPLEMENTATION_CARRIER),
     section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
-    section(PLANNING_FORK, '## Override 2 — resumability'),
   ];
   for (const sec of sites) {
     assert.ok(sec.text.includes(ORIGIN), `${sec.where}: "${ORIGIN}" not found`);
@@ -140,11 +153,14 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
   );
 });
 
-test('(g) every fork an orchestrator resumes through forbids opening a Phase G answer', () => {
+test('(g) the task flow and both user-review forks forbid opening a Phase G answer', () => {
   const noRead =
     "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
+  assert.ok(
+    taskFlowCarries(PLANNING_FORK, TASK_FORK, noRead),
+    `the Phase G no-read passage is in neither ${PLANNING_FORK.rel} → ${PLANNING_CARRIER} nor ${TASK_FORK.rel} → ${IMPLEMENTATION_CARRIER}`,
+  );
   const sites = [
-    section(PLANNING_FORK, '## Override 2 — resumability'),
     section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
     section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
   ];
@@ -159,3 +175,25 @@ test('(h) the Phase G architecture reviewer grades the quoted sentence and never
     "Never open an answer file that the index's `Park answer consumed:` line or a finding's `**Authorised by:**` line names: grade the quoted sentence, because `test-fix-plan-writer` is the answer's only reader.";
   assert.ok(steps.text.includes(noOpen), `${steps.where}: "${noOpen}" not found`);
 });
+
+const SENTENCE = 'Never open the answer.';
+const WITH_HEADING = '## Override 2 — resumability\n\n';
+const WITHOUT_HEADING = "## The session's part\n\n";
+const planningSample = (body) => ({ rel: 'planning.md', text: `# Planning\n\n${body}\n` });
+const implementationSample = (body) => ({
+  rel: 'implementation.md',
+  text: `# Implementation\n\n### \`<escalate>\` — the clarification reroute\n\n${body}\n\n## Next\n`,
+});
+
+for (const [where, planning, implementation, expected] of [
+  ['the planning section alone', `${WITH_HEADING}${SENTENCE}`, 'Other.', true],
+  ['the implementation section alone', `${WITH_HEADING}Other.`, SENTENCE, true],
+  ['the implementation section, with no planning heading', `${WITHOUT_HEADING}Other.`, SENTENCE, true],
+  ['neither section', `${WITH_HEADING}Other.`, 'Other.', false],
+  ['no section, with no planning heading', `${WITHOUT_HEADING}Other.`, 'Other.', false],
+  ['the planning file outside its section', `${WITH_HEADING}Other.\n\n## Override 3\n\n${SENTENCE}`, 'Other.', false],
+]) {
+  test(`taskFlowCarries is ${expected} for a sentence in ${where}`, () => {
+    assert.equal(taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE), expected);
+  });
+}
