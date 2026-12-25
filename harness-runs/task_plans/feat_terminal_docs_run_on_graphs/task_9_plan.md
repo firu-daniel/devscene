@@ -2,7 +2,7 @@
 
 **Goal:** Give the terminal session its two calls: `run` starts a docs catalog run or takes it up again, and `returned` hands back what the agents returned. Each runs the flow host until the next agent, question or end, and prints one action.
 
-**Depends on:** Task 2 (`TerminalRecordStore`, its `lock()` and `return_file`), Task 3 (`TerminalDrive`, `AgentsNeeded`, `pending()`), Task 7 (`EngineRequest.terminal`, `end_drive`) and Task 8 (`unsafe_parks`, `questions_to_ask`, `retire_unsafe_parks`, `archive_answered`).
+**Depends on:** Task 2 (`TerminalRecordStore`, its `lock()`, `return_file`, and `refusal_of(record, *, step, repo_root, state_dir, branch, reentry_command) -> str | None`, which decides whether a `returned` call may go on), Task 3 (`TerminalDrive`, `AgentsNeeded`, `pending()`), Task 7 (`EngineRequest.terminal`, `end_drive`) and Task 8 (`unsafe_parks`, `questions_to_ask`, `retire_unsafe_parks`, `archive_answered`).
 
 ### Targets
 
@@ -16,7 +16,7 @@
 
 - [ ] `arguments.py`: `run --engine <engine> --branch <branch> --plugin-dir <dir> --main-repo <dir> --flows <dir>`, and `returned` with the same flags and `--step <token>`, all required. `--engine` takes `docs` alone; `task` and `user_review` are refused as not yet run this way. The four existing verbs, their flags and their refusal texts do not change.
 - [ ] `terminal_run.py`, `run`: under the record's lock, clear the record, then, unless the kill switch or STOP is present, retire the unsafe parks and, with a question still open, answer `ask` with nothing driven. Otherwise drive `run_engine` on the `docs` engine with a fresh `TerminalDrive`, no observations file, a scratch directory and run-reports target as the run driver builds them, then `end_drive` with `users_checkout=True`. Whatever the drive ended in, but not on a fault, archive the pairs that were answered when it began.
-- [ ] `returned`: refuse with exit `1`, changing nothing, when the record is missing, `--step` is not its token, a waiting node's return file is absent, or the walk's or the progress file's digest is no longer the recorded one, which means another run went on in between. Each refusal says to type the flow's command again, except the absent file, which it names. Otherwise go on as `run` does after its start.
+- [ ] `returned`: under the record's lock, read the record and call `host/terminal_record.py` → `refusal_of` with `REENTRY_COMMANDS`' docs row. A cause it answers is the refusal line, with exit `1` and nothing changed; this module makes no check of its own and hashes no file. On `None`, go on as `run` does after its start.
 - [ ] Print one action on stdout, after one `note: <line>` per narrated line, and exit `0`:
   - `action: dispatch`, then per agent `node:`, `agent: <plugin>:<agent>`, `heartbeat:` with the dispatch count, `return_file: <absolute path>`, and `prompt: <<<token>` with the prompt's own lines and `<token>` alone on the last line, the token random per call, so no line of a prompt can end it; then `then: <the returned command>`;
   - `action: ask`, then `question:` and `answer_file:` per open question, as absolute paths; then `then: <the run command>`;

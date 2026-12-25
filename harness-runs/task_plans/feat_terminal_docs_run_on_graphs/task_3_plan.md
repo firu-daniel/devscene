@@ -2,7 +2,7 @@
 
 **Goal:** Build `TerminalDrive`, the one object that makes a GraphScene run stop when it needs an agent and go on, in a later process, with that agent's return, under the same attempt, overload, STOP and PAUSE rules as a headless run.
 
-**Depends on:** Task 1, whose `judge_agent_result(text, contract, cwd)` returns `result`, `return_document` and `reply`; and Task 2, whose `TerminalRecord`, `HandOut`, `StoredResult`, `TerminalRecordStore` and `return_file` it reads and writes.
+**Depends on:** Task 1, whose `judge_agent_result(text, contract, cwd)` returns `result`, `return_document` and `reply`; and Task 2, whose `TerminalRecord`, `HandOut`, `StoredResult`, `TerminalRecordStore`, `return_file` and `place_digests(repo_root, state_dir, branch, flow)` it uses.
 
 **Where this task stops.** It does not change a row or the engine. Task 4 makes the rows pass a `TerminalDrive` in, and Task 7 the engine.
 
@@ -19,7 +19,7 @@
 - [ ] `TerminalDrive.wrap(executor)`, put outside a row's whole executor. For a dispatch it first returns the node's stored results in order. After them it runs the inner executor and stores the result before returning it. A step is over once GraphScene has settled every handed-out node: a `Completed`, an `agent` failure, or an `infra` failure on the last attempt, read from the `Launch` rows. The next dispatch then starts a new step with nothing stored. A fresh `undelivered` result waits `run_control.backoff_seconds()` before it is returned, except when it is the one that reaches `UNDELIVERED_LIMIT`.
 - [ ] The wrappers a row needs around its own parts. `limits(limits)`: the same limits with no backoff, so a replayed failure never waits. `signals(inner)`: STOP and PAUSE are not asked while a stored result or a return is still to be taken, and are the inner signals' from then on, so an agent's answer is kept before a STOP is honoured, as in a headless run. `counter(inner)`: a dispatch already counted when it was handed out is not counted again.
 - [ ] `TerminalSessions`, a `NodeSessions` subclass a row builds in its place. It keeps `return_document`, `launch_result` and `exhausted_attempts` as the parent does, narrates a failed attempt that will be tried again as one line, writes no stream, manifest or log file, and starts no formatter. A replayed `Launch` restores its state and narrates nothing. `drive.narrate` drops the lines a row repeats while it runs again towards an answer it already announced.
-- [ ] `resumes(flow) -> bool`, `row_state() -> Mapping[str, object]` and `hold(flow, state)`, the last writing the record with a new `step` and the walk's and the progress file's digests, for the row to call when `AgentsNeeded` passes it. Before hand-out, a return file left at the node's path is removed. `pending()` gives the registered `(node, agent, prompt)` items in set order for the command to print.
+- [ ] `resumes(flow) -> bool`, `row_state() -> Mapping[str, object]` and `hold(flow, state, *, checklist: str | None)`, the last writing the record with a new `step`, the given `checklist` digest and the walk's and the progress file's digests as `place_digests` gives them, for the row to call when `AgentsNeeded` passes it. Before hand-out, a return file left at the node's path is removed. `pending()` gives the registered `(node, agent, prompt)` items in set order for the command to print.
 
 **Verification:**
 

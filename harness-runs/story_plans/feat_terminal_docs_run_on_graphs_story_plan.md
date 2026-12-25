@@ -25,7 +25,7 @@ A docs catalog run started with `/devscene:branch-start-docs-autonomous` follows
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_graphs/task_<K>_plan.md`.
 
 1. [ ] **Task 1** — Read an agent's return out of an `Agent` tool result _(layer: devscene-flow-host)_ _(points: 15)_
-2. [ ] **Task 2** — Keep a terminal run's place between two calls _(layer: devscene-flow-host)_ _(points: 10)_
+2. [ ] **Task 2** — Keep a terminal run's place between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Hand agents out to a session and replay their results _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Let the setup row and the documents row stop for an agent and go on _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Protect the user's own changes in a terminal docs run _(layer: devscene-flow-host)_ _(points: 20)_
@@ -37,14 +37,15 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_docs_run_on_gr
 11. [ ] **Task 11** — Prove interruptions, takeovers and the user's changes _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Hand the two verbs off in `flow-walker.sh` _(layer: cli)_ _(points: 15)_
 13. [ ] **Task 13** — Bring the shipped graphs and READMEs in line _(layer: cli)_ _(points: 15)_
-14. [ ] **Task 14** — Document the terminal run in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-15. [ ] **Task 15** — Correct who writes the docs run's records in the run-report docstrings _(layer: devscene-run-report)_ _(points: 5)_
-16. [ ] **Task 16** — Add the shared terminal-walk module and move the commit rules out of the docs flow _(layer: plugin)_ _(points: 15)_
-17. [ ] **Task 17** — Cut the docs flow's instructions down to the session's part and the prompts _(layer: plugin)_ _(points: 20)_
-18. [ ] **Task 18** — Take the docs engine out of the screen's session steps and update the flow document _(layer: plugin)_ _(points: 15)_
-19. [ ] **Task 19** — Update this repository's own copies of the shipped scripts _(layer: general)_ _(points: 5)_
-20. [ ] **Task 20** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
-21. [ ] **Task 21** — Document how a docs catalog run typed in a terminal runs _(layer: general)_ _(points: 20)_
+14. [ ] **Task 22** — Let the plugin corpus checks admit the moved commit rules and the cut docs flow _(layer: cli)_ _(points: 10)_
+15. [ ] **Task 14** — Document the terminal run in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+16. [ ] **Task 15** — Correct who writes the docs run's records in the run-report docstrings _(layer: devscene-run-report)_ _(points: 5)_
+17. [ ] **Task 16** — Add the shared terminal-walk module and move the commit rules out of the docs flow _(layer: plugin)_ _(points: 15)_
+18. [ ] **Task 17** — Cut the docs flow's instructions down to the session's part and the prompts _(layer: plugin)_ _(points: 20)_
+19. [ ] **Task 18** — Take the docs engine out of the screen's session steps and update the flow document _(layer: plugin)_ _(points: 15)_
+20. [ ] **Task 19** — Update this repository's own copies of the shipped scripts _(layer: general)_ _(points: 5)_
+21. [ ] **Task 20** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
+22. [ ] **Task 21** — Document how a docs catalog run typed in a terminal runs _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
@@ -127,7 +128,7 @@ git grep -lF 'The command reaches the walk only through' -- .claude/context
 | 51 | `README.md` | — | B | `no-change` | its terminal sentence is about the unattended sandbox |
 | 52 | `.claude/context/plugin.md` (`## Cores, forks and the single-owner rule`, the commit-step bullet) | — | A | `no-change` | a conventions document; the falsified sentence goes to `corpus_staleness` |
 | 53 | `.claude/context/conventions.md` | — | B | `no-change` | a conventions document; nothing it states is falsified |
-| 54 | `.claude/context/devscene-flow-host.md` ("The command reaches the walk only through …") | — | C | `no-change` | a conventions document; the falsified sentence goes to `corpus_staleness` |
+| 54 | `.claude/context/devscene-flow-host.md` ("The command reaches the walk only through …") | — | C | `no-change` | a conventions document; the falsified sentences, this one and the list of facts `run_engine` alone sets on `EngineRequest`, go to `corpus_staleness` |
 | 55 | `scripts/flow-walker.sh` | self-adopted | B | `change` | Task 19 |
 | 56 | `scripts/run-summary.sh` | self-adopted | B | `change` | Task 19 |
 | 57 | `scripts/remote-run.sh` | self-adopted | B | `no-change` | as row 30 |
