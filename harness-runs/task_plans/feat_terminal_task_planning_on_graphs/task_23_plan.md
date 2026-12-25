@@ -23,3 +23,7 @@
 - Every command an operator types stands in a fenced block, one command per line.
 - Each path and symbol the new section names exists, and no older decision's text is rewritten: the new section says what it supersedes.
 - `docs/config.md` needs no change: it already says that a task run typed in a terminal gets no end-of-run checks.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` is changed in one place besides the four script-table rows: **Where it runs, by execution mode.** named the docs catalog run as the only typed run that uses the driver's code, so it gained a sentence for the task run.

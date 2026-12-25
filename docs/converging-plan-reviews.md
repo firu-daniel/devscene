@@ -14,7 +14,7 @@
 
 **Reason.** A converging reviewer reads its own previous round file and the note for the round under review (`plugin/instructions/plan_review_rounds.md` → `## Converging mode`). Numbering the note by the round it feeds makes that lookup the reviewer's own dispatch index, with no arithmetic to get wrong. One folder for both loops keeps the run-artifact tree to one new directory, and the loop prefix in the file name keeps the two series apart inside it.
 
-**Cost.** A new run-artifact directory, with its generator row (`cli/src/generators/stateDir.ts`) and its contract README (`harness-runs/plan_revisions/README.md`), and one more path in every per-round and planning-pause commit path set (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 6 — commit each plan-review round`).
+**Cost.** A new run-artifact directory, with its generator row (`cli/src/generators/stateDir.ts`) and its contract README (`harness-runs/plan_revisions/README.md`), and one more path in every per-round and planning-pause commit path set (`cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`).
 
 ### The fix-plan loop's gate folders are per user-review round
 
