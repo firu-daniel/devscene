@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_implement
 1. [x] **Task 1** — Let a task's commit leave named files out _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Tell the user's files from a task's _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Undo an interrupted task and keep a copy _(layer: devscene-flow-host)_ _(points: 15)_
-4. [ ] **Task 4** — Let the unit loop's memory pass between two calls _(layer: devscene-flow-host)_ _(points: 15)_
+4. [x] **Task 4** — Let the unit loop's memory pass between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Prepare the terminal drive for a loop of tasks _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Let the implementation row stop for its agent and go on _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Drive the implementation row from a terminal _(layer: devscene-flow-host)_ _(points: 20)_

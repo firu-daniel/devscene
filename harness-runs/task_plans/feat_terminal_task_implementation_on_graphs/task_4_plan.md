@@ -22,6 +22,11 @@
 - [ ] `UnitNotes.state() -> dict[str, object]` and `UnitNotes.restored(state)`: the clauses and whether the task may commit without work. `EntryLoopExecutor` offers the same pair for which clause it has kept for the open unit, the `dispositioned` / `already passing` one and the park-point one, so that *"One clause, one cause"* holds across calls.
 - [ ] A state that is not what `state()` writes is a `ValueError` naming the wrong part. A JSON `true` is not a number.
 
+**Deviations from plan:**
+
+- **Assumption:** Neither `state()` carries a number, so the rule that a JSON `true` is not a number has nothing to apply to; the opposite mix-up, a number where a boolean belongs, is refused. `UnitNotes.generation` is left out because it counts within one instance alone, and a clause kept before a redo is left out of the executor's state. Reversible: the states have no stored readers yet.
+- **Assumption:** `EntryLoopExecutor.restored(state)` is called on a built executor and answers a copy of it holding that state, because its constructor takes the call's own collaborators; `UnitNotes.restored(state)` is a class method. The notes are restored first. Reversible: Task 6 is the only caller.
+
 **Verification:**
 
 - `test_commit_points.py`: the argument vector with and without the flag, as literals.

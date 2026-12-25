@@ -118,6 +118,12 @@ The rule:
   on the branch commits without it too; a later layer's `implemented` owes work again until that
   layer's own review passes. The one-clause memory is dropped when
   `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
+- `EntryLoopExecutor.state` is that one-clause memory as JSON values: the kept `dispositioned` or
+  `already passing` clause with its unit and outcome, and the unit whose park-point clause was
+  added, each `None` when there is none or it was dropped. `restored` is a copy of this executor
+  with such a state in place of its own memory, held for the unit its `UnitNotes` has open, so the
+  rule spans two calls: restore the notes first. A value `state` does not write is a `ValueError`
+  naming the wrong part.
 
 Deliberately not covered:
 - Choosing the unit: `host/entry_loop.py` → `first_open_unit`.
@@ -129,12 +135,14 @@ Deliberately not covered:
 """
 
 import asyncio
+import copy
 import functools
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
@@ -191,6 +199,17 @@ DISPOSITIONED_PREFIX: Final = "dispositioned: "
 ALREADY_PASSING_PREFIX: Final = "already passing: "
 PARK_POINT_LANDED_OUTCOME: Final = "park_point_landed"
 PARK_POINT_LANDED_PREFIX: Final = "park point landed: "
+_CLAUSE_PREFIXES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        PROHIBITED_OUTCOME: DISPOSITIONED_PREFIX,
+        ALREADY_PASSING_OUTCOME: ALREADY_PASSING_PREFIX,
+    }
+)
+_KEPT_KEY: Final = "kept"
+_PARK_POINT_KEY: Final = "park_point"
+_UNIT_KEY: Final = "unit"
+_OUTCOME_KEY: Final = "outcome"
+_CLAUSE_KEY: Final = "clause"
 FLAGS_FIELD: Final = "flags"
 CAUSE_FIELD: Final = "cause"
 DEFAULT_BRANCH_TOKEN: Final = "default_branch"
@@ -494,6 +513,45 @@ class EntryLoopExecutor:
         self._clause: tuple[str, str] | None = None
         self._park_clause_unit: tuple[str, str, int] | None = None
 
+    def state(self) -> dict[str, object]:
+        generation = self._notes.generation
+        kept: dict[str, object] | None = None
+        if (
+            self._clause_unit is not None
+            and self._clause is not None
+            and self._clause_unit[2] == generation
+        ):
+            outcome, clause = self._clause
+            kept = {
+                _UNIT_KEY: list(self._clause_unit[:2]),
+                _OUTCOME_KEY: outcome,
+                _CLAUSE_KEY: clause,
+            }
+        park_point: list[str] | None = None
+        if self._park_clause_unit is not None and self._park_clause_unit[2] == generation:
+            park_point = list(self._park_clause_unit[:2])
+        return {_KEPT_KEY: kept, _PARK_POINT_KEY: park_point}
+
+    def restored(self, state: object) -> "EntryLoopExecutor":
+        if not isinstance(state, dict) or set(state) != {_KEPT_KEY, _PARK_POINT_KEY}:
+            raise ValueError("the clause memory's keys are not kept and park_point")
+        kept, park_point = state[_KEPT_KEY], state[_PARK_POINT_KEY]
+        generation = self._notes.generation
+        clause_unit: tuple[str, str, int] | None = None
+        clause: tuple[str, str] | None = None
+        if kept is not None:
+            if not isinstance(kept, dict) or set(kept) != {_UNIT_KEY, _OUTCOME_KEY, _CLAUSE_KEY}:
+                raise ValueError("the kept clause's keys are not unit, outcome and clause")
+            clause_unit = (*_state_unit(kept[_UNIT_KEY], "the kept clause's unit"), generation)
+            clause = _state_clause(kept[_OUTCOME_KEY], kept[_CLAUSE_KEY])
+        park_clause_unit: tuple[str, str, int] | None = None
+        if park_point is not None:
+            park_clause_unit = (*_state_unit(park_point, "the park point's unit"), generation)
+        executor = copy.copy(self)
+        executor._clause_unit, executor._clause = clause_unit, clause
+        executor._park_clause_unit = park_clause_unit
+        return executor
+
     async def run(self, dispatch: Dispatch) -> NodeResult:
         generator = self._row.generator
         if generator is not None:
@@ -728,15 +786,12 @@ class EntryLoopExecutor:
                 self._park_clause_unit = park_unit_key
                 self._notes.add(PARK_POINT_LANDED_PREFIX + cause)
             return
-        if outcome not in (PROHIBITED_OUTCOME, ALREADY_PASSING_OUTCOME) or not isinstance(
-            cause, str
-        ):
+        if outcome not in _CLAUSE_PREFIXES or not isinstance(cause, str):
             return
         unit = (entry.word, entry.id, self._notes.generation)
         if self._clause_unit != unit:
             self._clause_unit, self._clause = unit, None
-        prefix = DISPOSITIONED_PREFIX if outcome == PROHIBITED_OUTCOME else ALREADY_PASSING_PREFIX
-        clause = prefix + cause
+        clause = _CLAUSE_PREFIXES[outcome] + cause
         if self._clause is None:
             self._notes.add(clause)
             self._clause = (outcome, clause)
@@ -750,3 +805,19 @@ class EntryLoopExecutor:
                 self._notes.add(item)
             self._notes.add(clause)
             self._clause = (outcome, clause)
+
+
+def _state_unit(value: object, name: str) -> tuple[str, str]:
+    if isinstance(value, list) and len(value) == 2:
+        word, unit_id = value
+        if isinstance(word, str) and isinstance(unit_id, str):
+            return word, unit_id
+    raise ValueError(f"{name} is not a word and an id")
+
+
+def _state_clause(outcome: object, clause: object) -> tuple[str, str]:
+    if not isinstance(outcome, str) or outcome not in _CLAUSE_PREFIXES:
+        raise ValueError("the kept clause's outcome is unknown")
+    if not isinstance(clause, str) or not clause.startswith(_CLAUSE_PREFIXES[outcome]):
+        raise ValueError(f"the kept clause's text is not one of {outcome}")
+    return outcome, clause

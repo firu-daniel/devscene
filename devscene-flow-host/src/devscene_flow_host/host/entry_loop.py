@@ -28,7 +28,9 @@ The rule:
   `HarnessConfig.layers` lacks, is `Failed("agent", …)` naming it. Otherwise it remembers the
   entry, calls `UnitNotes.begin_unit`, then the `on_picked` callback with the unit's `park_unit`,
   a no-op by default, and answers `NEXT_OUTCOME`. No other answer calls it. The memory is the
-  instance's, one drive long.
+  instance's, one drive long; `picked` reads the remembered entry's word and id, and the
+  constructor's `picked` puts back what an earlier call remembered, so the check also holds when
+  the pick and the commit fell into two calls.
 - `advance_layer` answers `MORE_LAYERS_OUTCOME` when `counters[LAYER_COUNTER] + 1` is below the
   entry's layer count, else `LAST_LAYER_OUTCOME`.
 - `check_review_limit` asks the `review_limit` callable about the open entry and
@@ -37,7 +39,9 @@ The rule:
   `Failed("agent", "check_review_limit at '<node>': row <row> has no review limit")`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
   `id`, the rendered findings folder when the row has one, and `require_work` from
-  `UnitNotes.require_work`. On a row whose `severity_prefix` is `True` it first reads the entry's
+  `UnitNotes.require_work`. It asks the `leave_out` callable once, right before the call, and
+  passes its answer on: the commit's leave-out list, or `None`, the default, for none.
+  On a row whose `severity_prefix` is `True` it first reads the entry's
   severity with `read_fix_severity`, and for `should` alone passes `prefix`: the detail file's
   `read_commit_type`, or `chore` when the file states none. Any other severity, or none, passes no
   `prefix`, which the wrapper would refuse there. A `CommitNoWorkError` (exit 5: nothing ticked) is
@@ -97,6 +101,10 @@ The rule:
   `already_passing` or `park_point_landed`, or was implemented and its review then passed, as
   `report_reviewed` reports.
   `begin_unit` also clears the clauses and advances `generation`.
+- `UnitNotes.state` is the clauses and whether the unit may commit without work, as JSON values,
+  and `UnitNotes.restored` the notes such a state was read from, in a new process. A value
+  `state` does not write is a `ValueError` naming the wrong part. `generation` is not in it: it
+  counts within one instance alone.
 - `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
   layer count times `DISPATCH_SECONDS`, doubled when the row has a findings folder, plus
@@ -199,6 +207,8 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         PUSH_BRANCH: PUSHED_OUTCOME,
     }
 )
+_CLAUSES_KEY: Final = "clauses"
+_WITHOUT_WORK_KEY: Final = "without_work"
 _CLAUSE_SEPARATOR: Final = "; "
 _NOT_REPORTED: Final = "not reported"
 _DEFAULT_COMMIT_TYPE: Final = "chore"
@@ -310,6 +320,23 @@ class UnitNotes:
         self._generation = 0
         self._without_work = False
 
+    @classmethod
+    def restored(cls, state: object) -> "UnitNotes":
+        if not isinstance(state, dict) or set(state) != {_CLAUSES_KEY, _WITHOUT_WORK_KEY}:
+            raise ValueError("the unit notes' keys are not clauses and without_work")
+        clauses, without_work = state[_CLAUSES_KEY], state[_WITHOUT_WORK_KEY]
+        if not isinstance(clauses, list) or not all(isinstance(item, str) for item in clauses):
+            raise ValueError("the unit notes' clauses is not a list of strings")
+        if not isinstance(without_work, bool):
+            raise ValueError("the unit notes' without_work is not a boolean")
+        notes = cls()
+        notes._clauses = list(clauses)
+        notes._without_work = without_work
+        return notes
+
+    def state(self) -> dict[str, object]:
+        return {_CLAUSES_KEY: list(self._clauses), _WITHOUT_WORK_KEY: self._without_work}
+
     @property
     def generation(self) -> int:
         return self._generation
@@ -354,6 +381,8 @@ class EntryLoopFunctions:
         on_committed: Callable[[str], None] = lambda _label: None,
         on_picked: Callable[[str], None] = lambda _label: None,
         review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
+        leave_out: Callable[[], str | None] = lambda: None,
+        picked: tuple[str, str] | None = None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
@@ -367,8 +396,14 @@ class EntryLoopFunctions:
         self._on_committed = on_committed
         self._on_picked = on_picked
         self._review_limit = review_limit
-        self._picked: tuple[str, str] | None = None
+        self._leave_out = leave_out
+        self._picked = picked
         self._committed_since_pick = False
+
+    @property
+    def picked(self) -> tuple[str, str] | None:
+        """The word and id of the entry `pick_entry` last answered `next` for."""
+        return self._picked
 
     def provides(self, function: str) -> bool:
         return function in FUNCTIONS
@@ -467,6 +502,7 @@ class EntryLoopFunctions:
                 findings=findings,
                 prefix=prefix,
                 require_work=self._notes.require_work,
+                leave_out=self._leave_out(),
             )
         except CommitNoWorkError as error:
             self._notes.drain()
