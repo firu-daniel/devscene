@@ -12,8 +12,9 @@ passes a session's refused calls to `count_refused` and a completed plan writer'
 `corpus_staleness` to `report_stale`; with a `RunReportsTarget`, adds a completed
 `task-plan-writer` or `branch-reviewer` `returned`, or `skeptic-reviewer` `PASS` or `FAIL`, return's
 `corpus_staleness` — `[]` when absent — to the run reports record, records no other return, and
-narrates an unreadable record instead of raising; and observes and narrates an undelivered
-`Launch` with its
+narrates an unreadable record instead of raising; keeps that record's digest noted while the run
+alone has written it, and drops it once a report is added over a user's edit; and observes and
+narrates an undelivered `Launch` with its
 `undelivered_strikes + 1` count, except the one reaching the limit; and, as a stream
 sink, writes a live session's node file and formatted log lines before the session ends,
 passing the formatter whole lines only when chunks of two streams interleave; and,
@@ -31,6 +32,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import hashlib
 import json
 from collections.abc import Iterable
 from datetime import UTC, datetime
@@ -55,10 +57,12 @@ from devscene_flow_host.host.claude_executor import (
     StreamSink,
     UsageSink,
 )
+from devscene_flow_host.host.closing_files import ClosingFilesRecord, closing_files_path
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.plugin_contracts import AgentContract
 from fake_claude import plant
+from round_fixtures import commit, init_repo
 from session_events import init_event, result_event, return_block
 
 _TOOLS = ("Read", "Write")
@@ -624,6 +628,86 @@ def test_an_unreadable_record_is_narrated_not_raised(tmp_path: Path) -> None:
     assert narrated == [f"run-reports: not recorded — {record}: not valid JSON"]
     assert record.read_text(encoding="utf-8") == "{not json"
     assert observations.stale == [["stale-rule: a"]]
+
+
+def _write_record(tmp_path: Path, text: str) -> Path:
+    path = tmp_path / _RECORD
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _planted_repo(tmp_path: Path, record: str | None = None) -> None:
+    init_repo(tmp_path)
+    paths = [tmp_path / "a.md"]
+    paths[0].write_text("a\n", encoding="utf-8")
+    if record is not None:
+        paths.append(_write_record(tmp_path, record))
+    commit(tmp_path, paths, "chore: Plant")
+
+
+def _report_once(tmp_path: Path) -> list[str]:
+    sessions, _, narrated = _reporting(tmp_path)
+    _returned(sessions, "task-plan-writer", Completed("returned"), {"outcome": "returned"})
+    return narrated
+
+
+def _noted(tmp_path: Path) -> dict[str, str]:
+    return ClosingFilesRecord(tmp_path, "state", "feat_x").read()
+
+
+def _on_disk(tmp_path: Path) -> dict[str, str]:
+    return {_RECORD: hashlib.sha256((tmp_path / _RECORD).read_bytes()).hexdigest()}
+
+
+@pytest.mark.parametrize("committed", [None, '{"reports": {}}\n'], ids=["new", "tracked"])
+def test_each_report_leaves_the_digest_of_the_record_on_disk_noted(
+    tmp_path: Path, committed: str | None
+) -> None:
+    _planted_repo(tmp_path, committed)
+    assert _report_once(tmp_path) == []
+    first = _on_disk(tmp_path)
+    assert _noted(tmp_path) == first
+    assert _report_once(tmp_path) == []
+    assert _on_disk(tmp_path) != first
+    assert _noted(tmp_path) == _on_disk(tmp_path)
+
+
+def test_a_report_added_over_a_users_edit_leaves_no_digest_noted(tmp_path: Path) -> None:
+    _planted_repo(tmp_path)
+    _report_once(tmp_path)
+    text = (tmp_path / _RECORD).read_text(encoding="utf-8")
+    _write_record(tmp_path, text.replace('"returns": 1', '"returns": 7'))
+    assert _report_once(tmp_path) == []
+    assert '"returns": 8' in (tmp_path / _RECORD).read_text(encoding="utf-8")
+    assert _noted(tmp_path) == {}
+    # The edit is still in the file, so the next report does not make it the run's.
+    _report_once(tmp_path)
+    assert _noted(tmp_path) == {}
+
+
+def test_a_report_added_after_the_user_deleted_the_record_leaves_no_digest_noted(
+    tmp_path: Path,
+) -> None:
+    _planted_repo(tmp_path, '{"reports": {}}\n')
+    (tmp_path / _RECORD).unlink()
+    _report_once(tmp_path)
+    assert _noted(tmp_path) == {}
+
+
+@pytest.mark.parametrize("fault", ["no-repository", "store-not-writable"])
+def test_a_digest_that_cannot_be_kept_changes_neither_the_record_nor_the_narration(
+    tmp_path: Path, fault: str
+) -> None:
+    if fault == "store-not-writable":
+        _planted_repo(tmp_path)
+        store = closing_files_path(tmp_path, "state", "feat_x").parent
+        store.parent.mkdir(parents=True)
+        store.write_text("a file where the folder goes\n", encoding="utf-8")
+    assert _report_once(tmp_path) == []
+    assert _record(tmp_path) == {
+        "reports": {"task-plan-writer": {"corpus_staleness": [], "returns": 1}}
+    }
 
 
 def test_a_recorded_plan_writer_still_reports_its_staleness_to_the_observations(

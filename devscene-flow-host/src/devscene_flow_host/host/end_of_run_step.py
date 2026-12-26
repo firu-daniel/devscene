@@ -31,6 +31,9 @@ The rule:
   - A first fix, with no record yet, is not started over an uncommitted change: the step parks with
     `users_changes_park`. Not counted are a file git would store as what `HEAD` holds, and a file at
     `HEAD` that is under a filter driver, which cannot be judged without running the filter.
+  - Nor is a path `own_changes` answers, which the run itself left uncommitted. It is asked only
+    when a first fix is due, and an error of it leaves none out. Such a file is recorded with the
+    tree, so it is committed with the fixes only when a fix changes it.
   - A step that parks clears its record once nothing is owed, before it writes the question, so an
     edit left uncommitted while answering stays the user's and is not committed.
   - A record a headless step left at its question is cleared at the start, since every change after
@@ -122,6 +125,8 @@ class EndOfRunRequest:
     environ: Mapping[str, str]
     narrate: Callable[[str], None]
     users_checkout: bool = False
+    # Called while `RefusalStore`'s lock is held, so it must not take that lock.
+    own_changes: Callable[[], tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)
@@ -363,12 +368,24 @@ class _EndOfRunStep:
                 if self._request.users_checkout:
                     users = _users_changes(self._worktree, tree.changes)
                     if users:
+                        own = self._own_changes()
+                        users = tuple(rel for rel in users if rel not in own)
+                    if users:
                         return users
                 self._record.write(tree)
             elif recorded.parked:
                 # A fix is about to start: killed after it, the step leaves a fix cut short.
                 self._record.write(replace(recorded, parked=False))
         return ()
+
+    def _own_changes(self) -> tuple[str, ...]:
+        own_changes = self._request.own_changes
+        if own_changes is None:
+            return ()
+        try:
+            return own_changes()
+        except Exception:
+            return ()
 
     def _write_record(self) -> None:
         with self._store.lock():

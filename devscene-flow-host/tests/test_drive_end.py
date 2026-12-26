@@ -41,8 +41,13 @@ class _Steps:
     order: list[str] = field(default_factory=list)
     requests: list[EndOfRunRequest] = field(default_factory=list)
 
-    def end(self, outcome: EngineOutcome, *, users_checkout: bool | None = None) -> EngineOutcome:
-        optional = {} if users_checkout is None else {"users_checkout": users_checkout}
+    def end(
+        self,
+        outcome: EngineOutcome,
+        *,
+        users_checkout: bool = False,
+        own_changes: Callable[[], tuple[str, ...]] | None = None,
+    ) -> EngineOutcome:
         return asyncio.run(
             end_drive(
                 outcome,
@@ -53,7 +58,8 @@ class _Steps:
                 environ={"HOME": "/home"},
                 drive_narrate=lambda line: self.order.append(f"drive: {line}"),
                 checks_narrate=lambda line: self.order.append(f"checks: {line}"),
-                **optional,
+                users_checkout=users_checkout,
+                own_changes=own_changes,
             )
         )
 
@@ -143,21 +149,44 @@ def test_a_clean_end_hands_off_with_each_index_once(monkeypatch: pytest.MonkeyPa
     ]
 
 
-@pytest.mark.parametrize(
-    ("given", "expected"), [(None, False), (True, True)], ids=["left-out", "set"]
-)
-def test_the_step_is_handed_the_drives_values(
-    monkeypatch: pytest.MonkeyPatch, given: bool | None, expected: bool
-) -> None:
+def test_the_step_is_handed_the_drives_values(monkeypatch: pytest.MonkeyPatch) -> None:
     steps = _plant(monkeypatch, [(), ()])
 
-    steps.end(EngineOutcome("handed_off"), users_checkout=given)
+    def own_changes() -> tuple[str, ...]:
+        return ("state/a.md",)
+
+    steps.end(EngineOutcome("handed_off"), users_checkout=True, own_changes=own_changes)
 
     (request,) = steps.requests
     assert (request.worktree, request.main_repo) == (_WORKTREE, _MAIN)
     assert (request.state_dir, request.branch) == ("state", "feat_x")
     assert request.environ == {"HOME": "/home"}
-    assert request.users_checkout is expected
+    assert request.users_checkout is True
+    assert request.own_changes is own_changes
+
+
+def test_a_call_that_leaves_the_optional_values_out_hands_on_their_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    steps = _plant(monkeypatch, [(), ()])
+
+    outcome = asyncio.run(
+        end_drive(
+            EngineOutcome("handed_off"),
+            worktree=_WORKTREE,
+            main_repo=_MAIN,
+            state_dir="state",
+            branch="feat_x",
+            environ={},
+            drive_narrate=steps.order.append,
+            checks_narrate=steps.order.append,
+        )
+    )
+
+    assert outcome == EngineOutcome("handed_off")
+    (request,) = steps.requests
+    assert request.users_checkout is False
+    assert request.own_changes is None
 
 
 def test_an_outcome_that_is_no_hand_off_comes_back_with_no_step_run(
