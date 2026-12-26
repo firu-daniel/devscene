@@ -10,6 +10,7 @@ entries, records and commits, up to the tick of `C2f`.
 - Every case but one starts at a committed implementation with `A` ticked. The other goes from the
   task prompt to `C2f` in one session, which is asked nothing.
 - A headless run that parked is resumed by its next drive.
+- Both runs are stopped before the gates, by a `STOP` once `C2f` is committed.
 - Three differences are allowed, and each is asserted:
   - with the QA phase on, the ledger's `E` is open and its `remote-skipped:` `none` in the terminal,
     where a headless run has `[-]` and `qa`;
@@ -312,7 +313,8 @@ class _Case:
         run = self.plant(root, monkeypatch)
         called = forbid_agent_cli(root, monkeypatch)
         answers = answers_in_a_terminal(self.script)
-        action = drive_session(run, "task", answers, replies=self.replies)
+        with run.stops_after("C2f"):
+            action = drive_session(run, "task", answers, replies=self.replies)
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
 
@@ -338,7 +340,7 @@ def _driven(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "E" if case.qa else "G"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)

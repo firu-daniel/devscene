@@ -5,11 +5,11 @@ first stopping point it answers unless `first_exempt` is `False`, recording whic
 yes; the kill switch is
 `AUTONOMOUS_STOP` under the main checkout's configured `stateDir`; the dispatch counter resets to
 `0\\n`, writes each increment whole as one decimal line and refuses a corrupt file with a
-`RecordError` naming it; and `planning_limits` fixes every limit, at 5 concurrent dispatches and
-no dispatch cap, its backoff read from `PD_BACKOFF_SECS` at call time with 60 seconds as default
-and ceiling. Both file
-classes satisfy GraphScene's `RunSignals` and `DispatchCounter` structurally, which `mypy` `strict`
-checks on the typed assignments below.
+`RecordError` naming it; `capped_seconds` answers the cap for a variable that is not a run of
+decimal digits and for a larger value; and `planning_limits` fixes every limit, at 5 concurrent
+dispatches and no dispatch cap, its backoff read from `PD_BACKOFF_SECS` at call time with 60 seconds
+as default and ceiling. Both file classes satisfy GraphScene's `RunSignals` and
+`DispatchCounter` structurally, which `mypy` `strict` checks on the typed assignments below.
 
 Every record is planted under `tmp_path`; every expected value is a literal written from the task
 plan's rules, never taken from the output of the code under test.
@@ -30,6 +30,7 @@ from devscene_flow_host.host.run_control import (
     FileDispatchCounter,
     FileRunSignals,
     backoff_seconds,
+    capped_seconds,
     kill_switch_present,
     planning_limits,
 )
@@ -217,6 +218,23 @@ def test_a_missing_counter_is_a_record_error_naming_it(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as caught:
         FileDispatchCounter(tmp_path, "state").total()
     assert str(caught.value) == "the dispatch counter 'state/.dispatch_counter' does not exist"
+
+
+@pytest.mark.parametrize(
+    ("environ", "expected"),
+    [
+        ({}, 7.0),
+        ({"OTHER_SECS": "2"}, 7.0),
+        ({"SOME_SECS": ""}, 7.0),
+        ({"SOME_SECS": "1.5"}, 7.0),
+        ({"SOME_SECS": "-1"}, 7.0),
+        ({"SOME_SECS": "0"}, 0.0),
+        ({"SOME_SECS": "3"}, 3.0),
+        ({"SOME_SECS": "8"}, 7.0),
+    ],
+)
+def test_a_seconds_override_is_decimal_and_capped(environ: dict[str, str], expected: float) -> None:
+    assert capped_seconds(environ, "SOME_SECS", 7.0) == expected
 
 
 @pytest.mark.parametrize(

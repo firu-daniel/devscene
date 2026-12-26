@@ -33,13 +33,16 @@
 #   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
-#   a docs catalog run (`docs`), or a task run up to the end of its reviews'
-#   fixes (`task`) — and by nothing else: the main checkout's copy of this
-#   script, from the root of the checkout the run is in. `run` starts the run,
-#   or goes on from the files on disk. `returned` goes on once every agent of
-#   the last `action: dispatch` has answered and each answer is in its
-#   `return_file:`; its <token> is the one in that action's `then:`. <dir> is
-#   the plugin's root.
+#   a docs catalog run (`docs`), or a task run until its Run gates passed and
+#   the ledger's `G` is ticked (`task`) — and by nothing else: the main
+#   checkout's copy of this script, from the root of the checkout the run is in.
+#   A task run is handed to the session twice: at `E`, when that entry is open
+#   after the reviews, for the interactive tests, after which the session ticks
+#   `E` and issues `run` again; and after `G`. `run` starts the run, or goes on
+#   from the files on disk. `returned` goes on once every agent of the last
+#   `action: dispatch` has answered and each answer is in its `return_file:`,
+#   or at once after an `action: wait`, for which no return file is owed; its
+#   <token> is the one in that action's `then:`. <dir> is the plugin's root.
 #   Every flag is required, and no value may carry a `$`.
 #
 #   `check-round-file` runs the check a round gate's return must pass, for a
@@ -141,13 +144,16 @@
 #             then its skip: / round: / ledger: lines.
 #
 #   `run` and `returned` print one `note: <line>` per line the run narrated, then
-#   one of these four actions; every path is absolute:
+#   one of these five actions; every path is absolute:
 #
 #   dispatch  action: dispatch / per agent, back to back: node: /
 #             agent: <plugin>:<agent> / heartbeat: <text>  (#<its dispatch
 #             number>) / return_file: <path> / prompt: << and a random token,
 #             the prompt's lines, that token alone on a line / after the last
 #             agent, then: <the `returned` command>
+#   wait      `task` only, while a gate round runs on past the call:
+#             action: wait / waiting_for: <one line naming the round> /
+#             then: <the `returned` command>, run at once; no agent is out
 #   ask       action: ask / per open question question: <path> and
 #             answer_file: <path> / then: <the `run` command>
 #   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
@@ -156,8 +162,8 @@
 #             file to delete or edit, if any, and the command to type> / for
 #             `unsafe`, question: <path> per question
 #   done      action: done / for `docs`, summary: <path>, when `HEAD` holds the
-#             run's section; for `task`, next: <the ledger's first open entry>,
-#             when one is open
+#             run's section; for `task`, next: <the entry handed over>: `E`, or
+#             the ledger's first open entry after `G`, when one is open
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
@@ -174,8 +180,8 @@
 #      `<this script's dir>/flows/<flow>.graph.json`; for `run` and `returned`,
 #      an `--engine` other than `docs` or `task`, a value carrying a `$`, or
 #      another call for the branch still running; for `returned`, no agents
-#      handed out, a <token> that is not the last one, another run that went on
-#      in between, or an absent return file
+#      handed out and no wait open, a <token> that is not the last one, another
+#      run that went on in between, or an absent return file
 #   2  a fault: not inside a git repository; a graph that does not load or
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's

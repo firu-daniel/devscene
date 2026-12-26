@@ -17,16 +17,31 @@ once each `GATE_PENDING_SECONDS` since the last line, so the watcher's stall wat
 of a call narrates `RELAUNCH_LINE` and launches once more with the same handling, asking the
 launcher again, and a second raises `GateRoundError`. A `RecordError` from the lane propagates.
 
+With `terminal`, a `TerminalRound`, the round is a run's typed in a terminal, which may outlast the
+call that started it:
+- No start calls the launcher: each goes straight to `_start_suite`, narrating `TERMINAL_LINE` in
+  place of `UNSANDBOXED_LINE`.
+- A call that is not `resumed` first asks `host/started_round.py` → `verdict_stands`. When it
+  holds, nothing is started and the wait reads the verdict from the lane. Every start that runs the
+  script does so inside `recorded_start`, which writes that module's record; a round that is joined
+  writes none.
+- With `resumed`, the call narrates no heartbeat, starts nothing and goes to the wait. There a
+  `pass` or `fail` in the lane is the result, whatever the tree looks like. A `no_run` starts the
+  round once more unless `relaunched` says an earlier call did, which raises `GateRoundError`.
+- A poll that found no halt and read `pending` raises `GateRoundRunning` when `call_ends()` is
+  true, and the round runs on. `call_ends` is asked nowhere else, so every call polls at least once
+  and collects a round already finished.
+
 A run-copy script is session-written, so none is run here, with one exception, the unsandboxed
 start:
-- The bound: the run copy's `run-test-suite.sh` alone, and only after the main checkout's launcher
-  answered `in-session` for that same start, which it does only when the main checkout's own profile
-  has the sandbox off. No profile, environment variable, run-copy configuration or earlier answer
-  decides it. The launcher, the scripts directory's name and every other script come from the main
-  checkout.
+- The bound: the run copy's `run-test-suite.sh` alone, and only when the caller passes `terminal`
+  or the main checkout's launcher answered `in-session` for that same start, which it does only
+  when the main checkout's own profile has the sandbox off. No profile read here, environment
+  variable, run-copy configuration or earlier answer decides it. The launcher, the scripts
+  directory's name and every other script come from the main checkout.
 - Why the main checkout's copy cannot serve: the script takes its root from its own location, so
   that copy would gate the main checkout's tree, not the run's.
-- `_start_suite` narrates `UNSANDBOXED_LINE`, then reads the lane. A `pending` round is joined and
+- `_start_suite` narrates its start line, then reads the lane. A `pending` round is joined and
   nothing is started, since the script would block on it for up to a minute and hold STOP back. On
   any other answer, a `RecordError` included, it runs `bash <suite_path(…)> <label>` with no shell,
   in the worktree, as the leader of a new session, so the worker it detaches is in a process group
@@ -44,6 +59,8 @@ What tries to end the round, case by case:
   PAUSE, extended to STOP and the kill switch 2026-12-09). Nothing finds a process by its
   environment, and a process a gate moves out of the group, on the Seatbelt arm or unsandboxed, is
   not ended (`docs/sandbox-record.md` residual 13).
+- A call of a typed run that ends on `GateRoundRunning` leaves the round running. A halt typed
+  between two calls ends it in the next one, whose first poll checks the halts before the lane.
 - A session or driver failure leaves the detached round running, and G.0 on resume reuses its
   verdict or waits on it.
 
@@ -58,6 +75,9 @@ never through a lane file: a lane file is under the run copy, which the session 
   leader was the run form, which has exited. A gate's subshell has the same `args`, so several
   lines in one group are one round. More than one group, or the driver's own group, is a cause and
   signals nothing.
+- A typed run's round is looked for in both forms, since the session may have joined a round a
+  headless run started. The one form found is ended as above; both found is a cause and signals
+  nothing. A supervised round shows one form: its worker's `args` carry `--no-detach`.
 
 It sends `TERM` to that process group, waits up to `GATE_RUN_STALE_SECONDS` for the group to go,
 and narrates `ROUND_ENDED_LINE` when it went, `NO_ROUND_TO_END_LINE` when no such process is found
@@ -68,14 +88,14 @@ the next start. Neither script is called to end a round.
 `GATES_HEARTBEAT` and `GATES_VERDICT` are G.1 steps 1 and 4 of
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run the gates`.
 
-`gate_poll_seconds` reads `PD_GATE_POLL_SECS` as `run_control.backoff_seconds` reads
-`PD_BACKOFF_SECS`: unset, empty or not a run of decimal digits is `GATE_POLL_SECONDS`, a larger
-value is capped to it, and `0` is no sleep. It is a test-only override; a real run never sets it.
+`gate_poll_seconds` reads `PD_GATE_POLL_SECS` through `host/run_control.py` → `capped_seconds`,
+capped at `GATE_POLL_SECONDS`; `0` is no sleep.
 
 Deliberately not covered:
 - Deciding the round and its arm: `host/gate_rounds.py`.
 - The pause record and the halt: GraphScene's signals and the row runner.
-- The reuse of a finished verdict: `run-test-suite.sh`'s own `ONE RUN PER LABEL`.
+- Which finished verdict is reused: `run-test-suite.sh`'s own `ONE RUN PER LABEL`, and, for a typed
+  run over uncommitted files, `host/started_round.py`.
 """
 
 import asyncio
@@ -85,6 +105,7 @@ import re
 import signal
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -94,8 +115,10 @@ from devscene_flow_host.host.run_control import (
     PAUSE_FILE,
     STOP_FILE,
     FileRunSignals,
+    capped_seconds,
     kill_switch_present,
 )
+from devscene_flow_host.host.started_round import recorded_start, verdict_stands
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.gate_lane import (
@@ -116,6 +139,7 @@ PENDING_VERDICT: Final = "pending"
 UNSANDBOXED_LINE: Final = (
     "G: the main checkout's profile has the sandbox off; the driver runs {label} unsandboxed"
 )
+TERMINAL_LINE: Final = "G: the run is typed in a terminal; {label} runs unsandboxed"
 RELAUNCH_LINE: Final = "G: no run in flight for {label}; launching it once more"
 NO_RUN_ERROR: Final = "no run in flight for {label}"
 ROUND_ENDED_LINE: Final = "G: {trigger} during {label}: ended the round's process group"
@@ -132,7 +156,6 @@ REFUSED_EXIT: Final = 2
 PENDING_EXIT: Final = 3
 IN_SESSION_EXIT: Final = 4
 
-_DECIMAL: Final = re.compile("[0-9]+")
 _PROCESS_LINE: Final = re.compile(r"\s*(\d+)\s+(\d+)\s+(.*?)\s*")
 
 GateRoundKind = Literal["pass", "fail", "interrupted"]
@@ -140,6 +163,25 @@ GateRoundKind = Literal["pass", "fail", "interrupted"]
 
 class GateRoundError(Exception):
     """One line naming why the round could not be launched or waited on."""
+
+
+class GateRoundRunning(Exception):
+    """The typed run's call is over and its round runs on, for a later call to collect."""
+
+    def __init__(self, label: str, gate_round: int, relaunched: bool) -> None:
+        super().__init__(f"{label} is still running")
+        self.label = label
+        self.gate_round = gate_round
+        self.relaunched = relaunched
+
+
+@dataclass(frozen=True)
+class TerminalRound:
+    """`resumed` and `relaunched` say what earlier calls did with this same round."""
+
+    call_ends: Callable[[], bool]
+    resumed: bool = False
+    relaunched: bool = False
 
 
 @dataclass(frozen=True)
@@ -192,10 +234,7 @@ def suite_path(main_repo: Path, worktree: Path) -> Path:
 
 
 def gate_poll_seconds(environ: Mapping[str, str]) -> float:
-    raw = environ.get(GATE_POLL_ENV, "")
-    if _DECIMAL.fullmatch(raw) is None:
-        return GATE_POLL_SECONDS
-    return min(float(int(raw, 10)), GATE_POLL_SECONDS)
+    return capped_seconds(environ, GATE_POLL_ENV, GATE_POLL_SECONDS)
 
 
 async def run_gate_round(
@@ -204,21 +243,41 @@ async def run_gate_round(
     clock: Callable[[], float] = time.time,
     read_process_table: ProcessTableReader = read_process_table,
     signal_group: GroupSignaller = os.killpg,
+    terminal: TerminalRound | None = None,
 ) -> GateRoundResult:
     narrate = request.narrate
-    narrate(GATES_HEARTBEAT.format(gate_round=request.gate_round))
+    resumed = terminal is not None and terminal.resumed
+    if not resumed:
+        narrate(GATES_HEARTBEAT.format(gate_round=request.gate_round))
     launcher = launcher_path(request.main_repo)
     suite = suite_path(request.main_repo, request.worktree)
-    unsandboxed = await _launch(launcher, suite, request, clock)
+
+    async def start() -> bool:
+        """`True` when the round in flight is unsandboxed, `False` when it is the launcher's."""
+        if terminal is None:
+            return await _launch(launcher, suite, request, clock)
+        recorded = recorded_start(
+            request.worktree, request.state_dir, request.branch, request.label
+        )
+        await _start_suite(suite, request, clock, TERMINAL_LINE, recorded)
+        return True
+
+    nothing_to_start = resumed or (
+        terminal is not None
+        and verdict_stands(
+            request.worktree, request.state_dir, request.branch, request.label, now=clock()
+        )
+    )
+    unsandboxed = True if nothing_to_start else await start()
     signals = FileRunSignals(request.worktree, request.state_dir)
     poll = gate_poll_seconds(request.environ)
-    relaunched = False
+    relaunched = terminal is not None and terminal.relaunched
     last_line = clock()
     while True:
         trigger = _halt_trigger(request, signals)
         if trigger is not None:
             await _end_round(
-                launcher,
+                launcher if terminal is not None or not unsandboxed else None,
                 suite if unsandboxed else None,
                 request,
                 clock,
@@ -236,6 +295,8 @@ async def run_gate_round(
             narrate(GATES_VERDICT.format(gate_round=request.gate_round, verdict=verdict))
             return GateRoundResult(kind=lane.kind, line=lane.line)
         if lane.kind == "pending":
+            if terminal is not None and terminal.call_ends():
+                raise GateRoundRunning(request.label, request.gate_round, relaunched)
             if now - last_line >= GATE_PENDING_SECONDS:
                 narrate(
                     GATES_VERDICT.format(gate_round=request.gate_round, verdict=PENDING_VERDICT)
@@ -246,7 +307,7 @@ async def run_gate_round(
                 raise GateRoundError(NO_RUN_ERROR.format(label=request.label))
             relaunched = True
             narrate(RELAUNCH_LINE.format(label=request.label))
-            unsandboxed = await _launch(launcher, suite, request, clock)
+            unsandboxed = await start()
             last_line = clock()
         await asyncio.sleep(poll)
 
@@ -264,7 +325,7 @@ def _halt_trigger(request: GateRoundRequest, signals: FileRunSignals) -> str | N
 async def _launch(
     launcher: Path, suite: Path, request: GateRoundRequest, clock: Callable[[], float]
 ) -> bool:
-    """`True` when the round in flight is unsandboxed, `False` when it is the launcher's."""
+    """`run_gate_round`'s `start`, for a run not typed in a terminal."""
     answer = await _run(
         ["bash", str(launcher), str(request.worktree), request.label],
         cwd=request.main_repo,
@@ -273,32 +334,41 @@ async def _launch(
     if answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT:
         return False
     if answer.exit == IN_SESSION_EXIT and answer.stdout == "in-session":
-        await _start_suite(suite, request, clock)
+        await _start_suite(suite, request, clock, UNSANDBOXED_LINE, contextlib.nullcontext())
         return True
     raise _start_error(LAUNCHER_SCRIPT, answer)
 
 
-async def _start_suite(suite: Path, request: GateRoundRequest, clock: Callable[[], float]) -> None:
-    request.narrate(UNSANDBOXED_LINE.format(label=request.label))
+async def _start_suite(
+    suite: Path,
+    request: GateRoundRequest,
+    clock: Callable[[], float],
+    start_line: str,
+    recorded: AbstractContextManager[None],
+) -> None:
+    """`recorded` is entered only when the script runs, and a failed start raises inside it."""
+    request.narrate(start_line.format(label=request.label))
     with contextlib.suppress(RecordError):
         lane = read_gate_lane(
             request.worktree, request.state_dir, request.branch, request.label, now=clock()
         )
         if lane.kind == "pending":
             return
-    answer = await _run(
-        ["bash", str(suite), request.label],
-        cwd=request.worktree,
-        environ={name: text for name, text in request.environ.items() if name != SUITE_WORKER_ENV},
-        start_new_session=True,
-    )
-    started = (
-        (answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT)
-        or (answer.exit == PASS_EXIT and answer.stdout == PASS_LINE)
-        or (answer.exit == FAIL_EXIT and answer.stdout.startswith(FAIL_PREFIX))
-    )
-    if not started:
-        raise _start_error(SUITE_SCRIPT, answer)
+    environ = {name: text for name, text in request.environ.items() if name != SUITE_WORKER_ENV}
+    with recorded:
+        answer = await _run(
+            ["bash", str(suite), request.label],
+            cwd=request.worktree,
+            environ=environ,
+            start_new_session=True,
+        )
+        started = (
+            (answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT)
+            or (answer.exit == PASS_EXIT and answer.stdout == PASS_LINE)
+            or (answer.exit == FAIL_EXIT and answer.stdout.startswith(FAIL_PREFIX))
+        )
+        if not started:
+            raise _start_error(SUITE_SCRIPT, answer)
 
 
 def _start_error(script: str, answer: _Answer) -> GateRoundError:
@@ -332,7 +402,7 @@ def _worker_group(processes: Sequence[tuple[int, int]], label: str) -> int | str
 
 
 async def _end_round(
-    launcher: Path,
+    launcher: Path | None,
     suite: Path | None,
     request: GateRoundRequest,
     clock: Callable[[], float],
@@ -340,15 +410,15 @@ async def _end_round(
     signal_group: GroupSignaller,
     trigger: str,
 ) -> None:
-    """`suite` is the script an unsandboxed round was started from, `None` for the launcher's."""
+    """Looks for a supervisor when `launcher` is given and for a worker when `suite` is."""
     label = request.label
 
     def not_ended(cause: object) -> None:
         request.narrate(ROUND_NOT_ENDED_LINE.format(trigger=trigger, label=label, cause=cause))
 
-    if suite is not None:
-        want = f"bash {suite} {label}"
-    else:
+    worker_args = None if suite is None else f"bash {suite} {label}"
+    supervisor_args = None
+    if launcher is not None:
         try:
             target = request.worktree.resolve(strict=True)
         except OSError as error:
@@ -356,7 +426,7 @@ async def _end_round(
             return
         # The launch form's `script_dir` is the logical `pwd`, which `abspath` reproduces and
         # `resolve` would not.
-        want = (
+        supervisor_args = (
             f"bash {os.path.abspath(launcher.parent)}/{LAUNCHER_SCRIPT} {SUPERVISE_FLAG} "
             f"{target} {label}"
         )
@@ -368,15 +438,21 @@ async def _end_round(
     if answer.exit != 0:
         not_ended(f"ps exited {answer.exit}")
         return
-    processes: list[tuple[int, int]] = []
+    workers: list[tuple[int, int]] = []
+    supervisors: list[tuple[int, int]] = []
     for line in answer.stdout.splitlines():
         match = _PROCESS_LINE.fullmatch(line)
-        if match is not None and match.group(3) == want:
-            processes.append((int(match.group(1)), int(match.group(2))))
-    if suite is not None:
-        group = _worker_group(processes, label)
-    else:
-        group = _supervisor_group(processes, label)
+        if match is None:
+            continue
+        process = (int(match.group(1)), int(match.group(2)))
+        if match.group(3) == worker_args:
+            workers.append(process)
+        elif match.group(3) == supervisor_args:
+            supervisors.append(process)
+    if workers and supervisors:
+        not_ended(f"both a supervisor and an unsandboxed worker run {label}")
+        return
+    group = _worker_group(workers, label) if workers else _supervisor_group(supervisors, label)
     if isinstance(group, str):
         not_ended(group)
         return

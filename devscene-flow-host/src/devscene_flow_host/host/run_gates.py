@@ -22,6 +22,9 @@ review folder is that key's.
   `PASSED_OUTCOME` / `FAILED_OUTCOME` / `INTERRUPTED_OUTCOME`, except that a `fail` at round
   `MAX_GATE_ROUNDS` or later narrates `G: round <j> failed at the round cap of <cap>; the run
   parks` and answers `Completed(ROUND_CAP_OUTCOME)`.
+- The constructor's `terminal`, given in a run typed in a terminal alone, is asked for the round's
+  `TerminalRound` by its label, once per `run_gate_round` call and before anything else the call
+  does, on any arm. `GateRoundRunning` then propagates.
 - `pick_entry`, `check_review_limit`, `advance_layer` and `commit_entry` on the `fix` arm run
   through the constructor's `fix_loop`, as `GateFixLoop.functions(j).run(call)`; without one each
   is `Failed("agent", "<function> at '<node>': no fix loop was given")`, before any effect. On any
@@ -40,9 +43,10 @@ review folder is that key's.
   is still `j` and its index is a file — and no wrapper runs. Otherwise a missing index is
   `Failed("agent", "commit_test_fix_plan at '<node>': round <j> has no test fix plan at <path>")`
   before any effect, and an existing one is committed by `commit_review_file` with `plan` the
-  index, `extra` `test_fix_review_folder(…, j)` always and no flip, mapped by `commit_outcome`
-  over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit is the commit
-  already landed when the index is tracked and unmodified, and otherwise
+  index, `extra` `test_fix_review_folder(…, j)` always, `leave_out` the answer of the constructor's
+  `leave_out`, asked right before the wrapper call and `None` by default, and no flip, mapped by
+  `commit_outcome` over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit is
+  the commit already landed when the index is tracked and unmodified, and otherwise
   `Completed(LANDED_WRONG_OUTCOME, …)`. A landed index's text — read from the working file, which
   every landed path leaves equal to the commit — with no readiness entry and no `Park answer
   consumed:` line answers `Completed(UNFIXABLE_OUTCOME)`, any other `Completed(COMMITTED_OUTCOME)`;
@@ -104,6 +108,7 @@ from devscene_flow_host.host.gate_round import (
     GateRoundKind,
     GateRoundRequest,
     ProcessTableReader,
+    TerminalRound,
     read_process_table,
     run_gate_round,
 )
@@ -211,6 +216,8 @@ class RunGatesFunctions:
         fix_loop: GateFixLoop | None = None,
         gate_key: str = TASK_GATE_KEY,
         entry: str = RUN_GATES_ENTRY,
+        leave_out: Callable[[], str | None] = lambda: None,
+        terminal: Callable[[str], TerminalRound] | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -224,6 +231,8 @@ class RunGatesFunctions:
         self._fix_loop = fix_loop
         self._gate_key = gate_key
         self._entry = entry
+        self._leave_out = leave_out
+        self._terminal = terminal
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -290,6 +299,8 @@ class RunGatesFunctions:
         return result
 
     async def _run_round(self, gate_round: GateRound) -> NodeResult:
+        label = gate_label(self._gate_key, gate_round.number)
+        terminal = None if self._terminal is None else self._terminal(label)
         if gate_round.arm != "run":
             return Completed(INTERRUPTED_OUTCOME)
         result = await run_gate_round(
@@ -298,12 +309,13 @@ class RunGatesFunctions:
                 worktree=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
-                label=gate_label(self._gate_key, gate_round.number),
+                label=label,
                 gate_round=gate_round.number,
                 narrate=self._narrate,
                 environ=self._environ,
             ),
             read_process_table=self._read_process_table,
+            terminal=terminal,
         )
         if result.kind == "fail" and gate_round.number >= MAX_GATE_ROUNDS:
             self._narrate(ROUND_CAP_LINE.format(j=gate_round.number, cap=MAX_GATE_ROUNDS))
@@ -332,6 +344,7 @@ class RunGatesFunctions:
             plan=plan,
             flip=None,
             extra=test_fix_review_folder(self._state_dir, self._branch, self._gate_key, j),
+            leave_out=self._leave_out(),
         )
         if not result.committed and not await asyncio.to_thread(self._unmodified_tracked, plan):
             return Completed(LANDED_WRONG_OUTCOME, NOT_LANDED_REASON.format(path=plan))

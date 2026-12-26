@@ -12,7 +12,7 @@ captured`, and never claims three failed checks; the gate's cap names the latest
 `## Rejected findings`; agent text carrying the untrusted end marker is never inlined; an unknown
 reason is a `ValueError`. `round_cap_park` names every log it is given, in order, the latest index
 and the two steps that lead to a fresh gate run, never rescans a substituted value, and refuses an
-empty log list with a `ValueError`.
+empty log list with a `ValueError`. `users_files_park` quotes the refusal it is given.
 
 Deliberately not covered: writing the question file and choosing the raising node, which are
 `host/run_records.py` → `write_park`'s and the driver's.
@@ -20,7 +20,12 @@ Deliberately not covered: writing the question file and choosing the raising nod
 
 import pytest
 
-from devscene_flow_host.host.gates_parks import GatesPark, gates_park, round_cap_park
+from devscene_flow_host.host.gates_parks import (
+    GatesPark,
+    gates_park,
+    round_cap_park,
+    users_files_park,
+)
 
 _INDEX = "harness-runs/code_reviews/feat_x/test_fix_round_2.md"
 _COMMIT_PATH = "/run/harness-runs/test_run_logs/feat_x/task_round_1.commit"
@@ -437,3 +442,23 @@ def test_a_token_in_the_round_cap_parks_commit_path_is_not_rescanned() -> None:
 def test_a_round_cap_park_with_no_logs_is_a_value_error() -> None:
     with pytest.raises(ValueError, match="a round-cap park needs at least one log"):
         round_cap_park(gate_round=5, cap=5, logs=(), index_path=_INDEX, commit_path=_COMMIT_PATH)
+
+
+def test_the_users_files_park_quotes_the_refusal() -> None:
+    assert users_files_park("a.txt holds <refusal> of both.") == GatesPark(
+        title="Phase G: a check for your changes held the gates back",
+        body=(
+            "Origin: Phase G gates\n"
+            "\n"
+            "The gates could not start:\n"
+            "\n"
+            "```text\n"
+            "a.txt holds <refusal> of both.\n"
+            "```\n"
+            "\n"
+            "## Q1 — Can the gates start now?\n"
+            "\n"
+            "Answering has the files checked again, and the gates start once nothing holds them "
+            "back. No agent reads the answer."
+        ),
+    )

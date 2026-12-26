@@ -4,7 +4,8 @@ The task prompt is the one exception: an edit of it is left out of the reviews' 
 screened and committed alone.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. It starts at a
-committed implementation. The architecture review is clean, the code review has two findings and the
+committed implementation, with the ledger's `E` open, where the run hands over before its gates. The
+architecture review is clean, the code review has two findings and the
 skeptic review one, and both of these pass their first check. The user has:
 - changes the reviews have no business with, all at once: a changed, a staged, a deleted, an
   untracked and a mode-changed file, a task file, another branch's review, and a file in the
@@ -266,11 +267,15 @@ _in_every_checkout: Final = pytest.mark.parametrize(
 
 
 def _planted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    main_checkout: bool,
+    *,
+    tests_open: bool = True,
 ) -> TaskPlanningRun:
     run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
     assert (run.main_repo == run.copy) == main_checkout
-    run.commit_implementation(_WORK)
+    run.commit_implementation(_WORK, tests_open=tests_open)
     return run
 
 
@@ -294,7 +299,7 @@ def _drive(
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "G"), action
+    assert (action.kind, action.next_entry) == ("done", "E"), action
 
 
 def _question(action: Action) -> str:
@@ -510,7 +515,8 @@ def test_only_what_came_after_the_hand_out_is_put_back_after_a_cut(
 def test_an_edit_made_before_a_session_takes_over_is_put_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: _Cut, main_checkout: bool
 ) -> None:
-    run = _planted(tmp_path, monkeypatch, main_checkout)
+    # A headless drive would skip an open `E`, so a `STOP` ends this run before its gates.
+    run = _planted(tmp_path, monkeypatch, main_checkout, tests_open=False)
     run.script(_script(at.before))
     run.drive_until_killed(HeadlessCut(at.agent, at.leaves))
     run.write(_ASIDE, "MINE\n")
@@ -520,7 +526,9 @@ def test_an_edit_made_before_a_session_takes_over_is_put_back(
     assert at.note(run, edited=True) in again.notes
     assert set_aside_copies(run) == {**at.leaves, _ASIDE: "MINE\n"}
 
-    _assert_done(_drive(run, at.left))
+    with run.stops_after("C2f"):
+        action = _drive(run, at.left)
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
     # A killed drive never commits its observations, and a session leaves them alone.
     _assert_left(

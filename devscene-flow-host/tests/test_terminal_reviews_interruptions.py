@@ -319,8 +319,9 @@ def _files(run: TaskPlanningRun) -> dict[str, bytes]:
 def _typed_again(
     run: TaskPlanningRun, script: Mapping[str, Sequence[AgentAnswer]], _consumed: str
 ) -> None:
-    action = drive_session(run, "task", answers_in_a_terminal(script))
-    assert (action.kind, action.next_entry) == ("done", "G"), action
+    with run.stops_after("C2f"):
+        action = drive_session(run, "task", answers_in_a_terminal(script))
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
 
 def _headless(
@@ -334,7 +335,7 @@ def _headless(
 def _headless_to_the_gates(
     run: TaskPlanningRun, script: Mapping[str, Sequence[AgentAnswer]], _consumed: str
 ) -> None:
-    """With `C2f` committed the next row is the gates', which the planted run cannot run: the drive
+    """With `C2f` committed the next row is the gates', for which no round is scripted: the drive
     asks about them."""
     run.script(script)
     assert run.drive(until="C2f") == (3, "stopped: park\n", "")
@@ -1151,8 +1152,10 @@ def test_a_held_push_is_asked_about_until_it_goes_through(
 def test_a_finished_run_started_again_leaves_a_later_steps_files_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _planted(tmp_path, monkeypatch)
-    _typed_again(run, _script(_STEPS), "")
+    run = TaskPlanningRun(tmp_path, monkeypatch)
+    # The later step is the interactive tests, at which a typed run hands over.
+    run.commit_implementation({"base.txt": "base\n"}, tests_open=True)
+    drive_session(run, "task", answers_in_a_terminal(_script(_STEPS)))
     later = {
         "code.txt": "a gate's fix, half done\n",
         "gate.txt": "a new file of it\n",
@@ -1165,7 +1168,7 @@ def test_a_finished_run_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", "G")
+    assert (action.kind, action.next_entry) == ("done", "E")
     assert _files(run) == files
     assert len(run.started) == started
     assert _landed(run) == list(_commits())

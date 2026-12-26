@@ -202,13 +202,22 @@ review rows in its table too, the drive goes from the last task to the first rev
 the parity reviewer with parity on and the architecture reviewer with it off, and from each review's
 end to the next one's reviewer, and hands off at the first open entry after `C2f`. A call that
 brings a reviewer's return goes straight to that row, and a STOP waits for the return. A task prompt
-edited while a reviewer is out is screened and committed alone, and that review starts over.
+edited while a reviewer is out is screened and committed alone, and that review starts over. With
+the Run gates row in the table and `E` open, the drive hands off at `E` and never calls that row, a
+task prompt edited meanwhile screened first; with `E` skipped or ticked it calls the row, handed the
+drive and `call_ends`. A drive resumed at that row, by a round it waits for or by an agent that is
+out, calls the row before a STOP, a held-push check, the gate or the setup row, and passes its
+`WaitNeeded` or `AgentsNeeded` on with no reports commit. A `PromptEdited` out of it runs the setup
+row, then the row again with nothing waited for.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
 are ticked again; each tick lands in its own commit, and no ledger-creation commit holds it. On both
 routes an uncommitted `[-]` at `A1.5g` and `A1.5f` and an uncommitted `[x]` at `G` stay. An index
-that differs from `HEAD` in more than ticks is left as it is.
+that differs from `HEAD` in more than ticks is left as it is. On both routes, with `G` open, every
+test fix plan index of the task is back at `HEAD`'s ticks when the graph-change gate runs, one tick
+`HEAD` holds among them; one changed in more than ticks, one with `G` resolved and a user-review
+round's stay as they are.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
@@ -316,7 +325,7 @@ from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesReque
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
-from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive
+from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive, WaitNeeded
 from devscene_flow_host.host.terminal_record import HandOut, TerminalRecord, TerminalRecordStore
 from devscene_flow_host.host.users_changes import ChecklistEdited
 from devscene_flow_host.host.walking import open_walker
@@ -1861,6 +1870,7 @@ def test_a_gates_row_ending_with_g_open_fails_the_drive_and_is_not_run_again(
     assert (passed.plugin_dir, passed.plugin_dir_added) == (_PLUGIN_DIR, False)
     assert (passed.command, passed.shared_args) == (("false",), ())
     assert (passed.venv, passed.scratch) == (None, tmp_path / "scratch")
+    assert passed.terminal is None
 
 
 def test_a_gates_tick_restarts_the_table_resolves_the_row_and_hands_off_done(
@@ -1932,6 +1942,128 @@ def test_e_open_or_skipped_before_g_runs_the_gates_row(
 
 
 _GATES_INDEX: Final = "state/test_fix_plans/feat_x_task_round_1.md"
+_GATES_INDEX_2: Final = "state/test_fix_plans/feat_x_task_round_2.md"
+_BOTH_ROUTES: Final = pytest.mark.parametrize("typed", [False, True], ids=["headless", "terminal"])
+
+
+def _test_fix_plan(first: str, second: str) -> str:
+    return (
+        "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{first}] **Finding 1** — f1 _(layer: general)_\n"
+        f"2. [{second}] **Finding 2** — f2 _(layer: general)_\n"
+    )
+
+
+def _indices_at_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    *,
+    typed: bool,
+    at_head: dict[str, str],
+    on_disk: dict[str, str],
+) -> dict[str, str]:
+    """Commits `at_head` with the ledger, writes `on_disk` over it and drives up to the Run gates
+    row, a fake that stops: the indices' text as the graph-change gate finds it."""
+    for rel, text in at_head.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _commit_state(root, *at_head)
+    for rel, text in on_disk.items():
+        (root / rel).write_text(text, encoding="utf-8")
+    seen: list[dict[str, str]] = []
+    real = engine_run._gate
+
+    async def gate(
+        request: EngineRequest, state_dir: str, narrate: Callable[[str], None], consumed: list[int]
+    ) -> EngineOutcome | None:
+        seen.append({rel: (root / rel).read_text(encoding="utf-8") for rel in at_head})
+        return await real(request, state_dir, narrate, consumed)
+
+    monkeypatch.setattr(engine_run, "_gate", gate)
+    _fake_gates(monkeypatch, RunGatesOutcome("stop"))
+    request = _gates_request(tmp_path, root, [])
+    _run(replace(request, terminal=_terminal(root)) if typed else request)
+    [found] = seen
+    # Nothing after the gate changes them either.
+    assert {rel: (root / rel).read_text(encoding="utf-8") for rel in at_head} == found
+    return found
+
+
+@_BOTH_ROUTES
+def test_a_test_fixs_tick_on_disk_alone_is_open_again_before_the_graph_change_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    # Round 1 has one tick `HEAD` holds and one it does not; round 2 has one it does not.
+    at_head = {_GATES_INDEX: _test_fix_plan("x", " "), _GATES_INDEX_2: _test_fix_plan(" ", " ")}
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", "x"), _GATES_INDEX_2: _test_fix_plan("x", " ")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path, monkeypatch, root, typed=typed, at_head=at_head, on_disk=on_disk
+    )
+
+    assert found == at_head
+
+
+@_BOTH_ROUTES
+def test_a_test_fix_plan_changed_in_more_than_its_ticks_is_left_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", " ").replace("— f2 ", "— f2, reworded ")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATES_INDEX: _test_fix_plan(" ", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
+@_BOTH_ROUTES
+@pytest.mark.parametrize("g", ["x", "-"], ids=["g-ticked", "g-skipped"])
+def test_a_test_fixs_tick_stays_once_g_is_resolved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, g: str, typed: bool
+) -> None:
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", "x")}
+    root = _plant_gates(tmp_path, e="x", g=g)
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATES_INDEX: _test_fix_plan("x", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
+@_BOTH_ROUTES
+def test_a_user_review_rounds_test_fix_plan_keeps_its_tick_in_a_task_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    on_disk = {_GATE_INDEX: _test_fix_plan("x", "x")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATE_INDEX: _test_fix_plan("x", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
 _WRITER_QUESTIONS: Final[dict[str, object]] = {
     "return": {"outcome": "questions", "questions": ["Which suite owns the flake?"]}
 }
@@ -5879,6 +6011,151 @@ def test_the_planning_rows_partial_commit_leaves_the_users_files_alone(
         "[plan-drive] PAUSED: feat_x — planning",
     ]
     assert _wrapper_calls(root) == []
+
+
+def test_a_prompt_edited_before_the_hand_off_at_e_is_screened_first(task_run: _TaskRun) -> None:
+    task_run.at_the_first_task((*_LOOP_TABLE, _GATES_PHASE))
+    task_run.implemented()
+    assert task_run.call() == ["implement"]
+    before, a, after = task_run.read(_LEDGER).partition("- [ ] A. ")
+    reviews, g, tail = after.partition("- [ ] G. ")
+    assert a and g and "- [-] E. " in reviews
+    reviews = reviews.replace("- [ ] ", "- [x] ").replace("- [-] E. ", "- [ ] E. ")
+    task_run.write(_LEDGER, before + a + reviews + g + tail)
+    commit(task_run.root, [task_run.root / _LEDGER], "fixture: reviewed, E open")
+
+    task_run.implemented()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert _PROMPT_CHANGED in task_run.log
+    assert "[run-drive] hand-off: next E" not in task_run.log
+    assert _FLIPPED_A in task_run.subjects()
+
+    task_run.is_screened()
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="E")
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_terminal_drive_hands_off_at_an_open_e_and_never_calls_the_gates_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
+    for _ in range(2):
+        log: list[str] = []
+        outcome = _run(replace(_gates_request(tmp_path, root, log), terminal=_terminal(root)))
+        assert outcome == EngineOutcome("handed_off", next_entry="E")
+        assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, "[run-drive] hand-off: next E"]
+    assert calls == []
+
+
+@pytest.mark.parametrize("e", ["-", "x"], ids=["e-skipped", "e-ticked"])
+def test_a_terminal_drive_passes_a_resolved_e_and_hands_the_gates_row_its_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e: str
+) -> None:
+    root = _plant_gates(tmp_path, e=e, g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
+    # The fixture's ledger names no screened prompt, which the hand-off after a row asks for.
+    monkeypatch.setattr(engine_run, "require_screened_prompt", lambda *_: None)
+    drive = _terminal(root)
+
+    def ends() -> bool:
+        return True
+
+    request = replace(_gates_request(tmp_path, root, []), terminal=drive, call_ends=ends)
+
+    assert _run(request) == EngineOutcome("handed_off")
+    [passed] = calls
+    assert passed.terminal is drive
+    assert passed.call_ends is ends
+
+
+def _waiting_terminal(root: Path) -> TerminalDrive:
+    """A drive over a record of a gate round left running, with no agent out."""
+    _terminal(root, _GATES_FLOW)
+    store = TerminalRecordStore(root, "state", _BRANCH)
+    record = store.read()
+    assert record is not None
+    store.write(replace(record, handed_out=()))
+    return _terminal(root)
+
+
+def _raising_gates(
+    monkeypatch: pytest.MonkeyPatch, drive: TerminalDrive, *raised: Exception
+) -> list[str]:
+    """Replaces the setup row and the held-push check, each logging itself, and the gates row, which
+    raises `raised` in order."""
+    order: list[str] = []
+    answers = iter(raised)
+
+    async def gates(request: RunGatesRequest) -> RunGatesOutcome:
+        assert request.terminal is drive
+        order.append(f"gates, resumed: {drive.resumes(_GATES_FLOW)}")
+        raise next(answers)
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        order.append("setup")
+        return SetupOutcome("passed")
+
+    async def no_held_push(*_: object, confirm: bool = False) -> tuple[str, ...]:
+        order.append("held-push check")
+        return ()
+
+    monkeypatch.setattr(engine_run, "run_gates_row", gates)
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "held_push_paths", no_held_push)
+    return order
+
+
+@pytest.mark.parametrize("waits", [True, False], ids=["wait", "writer"])
+def test_a_resumed_gates_row_runs_first_and_what_it_needs_passes_with_no_reports_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: bool
+) -> None:
+    root = _plant_gates(tmp_path, e="-", g=" ")
+    (root / "state" / "STOP").write_text("", encoding="utf-8")
+    drive = _waiting_terminal(root) if waits else _terminal(root, _GATES_FLOW)
+    needed = (
+        WaitNeeded("task_round_1 is still running")
+        if waits
+        else AgentsNeeded("write needs its agent 'test-fix-plan-writer'")
+    )
+    order = _raising_gates(monkeypatch, drive, needed)
+    commits = _fake_row_commits(monkeypatch)
+    log: list[str] = []
+    request = replace(
+        _gates_request(tmp_path, root, log), terminal=drive, run_reports=_reports_target(root)
+    )
+
+    with pytest.raises(type(needed)) as caught:
+        _run(request)
+
+    assert caught.value is needed
+    assert order == ["gates, resumed: True"]
+    assert log == [_PLANNING_RESOLVED]
+    assert commits == _RowCommits([], [])
+    assert _wrapper_calls(root) == []
+
+
+@pytest.mark.parametrize("waits", [True, False], ids=["wait", "writer"])
+def test_a_prompt_edited_before_the_fix_plans_writer_runs_the_setup_row_then_the_gates_row_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, waits: bool
+) -> None:
+    root = _plant_gates(tmp_path, e="-", g=" ")
+    drive = _waiting_terminal(root) if waits else _terminal(root, _GATES_FLOW)
+    needed = AgentsNeeded("write needs its agent 'test-fix-plan-writer'")
+    order = _raising_gates(monkeypatch, drive, PromptEdited("edited"), needed)
+    log: list[str] = []
+
+    with pytest.raises(AgentsNeeded):
+        _run(replace(_gates_request(tmp_path, root, log), terminal=drive))
+
+    assert order == [
+        "gates, resumed: True",
+        "setup",
+        "held-push check",
+        "gates, resumed: False",
+    ]
+    assert log == [_PLANNING_RESOLVED, _PROMPT_CHANGED, _PLANNING_RESOLVED]
 
 
 def _refuse_the_docs_steps(monkeypatch: pytest.MonkeyPatch) -> None:

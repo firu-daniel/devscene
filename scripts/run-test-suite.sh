@@ -67,7 +67,7 @@
 # limit applies to it (`docs/sandbox-verification.md` → row BG2: Claude Code
 # 2.1.309, macOS, headless, sandboxed, measured on the former `nohup … &`
 # shape; the `trap '' HUP` shape's survival past its call and its session is
-# owed, row WS6). Every round is collected by
+# owed, row WS6). A session that runs its own gates collects every round by
 # `--wait <label>` issued as a foreground call, repeatedly, until it prints a
 # verdict; those repeated calls are what keep a session's turn open and its STOP
 # and PAUSE checks running. Each call polls for at most one wait slice and then
@@ -75,7 +75,9 @@
 # `pending` means only "issue the same call again", so the suite may take any
 # length of time.
 # The run driver issues the run form directly, in a session of its own, when
-# `launch-sandboxed-gates.sh` answers `in-session`. To end that round it finds
+# `launch-sandboxed-gates.sh` answers `in-session`. In a task run typed in a
+# terminal, the flow host issues it the same way for every round, asking no
+# launcher. To end that round it finds
 # the worker by its `args`, `bash <scripts dir>/run-test-suite.sh <label>`: they
 # are the driver's contract, so keep the detach line's `exec bash … "$label"` in
 # that shape.

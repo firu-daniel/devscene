@@ -24,10 +24,12 @@ The rule:
 - `planning_limits` fixes every limit but the backoff, which it reads from `PD_BACKOFF_SECS` at
   call time. It sets no dispatch cap: the driver has no session-wide cap, and each loop keeps its
   own, the graph's `iteration` counter cap.
-- `backoff_seconds` reads `PD_BACKOFF_SECS` as `pd_backoff` read it: unset, empty or not a
-  run of decimal digits is 60, a value above 60 is capped to 60, and `0` is no backoff. It is a
-  test-only override, an environment value rather than a `devscene.config.json` key because it
-  exists only so test suites need not sleep; a real run never sets it.
+- `capped_seconds` is the one reader of a seconds override: a variable unset, empty or not a run of
+  decimal digits is `cap`, a larger value is capped to it, and `0` is `0`. Each override it reads
+  is test-only, an environment value rather than a `devscene.config.json` key because it exists
+  only so test suites need not wait; a real run never sets one.
+- `backoff_seconds` reads `PD_BACKOFF_SECS` through it, capped at 60, as `pd_backoff` read it; `0`
+  is no backoff.
 - `in_job` is whether `HARNESS_JOB_MODE` is exactly `1`, as the watcher reads it, in the environment
   given or, with none, in `os.environ` at call time.
 
@@ -187,11 +189,15 @@ class FileDispatchCounter:
             raise
 
 
-def backoff_seconds(environ: Mapping[str, str] = os.environ) -> float:
-    raw = environ.get(BACKOFF_ENV, "")
+def capped_seconds(environ: Mapping[str, str], name: str, cap: float) -> float:
+    raw = environ.get(name, "")
     if _DECIMAL.fullmatch(raw) is None:
-        return BACKOFF_SECONDS
-    return min(float(int(raw, 10)), BACKOFF_SECONDS)
+        return cap
+    return min(float(int(raw, 10)), cap)
+
+
+def backoff_seconds(environ: Mapping[str, str] = os.environ) -> float:
+    return capped_seconds(environ, BACKOFF_ENV, BACKOFF_SECONDS)
 
 
 def in_job(environ: Mapping[str, str] | None = None) -> bool:

@@ -56,6 +56,8 @@ Deliberately not covered:
 - Composing the drive, calling `prepare_review` and asking what it refuses: `host/loop_run.py`. A
   row with fix items.
 - Asking the user, printing the agents and archiving the used pairs: the caller's.
+- The Run gates row's own steps: `host/terminal_gates.py`, which applies `GuardedLoopFunctions` to
+  its fixes.
 """
 
 import asyncio
@@ -85,11 +87,11 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.host.fix_loop import COMMIT_NODE
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
-from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory
+from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory, state_unit
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screened_prompt import require_screened_prompt
 from devscene_flow_host.host.set_aside import reopen_index_ticks, set_aside
-from devscene_flow_host.host.task_files import TaskFiles
+from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.clarifications import AnsweredPair
@@ -169,7 +171,14 @@ class TerminalLoop:
                 self._restore(drive.row_state(), generator)
             except ValueError as error:
                 raise self._bad_state(error) from None
-        self.files = TaskFiles(repo_root, state_dir, branch, walker, row, resumes=self.resumes)
+        self.files = TaskFiles(
+            repo_root,
+            state_dir,
+            branch,
+            walker,
+            loop_units(repo_root, state_dir, branch, row),
+            resumes=self.resumes,
+        )
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
         self._heartbeat = ""
@@ -193,7 +202,7 @@ class TerminalLoop:
             refusal = self._review_refusal(generator, narrate)
             self.files.save()
         except Exception as error:
-            return _unchecked(error, clean)
+            return unchecked(error, clean)
         return None if refusal is None else clean(refusal)
 
     def _review_refusal(
@@ -201,7 +210,7 @@ class TerminalLoop:
     ) -> str | None:
         files = self.files
         if files.unit is not None:
-            refusal, kept = _put_back(
+            refusal, kept = put_back(
                 files,
                 files.unit,
                 but=meta_folder(generator, state_dir=self._state_dir, branch=self._branch),
@@ -221,7 +230,7 @@ class TerminalLoop:
         index = self._index()
         users = files.users_under((index, review_findings_dir(index)))
         if users:
-            return REVIEW_CHANGED_CAUSE.format(unit=generator.label, paths=_listed(users))
+            return REVIEW_CHANGED_CAUSE.format(unit=generator.label, paths=listed(users))
         return None
 
     # --- the agent ------------------------------------------------------------------------------
@@ -254,14 +263,15 @@ class TerminalLoop:
         return unit_label(self._row, entry)
 
     def taking(self, inner: UsageSink) -> UsageSink:
-        return _TakenReturns(inner, self.files)
+        return TakenReturns(inner, self.files)
 
     # --- the row's state --------------------------------------------------------------------------
 
     def _restore(self, stored: Mapping[str, object], generator: ReviewGenerator | None) -> None:
         if set(stored) != {_PICKED_KEY, _NOTES_KEY, _CLAUSES_KEY, _REVIEW_KEY}:
             raise ValueError("its keys are not the row's")
-        self.picked = _picked(stored[_PICKED_KEY])
+        picked = stored[_PICKED_KEY]
+        self.picked = None if picked is None else state_unit(picked, "the picked entry")
         self.notes = UnitNotes.restored(stored[_NOTES_KEY])
         self._clauses = stored[_CLAUSES_KEY]
         review = stored[_REVIEW_KEY]
@@ -344,17 +354,7 @@ class TerminalLoop:
         self.files.save()
 
 
-def _picked(value: object) -> tuple[str, str] | None:
-    if value is None:
-        return None
-    if isinstance(value, list) and len(value) == 2:
-        word, unit_id = value
-        if isinstance(word, str) and isinstance(unit_id, str):
-            return word, unit_id
-    raise ValueError("the picked entry is not a word and an id")
-
-
-class _TakenReturns:
+class TakenReturns:
     def __init__(self, inner: UsageSink, files: TaskFiles) -> None:
         self._inner = inner
         self._files = files
@@ -402,7 +402,7 @@ class GuardedLoopFunctions:
             refusal = await asyncio.to_thread(self._refusal, call.function)
             await asyncio.to_thread(self._files.save)
         except Exception as error:
-            return Failed("agent", _unchecked(error, self._clean))
+            return Failed("agent", unchecked(error, self._clean))
         if refusal is not None:
             return Failed("agent", self._clean(refusal))
         result = await self._inner.run(call)
@@ -435,7 +435,7 @@ class GuardedLoopFunctions:
         unit = files.unit
         if unit is None or redoes:
             return None
-        refusal, _ = _put_back(
+        refusal, _ = put_back(
             files,
             unit,
             but=None,
@@ -454,7 +454,7 @@ class GuardedLoopFunctions:
         if found.shared:
             files.ask(found.shared)
             unit = files.unit or ("the task" if self._generator is None else "the finding")
-            return COMMIT_SHARED_CAUSE.format(unit=unit, paths=_listed(found.shared))
+            return COMMIT_SHARED_CAUSE.format(unit=unit, paths=listed(found.shared))
         if found.asked_is_committed:
             self._notes.report_reviewed()
         return None
@@ -471,10 +471,10 @@ class GuardedLoopFunctions:
         if not shared:
             return None
         files.ask(shared)
-        return COMMIT_SHARED_CAUSE.format(unit=generator.label, paths=_listed(shared))
+        return COMMIT_SHARED_CAUSE.format(unit=generator.label, paths=listed(shared))
 
 
-def _put_back(
+def put_back(
     files: TaskFiles,
     unit: str,
     *,
@@ -483,32 +483,34 @@ def _put_back(
     state_dir: str,
     branch: str,
     narrate: Callable[[str], None],
+    within: Collection[str] | None = None,
 ) -> tuple[str | None, tuple[str, ...]]:
-    """Undoes what the open `unit` alone changed, but for the files under the folder `but`. Answers
-    the refusal, with which nothing is put back, and the unit's files under `but`."""
+    """Undoes what the open `unit` alone changed, but for the files under the folder `but`. `within`
+    is `TaskFiles.to_undo`'s. Answers the refusal, with which nothing is put back, and the unit's
+    files under `but`."""
 
     def stays(rel: str) -> bool:
         return but is not None and PurePosixPath(rel).is_relative_to(but)
 
-    undo = files.to_undo()
+    undo = files.to_undo(within)
     kept = tuple(rel for rel in undo.runs if stays(rel))
     runs = tuple(rel for rel in undo.runs if not stays(rel))
     shared = {rel for rel in undo.shared if not stays(rel)}
     held = {*shared, *filtered_paths(repo_root, runs)}
     if held:
         files.ask(held)
-        return UNDO_SHARED_CAUSE.format(unit=unit, paths=_listed(held)), kept
+        return UNDO_SHARED_CAUSE.format(unit=unit, paths=listed(held)), kept
     if runs:
         folder = set_aside(repo_root, state_dir, branch, runs)
-        line = PUT_BACK_LINE.format(unit=unit, paths=_listed(runs))
+        line = PUT_BACK_LINE.format(unit=unit, paths=listed(runs))
         narrate(line + ("" if folder is None else COPIES_CLAUSE.format(folder=folder)))
     return None, kept
 
 
-def _unchecked(error: Exception, clean: Callable[[str], str]) -> str:
+def unchecked(error: Exception, clean: Callable[[str], str]) -> str:
     cause = clean(encodable_line(str(error))).strip()
     return UNCHECKED_CAUSE.format(cause=cause or type(error).__name__)
 
 
-def _listed(paths: Collection[str]) -> str:
+def listed(paths: Collection[str]) -> str:
     return ", ".join(encodable_line(rel) for rel in sorted(paths))

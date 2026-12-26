@@ -4,7 +4,9 @@ return. The attempts, the overload count, STOP, PAUSE and the dispatch count com
 headless run; a set is handed out whole and only its failed members go out again; a step never sees
 an earlier step's result; and the record names what was uncommitted at each hand-out. One return is
 one run report however many calls replay it, a call's used answers are kept once each, and an
-abandoned step leaves nothing to the next one. An agent carries the heartbeat its row gives.
+abandoned step leaves nothing to the next one. An agent carries the heartbeat its row gives. A call
+that waits for a process ends with `WaitNeeded` and no agent out, and the next one goes on at that
+step, which sees a STOP or a PAUSE only once it has taken the wait.
 
 Each call builds everything anew over a repository planted under `tmp_path`, as a process would, and
 `PD_BACKOFF_SECS` is `0` throughout. No agent and no script is started: a test writes the return
@@ -29,6 +31,8 @@ from typing import Final
 import pytest
 from graphscene import (
     AfterDispatch,
+    Call,
+    Completed,
     Dispatch,
     End,
     Executor,
@@ -37,6 +41,7 @@ from graphscene import (
     HookCall,
     NodeResult,
     RunExit,
+    RunSignals,
     Stop,
     continue_run,
     load_graph,
@@ -58,6 +63,7 @@ from devscene_flow_host.host.terminal_drive import (
     TerminalDrive,
     TerminalExecutor,
     TerminalSessions,
+    WaitNeeded,
 )
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.plugin_contracts import AgentContract
@@ -106,6 +112,7 @@ def _load(flow: str, start: str, nodes: Mapping[str, object]) -> FlowGraph:
                 },
                 "predicates": {},
                 "hooks": {"note": {}},
+                "functions": {"run_suite": {}},
             },
             "start": start,
             "entries": [start],
@@ -136,6 +143,26 @@ def _steps() -> FlowGraph:
         "draft",
         {
             "draft": _node("drafter", {"done": "check", "more": "draft"}),
+            "check": _node("checker", {"done": "finished"}),
+        },
+    )
+
+
+def _waiting() -> FlowGraph:
+    """An agent, a step that waits for a process, and an agent."""
+    return _load(
+        "waiting",
+        "draft",
+        {
+            "draft": _node("drafter", {"done": "suite"}),
+            "suite": {
+                "kind": "function",
+                "function": "run_suite",
+                "outcomes": {
+                    "done": {"to": "check"},
+                    "error": {"binding": "<halt>", "reason": "crash"},
+                },
+            },
             "check": _node("checker", {"done": "finished"}),
         },
     )
@@ -222,6 +249,34 @@ class _Sink:
         self._sessions.record(usage)
 
 
+class _Suite:
+    """The waiting step. `seen` is what the drive's signals answered for STOP and PAUSE before and
+    after it took the wait; the process it waits for ends once `running` is false."""
+
+    def __init__(self) -> None:
+        self.running = True
+        self.seen: list[tuple[bool, bool]] = []
+
+    def bind(self, drive: TerminalDrive, signals: RunSignals) -> None:
+        self._drive = drive
+        self._signals = signals
+
+    def provides(self, function: str) -> bool:
+        return function == "run_suite"
+
+    async def run(self, call: Call) -> NodeResult:
+        self._look(call)
+        self._drive.wait_taken()
+        self._look(call)
+        if self.running:
+            self._drive.hold_wait("waiting", {"wait": "round 1"})
+            raise WaitNeeded("round 1 is still running")
+        return Completed("done")
+
+    def _look(self, call: Call) -> None:
+        self.seen.append((self._signals.stop_requested(), self._signals.pause_requested([call])))
+
+
 class _Run:
     """One planted run; `call` is one process of it."""
 
@@ -232,6 +287,7 @@ class _Run:
         self.log = tmp_path / "logs" / "run.log"
         self.graph = graph
         self.notes = _Notes()
+        self.suite = _Suite()
         self.lines: list[str] = []
         self.returns: Mapping[str, Mapping[str, object]] = {}
         self._concurrent = concurrent
@@ -293,18 +349,21 @@ class _Run:
             cwd=self.root,
             drive=drive,
         )
+        signals = drive.signals(FileRunSignals(self.root, "state"))
+        self.suite.bind(drive, signals)
         run = continue_run if drive.resumes(self.graph.flow) else start_run
         try:
             return await run(
                 open_walker(self.root, _BRANCH, self.graph),
                 drive.wrap(_Announcing(inner, drive)),
-                signals=drive.signals(FileRunSignals(self.root, "state")),
+                signals=signals,
                 counter=drive.counter(FileDispatchCounter(self.root, "state")),
                 sink=self.sessions,
                 limits=limits,
                 failure_outcome="error",
                 undelivered_limit=3,
                 hooks=self.notes,
+                functions=self.suite,
             )
         except AgentsNeeded:
             drive.hold(self.graph.flow, {"entry": "one"}, checklist="c1")
@@ -686,6 +745,102 @@ def test_abandoning_a_step_touches_no_file(tmp_path: Path) -> None:
     assert resumed.resumes("steps") is False
     assert (run.root / _RECORD).read_bytes() == record
     assert (run.root / _RETURNS / "draft.md").is_file()
+
+
+def _wait(run: _Run) -> None:
+    """The first agent's answer is taken, and the next step waits."""
+    assert run.call() == (_DRAFT,)
+    run.outcome("draft", "done")
+    with pytest.raises(WaitNeeded) as raised:
+        run.call()
+    assert str(raised.value) == "round 1 is still running"
+
+
+def test_a_wait_hands_no_agent_out_and_the_next_call_goes_on_at_its_step(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _waiting())
+    _wait(run)
+    first = run.record()
+    assert (first["flow"], first["handed_out"], first["row_state"], first["checklist"]) == (
+        "waiting",
+        [],
+        {"wait": "round 1"},
+        None,
+    )
+    assert run.drive.pending() == ()
+    with pytest.raises(WaitNeeded):
+        run.call()
+    assert run.drive.row_state() == {"wait": "round 1"}
+    assert run.record()["handed_out"] == []
+    assert run.record()["step"] != first["step"]
+    run.suite.running = False
+    assert run.call() == (_CHECK,)
+    assert run.notes.taken == [("draft", "done", None)]
+    run.outcome("check", "done")
+    assert isinstance(run.call(), End)
+    assert run.notes.taken == [("draft", "done", None), ("check", "done", None)]
+
+
+def test_a_wait_is_no_dispatch(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _waiting())
+    _wait(run)
+    assert run.counted() == "1\n"
+    with pytest.raises(WaitNeeded):
+        run.call()
+    assert run.counted() == "1\n"
+    run.suite.running = False
+    assert run.call() == (_CHECK,)
+    assert run.counted() == "2\n"
+
+
+@pytest.mark.parametrize(
+    ("name", "after", "reason"),
+    [("STOP", (True, False), "stop"), ("PAUSE", (False, True), "pause")],
+)
+def test_a_stop_or_pause_is_unseen_until_the_wait_is_taken(
+    tmp_path: Path, name: str, after: tuple[bool, bool], reason: str
+) -> None:
+    run = _Run(tmp_path, _waiting())
+    _wait(run)
+    run.write(f"state/{name}", "")
+    run.suite.running = False
+    run.suite.seen.clear()
+    halt = run.call()
+    assert run.suite.seen == [(False, False), after]
+    assert isinstance(halt, Halt)
+    assert halt.reason == reason
+    assert run.next_node() == "check"
+
+
+def test_a_drive_over_a_wait_resumes_its_flow_alone(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _waiting())
+    _wait(run)
+    resumed = TerminalDrive(run.root, "state", _BRANCH, narrate=run.lines.append)
+    assert resumed.resumes("waiting") is True
+    assert resumed.resumes("steps") is False
+    resumed.wait_taken()
+    assert resumed.resumes("waiting") is False
+
+
+def test_a_settled_agents_result_does_not_come_back_with_a_wait(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.outcome("draft", "done")
+    run.call()
+    run.outcome("check", "done")
+    # No set follows the last agent, so the drive still holds its settled result.
+    assert isinstance(run.call(), End)
+    run.drive.hold_wait("steps", {})
+    assert run.record()["handed_out"] == []
+
+
+def test_taking_a_wait_that_is_not_owed_keeps_the_agents_out(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps())
+    run.call()
+    run.drive.wait_taken()
+    assert run.drive.pending() == (_DRAFT,)
+    resumed = TerminalDrive(run.root, "state", _BRANCH, narrate=run.lines.append)
+    resumed.wait_taken()
+    assert resumed.resumes("steps") is True
 
 
 @pytest.mark.parametrize(

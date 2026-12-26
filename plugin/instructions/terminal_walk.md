@@ -22,12 +22,15 @@ A call that exits `0` prints any `note:` lines, then one action. Carry out that 
   3. Write its whole `Agent` result, an error text included, unchanged to its `return_file:` path with the file tool. Do not judge, repair or shorten it.
 
   Run `then:` once every listed agent's file is written.
+- **`action: wait`** — the gates are still running and nothing is owed. Print the `waiting_for:` line and issue `then:` at once, however often this action comes. Never start, stop or look at the gates yourself, never sleep or set a `Monitor`, and never end the turn.
 - **`action: ask`** — show the user the whole text of each `question:` file and wait. Write the user's reply, as given, to the `answer_file:` printed after that question. Never answer for the user, and never write an answer the user did not give. Run `then:` once every answer file is written.
 - **`action: stopped`** — tell the user the `reason:`, the `note:` lines that explain it and the `go_on:` sentence, then end. The `go_on:` sentence is for the user: never carry it out yourself. When the reason is `unsafe`, also show each `question:` file, and say that only an edit of the file `go_on:` names helps and that no reply lets the run go past it.
 - **`action: done`** — go on as the citing flow states. A `summary:` line, where there is one, names the run's summary file. A `next:` line, where there is one, names the ledger's first open entry.
 - **A non-zero exit** — report the `flow-walker:` line, which names the command to run where one helps, and end. Where the call was refused or printed no such line, report what came back and end. Never do the step by hand instead.
 
 ## The bounds
+
+Where the citing flow has you issue its first command again, these hold again from that call.
 
 - Until `action: done`, write only the `return_file:` and `answer_file:` paths printed. Never edit a file the run writes, such as a plan, a review, the ledger, a checklist, a register or a document, and never tick a box.
 - Until `action: done`, never commit or push for the run.

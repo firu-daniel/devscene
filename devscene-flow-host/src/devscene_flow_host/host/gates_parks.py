@@ -1,5 +1,6 @@
 """`gates_park` and `round_cap_park`, the title and body of each park the run driver raises for
-Phase G's G.2 and G.3, and for G.1's `fail` at the round cap.
+Phase G's G.2 and G.3, and for G.1's `fail` at the round cap; and `users_files_park`, those of the
+park a run typed in a terminal raises when the user's changes hold the gates back.
 
 The rule: the text is `plugin/instructions/plan_orchestration_instructions_core.md` →
 `### G.2 Write and review the test fix plan`'s six return routes, `### G.2.1 Architecture gate
@@ -23,8 +24,9 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   `cap_detail.md`.
 - A writer's `questions` park without the clause puts `rerun_note.md` before the questions: no
   agent reads its answer, so the note states when a resumed run runs the gates again and names
-  `commit_path`, the round's `.commit` file. Under the clause the answer is read, and no note is
-  added.
+  `commit_path`, the file whose deletion makes it do so: the round's `.commit` file in a headless
+  run and in a user-review round, its `.verdict` file in a run typed in a terminal, which may keep
+  a verdict without reading `.commit`. Under the clause the answer is read, and no note is added.
 - Each `questions` item is `## Q<k> — <first line>`, its remaining lines, leading blank lines
   dropped, as the body, as `host/run_exits.py` renders an ask park. A `blocker` is quoted; `error`
   quotes the dispatch's recorded failure reason, `failure`, else `call_failures.NOT_CAPTURED`;
@@ -34,6 +36,8 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
 - `round_cap_park` is `round_cap_park.md`, the text of `### G.1 Run the gates`' bullet on a `fail`
   at `MAX_GATE_ROUNDS`: every log in the order given, the latest index, and `rerun_note.md`. No
   log is a `ValueError`, since the round that failed always has one.
+- `users_files_park` is `users_files_park.md` around the refusal `host/terminal_gates.py` →
+  `prepare_gates` answered. It names no round and no test fix plan, since no walk has started.
 - An unknown reason, a node outside `write`/`revise`/`arch`/`unfixable_push`, a reason the node
   does not raise, `questions` with no item, `blocker` with none, `cap` with no `findings_file`,
   or `questions` without the clause and with no `commit_path` is a `ValueError`.
@@ -74,6 +78,7 @@ ERROR_DETAIL_TEMPLATE: Final = "error_detail.md"
 CAP_DETAIL_TEMPLATE: Final = "cap_detail.md"
 RERUN_NOTE_TEMPLATE: Final = "rerun_note.md"
 ROUND_CAP_TEMPLATE: Final = "round_cap_park.md"
+USERS_FILES_TEMPLATE: Final = "users_files_park.md"
 UNFIXABLE_PUSH_NODE: Final = "unfixable_push"
 ERROR_REASON: Final = "error"
 CAP_REASON: Final = "cap"
@@ -84,6 +89,7 @@ NOT_FIXABLE_TITLE: Final = (
 WRITER_TITLE: Final = "Phase G round {gate_round}: test-fix-plan-writer escalated ({reason})"
 GATE_TITLE: Final = "Phase G round {gate_round}: the architecture gate escalated ({reason})"
 ROUND_CAP_TITLE: Final = "Phase G round {gate_round}: the gates failed at the round cap of {cap}"
+USERS_FILES_TITLE: Final = "Phase G: a check for your changes held the gates back"
 INDEX_LINE: Final = "\nTest fix plan: {index_path}"
 QUESTION_HEADING: Final = "## Q{k} — {first}"
 WRITER_FAILED: Final = "Cause: the writer's dispatch failed:\n\n{reason}"
@@ -246,3 +252,8 @@ def round_cap_park(
     }
     body = _render(gates_template(ROUND_CAP_TEMPLATE), values)
     return GatesPark(ROUND_CAP_TITLE.format(gate_round=gate_round, cap=cap), body)
+
+
+def users_files_park(refusal: str) -> GatesPark:
+    body = _render(gates_template(USERS_FILES_TEMPLATE), {"refusal": refusal})
+    return GatesPark(USERS_FILES_TITLE, body)

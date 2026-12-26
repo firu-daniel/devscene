@@ -15,17 +15,20 @@ shared, and the answer survives the end of a call:
 - a shared file the user was asked about is never undone and goes into the commit; the story index
   is shared where it would be the user's; the task prompt is always the user's; the run's own
   records are not judged;
-- the leave-out list holds the user's paths of the last `for_commit`, NUL-separated.
+- the leave-out list holds the user's paths of the last `for_commit`, NUL-separated;
+- in the Run gates flow the units are those of `gate_units`, and an undo kept within a test fix
+  plan's paths names nothing outside them.
 
 Every repository is planted under `tmp_path`, with the machine's `git` configuration shut out. The
-graphs are the shipped `task_implementation`, `task_branch_review` and `task_architecture_review`,
-read-only, and every saved walk is made by the real `Walker`. Every expected value is a literal
-written from the task plan's rules.
+graphs are the shipped `task_implementation`, `task_branch_review`, `task_architecture_review`,
+`task_skeptic_review` and `task_run_gates`, read-only, and every saved walk is made by the real
+`Walker`. Every expected value is a literal written from the task plan's rules.
 
 Deliberately not covered:
 - Two calls at once: the caller's call lock keeps them apart.
 - The three edits the module's docstring lists as not to be told apart, beyond the cases that show
   whom each counts for.
+- Which unit of a gate round is open at which node: `test_gate_units.py`.
 """
 
 import hashlib
@@ -39,13 +42,21 @@ import pytest
 from graphscene import Walker, load_graph_file
 
 from devscene_flow_host.host.entry_loop import LoopRow
-from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, CODE_REVIEW_ROW, TASK_ROW
+from devscene_flow_host.host.gate_units import gate_units, plan_paths
+from devscene_flow_host.host.loop_rows import (
+    ARCHITECTURE_ROW,
+    CODE_REVIEW_ROW,
+    SKEPTIC_REVIEW_ROW,
+    TASK_ROW,
+)
 from devscene_flow_host.host.task_files import (
     CommitFiles,
+    OpenUnit,
     TaskFiles,
     TaskFilesRecord,
     TaskFilesStore,
     UndoFiles,
+    loop_units,
     task_files_path,
 )
 from devscene_flow_host.host.walking import open_walker
@@ -56,6 +67,8 @@ _GRAPHS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "sc
 _GRAPH: Final = _GRAPHS / "task_implementation.graph.json"
 _BRANCH_GRAPH: Final = _GRAPHS / "task_branch_review.graph.json"
 _ARCH_GRAPH: Final = _GRAPHS / "task_architecture_review.graph.json"
+_SKEPTIC_GRAPH: Final = _GRAPHS / "task_skeptic_review.graph.json"
+_GATES_GRAPH: Final = _GRAPHS / "task_run_gates.graph.json"
 _CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
 _CODE_FOLDER: Final = "state/code_reviews/feat_x_code_review/"
 _META_FOLDER: Final = "state/review_plan_reviews/feat_x/"
@@ -134,8 +147,14 @@ class _Run:
         self.turn_to(_GRAPH, TASK_ROW)
 
     def turn_to(self, graph: Path, row: LoopRow) -> None:
+        self._open(graph, loop_units(self.root, "state", "feat_x", row))
+
+    def turn_to_gates(self) -> None:
+        self._open(_GATES_GRAPH, gate_units(self.root, "state", "feat_x"))
+
+    def _open(self, graph: Path, units: OpenUnit) -> None:
         self.walker: Walker = open_walker(self.root, "feat_x", load_graph_file(graph))
-        self.row = row
+        self.units = units
 
     def write(self, rel: str, text: str) -> None:
         path = self.root / rel
@@ -146,7 +165,7 @@ class _Run:
         commit(self.root, [self.root / rel for rel in rels], "chore: Plant")
 
     def files(self, *, resumes: bool = False) -> TaskFiles:
-        return TaskFiles(self.root, "state", "feat_x", self.walker, self.row, resumes=resumes)
+        return TaskFiles(self.root, "state", "feat_x", self.walker, self.units, resumes=resumes)
 
     def walk_to(self, node: str) -> None:
         self.walker.start("pick")
@@ -988,3 +1007,70 @@ def test_another_flows_unit_of_the_same_name_is_not_open_at_pick(run: _Run) -> N
     files = run.files()
     assert files.unit is None
     assert files.to_undo() == _NOTHING
+
+
+# --- a gate round --------------------------------------------------------------------------------
+
+_PLAN: Final = "state/test_fix_plans/feat_x_task_round_1.md"
+_PLAN_FINDING: Final = "state/test_fix_plans/feat_x_task_round_1/finding_1.md"
+_PLAN_REVIEW: Final = "state/test_fix_plan_reviews/feat_x_task_round_1/review_0.md"
+_PLAN_UNIT: Final = "the test fix plan of gate round 1"
+
+
+def test_the_skeptic_reviews_record_leaves_no_unit_open_in_the_gates(run: _Run) -> None:
+    run.turn_to(_SKEPTIC_GRAPH, SKEPTIC_REVIEW_ROW)
+    files = run.files()
+    files.hand_out("the skeptic review")
+    files.save()
+    run.write("a.txt", "changed\n")
+    assert run.files().unit == "the skeptic review"
+
+    run.turn_to_gates()
+    gates = run.files()
+    assert gates.unit is None
+    assert gates.to_undo() == _NOTHING
+    assert gates.users_under(("a.txt",)) == ("a.txt",)
+
+
+def test_a_gates_walk_no_record_matches_opens_the_unit_its_node_names(run: _Run) -> None:
+    run.write("a.txt", "mine\n")
+    run.files().save()
+    run.turn_to_gates()
+    run.walk("resolve", "run", "failed", node="write")
+    run.write(_PLAN, _review_text(" ", " "))
+    plan = run.files()
+    assert plan.unit == _PLAN_UNIT
+    assert plan.to_undo() == UndoFiles((_PLAN,), ())
+
+    run.commit(_PLAN)
+    run.walk("resolve", "fix", "next", node="implement")
+    run.write("b.txt", "agent\n")
+    fix = run.files()
+    assert fix.unit == "Finding 2 of gate round 1"
+    assert fix.to_undo() == UndoFiles(("b.txt",), ())
+
+
+def test_an_undo_within_the_plans_paths_leaves_a_source_file_alone(run: _Run) -> None:
+    beside = "state/test_fix_plans/feat_x_task_round_1.md.bak"
+    run.write("a.txt", "mine\n")
+    run.write(_PLAN_FINDING, "mine\n")
+    run.turn_to_gates()
+    files = run.files()
+    run.walk("resolve", "run", "failed", node="write")
+    files.hand_out(_PLAN_UNIT)
+    files.save()
+    run.write("a.txt", "mine, changed while the writer was out\n")
+    run.write("b.txt", "mine, changed while the writer was out\n")
+    run.write(beside, "mine\n")
+    run.write(_PLAN, _review_text(" ", " "))
+    run.write(_PLAN_FINDING, "both\n")
+    run.write(_PLAN_REVIEW, "reviewed\n")
+    killed = run.files()
+    assert killed.unit == _PLAN_UNIT
+    assert killed.to_undo(within=plan_paths("state", "feat_x", 1)) == UndoFiles(
+        (_PLAN_REVIEW, _PLAN), (_PLAN_FINDING,)
+    )
+    assert killed.to_undo() == UndoFiles(
+        ("b.txt", _PLAN_REVIEW, _PLAN, beside), ("a.txt", _PLAN_FINDING)
+    )
+    assert killed.to_undo(within=()) == _NOTHING

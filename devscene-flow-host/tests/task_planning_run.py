@@ -1,5 +1,5 @@
 """The rule this module exists to enforce: the suites that drive a task run's start, planning,
-implementation and reviews end to end share one planted run, over the real graphs, the real
+implementation, reviews and gates end to end share one planted run, over the real graphs, the real
 `plugin/` and the real screen script, whose commits are real ones of the paths `unit-commit-lib.sh`
 gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a task's and a finding's,
 `ucl_index_kind` a review's. An agent launched more often than scripted, or a commit of anything
@@ -16,6 +16,19 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   QA phase at `A`, so nothing is planned or screened before the first task.
 - `commit_implementation` puts a plan whose one task is `[x]` there the same way, with `A` ticked,
   so the first agent out is a reviewer.
+- `commit_reviews` puts the same there with every review clean and every entry up to `C2f` ticked,
+  so the first thing a drive starts is a gate round.
+- With `tests_open`, either plants the ledger's `E` open, as a run with the QA phase on has it. A
+  typed run hands over there; a headless one skips it. `tests_pass` ticks it and commits the ledger.
+- `gates` gives the run copy's gate script the rounds it plays from here on, `ends`, `runs_on` or
+  `refuse` of `fake_launcher.py`, and the main checkout's launcher the steps it plays before it
+  answers `in-session`. Both are there from the start with nothing scripted, and a round nobody
+  scripted is refused. `finish_round` ends a round that runs on, and `starts` is the label of each
+  round started. Git ignores the gate script and its lane, so neither is in a commit or a status.
+- `writes_fix_plan` is the test fix plan writer's answer, with findings or with none to fix;
+  `asks` its questions, `checks_fix_plan` its reviewer's, and `blocks` any agent's blocker.
+- A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
+  running.
 - `reviews` is the answer of one of the four reviewers of the implemented branch: clean or with
   findings, and with questions. `checks` is `REVIEW_CHECKER`'s about the code review or the skeptic
   review, passed or failed.
@@ -31,21 +44,25 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
     nothing ticked.
   - For `--unit review_plan_file` it commits what changed of the index, its findings folder and the
     `--extra` folder, less what `--leave-out` lists, and the ledger once `--flip` names an entry.
+  - The last two take a review's index or a test fix plan's.
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
   the real `restore-run-copy.sh`'s effect: every file outside the state directory is put back to
   `HEAD`, and the untracked ones are removed.
 - `kill_at_commit` makes the next commit of the kind named, and of its round, its task's or
   finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
   before anything is ticked or staged, with `ticked` once a task's, a finding's or a review's tick
-  is made and nothing staged, or right after the commit landed.
+  is made and nothing staged, or right after the commit landed. A test fix plan's commit and its
+  fixes' are named by their gate round too.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
   `hold_pushes` makes the push fake hold every push the same way.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
-  that phase is on, as the watcher passes it. During it alone, the wrapper writes the `STOP` file
-  once a commit landed with the ledger entry `until` ticked: `A`, where the implementation ends, or
-  `C2f`, where a typed run does.
+  that phase is on, as the watcher passes it. It stops once the ledger entry `until` is ticked: `A`,
+  where the implementation ends, `C2f`, where the reviews do, or `G`, where a typed run does.
+- Inside `stops_after`, the wrapper writes the `STOP` file once a commit landed with that entry
+  ticked, which is how `drive` stops and how a typed run is stopped before the gates.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
-  commit `kill_at_commit` named, or at `cut`. With a `cut` it is the first drive of its script.
+  commit `kill_at_commit` named, at a round that `runs_on(kills_driver=True)`, or at `cut`. With a
+  `cut` it is the first drive of its script.
 - `script` gives the agents their answers from here on, which every later `drive` goes on taking in
   order. The screen's reviewer answers `SAFE` each time.
 - `started` is every session in launch order; a stand-in that plays the agents adds its own.
@@ -59,7 +76,8 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - `assert_same_outcome` compares two outcomes field by field, a prompt by its whole text and a
   commit by its whole tree. `with_qa_skipped` is a terminal run's outcome with the ledger a headless
   run has when the QA phase is on: `E` at `[-]` and `remote-skipped:` at `qa`, where the terminal
-  leaves `E` open and says `none`. It fails when either line is not there once.
+  has `E` open, or ticked once the tests passed, and says `none`. It fails when either line is not
+  there once.
 - `set_aside_copies` is what a session kept of the interrupted tasks it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
@@ -67,8 +85,10 @@ Deliberately not covered:
 - The push after the commit of `until`: a headless drive meets the `STOP` file before it.
 - What each route prints or logs on the way.
 - What the real commit and restore scripts refuse: the `cli` suite's.
+- A gate round's process, which a halt would end: a round that runs on is files alone.
 """
 
+import contextlib
 import hashlib
 import io
 import json
@@ -80,7 +100,7 @@ import signal
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Final, TypeAlias
@@ -88,6 +108,7 @@ from typing import Final, TypeAlias
 import pytest
 
 import fake_claude
+import fake_launcher
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from devscene_flow_host.host.ledger_creation import render_ledger
@@ -106,6 +127,7 @@ from drive_scripts import (
     run_digest,
     set_push_stdout,
 )
+from fake_launcher import LauncherStep, Verdict
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block
 
@@ -119,6 +141,8 @@ IMPLEMENTER: Final = "devscene:layer-implementer"
 BRANCH_REVIEWER: Final = "devscene:branch-reviewer"
 SKEPTIC_REVIEWER: Final = "devscene:skeptic-reviewer"
 REVIEW_CHECKER: Final = "devscene:review-plan-reviewer"
+# Its plan is reviewed by the architecture reviewer.
+FIX_PLAN_WRITER: Final = "devscene:test-fix-plan-writer"
 
 PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -152,8 +176,13 @@ _CHECK_FOLDERS: Final[Mapping[str, str]] = {
     BRANCH_REVIEWER: "state/review_plan_reviews/feat_x",
     SKEPTIC_REVIEWER: "state/skeptic_review_plan_reviews/feat_x",
 }
-# What `unit-commit-lib.sh` → `ucl_index_kind` calls their indexes.
+# What `unit-commit-lib.sh` → `ucl_index_kind` calls their indexes, and a test fix plan's.
 _REVIEW_KINDS: Final = ("parity_review", "arch_review", "code_review", "skeptic_review")
+_FIX_PLAN_KIND: Final = "test_fix"
+# A gate round's label, its test fix plan without `.md`, and the folder of that plan's reviews.
+ROUND: Final = "task_round_{j}"
+_FIX_PLAN: Final = "state/test_fix_plans/feat_x_task_round_{j}"
+_FIX_PLAN_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_{j}"
 _GATES: Final = (PARITY_REVIEWER, ARCHITECTURE_REVIEWER, PLAN_REVIEWER)
 _LIST_HEADING: Final = "\n## Phase 2 Readiness — Ordered Fix List\n\n"
 # How the story index of a plan with nothing left to implement ends.
@@ -180,8 +209,10 @@ _BRANCH: Final = "feat_x"
 _CONFIG: Final = "devscene.config.json"
 _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
-    "state/PAUSE*\nstate/STOP\n"
+    "state/PAUSE*\nstate/STOP\nstate/test_run_logs/\n"
 )
+_SCRIPTS_DIR: Final = "bin"
+_IGNORED_GATE_SCRIPT: Final = "/bin/run-test-suite.sh\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _DEADLINE_SECONDS: Final = 60.0
 _HOLD: Final = (
@@ -219,13 +250,19 @@ _WRAPPER: Final = (
     'if [ "$form" = --unit ] && ucl_index_kind state "$plan"; then\n'
     '  index="$UCL_KIND"; folder="$UCL_FINDINGS_DIR"\n'
     "fi\n"
+    'gate_round=""\n'
+    f'if [ "$index" = {_FIX_PLAN_KIND} ]; then\n'
+    '  gate_round="${plan##*_round_}"; gate_round=" ${gate_round%.md}"\n'
+    "fi\n"
     'case "$form $kind${index:+ $index}" in\n'
     '  "--unit task story") word=Task; folder=""\n'
     f'    if [ "$plan$flip$extra" != {STORY} ]; then kind=""; fi ;;\n'
     '  *" qa_review" | *" user_review") kind="" ;;\n'
-    '  "--unit review_item "*_review) named="$index"\n'
+    f'  "--unit review_item "*_review | "--unit review_item {_FIX_PLAN_KIND}")\n'
+    '    named="$index$gate_round"\n'
     '    if [ -z "$number" ] || [ -n "$flip$extra" ]; then kind=""; fi ;;\n'
-    '  "--unit review_plan_file "*_review) named="$index"\n'
+    f'  "--unit review_plan_file "*_review | "--unit review_plan_file {_FIX_PLAN_KIND}")\n'
+    '    named="$index$gate_round"\n'
     '    if [ -n "$number" ] || [ "$require_work" = yes ]; then kind=""; fi ;;\n'
     '  "--artifact ledger" | "--artifact ledger-flip" | "--artifact plan-round") ;;\n'
     '  "--artifact ui-test-plan" | "--artifact task-plan" | "--artifact rescreened-input") ;;\n'
@@ -451,7 +488,7 @@ class PlannedTask:
 
 
 class Finding(PlannedTask):
-    """An open entry of a review index's list, `k` its number."""
+    """An open entry of a review index's or a test fix plan's list, `k` its number."""
 
 
 def _open_list(word: str, entries: Sequence[PlannedTask]) -> str:
@@ -459,6 +496,20 @@ def _open_list(word: str, entries: Sequence[PlannedTask]) -> str:
         f"{at}. [ ] **{word} {each.k}** — {each.title} _(layer: {', '.join(each.layers)})_\n"
         for at, each in enumerate(entries, start=1)
     )
+
+
+def _index_and_findings(
+    index: str, title: str, findings: Sequence[Finding], draft: int, consumed: Sequence[str]
+) -> dict[str, str]:
+    """`consumed` is what the index names as the answers it used."""
+    headings = {each.k: f"### {each.k}. {each.title}\n" for each in findings}
+    pointers = "".join(f"\n{heading}" for heading in headings.values())
+    listed = _open_list("Finding", findings) if findings else f"{_LIST_HEADING}No findings.\n"
+    named = "".join(f"Park answer consumed: {each}\n" for each in consumed)
+    writes = {index: f"# {title}\n\nDraft {draft}.\n{named}{pointers}{listed}"}
+    for k, heading in headings.items():
+        writes[f"{index.removesuffix('.md')}/finding_{k}.md"] = f"{heading}\nDraft {draft}.\n"
+    return writes
 
 
 def writes_plan(
@@ -546,13 +597,8 @@ def reviews(
     one. The branch reviewer and the skeptic reviewer alone may return `questions` and `stale`, and
     name in the index the answers they `used`, without which one is handed out again."""
     index = review_index(reviewer)
-    headings = {each.k: f"### {each.k}. {each.title}\n" for each in findings}
-    pointers = "".join(f"\n{heading}" for heading in headings.values())
-    listed = _open_list("Finding", findings) if findings else f"{_LIST_HEADING}No findings.\n"
-    named = "".join(f"Park answer consumed: {PAIRS}/answer_{n}.md\n" for n in used)
-    writes = {index: f"# Review\n\nDraft {draft}.\n{named}{pointers}{listed}"}
-    for k, heading in headings.items():
-        writes[finding_file(reviewer, k)] = f"{heading}\nDraft {draft}.\n"
+    consumed = [f"{PAIRS}/answer_{n}.md" for n in used]
+    writes = _index_and_findings(index, "Review", findings, draft, consumed)
     document: dict[str, object]
     if reviewer == BRANCH_REVIEWER:
         document = {
@@ -585,6 +631,54 @@ def checks(reviewer: str, n: int = 0, *, passed: bool = True) -> AgentAnswer:
     return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})
 
 
+def fix_plan(j: int = 1) -> str:
+    """The index of gate round `j`'s test fix plan."""
+    return f"{_FIX_PLAN.format(j=j)}.md"
+
+
+def fix_plan_finding(k: int, *, j: int = 1) -> str:
+    return f"{_FIX_PLAN.format(j=j)}/finding_{k}.md"
+
+
+def fix_plan_review(n: int = 0, *, j: int = 1) -> str:
+    return f"{_FIX_PLAN_REVIEWS.format(j=j)}/review_{n}.md"
+
+
+def writes_fix_plan(
+    findings: Sequence[Finding] = (), *, j: int = 1, draft: int = 0, used: Sequence[int] = ()
+) -> AgentAnswer:
+    """`FIX_PLAN_WRITER`'s plan for gate round `j`. With no `findings` nothing is the branch's to
+    fix. A plan written again with an answer names those it `used`."""
+    consumed = [f"{PAIRS}/question_{n}.md + {PAIRS}/answer_{n}.md" for n in used]
+    writes = _index_and_findings(fix_plan(j), "Test fixes", findings, draft, consumed)
+    document = {
+        "outcome": "returned",
+        "fix_plan_file": fix_plan(j),
+        "fix_plan_dir": f"{_FIX_PLAN.format(j=j)}/",
+        "fixable": len(findings),
+        "not_fixable": 0 if findings else 1,
+    }
+    return AgentAnswer(document, writes)
+
+
+def checks_fix_plan(n: int = 0, *, j: int = 1, passed: bool = True) -> AgentAnswer:
+    """`ARCHITECTURE_REVIEWER`'s answer about gate round `j`'s plan, `n` its iteration."""
+    findings = fix_plan_review(n, j=j)
+    document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
+    if not passed:
+        document |= {"outcome": "FAIL", "must_fix_count": 1}
+    return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})
+
+
+def asks(*questions: str) -> AgentAnswer:
+    """The answer of a writer that wrote nothing."""
+    return AgentAnswer({"outcome": "questions", "questions": list(questions)})
+
+
+def blocks(cause: str) -> AgentAnswer:
+    return AgentAnswer({"outcome": "blocker", "blocker": cause})
+
+
 def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
     """`script` as `terminal_docs_run.py` → `drive_session` takes it, the screen's answer added."""
     planned = {
@@ -612,8 +706,8 @@ class LandedCommit:
 @dataclass(frozen=True)
 class Outcome:
     """`commits` is the branch's, oldest first and the planted one included. `files` is the text of
-    every other file under the state directory that git does not ignore, by path. `observations` is
-    the files of each commit that holds the improvement observations."""
+    every other file on disk under the state directory that git does not ignore, by path.
+    `observations` is the files of each commit that holds the improvement observations."""
 
     prompts: tuple[tuple[Session, ...], ...]
     commits: tuple[LandedCommit, ...]
@@ -637,6 +731,8 @@ class TaskPlanningRun:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+        monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
+        monkeypatch.setenv("PD_TERMINAL_CALL_SECS", "0")
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
         monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
         root = tmp_path.resolve()
@@ -651,11 +747,12 @@ class TaskPlanningRun:
         self._sessions = root / "argv.jsonl"
         self._scratch = root / "scratch"
         self._refused = root / "refused-commits.log"
-        self._stops = root / "stop-after-the-implementation"
+        self._stops = root / "stop-after"
         self._kill_at = root / "kill-at"
         self._restores = root / "restore-at-start"
         self._refuses = root / "refuse-commits"
         self._records = root / "records"
+        self._gates = root / "gates"
         self._scripts = 0
         self._scripted: Mapping[str, int] = {}
         self._launched: Counter[str] = Counter()
@@ -666,7 +763,7 @@ class TaskPlanningRun:
             {
                 "defaultBranch": "main",
                 "stateDir": "state",
-                "scriptsDir": "bin",
+                "scriptsDir": _SCRIPTS_DIR,
                 "phases": {"parity": parity, "qa": qa, "docs": False},
                 "layers": [
                     {"name": "app", "path": "app", "conventions": "app.md"},
@@ -675,7 +772,7 @@ class TaskPlanningRun:
             }
         )
         (self.main_repo / _CONFIG).write_text(config, encoding="utf-8")
-        bin_dir = self.main_repo / "bin"
+        bin_dir = self.main_repo / _SCRIPTS_DIR
         plant_drive_scripts(bin_dir, self._records, branch=_BRANCH)
         scripts = FLOWS.parent
         screen = shlex.quote(str(scripts / "prompt-injection-screen.sh"))
@@ -692,6 +789,11 @@ class TaskPlanningRun:
         restores = f"restores={shlex.quote(str(self._restores))}\n"
         _script(bin_dir / RESTORE_SCRIPT, restores + _RESTORER)
         git(self.copy, "init", "-q", "-b", _BRANCH)
+        # Not in `.gitignore`, which is in every commit's tree.
+        exclude = self.copy / ".git" / "info" / "exclude"
+        exclude.parent.mkdir(exist_ok=True)
+        exclude.write_text(_IGNORED_GATE_SCRIPT, encoding="utf-8")
+        self.gates()
         texts = {_CONFIG: config, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
         for relative, text in texts.items():
             self.write(relative, text)
@@ -720,10 +822,32 @@ class TaskPlanningRun:
         """`work` is the files the tasks find, by path, in the same commit."""
         self._commit_at(("P0", "P1", "P3"), writes_plan(tasks=tasks).writes, work, "plan")
 
-    def commit_implementation(self, work: Mapping[str, str] | None = None) -> None:
+    def commit_implementation(
+        self, work: Mapping[str, str] | None = None, *, tests_open: bool = False
+    ) -> None:
         """`work` is the files the reviews find, by path, in the same commit."""
         ticked = ("P0", "P1", "P3", "A")
-        self._commit_at(ticked, writes_plan().writes, work, "implementation")
+        self._commit_at(ticked, writes_plan().writes, work, "implementation", tests_open=tests_open)
+
+    def commit_reviews(
+        self, work: Mapping[str, str] | None = None, *, tests_open: bool = False
+    ) -> None:
+        """`work` is the files the gates find, by path, in the same commit."""
+        ticked = ["P0", "P1", "P3", "A", "A2g", "A2f", "Bg", "Bm", "C", "C2g", "C2m", "C2f"]
+        planted = dict(writes_plan().writes)
+        for reviewer in (ARCHITECTURE_REVIEWER, BRANCH_REVIEWER, SKEPTIC_REVIEWER):
+            planted |= reviews(reviewer).writes
+        if self._parity:
+            ticked += ["A1.5g", "A1.5f"]
+            planted |= reviews(PARITY_REVIEWER).writes
+        self._commit_at(ticked, planted, work, "reviews", tests_open=tests_open)
+
+    def tests_pass(self) -> None:
+        """What the session does once the interactive tests passed."""
+        ledger = self.read(LEDGER)
+        assert ledger.count("- [ ] E. ") == 1, ledger
+        self.write(LEDGER, ledger.replace("- [ ] E. ", "- [x] E. "))
+        commit(self.copy, [self.copy / LEDGER], f"chore: Flow progress E for {_BRANCH}")
 
     def _commit_at(
         self,
@@ -731,6 +855,8 @@ class TaskPlanningRun:
         plan: Mapping[str, str],
         work: Mapping[str, str] | None,
         subject: str,
+        *,
+        tests_open: bool = False,
     ) -> None:
         assert not self._qa, "with the QA phase on, the two routes' ledgers differ"
         digest = hashlib.sha256(self.read(PROMPT).encode("utf-8")).hexdigest()
@@ -745,6 +871,9 @@ class TaskPlanningRun:
         for entry in ticked:
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
             ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        if tests_open:
+            assert ledger.count("- [-] E. ") == 1, ledger
+            ledger = ledger.replace("- [-] E. ", "- [ ] E. ")
         planted = {**(work or {}), **plan, LEDGER: ledger}
         for relative, text in planted.items():
             self.write(relative, text)
@@ -757,6 +886,24 @@ class TaskPlanningRun:
     def assert_no_refused_commit(self) -> None:
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the run asked for another commit: {refused}"
+
+    # --- the gates ------------------------------------------------------------------------------
+
+    def gates(self, *rounds: LauncherStep, launcher: Sequence[LauncherStep] = ()) -> None:
+        run = (self.copy, "state", _BRANCH)
+        fake_launcher.plant_standing_launcher(
+            self.main_repo / _SCRIPTS_DIR, self._gates / "launcher", *run, launcher
+        )
+        self._rounds = fake_launcher.plant_rounds(
+            self.copy / _SCRIPTS_DIR, self._gates / "suite", *run, rounds
+        )
+
+    def finish_round(self, verdict: Verdict, *, j: int = 1) -> None:
+        fake_launcher.finish_round(self._rounds, ROUND.format(j=j), verdict)
+
+    def starts(self) -> list[str]:
+        """In order, over every script `gates` was given."""
+        return self._rounds.read_text(encoding="utf-8").splitlines()
 
     # --- driving --------------------------------------------------------------------------------
 
@@ -801,25 +948,41 @@ class TaskPlanningRun:
         set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
 
     def kill_at_commit(
-        self, kind: str, number: int | str | None = None, *, landed: bool, ticked: bool = False
+        self,
+        kind: str,
+        number: int | str | None = None,
+        *,
+        landed: bool,
+        ticked: bool = False,
+        j: int | None = None,
     ) -> None:
-        """`kind` is an artifact's, `task`, or a review: `parity_review`, `arch_review`,
-        `code_review` or `skeptic_review`. `number` is a round's, a task's or a finding's, or with
-        the kind `ledger-flip` the entry's id. A review with no number is its own commit, whose tick
-        is the ledger's. `ticked` is a task's and a review's alone."""
-        assert not ticked or (kind in ("task", *_REVIEW_KINDS) and not landed)
-        named = kind if number is None else f"{kind} {number}"
+        """`kind` is an artifact's, `task`, a review: `parity_review`, `arch_review`, `code_review`
+        or `skeptic_review`, or `test_fix`, a test fix plan's, `j` its gate round. `number` is a
+        plan round's, a task's or a finding's, or with the kind `ledger-flip` the entry's id. A
+        review or a test fix plan with no number is its own commit, whose tick is the ledger's for a
+        review; a test fix plan's has none. `ticked` is for a commit that ticks, a ledger's own
+        aside, whose tick the host makes before it asks for the commit."""
+        fix_plans = kind == _FIX_PLAN_KIND
+        assert fix_plans == (j is not None), "a gate round is a test fix's alone"
+        ticks = number is not None if fix_plans else kind in ("task", *_REVIEW_KINDS)
+        assert not ticked or (ticks and not landed)
+        named = " ".join(str(each) for each in (kind, j, number) if each is not None)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kill_at.write_text(f"{when} {named}", encoding="utf-8")
+
+    @contextlib.contextmanager
+    def stops_after(self, entry: str) -> Iterator[None]:
+        self._stops.write_text(entry, encoding="utf-8")
+        try:
+            yield
+        finally:
+            self._stops.unlink()
 
     def drive(self, *, until: str = "A") -> tuple[int, str, str]:
         """The exit status, stdout and stderr."""
         out, err = io.StringIO(), io.StringIO()
-        self._stops.write_text(until, encoding="utf-8")
-        try:
+        with self.stops_after(until):
             status = main(self._argv(), stdout=out, stderr=err)
-        finally:
-            self._stops.unlink()
         self._take_sessions()
         for agent, count in self._launched.items():
             scripted = self._scripted.get(agent, 0)
@@ -944,7 +1107,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
         ),
         commits=tuple(commits),
         ledger=run.read(LEDGER),
-        files={path: _placeless(run, run.read(path)) for path in kept},
+        files={path: _placeless(run, run.read(path)) for path in kept if run.exists(path)},
         clarifications={
             path.name: _placeless(run, path.read_text(encoding="utf-8")) for path in pairs
         },
@@ -974,11 +1137,11 @@ def with_qa_skipped(outcome: Outcome) -> Outcome:
 
 def _as_headless(ledger: str) -> str:
     for terminal, headless in (
-        ("- [ ] E. ", "- [-] E. "),
-        ("- remote-skipped: none ", "- remote-skipped: qa "),
+        (r"^- \[[ x]\] E\. ", "- [-] E. "),
+        ("^- remote-skipped: none ", "- remote-skipped: qa "),
     ):
-        assert ledger.count(terminal) == 1, ledger
-        ledger = ledger.replace(terminal, headless)
+        ledger, replaced = re.subn(terminal, headless, ledger, flags=re.MULTILINE)
+        assert replaced == 1, ledger
     return ledger
 
 

@@ -188,12 +188,12 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 | Fork | Entries |
 |---|---|
-| orchestrator | `E–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
+| orchestrator | `E`, and `Dd` to `D` |
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
-Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger: flip none of
-them.
+Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger, and `G` before
+that session reads it for Phase D: flip none of them.
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
@@ -290,11 +290,12 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
    `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
    states, and this ledger still says which phase to be in.
 
-**The Run gates entries.** `G` and `RG` have no detail index: within that phase the resume point is the
-phase's own derivation, `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
-`## Phase G — Run gates` → `### G.0 Resolve the round`. An older ledger may carry no `G.` / `RG.` line: a
-resume whose first `[ ]` entry is `D.` / `R5.` on such a ledger runs Phase G before Phase D and records no flip
-for it. §1.8 reads only the entries present.
+**The Run gates entries.** `G` is the flow host's: a task run's session that finds it the first `[ ]` entry runs
+no gate and returns to its calling command, whose steps start the flow host. `RG` has no detail index: within
+that phase the resume point is the phase's own derivation,
+`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` →
+`### G.0 Resolve the round`. An older ledger may carry no `RG.` line: a resume whose first `[ ]` entry is `R5.`
+on such a ledger runs Phase G before Phase D and records no flip for it. §1.8 reads only the entries present.
 
 ### 1.8 Completion check — no Done summary over an unresolved ledger
 Verify that the ledger is fully resolved **before** flipping the terminal entry:

@@ -6,7 +6,8 @@ arm; `run_gate_round` maps the gate round's three results to `passed` / `failed`
 `commit_test_fix_plan` makes G.3's one
 `--unit review_plan_file` commit, answers `unfixable` for a landed index with no readiness entry and
 no `Park answer consumed:` line and `committed` otherwise, refuses a missing index before calling
-the wrapper, reads an already-landed commit as landed, and calls `on_plan_committed` once per
+the wrapper, names the leave-out list it is given, reads an already-landed commit as landed, and
+calls `on_plan_committed` once per
 landed commit; `flip_run_gates` refuses a round with no `pass` verdict before touching the ledger,
 and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G` commit;
 `pick_entry`, `advance_layer` and `commit_entry` run over the open round's index through the given
@@ -148,6 +149,7 @@ def _run(
     on_plan_committed: Callable[[], None] = lambda: None,
     *,
     with_fix_loop: bool = False,
+    leave_out: Callable[[], str | None] = lambda: None,
 ) -> tuple[NodeResult, list[str]]:
     lines: list[str] = []
     observations = Observations()
@@ -171,6 +173,7 @@ def _run(
         read_process_table=_empty_process_table,
         on_plan_committed=on_plan_committed,
         fix_loop=fix_loop if with_fix_loop else None,
+        leave_out=leave_out,
     )
     call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
     return asyncio.run(functions.run(call)), lines
@@ -364,6 +367,25 @@ def test_a_plan_with_an_open_entry_is_committed(tmp_path: Path) -> None:
     assert _wrapper_calls(main) == [_plan_commit(worktree)]
     assert lines == [f"G: round 1's test fix plan committed: {_SHA} {_SUBJECT}"]
     assert len(calls) == 1
+
+
+def test_a_leave_out_list_is_asked_once_and_named_in_the_plans_commit(tmp_path: Path) -> None:
+    """With none given the call names no list: `_run_review`'s commit."""
+    main, worktree, _ = _setup(tmp_path)
+    _write(worktree, _INDEX_1, _OPEN)
+    asked: list[None] = []
+
+    def leave_out() -> str:
+        asked.append(None)
+        return "harness-runs/left"
+
+    result, _ = _run(main, worktree, "commit_plan", "commit_test_fix_plan", leave_out=leave_out)
+    assert result == Completed("committed")
+    assert _wrapper_calls(main) == [
+        f"--repo {worktree} --unit review_plan_file --plan {_INDEX_1} "
+        f"--leave-out harness-runs/left --extra {_REVIEWS_1}"
+    ]
+    assert len(asked) == 1
 
 
 def test_a_plan_with_no_entry_and_no_clause_is_unfixable(tmp_path: Path) -> None:

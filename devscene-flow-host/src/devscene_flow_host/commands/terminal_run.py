@@ -1,7 +1,7 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run, or a task run until its branch is reviewed. Each runs
-the engine until it needs an agent or an answer, or until the drive ends, and returns the one action
-to print.
+in a terminal drives a docs catalog run, or a task run until its Run gates passed. Each runs the
+engine until it needs an agent or an answer, until its time is up while a gate round runs, or until
+the drive ends, and returns the one action to print.
 
 The rule:
 - Both hold the record's `lock()` for the whole call.
@@ -13,12 +13,18 @@ The rule:
   deadline, which only a GitHub job has.
   - On `docs` it runs the engine's whole table, then `end_drive` with `users_checkout` set.
   - On `task` it runs the setup row, the planning row, the implementation row and the parity,
-    architecture, code and skeptic review rows, and hands off once the ledger's `C2f` is resolved;
-    every row after it is the session's. `graph_files` covers the whole table, as the ledger's graph
-    hash does. `commit_run_reports` follows every end but agents needed and a fault. `end_drive`
-    never runs, since the session goes on with the run.
-- A drive archives its answers whatever it ended in, agents needed included. A fault archives
-  nothing.
+    architecture, code and skeptic review rows and the Run gates row. It hands off at `E` when that
+    entry is open after the reviews, since the interactive tests are the session's, which ticks `E`
+    and types the command again; and once `G` is resolved, every row after it being the session's.
+    With `E` skipped, one call goes from the last review to the gates. `graph_files` covers the
+    whole table, as the ledger's graph hash does. `commit_run_reports` follows every end but agents
+    needed, a wait and a fault. `end_drive` never runs, since the session goes on with the run.
+- A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
+  time counts from the call's start, since a call may commit and push before its round.
+  `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
+  at `CALL_SECONDS`.
+- A drive archives its answers whatever it ended in, agents needed and a wait included. A fault
+  archives nothing.
   - On `docs`, the pairs that were answered when the drive began.
   - On `task`, exactly `TerminalDrive.consumed()`: the session reads a pair another phase raised
     later, and a writer has used its pair only once it returned.
@@ -29,6 +35,8 @@ The rule:
     prompt can end its own block. One newline is added after each prompt. The heartbeat is
     `PendingAgent.heartbeat` where the row set one; else, on `task`, the graph node's with
     `PendingAgent.iteration`.
+  - `action: wait`; `waiting_for:` with `WaitNeeded`'s line; then `then:`, the `returned` command
+    with the new step's token. No agent is out.
   - `action: ask`; per open question `question:` and `answer_file:`; then `then:`, the `run`
     command.
   - `action: stopped`; `reason:`; `go_on:`, one sentence naming the file to delete or edit, if any,
@@ -36,7 +44,7 @@ The rule:
     `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
     `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
   - `action: done`; on `docs`, `summary:` when `HEAD` holds the run's section; on `task`, `next:`
-    with the ledger's first open entry, which comes after `C2f`, when one is open.
+    with the entry handed over: `E`, or the ledger's first open entry after `G`, when one is open.
   Every path is absolute.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
@@ -55,6 +63,7 @@ import secrets
 import shlex
 import sys
 import tempfile
+import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,6 +92,7 @@ from devscene_flow_host.host.phases import (
     PARITY_REVIEW_PHASE,
     PHASE_TABLES,
     PLANNING_PHASE,
+    RUN_GATES_PHASE,
     SETUP_TABLES,
     SKEPTIC_REVIEW_PHASE,
     Phase,
@@ -94,18 +104,29 @@ from devscene_flow_host.host.run_control import (
     STOP_FILE,
     FileDispatchCounter,
     FileRunSignals,
+    capped_seconds,
     kill_switch_present,
 )
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.run_reports import commit_run_reports
-from devscene_flow_host.host.terminal_drive import AgentsNeeded, PendingAgent, TerminalDrive
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    PendingAgent,
+    TerminalDrive,
+    WaitNeeded,
+)
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
     questions_to_ask,
     retire_unsafe_parks,
     unsafe_parks,
 )
-from devscene_flow_host.host.terminal_record import TerminalRecordStore, refusal_of, return_file
+from devscene_flow_host.host.terminal_record import (
+    TerminalRecord,
+    TerminalRecordStore,
+    refusal_of,
+    return_file,
+)
 from devscene_flow_host.host.time_budget import DEADLINE_ENV
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
@@ -139,6 +160,7 @@ _TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
         ARCHITECTURE_REVIEW_PHASE,
         BRANCH_REVIEW_PHASE,
         SKEPTIC_REVIEW_PHASE,
+        RUN_GATES_PHASE,
     ),
 }
 # The file each engine's screen reads.
@@ -146,6 +168,8 @@ _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
     TASK_ENGINE: TASK_PROMPT,
 }
+CALL_SECONDS: Final = 300.0
+CALL_SECONDS_ENV: Final = "PD_TERMINAL_CALL_SECS"
 _TOKEN_BYTES: Final = 8
 
 
@@ -153,7 +177,12 @@ class TerminalRefusal(Exception):
     """A `returned` call that may not go on; its message is the one-line cause."""
 
 
+def call_seconds(environ: Mapping[str, str]) -> float:
+    return capped_seconds(environ, CALL_SECONDS_ENV, CALL_SECONDS)
+
+
 def terminal_call(invocation: Invocation, repo_root: Path) -> str:
+    ends_at = time.monotonic() + call_seconds(os.environ)
     call = _Call(
         engine=_given(invocation.engine),
         repo_root=repo_root,
@@ -162,6 +191,7 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
         plugin_dir=repo_root / _given(invocation.plugin_dir),
         main_repo=repo_root / _given(invocation.main_repo),
         flows=repo_root / _given(invocation.flows),
+        ends_at=ends_at,
     )
     store = TerminalRecordStore(repo_root, call.state_dir, call.branch)
     with store.lock():
@@ -187,7 +217,8 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
 
 @dataclass(frozen=True)
 class _Call:
-    """One call's engine and places; every path is absolute."""
+    """One call's engine and places; every path is absolute. `ends_at` is on `time.monotonic`'s
+    clock."""
 
     engine: str
     repo_root: Path
@@ -196,6 +227,7 @@ class _Call:
     plugin_dir: Path
     main_repo: Path
     flows: Path
+    ends_at: float
 
     @property
     def reentry_command(self) -> str:
@@ -213,20 +245,22 @@ class _Call:
         narrated: list[str] = []
         terminal = TerminalDrive(*run, narrate=narrated.append)
         scratch = Path(tempfile.mkdtemp(prefix="devscene-terminal-run."))
-        outcome: EngineOutcome | None
+        ended: EngineOutcome | AgentsNeeded | WaitNeeded
         try:
-            outcome = asyncio.run(self._driven(terminal, graphs, scratch))
-        except AgentsNeeded:
-            outcome = None
+            ended = asyncio.run(self._driven(terminal, graphs, scratch))
+        except (AgentsNeeded, WaitNeeded) as needed:
+            ended = needed
         finally:
             remove_scratch(scratch)
         archive_answered(*run, terminal.consumed() if self.engine == TASK_ENGINE else answered)
-        if outcome is None:
+        if isinstance(ended, AgentsNeeded):
             action = self._dispatch(terminal.pending(), graphs)
+        elif isinstance(ended, WaitNeeded):
+            action = self._wait(ended)
         else:
-            action = self._ended(outcome)
-            if outcome.kind == "graph_stop" and outcome.detail is not None:
-                narrated.append(outcome.detail)
+            action = self._ended(ended)
+            if ended.kind == "graph_stop" and ended.detail is not None:
+                narrated.append(ended.detail)
         notes = [
             NOTE_LINE.format(line=encodable_line(" ".join(line.splitlines()))) for line in narrated
         ]
@@ -271,6 +305,7 @@ class _Call:
                     ),
                 ),
                 terminal=terminal,
+                call_ends=lambda: time.monotonic() >= self.ends_at,
             )
         )
         if self.engine == TASK_ENGINE:
@@ -309,9 +344,7 @@ class _Call:
     def _dispatch(
         self, agents: Sequence[PendingAgent], graphs: Mapping[str, FlowGraph]
     ) -> list[str]:
-        record = TerminalRecordStore(self.repo_root, self.state_dir, self.branch).read()
-        if record is None:
-            raise ValueError("an agent is needed and the terminal record cannot be read")
+        record = self._record()
         plugin = read_plugin_name(self.plugin_dir)
         # The agents handed out by this call were the last ones counted.
         before = FileDispatchCounter(self.repo_root, self.state_dir).total() - len(agents)
@@ -331,7 +364,19 @@ class _Call:
                 agent.prompt,
                 token,
             ]
-        return [*lines, f"then: {self._command(RETURNED_COMMAND, '--step', record.step)}"]
+        return [*lines, self._then_returned(record)]
+
+    def _wait(self, waiting: WaitNeeded) -> list[str]:
+        return ["action: wait", f"waiting_for: {waiting}", self._then_returned(self._record())]
+
+    def _record(self) -> TerminalRecord:
+        record = TerminalRecordStore(self.repo_root, self.state_dir, self.branch).read()
+        if record is None:
+            raise ValueError("a step is open and the terminal record cannot be read")
+        return record
+
+    def _then_returned(self, record: TerminalRecord) -> str:
+        return f"then: {self._command(RETURNED_COMMAND, '--step', record.step)}"
 
     def _heartbeat(self, agent: PendingAgent, node: DispatchNode) -> str:
         if agent.heartbeat:

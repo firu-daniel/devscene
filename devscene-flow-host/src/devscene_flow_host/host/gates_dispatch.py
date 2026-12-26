@@ -31,9 +31,18 @@ plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSou
   on an `answer`-arm build, since calling it marks the pairs delivered.
 - A call of theirs whose dispatch and round equal the previous one's returns the previous text, so
   a retried session gets the same prompt and delivers no pair twice.
-- For the three, `GatesExecutor.run` narrates `graph.nodes[dispatch.node].heartbeat` with
-  `{iteration}` from `dispatch.counters` (0 when absent), then delegates and maps the result. A
-  node that is not a `DispatchNode` is a `ValueError`. The mapping:
+- `GatesPromptBuilder.state` is that previous text with its node, counters, round number and arm as
+  JSON values, or `None` before any. `restored` is a copy of the builder with such a state in place
+  of its own, for a new process: a first call whose node, counters, round number and arm are the
+  state's returns its text, so a reviewer that wrote its file and then failed is not sent the next
+  free index. `GatesMemory.state` is the findings file or `None`, and `GatesMemory.restored` the
+  memory such a state was read from; the questions and the blocker are not in it, since the call
+  that records them also parks them. A value `state` does not write is a `ValueError` naming the
+  wrong part.
+- For the three, `GatesExecutor.run` gives `graph.nodes[dispatch.node].heartbeat`, with
+  `{iteration}` from `dispatch.counters` (0 when absent), to `heartbeat`, or to `narrate` when none
+  is given, then delegates and maps the result. A node that is not a `DispatchNode` is a
+  `ValueError`. The mapping:
   - writer `returned`: a non-integer `fixable` is `Failed("infra")`; no `<test_fix_plan_path>`
     file under `repo_root` is `Failed("agent")`; `fixable` 0 is `Completed(NOT_FIXABLE_OUTCOME)`.
   - writer `questions` records the document's string `questions` items; a writer or gate `blocker`
@@ -55,15 +64,17 @@ Deliberately not covered:
 """
 
 import asyncio
+import copy
 import re
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, QUESTIONS_OUTCOME, REVIEW_NODE
-from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
+from devscene_flow_host.host.fix_loop import FIX_ARM, IMPLEMENT_NODE
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
 from devscene_flow_host.host.loop_exits import BLOCKER_FIELD
 from devscene_flow_host.host.loop_prompts import (
@@ -91,6 +102,7 @@ NOT_FIXABLE_OUTCOME: Final = "not_fixable"
 RETURNED_OUTCOME: Final = "returned"
 BLOCKER_OUTCOME: Final = "blocker"
 FIXABLE_FIELD: Final = "fixable"
+RUN_ARM: Final = "run"
 ANSWER_ARM: Final = "answer"
 
 BRANCH_TOKEN: Final = "<branch>"
@@ -108,6 +120,12 @@ NO_EARLIER_LOGS: Final = "none"
 _WRITER_NODES: Final = (WRITE_NODE, REVISE_NODE)
 _NODES: Final = (*_WRITER_NODES, ARCH_NODE)
 _FIX_NODES: Final = (IMPLEMENT_NODE, REVIEW_NODE)
+_ARMS: Final = (RUN_ARM, ANSWER_ARM, FIX_ARM)
+_NODE_KEY: Final = "node"
+_COUNTERS_KEY: Final = "counters"
+_ROUND_KEY: Final = "round"
+_ARM_KEY: Final = "arm"
+_TEXT_KEY: Final = "text"
 _TOKENS: Final = re.compile(
     "|".join(
         re.escape(token)
@@ -134,6 +152,17 @@ class GatesMemory:
         self._blocker: str | None = None
         self._findings: str | None = None
 
+    @classmethod
+    def restored(cls, state: object) -> "GatesMemory":
+        if state is not None and (not isinstance(state, str) or not state.strip()):
+            raise ValueError("the gates memory's findings file is neither a path nor null")
+        memory = cls()
+        memory._findings = state
+        return memory
+
+    def state(self) -> str | None:
+        return self._findings
+
     def record_questions(self, items: Sequence[str]) -> None:
         self._questions = tuple(items)
 
@@ -151,6 +180,23 @@ class GatesMemory:
 
     def findings(self) -> str | None:
         return self._findings
+
+
+@dataclass(frozen=True)
+class _LastPrompt:
+    node: str
+    counters: Mapping[str, int]
+    round_number: int
+    arm: str
+    text: str
+
+    def built_for(self, dispatch: Dispatch, gate_round: GateRound) -> bool:
+        return (
+            self.node == dispatch.node
+            and self.counters == dict(dispatch.counters)
+            and self.round_number == gate_round.number
+            and self.arm == gate_round.arm
+        )
 
 
 class GatesPromptBuilder:
@@ -175,7 +221,9 @@ class GatesPromptBuilder:
         self._answer_pairs = answer_pairs
         self._fix_prompt = fix_prompt
         self._blocks: dict[str, str] = {}
-        self._last: tuple[Dispatch, GateRound, str] | None = None
+        self._last: _LastPrompt | None = None
+        # What `_last` was asked for; `None` while `_last` is a restored one.
+        self._last_asked: tuple[Dispatch, GateRound] | None = None
         for name, node in graph.nodes.items():
             if not isinstance(node, DispatchNode) or name in _FIX_NODES:
                 continue
@@ -199,6 +247,24 @@ class GatesPromptBuilder:
                 )
             self._blocks[name] = blocks[0]
 
+    def state(self) -> dict[str, object] | None:
+        last = self._last
+        if last is None:
+            return None
+        return {
+            _NODE_KEY: last.node,
+            _COUNTERS_KEY: dict(last.counters),
+            _ROUND_KEY: last.round_number,
+            _ARM_KEY: last.arm,
+            _TEXT_KEY: last.text,
+        }
+
+    def restored(self, state: object) -> "GatesPromptBuilder":
+        builder = copy.copy(self)
+        builder._last = None if state is None else _state_prompt(state)
+        builder._last_asked = None
+        return builder
+
     def __call__(self, dispatch: Dispatch) -> str:
         if dispatch.node in _FIX_NODES:
             if self._fix_prompt is None:
@@ -212,8 +278,15 @@ class GatesPromptBuilder:
             raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
         state_dir, branch, key = self._state_dir, self._branch, self._gate_key
         gate_round = resolve_gate_round(self._repo_root, state_dir, branch, key)
-        if self._last is not None and self._last[:2] == (dispatch, gate_round):
-            return self._last[2]
+        asked = (dispatch, gate_round)
+        last = self._last
+        if last is not None and (
+            last.built_for(dispatch, gate_round)
+            if self._last_asked is None
+            else self._last_asked == asked
+        ):
+            self._last_asked = asked
+            return last.text
         j = gate_round.number
         logs = [gate_log_path(state_dir, branch, key, k) for k in range(1, j)]
         earlier = [log for log in logs if (self._repo_root / log).is_file()]
@@ -245,8 +318,31 @@ class GatesPromptBuilder:
             else:
                 block = block.removesuffix(PARK_ANSWER_SUFFIX)
         text = _TOKENS.sub(lambda match: values.get(match.group(0), match.group(0)), block)
-        self._last = (dispatch, gate_round, text)
+        self._last = _LastPrompt(dispatch.node, dict(dispatch.counters), j, gate_round.arm, text)
+        self._last_asked = asked
         return text
+
+
+def _state_prompt(state: object) -> _LastPrompt:
+    keys = {_NODE_KEY, _COUNTERS_KEY, _ROUND_KEY, _ARM_KEY, _TEXT_KEY}
+    if not isinstance(state, dict) or set(state) != keys:
+        raise ValueError("the last prompt's keys are not node, counters, round, arm and text")
+    node, counters, number = state[_NODE_KEY], state[_COUNTERS_KEY], state[_ROUND_KEY]
+    arm, text = state[_ARM_KEY], state[_TEXT_KEY]
+    if node not in _NODES:
+        raise ValueError("the last prompt's node is unknown")
+    if not isinstance(counters, dict) or not all(
+        isinstance(name, str) and isinstance(count, int) and not isinstance(count, bool)
+        for name, count in counters.items()
+    ):
+        raise ValueError("the last prompt's counters are not whole numbers by name")
+    if not isinstance(number, int) or isinstance(number, bool) or number < 1:
+        raise ValueError("the last prompt's round is not a round number")
+    if arm not in _ARMS:
+        raise ValueError("the last prompt's arm is unknown")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("the last prompt's text is blank or no string")
+    return _LastPrompt(node, dict(counters), number, arm, text)
 
 
 class GatesExecutor:
@@ -263,6 +359,7 @@ class GatesExecutor:
         narrate: Callable[[str], None],
         fix: Executor | None = None,
         gate_key: str = TASK_GATE_KEY,
+        heartbeat: Callable[[str], None] | None = None,
     ) -> None:
         self._inner = inner
         self._gate_key = gate_key
@@ -272,7 +369,7 @@ class GatesExecutor:
         self._branch = branch
         self._memory = memory
         self._documents = documents
-        self._narrate = narrate
+        self._say_heartbeat = narrate if heartbeat is None else heartbeat
         self._fix = fix
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
@@ -286,7 +383,7 @@ class GatesExecutor:
                 )
             return await self._fix.run(dispatch)
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
-        self._narrate(node.heartbeat.replace("{iteration}", str(iteration)))
+        self._say_heartbeat(node.heartbeat.replace("{iteration}", str(iteration)))
         result = await self._inner.run(dispatch)
         if not isinstance(result, Completed):
             return result
