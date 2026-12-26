@@ -6,10 +6,7 @@ Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_in
 
 ## Resolved values
 
-Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<fix_plan_path>`, `<fix_finding_dir>`, `<per_item_findings_root>`, `<qa_review_findings_dir>`, `<qa_fix_findings_root>`, `<round>`) resolve from the core's `## Setup (once per session)`, except these two. Take them from the round `<n>` in the ledger's first line, `(engine: user_review, round <n>)`; the calling command passes them by the same rule:
-
-- `<fix_plan_path>` — `<state_dir>/user_reviews/<branch>_fix_plan.md` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>.md` above it.
-- `<fix_finding_dir>` — `<state_dir>/user_reviews/<branch>_fix_plan/` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>/` above it.
+Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<fix_plan_path>`, `<fix_finding_dir>`, `<per_item_findings_root>`, `<qa_review_findings_dir>`, `<qa_fix_findings_root>`, `<round>`) resolve from the core's `## Setup (once per session)`.
 
 The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
@@ -291,4 +288,4 @@ Then close with `<next_step_note>`, and stop.
 
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Seven changes apply: `## Resolved values` takes `<fix_plan_path>` and `<fix_finding_dir>` from the ledger's round, Override G's PAUSE check follows the STOP check, Override M replaces D.2's bullet list, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0 and replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.
+Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Six changes apply: Override G's PAUSE check follows the STOP check, Override M replaces D.2's bullet list, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0 and replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.

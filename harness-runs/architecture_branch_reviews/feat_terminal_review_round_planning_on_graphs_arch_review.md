@@ -6,7 +6,7 @@ Branch `feat_terminal_review_round_planning_on_graphs`, reviewed 2026-12-26 as t
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Leave the fix-plan paths to the core and the calling command _(layer: plugin)_
+1. [x] **Finding 1** — Leave the fix-plan paths to the core and the calling command _(layer: plugin)_
 
 ## Should Fix
 
