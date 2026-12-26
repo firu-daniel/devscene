@@ -1,0 +1,165 @@
+"""The rule this file exists to enforce: `end_call` commits a typed run's observations only when the
+ledger `HEAD` holds has `Do` resolved. With `Do` open there, resolved on disk alone or without a
+line, and with no ledger or an unreadable one, the branch's file is not written and the entries stay
+in the record. It answers the same while a fault is on its way out, and that fault is what arrives.
+
+The repository, the ledger and a commit wrapper that makes real commits are planted under
+`tmp_path`, the machine's `git` configuration shut out. Every expected value is a literal written
+from the rule.
+
+Deliberately not covered:
+- What `finish` and `suspend` write: `tests/test_observations.py`.
+- When the command awaits `end_call`: `tests/test_terminal_task_run.py`.
+"""
+
+import asyncio
+import json
+import os
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.terminal_observations import end_call
+from round_fixtures import commit, git
+
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_FILE: Final = "state/improvement_observations/feat_x.md"
+_OPEN: Final = "# Flow progress\n\n- [x] Ds.     Statistics\n- [ ] Do.     Observations\n"
+_TICKED: Final = _OPEN.replace("- [ ] Do.", "- [x] Do.")
+_SKIPPED: Final = _OPEN.replace("- [ ] Do.", "- [-] Do.")
+_ENTRY: Final = (
+    "# Run driver — 2026-12-01T10:00:00Z\n\n"
+    "## Planted\n"
+    "- **category:** tooling-gap\n"
+    "- **evidence:** seen\n"
+    "- **cost this run:** none\n\n"
+)
+_WRAPPER: Final = """#!/usr/bin/env bash
+cd "$2" || exit 1
+git add -- state/improvement_observations
+if git diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi
+git -c user.name=r -c user.email=r@r -c commit.gpgsign=false commit -q -m "${*:3}" >&2
+echo "commit_sha: $(git rev-parse HEAD)"
+echo "subject: observations"
+echo "files_committed: 1"
+echo "plan_flipped: none"
+echo "ledger_flipped: none"
+echo "pushed: yes"
+"""
+
+
+class _Fault(Exception):
+    pass
+
+
+class _Run:
+    def __init__(self, tmp_path: Path) -> None:
+        self.root = tmp_path / "copy"
+        self.root.mkdir()
+        self.record = tmp_path / "logs" / "observations.json"
+        self.wrapper = tmp_path / "commit-on-branch.sh"
+        self.wrapper.write_text(_WRAPPER, encoding="utf-8")
+        git(self.root, "init", "-q", "-b", "feat_x")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "planted")
+
+    def ledger(self, data: bytes, *, committed: bool = True) -> None:
+        path = self.root / _LEDGER
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        if committed:
+            commit(self.root, [path], "planted")
+
+    def observed(self) -> Observations:
+        """A started drive with one entry."""
+        observations = Observations()
+        observations.bind(
+            ObservationsTarget(
+                repo_root=self.root,
+                main_repo=self.root,
+                state_dir="state",
+                branch="feat_x",
+                wrapper=self.wrapper,
+                record=self.record,
+                home=None,
+                now=datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC),
+                log=lambda _line: None,
+                users_checkout=True,
+            )
+        )
+        observations.start()
+        observations.add("tooling-gap", "Planted", "seen", "none")
+        return observations
+
+    def ends(self, *, fault: bool) -> None:
+        observations = self.observed()
+
+        async def call() -> None:
+            try:
+                if fault:
+                    raise _Fault("the row failed")
+            finally:
+                await end_call(
+                    observations, repo_root=self.root, state_dir="state", branch="feat_x"
+                )
+
+        if not fault:
+            asyncio.run(call())
+            return
+        with pytest.raises(_Fault, match=r"^the row failed$"):
+            asyncio.run(call())
+
+    def recorded(self) -> object:
+        return json.loads(self.record.read_text(encoding="utf-8"))["text"]
+
+    def commits(self) -> int:
+        return len(git(self.root, "log", "--format=%s").splitlines())
+
+
+@pytest.fixture
+def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Run:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    return _Run(tmp_path)
+
+
+@pytest.mark.parametrize("fault", [False, True], ids=["ended", "fault"])
+@pytest.mark.parametrize(
+    ("at_head", "on_disk"),
+    [
+        (_OPEN.encode(), None),
+        (_OPEN.encode(), _TICKED.encode()),
+        (b"# Flow progress\n", None),
+        (None, None),
+        (None, _TICKED.encode()),
+        (b"- [x] Do. \xff\n", None),
+    ],
+    ids=["open", "on-disk-only", "no-line", "no-ledger", "uncommitted-ledger", "unreadable"],
+)
+def test_with_do_not_resolved_at_head_the_observations_stay_in_the_record(
+    run: _Run, at_head: bytes | None, on_disk: bytes | None, fault: bool
+) -> None:
+    if at_head is not None:
+        run.ledger(at_head)
+    if on_disk is not None:
+        run.ledger(on_disk, committed=False)
+    commits = run.commits()
+    run.ends(fault=fault)
+    assert run.recorded() == _ENTRY
+    assert not (run.root / _FILE).exists()
+    assert run.commits() == commits
+
+
+@pytest.mark.parametrize("fault", [False, True], ids=["ended", "fault"])
+@pytest.mark.parametrize("ledger", [_TICKED, _SKIPPED], ids=["ticked", "skipped"])
+def test_with_do_resolved_at_head_the_observations_are_committed(
+    run: _Run, ledger: str, fault: bool
+) -> None:
+    run.ledger(ledger.encode())
+    commits = run.commits()
+    run.ends(fault=fault)
+    assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
+    assert run.recorded() == ""
+    assert run.commits() == commits + 1

@@ -14,8 +14,9 @@ The rule: one drive, in this order —
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
    command bound before the drive, creates the branch's observations file, so it exists before
-   the gate, the setup rows and every agent. A step 1 exit returns before it, and its observation
-   is held in memory until the command's `Observations.finish`. Then, on every engine, the start's
+   the gate, the setup rows and every agent. A drive that `resumes` a row's flow calls
+   `Observations.resume` instead. A step 1 exit returns before either, and its observation is held
+   in memory until the command ends the observations. Then, on every engine, the start's
    held-push check: an open question raised by `HELD_PUSH_RAISER` is `park` at once, narrated by
    `host/held_push.py` → `park_held_push`, with no push call and no row run; any other open
    question skips the check, since the row that raised it answers still parked; with none open,
@@ -158,12 +159,15 @@ its own commit.
   there would start the next gate round without its fix. A user-review round's test fix plans are
   not touched.
 A `task` drive with a `terminal` differs in this:
-- Its table is the planning row, the implementation row, the four review rows, the Run gates row and
-  the docs-survey row. The interactive tests, whose entry is `E`, and every row after `Dd` are the
-  session's, which runs them from its own instructions.
-- An entry step 7 finds, today `E` alone, is no fault: the row is not run, and the drive hands off
-  with `next_entry` naming the entry, narrated `hand-off: next <entry>`. `E` at `[-]` or `[x]` is
-  passed over.
+- Its table is the engine's whole row of `PHASE_TABLES`, so after the docs-survey row it runs the
+  statistics, observations, clarification-digest and run-complete rows. The interactive tests, whose
+  entry is `E`, are the one part the session runs from its own instructions.
+- An entry step 7 finds, `E` in a ledger the run wrote, is no fault: the row is not run, and the
+  drive hands off with `next_entry` naming the entry, narrated `hand-off: next <entry>`. `E` at
+  `[-]` or `[x]` is passed over.
+- A tick set by hand at `Ds`, `Do`, `Dc` or `D` counts as that step being done: with no walk of the
+  row saved at a function node, the row is passed over, and the setup row commits the ledger as it
+  is on disk.
 - The Run gates row is handed `call_ends`. Its `WaitNeeded` passes `run_engine` as `AgentsNeeded`
   does.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
@@ -171,13 +175,15 @@ A `task` drive with a `terminal` differs in this:
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
 - `PromptEdited` out of a table row, or out of `require_screened_prompt` before either hand-off of
   a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive
-  then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same call.
+  then calls `TerminalDrive.abandon` and `Observations.abandon_sessions`, and runs the setup row
+  and the table again in the same call.
   The planning row's saved walk is kept, so nothing its round committed is repeated; a set that was
   partly answered goes out again whole. A review whose commit has not landed starts over whole,
   since its reviewers read the prompt.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
-  Since every row is resolved by then, that entry comes after `Dd`.
+- A hand-off at `NEXT_DONE` has `already_finished` set when the whole call ran no table row. One
+  that ran before an edited prompt took the table again counts.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
@@ -496,13 +502,15 @@ class EngineOutcome:
     of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
     answered parks naming a finding still open, less `consumed`, ascending. `next_entry` is set only
     by a `task` drive with a `terminal` that handed off: the first ledger entry still open, `None`
-    when there is none."""
+    when there is none. `already_finished` is true only for such a drive that handed off with no
+    entry open and ran no row of the table in the whole call."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
     held: tuple[int, ...] = ()
     detail: str | None = None
     next_entry: str | None = None
+    already_finished: bool = False
 
 
 @dataclass(frozen=True)
@@ -711,8 +719,10 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     current = read_current_branch(worktree)
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
-    request.observations.start()
-    if resumed is None:
+    if resumed is not None:
+        request.observations.resume()
+    else:
+        request.observations.start()
         questions = read_open_questions(worktree, state_dir, branch)
         if any(raised_by_node(question.raised_by) == HELD_PUSH_RAISER for question in questions):
             return _park_at_held_push(request, state_dir, (), consumed)
@@ -748,17 +758,23 @@ async def _run_rows(
         )
         if stopped is not None:
             return stopped
+    edited = False
     while True:
         try:
-            return await _run_table(request, state_dir, drive, consumed)
+            outcome = await _run_table(request, state_dir, drive, consumed)
         except PromptEdited:
             if request.terminal is None:
                 raise
+            # Only a pass that ran a row raises it.
+            edited = True
             drive(PROMPT_EDITED_NARRATION)
             request.terminal.abandon()
+            request.observations.abandon_sessions()
             stopped, _ = await _run_setup_rows(request, state_dir, consumed, restart=False)
             if stopped is not None:
                 return stopped
+        else:
+            return replace(outcome, already_finished=outcome.already_finished and not edited)
 
 
 async def _run_start(
@@ -1010,7 +1026,8 @@ async def _hand_to_the_session(
         await asyncio.to_thread(
             require_screened_prompt, request.worktree, state_dir, request.branch
         )
-    return _hand_off(drive, consumed, entry)
+    outcome = _hand_off(drive, consumed, entry)
+    return replace(outcome, already_finished=entry is None and not request.row_ran)
 
 
 def _hand_off(

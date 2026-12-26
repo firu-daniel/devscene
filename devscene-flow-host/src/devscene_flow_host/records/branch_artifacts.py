@@ -27,6 +27,8 @@ branch, so they carry no `{branch}`. `SCRATCH_DIRECTORY` is none of those paths:
 name under the state directory, shared by every branch, whose contents git ignores.
 `SESSION_OBSERVATIONS` lies in it: the session of a task run typed in a terminal writes it, and
 `records/session_notes.py` reads it.
+`RUN_LOGS_DIRECTORY` is a directory name under the main checkout's state directory, where
+`cli/templates/scripts/autonomous-watcher.sh` → `LOGS_DIR` puts a headless run's log.
 
 Deliberately not covered:
 - A name read or written by one module alone, which stays in that module (`host/loop_rows.py` →
@@ -43,6 +45,7 @@ CLARIFICATION_DIGEST_DIRECTORY: Final = "clarification_digests"
 STATISTICS_DIRECTORY: Final = "branch_statistics"
 STATISTICS_FILENAME: Final = "statistics.md"
 SCRATCH_DIRECTORY: Final = "scratch"
+RUN_LOGS_DIRECTORY: Final = "autonomous_logs"
 SESSION_OBSERVATIONS: Final = (
     "{state_dir}/" + SCRATCH_DIRECTORY + "/session_observations/{branch}.md"
 )
