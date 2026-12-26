@@ -1,5 +1,11 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says that `run` and `returned` drive the docs engine and the task engine, each over its whole table and then the end-of-run checks, handing over to the session only at a task run's open `E`, and gives exit `1` for a `run` or `returned` while another call for the branch runs. They now also drive the user-review engine up to its committed fix plan, handing over at the ledger's first open entry with no end-of-run checks, and a third verb, `observations`, exists and is refused the same way. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. Two rules stop being true: that `run` and `returned` drive the docs engine and the task engine, each over its whole table and then the end-of-run checks, handing over only at a task run's open `E`; and the list of the command's verbs. The restatement would say that both verbs also drive the `user_review` engine, up to its committed fix plan, that such a round is handed to the session at its first open entry with no end-of-run checks, that the verb `observations` hands the planning's observations over, and that `.flow_walker_state/fix_plan_files/` is one more record kept beside the walk. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
