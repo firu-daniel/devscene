@@ -24,8 +24,8 @@ description: Run the current branch's task prompt end-to-end autonomously — pl
 
 This command runs the whole flow in one uninterrupted session, with **no** approval gate between its parts.
 
-- **Planning, implementation and the reviews with their fixes** are the flow host's. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **Everything after the reviews** — the interactive tests, the gates and the closing steps — is yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Planning, implementation, the reviews and the gates, each with its fixes,** are the flow host's. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The interactive tests with their fixes, between the reviews and the gates, and the closing steps after the gates** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -39,17 +39,19 @@ This command runs the whole flow in one uninterrupted session, with **no** appro
 
 4. **Take `<plugin_root>`**: it is `${CLAUDE_PLUGIN_ROOT}`, the path as this line shows it. A file you open with `Read` shows that token unfilled; put this path in its place there.
 
-5. **Plan, implement and review.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and follow its `## The session's part`. Go on to step 6 only when it says to.
+5. **Start the flow host**, for the planning, the implementation, the reviews and the gates. Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Its `next:` line sends you to step 6 or step 7. Go to neither before it does.
 
-6. **Test and finish.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it for everything after the reviews, from the ledger entry step 5 ended at.
+6. **Run the interactive tests**, when step 5 ended at `next: E`. Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it for Phase E alone, a branch with no UI-test plan included. Once `E` is resolved and its flip is committed, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where Phase E halts with `E` still open, end as that file states and do not go back.
+
+7. **Take the closing steps**, when step 5 ended at a later entry. Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`, unless step 6 already had you read it, and follow it from the entry the `next:` line named to its end.
 
 ## Retaining improvement observations — read before step 1
 
 First read this checkout's flow-progress ledger, `<state_dir>/flow_progress/<branch>_progress.md`, with `<branch>` from a bare `git branch --show-current`. Where its `Do` entry is resolved, read neither passage below, retain nothing, and go to step 1. In every other case, a missing ledger included, the rest of this section applies.
 
-Before you begin step 1, read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here — the write mechanics, the trip-wire table and the entry format are Phase-D reading, reached through the implementation fork's `Override I` (step 6).
+Before you begin step 1, read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here — the write mechanics, the trip-wire table and the entry format are Phase-D reading, reached through the implementation fork's `Override I` (step 7).
 
-Both passages bind you from this point on, across **both** parts: what you see in the calls of step 5 that plan, implement and review, their `note:` lines included, and in the phases of step 6. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
+Both passages bind you from this point on, across the whole run: what you see in every call of step 5, those that run the gates included, with their `note:` lines, and in the phases of steps 6 and 7. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
 
 ## Hard boundary
 
