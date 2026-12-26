@@ -23,3 +23,12 @@
 - `forbid_agent_cli` finds no call of an agent CLI in any typed case, and every agent of a typed case was printed in an `action: dispatch`.
 - Each difference that must stay is a literal in the module docstring with its reason, and is asserted. Known: the summary, whose section counts the branch's commits and names the interactive tests; and the number of commits of the observations file, one per headless launch.
 - Expected subjects, paths, ledger lines and the prompt are literals, never taken from the code under test.
+
+**Deviations from plan:**
+
+- Two differences the plan does not list are allowed too. Each is in the module docstring and asserted:
+  - After a held push the answer is screened a second time in the terminal, at its archived path, and the digest names the pair there. The docs-phase suite already allows the second screen; the digest's path follows from the same early archiving.
+  - The typed run commits its observations at the end of each later call that has more, so after a question that follows the `Do` step it makes one commit more than the headless run, whose count is not always one per launch either: a drive that commits them at their step and observes something afterwards commits them twice.
+- The open entry of the failed completion check is `P0`. Any other open entry has its own row run again, or is refused before the check.
+- A third case goes from the task prompt to the end, with the QA phase on, because only there does the summary's mark of the interactive tests differ. In it the user types the command once more after those tests.
+- **Assumption:** the held push is planted as a real unpushed workflow file, since the statistics row ends at its commit and only the check after the row sees the hold. Reversible: one helper of the new suite.
