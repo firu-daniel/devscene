@@ -45,8 +45,6 @@ When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`$
 
 **A pair a parked run left.** No step of this fork but `## Override J`'s digest reads a question and answer pair under `<state_dir>/clarifications/<branch>/`, whatever origin its question names. Never pass one to an agent, and leave every pair where it is.
 
-A Phase G pair is one whose origin opens `Phase G`, or names the task engine's row `task_run_gates`. `question_<n>.md` names its origin in its title, its `Raised by: ` line or its `Origin: ` line, and one file can carry two: either one decides. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.
-
 **A workflow park point.** A `` `layer-implementer.blocker` `` that opens `workflow park point: ` (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.**) always stops the flow. Surface live, and write no file:
 
 - the detail file the blocker names, and that file's `### Workflow change (applied by hand)` section, copied verbatim, heading line included;

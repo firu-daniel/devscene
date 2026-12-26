@@ -168,12 +168,14 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
 });
 
 test('(g) the task flow and both user-review forks forbid opening a Phase G answer', () => {
+  const taskNoRead =
+    "No step of this fork but `## Override J`'s digest reads a question and answer pair under `<state_dir>/clarifications/<branch>/`, whatever origin its question names.";
+  assert.ok(
+    taskFlowCarries(PLANNING_FORK, TASK_FORK, taskNoRead),
+    `the no-read passage is in neither ${PLANNING_FORK.rel} → ${PLANNING_CARRIER} nor ${TASK_FORK.rel} → ${IMPLEMENTATION_CARRIER}`,
+  );
   const noRead =
     "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
-  assert.ok(
-    taskFlowCarries(PLANNING_FORK, TASK_FORK, noRead),
-    `the Phase G no-read passage is in neither ${PLANNING_FORK.rel} → ${PLANNING_CARRIER} nor ${TASK_FORK.rel} → ${IMPLEMENTATION_CARRIER}`,
-  );
   const sites = [
     section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
     section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
