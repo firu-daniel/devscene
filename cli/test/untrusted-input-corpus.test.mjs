@@ -57,10 +57,14 @@ const READER_SIGNAL =
   /task_prompts\/|prompt_path|user_reviews\/<branch>_review|<user_review_path>|docs_catalog\/<branch>_docs|answer_<n>\.md|Park answer:/;
 
 /**
- * The one file whose markers citation may be absent, and which the roster may list without it. While
- * it carries the citation, the roster must list it.
+ * The files whose markers citation may be absent, and which the roster may list without it. While
+ * one carries the citation, the roster must list it. Each is judged alone.
  */
-const OPTIONAL_CITER = 'plugin/instructions/task_plan_writing_instructions_autonomous.md';
+const OPTIONAL_CITERS = [
+  'plugin/instructions/task_plan_writing_instructions_autonomous.md',
+  // Task 25 of `feat_terminal_review_round_planning_on_graphs` removes its citation; Task 29 its roster entry.
+  'plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md',
+];
 
 /**
  * `{ id, root, glob, needle, expected, optional, forbidden }` — `root` repo-relative, `glob` a
@@ -114,12 +118,11 @@ export const CASES = [
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/qa_test_instructions.md': 1,
       'plugin/instructions/task_plan_writing_instructions_core.md': 2,
-      'plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md': 1,
       'plugin/instructions/user_review_fix_plan_writing_instructions_core.md': 2,
       'plugin/instructions/user_review_fixes_instructions_autonomous.md': 1,
       'plugin/samples/sample_user_review_fix_plan.md': 1,
     },
-    optional: [OPTIONAL_CITER],
+    optional: OPTIONAL_CITERS,
     forbidden: [],
   },
   {
@@ -194,17 +197,21 @@ test('corpus cases', async (t) => {
   }
 });
 
-test('the markers check accepts the optional citer at one and absent', () => {
-  assertCase(markersRow(), { ...markersRow().expected, [OPTIONAL_CITER]: 1 }, []);
+test('the markers check accepts every optional citer at one and every one absent', () => {
+  const all = Object.fromEntries(OPTIONAL_CITERS.map((file) => [file, 1]));
+  assertCase(markersRow(), { ...markersRow().expected, ...all }, []);
   assertCase(markersRow(), { ...markersRow().expected }, []);
 });
 
-test('the markers check rejects the optional citer at two', () => {
-  assert.throws(
-    () => assertCase(markersRow(), { ...markersRow().expected, [OPTIONAL_CITER]: 2 }, []),
-    assert.AssertionError,
-  );
-});
+for (const file of OPTIONAL_CITERS) {
+  test(`the markers check accepts ${file} at one alone and rejects it at two`, () => {
+    assertCase(markersRow(), { ...markersRow().expected, [file]: 1 }, []);
+    assert.throws(
+      () => assertCase(markersRow(), { ...markersRow().expected, [file]: 2 }, []),
+      assert.AssertionError,
+    );
+  });
+}
 
 test('the markers check rejects a second file, missing or added', () => {
   const lacking = { ...markersRow().expected };
@@ -314,17 +321,18 @@ function readRoster(lines) {
 
 const UNION = [...new Set(CASES.flatMap((row) => Object.keys(row.expected)))].sort();
 
-const UNION_AND_OPTIONAL = [...UNION, OPTIONAL_CITER].sort();
+const unionWith = (files) => [...UNION, ...files].sort();
 
-/** `optionalCites`: whether `OPTIONAL_CITER` carries the markers citation. */
-function assertRosterIsUnion(lines, optionalCites) {
+/** `citing`: the members of `OPTIONAL_CITERS` that carry the markers citation. */
+function assertRosterIsUnion(lines, citing) {
   const roster = readRoster(lines);
-  const listed = optionalCites || roster.includes(OPTIONAL_CITER);
-  assert.deepEqual(roster, listed ? UNION_AND_OPTIONAL : UNION);
+  const listed = OPTIONAL_CITERS.filter((file) => citing.includes(file) || roster.includes(file));
+  assert.deepEqual(roster, unionWith(listed));
 }
 
 test('untrusted_input.md — a plugin roster in docs/instruction-files.md equal to the union of every row', () => {
-  assertRosterIsUnion(read(ROSTER_DOC).split('\n'), read(OPTIONAL_CITER).includes(MARKERS_CITATION));
+  const citing = OPTIONAL_CITERS.filter((file) => read(file).includes(MARKERS_CITATION));
+  assertRosterIsUnion(read(ROSTER_DOC).split('\n'), citing);
 });
 
 /** A document whose section for `MODULE` lists `paths`, followed by another module's section. */
@@ -339,30 +347,40 @@ const sampleDoc = (paths) => [
 ];
 
 test('the roster check accepts a section listing every citer', () => {
-  assertRosterIsUnion(sampleDoc(UNION), false);
-  assertRosterIsUnion(sampleDoc(UNION_AND_OPTIONAL), true);
+  assertRosterIsUnion(sampleDoc(UNION), []);
+  assertRosterIsUnion(sampleDoc(unionWith(OPTIONAL_CITERS)), OPTIONAL_CITERS);
 });
 
-test('the roster check accepts the optional citer listed without citing', () => {
-  assertRosterIsUnion(sampleDoc(UNION_AND_OPTIONAL), false);
-});
+for (const file of OPTIONAL_CITERS) {
+  test(`the roster check accepts ${file} listed without citing`, () => {
+    assertRosterIsUnion(sampleDoc(unionWith([file])), []);
+  });
 
-test('the roster check rejects the optional citer citing without being listed', () => {
-  assert.throws(() => assertRosterIsUnion(sampleDoc(UNION), true), { actual: UNION, expected: UNION_AND_OPTIONAL });
-});
+  test(`the roster check rejects ${file} citing without being listed, whatever the others do`, () => {
+    const others = OPTIONAL_CITERS.filter((other) => other !== file);
+    assert.throws(() => assertRosterIsUnion(sampleDoc(UNION), [file]), {
+      actual: UNION,
+      expected: unionWith([file]),
+    });
+    assert.throws(() => assertRosterIsUnion(sampleDoc(unionWith(others)), OPTIONAL_CITERS), {
+      actual: unionWith(others),
+      expected: unionWith(OPTIONAL_CITERS),
+    });
+  });
+}
 
 test('the roster check rejects a section lacking one citer', () => {
   const lacking = UNION.slice(1);
-  assert.throws(() => assertRosterIsUnion(sampleDoc(lacking), false), { actual: lacking, expected: UNION });
+  assert.throws(() => assertRosterIsUnion(sampleDoc(lacking), []), { actual: lacking, expected: UNION });
 });
 
 test('the roster check rejects a listed file that cites nothing', () => {
   const extra = [...UNION, 'plugin/zzz-cites-nothing.md'];
-  assert.throws(() => assertRosterIsUnion(sampleDoc(extra), false), { actual: extra, expected: UNION });
+  assert.throws(() => assertRosterIsUnion(sampleDoc(extra), []), { actual: extra, expected: UNION });
 });
 
 test('the roster check rejects a document with no section for the module', () => {
-  assert.throws(() => assertRosterIsUnion(sampleDoc(UNION).slice(1), false), {
+  assert.throws(() => assertRosterIsUnion(sampleDoc(UNION).slice(1), []), {
     message: `${ROSTER_DOC}: heading not found: ${ROSTER_HEADING}`,
   });
 });

@@ -110,6 +110,26 @@ function assertTaskFlowForbidsReading(planning, implementation) {
   );
 }
 
+const PHASE_G_NO_READ =
+  "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
+const FIX_PLANNING_CARRIER = '## Override 2 — resumability';
+const FIXES_CARRIER = '### `<escalate>` / `<ask>` — the clarification reroute';
+
+/**
+ * Fails unless the fixes fork states `PHASE_G_NO_READ`, and the fix-plan file too while it has its
+ * `FIX_PLANNING_CARRIER` section, which Task 25 of `feat_terminal_review_round_planning_on_graphs`
+ * removes.
+ */
+function assertReviewForksForbidReading(fixPlanning, fixes) {
+  const sites = [section(fixes, FIXES_CARRIER)];
+  if (fixPlanning.text.split('\n').includes(FIX_PLANNING_CARRIER)) {
+    sites.push(section(fixPlanning, FIX_PLANNING_CARRIER));
+  }
+  for (const sec of sites) {
+    assert.ok(sec.text.includes(PHASE_G_NO_READ), `${sec.where}: the Phase G no-read passage not found`);
+  }
+}
+
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
   const g2 = section(CORE, '### G.2 Write and review the test fix plan');
   assert.ok(
@@ -184,15 +204,7 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
 
 test('(g) the task flow and both user-review forks forbid opening a Phase G answer', () => {
   assertTaskFlowForbidsReading(PLANNING_FORK, TASK_FORK);
-  const noRead =
-    "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
-  const sites = [
-    section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
-  ];
-  for (const sec of sites) {
-    assert.ok(sec.text.includes(noRead), `${sec.where}: the Phase G no-read passage not found`);
-  }
+  assertReviewForksForbidReading(FIX_PLANNING_FORK, REVIEW_FORK);
 });
 
 test('(h) the Phase G architecture reviewer grades the quoted sentence and never opens the answer', () => {
@@ -245,6 +257,37 @@ for (const [where, planning, implementation, expected] of [
       taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE_PATTERN),
       expected,
     );
+  });
+}
+
+const fixesSample = (heading, body) => ({ rel: 'fixes.md', text: `# Fixes\n\n${heading}\n\n${body}\n\n## Next\n` });
+
+for (const [what, planning, fixes, refusal] of [
+  ['the sentence in both files', `${WITH_HEADING}${PHASE_G_NO_READ}`, fixesSample(FIXES_CARRIER, PHASE_G_NO_READ), null],
+  ['a fix-plan file without the heading', `${WITHOUT_HEADING}Other.`, fixesSample(FIXES_CARRIER, PHASE_G_NO_READ), null],
+  [
+    'a fix-plan file with the heading and no sentence',
+    `${WITH_HEADING}Other.`,
+    fixesSample(FIXES_CARRIER, PHASE_G_NO_READ),
+    /planning\.md → .*no-read passage not found/,
+  ],
+  [
+    'a fixes fork with its heading and no sentence',
+    `${WITHOUT_HEADING}Other.`,
+    fixesSample(FIXES_CARRIER, 'Other.'),
+    /fixes\.md → .*no-read passage not found/,
+  ],
+  [
+    'a fixes fork without its heading',
+    `${WITHOUT_HEADING}Other.`,
+    fixesSample('### Other', PHASE_G_NO_READ),
+    /fixes\.md: heading not found/,
+  ],
+]) {
+  test(`the user-review forks with ${what} are ${refusal ? 'refused' : 'accepted'}`, () => {
+    const check = () => assertReviewForksForbidReading(planningSample(planning), fixes);
+    if (refusal) assert.throws(check, { name: 'AssertionError', message: refusal });
+    else assert.doesNotThrow(check);
   });
 }
 

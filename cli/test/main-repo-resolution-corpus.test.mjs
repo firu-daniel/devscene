@@ -6,7 +6,7 @@
  * home, `plugin/instructions/main_repo_resolution.md`, names exactly those sites.** The roster is
  * that module's section of `docs/instruction-files.md`.
  * The expected carrier set is the roster's `plugin/` entries (`ROSTER`),
- * each carrying the clause once unless `CLAUSE_COUNT_OVERRIDES` says otherwise, and every entry must
+ * each carrying the clause once unless `CLAUSE_COUNT_OVERRIDES` lists the counts it may have, and every entry must
  * name an existing file; so a plugin change moves a carrier and its roster entry together, in one
  * unit, with no edit here. Every roster entry not in `EXEMPT` is an autonomous binder and carries the
  * byte-identical `<MAIN_REPO>` `## Resolved values` row (`MAIN_REPO_ROW`); every `EXEMPT` entry
@@ -14,7 +14,8 @@
  * every file with a `<MAIN_REPO>` table row carries the literal-spelling sentence, except
  * `plugin/instructions/main_repo_resolution.md`; a row whose value the citing flow supplies (an
  * inherited row, its files named by `inheritedRowFiles`) carries that sentence and not the resolution
- * clause, so its file is not in the roster; and no plugin file spells the push path as `<scripts_dir>/push-branch.sh` under any prefix but
+ * clause, so its file is not in the roster, and a file in `INHERITED_ROW_COUNTS` may lack the row and
+ * the sentence together; and no plugin file spells the push path as `<scripts_dir>/push-branch.sh` under any prefix but
  * `<MAIN_REPO>/`, passes it a `$` argument, or resolves `<MAIN_REPO>` through "watcher-supplied" or
  * a pipeline. A mention of the bare name `push-branch.sh` with no `<scripts_dir>/` in front is not
  * policed: wrapper-property and inventory sentences ("`push-branch.sh` is non-fatal") use that name
@@ -143,10 +144,19 @@ function readRoster(lines) {
 
 const ROSTER = readRoster(ROSTER_DOC_LINES);
 
-/** Roster members carrying the clause more than once, with the count each carries. */
+/** Roster members that may carry the clause other than exactly once, with the counts each may have. */
 export const CLAUSE_COUNT_OVERRIDES = {
-  // Its `## Resolved values` row and its global kill-switch step each spell the clause.
-  'plugin/commands/branch-start-user-review-fix-autonomous.md': 2,
+  // Its `## Resolved values` row and its global kill-switch step each spell the clause, until Task 25
+  // of `feat_terminal_review_round_planning_on_graphs` removes the step.
+  'plugin/commands/branch-start-user-review-fix-autonomous.md': [1, 2],
+};
+
+const SCREEN = 'plugin/instructions/prompt_injection_screen.md';
+
+/** The inherited-row files that may lack their row, with the counts of the sentence each may have. */
+const INHERITED_ROW_COUNTS = {
+  // Task 26 of `feat_terminal_review_round_planning_on_graphs` removes the row.
+  [SCREEN]: [0, 1],
 };
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
@@ -172,20 +182,25 @@ const ROW_BINDERS = ROSTER.filter((file) => !Object.hasOwn(EXEMPT, file));
  */
 function inheritedRowFiles(exists) {
   const commitCalls = 'plugin/instructions/commit_calls.md';
-  return ['plugin/instructions/prompt_injection_screen.md', ...(exists(commitCalls) ? [commitCalls] : [])];
+  return [SCREEN, ...(exists(commitCalls) ? [commitCalls] : [])];
 }
 
 const inWorkingTree = (file) => existsSync(join(WORKSPACE_ROOT, file));
 
-/** `{ id, root, glob, needle, expected, forbidden }` — `root` repo-relative, `glob` a file-name suffix. */
+/**
+ * `{ id, root, glob, needle, expected, accepted, forbidden }` — `root` repo-relative, `glob` a
+ * file-name suffix, `accepted` the files whose count may be any of those listed, in place of the one
+ * `expected` gives.
+ */
 export const CASES = [
   {
     id: 'main-repo-resolution-clause',
     root: 'plugin',
     glob: '.md',
     needle: NEW_CLAUSE,
-    expected: Object.fromEntries(ROSTER.map((f) => [f, CLAUSE_COUNT_OVERRIDES[f] ?? 1])),
-        forbidden: [OLD_CLAUSE],
+    expected: Object.fromEntries(ROSTER.map((file) => [file, 1])),
+    accepted: CLAUSE_COUNT_OVERRIDES,
+    forbidden: [OLD_CLAUSE],
   },
   {
     id: 'main-repo-resolved-values-row',
@@ -209,10 +224,10 @@ export const CASES = [
     expected: Object.fromEntries(
       [...ROW_BINDERS, ...inheritedRowFiles(inWorkingTree)].map((file) => [file, 1]),
     ),
+    accepted: INHERITED_ROW_COUNTS,
     forbidden: [],
   },
 ];
-
 
 /** Repo-relative, `/`-separated paths of every file under `root` whose name ends in `glob`. */
 function filesUnder(root, glob) {
@@ -224,6 +239,36 @@ function filesUnder(root, glob) {
 const occurrences = (text, needle) => text.split(needle).length - 1;
 
 const sorted = (record) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+
+const caseById = (id) => CASES.find((row) => row.id === id);
+
+/** `found` is `{ file: count }` for `row.needle`, with no entry for a file that lacks it. */
+function assertCase(row, found, forbiddenHits) {
+  const expected = { ...row.expected };
+  for (const [file, counts] of Object.entries(row.accepted ?? {})) {
+    const count = found[file] ?? 0;
+    if (!counts.includes(count)) continue;
+    if (count === 0) delete expected[file];
+    else expected[file] = count;
+  }
+  // One assertion, so a site reverted to a forbidden string reports both its halves.
+  assert.deepEqual(
+    { needle: sorted(found), forbidden: forbiddenHits },
+    { needle: sorted(expected), forbidden: [] },
+  );
+}
+
+/**
+ * `rowFiles` are the files with a `<MAIN_REPO>` table row, `sentenceFiles` those with the
+ * literal-spelling sentence. A file in `INHERITED_ROW_COUNTS` owes the row only while it has the sentence.
+ */
+function assertRowFiles(rowFiles, sentenceFiles) {
+  const spellers = Object.keys(caseById('main-repo-literal-spelling').expected).filter(
+    (file) => !Object.hasOwn(INHERITED_ROW_COUNTS, file) || sentenceFiles.includes(file),
+  );
+  // `MODULE` produces the value and spells no command with it, so it carries no sentence.
+  assert.deepEqual([...rowFiles].sort(), [...spellers, MODULE].sort());
+}
 
 test('corpus cases', async (t) => {
   for (const row of CASES) {
@@ -239,14 +284,31 @@ test('corpus cases', async (t) => {
           if (hit) forbiddenHits.push(`${file}: ${entry}`);
         }
       }
-      // One assertion, so a site reverted to a forbidden string reports both its halves.
-      assert.deepEqual(
-        { needle: sorted(found), forbidden: forbiddenHits },
-        { needle: sorted(row.expected), forbidden: [] },
-      );
+      assertCase(row, found, forbiddenHits);
     });
   }
 });
+
+for (const [id, file, accepted, refused] of [
+  ['main-repo-resolution-clause', 'plugin/commands/branch-start-user-review-fix-autonomous.md', [1, 2], [0, 3]],
+  ['main-repo-resolution-clause', 'plugin/commands/branch-start-plan-autonomous.md', [1], [0, 2]],
+  ['main-repo-literal-spelling', SCREEN, [0, 1], [2]],
+  ['main-repo-literal-spelling', 'plugin/commands/branch-start-plan-autonomous.md', [1], [0, 2]],
+]) {
+  const foundWith = (count) => {
+    const found = { ...caseById(id).expected, [file]: count };
+    if (count === 0) delete found[file];
+    return found;
+  };
+  for (const count of accepted) {
+    test(`${id} accepts ${file} at ${count}`, () => assertCase(caseById(id), foundWith(count), []));
+  }
+  for (const count of refused) {
+    test(`${id} refuses ${file} at ${count}`, () => {
+      assert.throws(() => assertCase(caseById(id), foundWith(count), []), assert.AssertionError);
+    });
+  }
+}
 
 test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in docs/instruction-files.md equal to the clause carriers in the tree', () => {
   assert.equal(MODULE_LINES.filter((line) => line === '## The fallback').length, 1);
@@ -273,14 +335,30 @@ test('every clause-carrier is a row binder or listed in EXEMPT, never both', () 
 });
 
 test('every `<MAIN_REPO>` table row carries the literal-spelling sentence, the resolution module excepted', () => {
-  const spellers = Object.keys(CASES.find((c) => c.id === 'main-repo-literal-spelling').expected);
-  const rowFiles = filesUnder('plugin', '.md').filter((file) =>
-    readFileSync(join(WORKSPACE_ROOT, file), 'utf8')
-      .split('\n')
-      .some((line) => line.startsWith('| `<MAIN_REPO>` |')),
+  const texts = filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]);
+  const filesWhere = (holds) => texts.filter(([, text]) => holds(text)).map(([file]) => file);
+  assertRowFiles(
+    filesWhere((text) => text.split('\n').some((line) => line.startsWith('| `<MAIN_REPO>` |'))),
+    filesWhere((text) => text.includes(LITERAL_SPELLING)),
   );
-  // `MODULE` produces the value and spells no command with it, so it carries no sentence.
-  assert.deepEqual(rowFiles.sort(), [...spellers, MODULE].sort());
+});
+
+test('the row check accepts the screen with its row and sentence, and with neither', () => {
+  const spellers = Object.keys(caseById('main-repo-literal-spelling').expected);
+  const others = spellers.filter((file) => file !== SCREEN);
+  assertRowFiles([...spellers, MODULE], spellers);
+  assertRowFiles([...others, MODULE], others);
+});
+
+test('the row check refuses the screen with only one of its row and sentence, and a second file without its row', () => {
+  const spellers = Object.keys(caseById('main-repo-literal-spelling').expected);
+  const others = spellers.filter((file) => file !== SCREEN);
+  assert.throws(() => assertRowFiles([...spellers, MODULE], others), assert.AssertionError);
+  assert.throws(() => assertRowFiles([...others, MODULE], spellers), assert.AssertionError);
+
+  const second = 'plugin/commands/branch-start-plan-autonomous.md';
+  const lacking = spellers.filter((file) => file !== second);
+  assert.throws(() => assertRowFiles([...lacking, MODULE], lacking), assert.AssertionError);
 });
 
 test('inheritedRowFiles names commit_calls.md when it exists', () => {
