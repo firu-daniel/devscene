@@ -24,3 +24,9 @@
 - Followed literally, the two files take a run from the first command to its shown summary with one typed command in each of four cases: interactive tests on or off, documentation phase on or off.
 - Every sentence is an instruction its reader acts on, and no file tells the session to write, commit or tick a closing step.
 - The tree guards these files select pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- **Assumption:** the session says the run was already finished only when its first call ended in `action: done`. The flow host prints that note for every `run` that drives no table row (`EngineOutcome.already_finished`), which includes the `run` after an answered end-of-run question, where this session itself finished the run. Reversible: one sentence in `## The session's part`.
+- **Assumption:** the notes that explain a missing summary may come from an earlier call of the session, for the same reason, and with no such note the session says that the branch holds no committed summary. Reversible: two sentences in the same step.
+- `## Clarification channel`: the task-flow bullet on other origins now says that a session reads no pair, since the closing step that read them is the flow host's.
