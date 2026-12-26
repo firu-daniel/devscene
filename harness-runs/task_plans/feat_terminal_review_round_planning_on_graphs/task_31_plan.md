@@ -22,3 +22,7 @@
 - No older decision's text is rewritten: the new section and the dated note say what changed.
 - Each path, symbol, suite and heading the new text names exists.
 - No figure is given for time or cost: none was measured.
+
+**Deviations from plan:**
+
+- The plan says that on a resumed round only the missing gates go out again. That is true of a gate whose return the flow host has taken. When a session ends before it hands a set's returns back, every gate of the set goes out again, the one that had answered too (`devscene-flow-host/tests/test_terminal_round_interruptions.py` → `test_a_round_one_gate_of_which_had_answered_closes_once`). The dated note says so.
