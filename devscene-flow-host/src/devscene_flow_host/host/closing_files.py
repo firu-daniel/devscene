@@ -13,7 +13,8 @@ The rule:
   deleted, or no regular file, is the user's: the run never leaves a closing file so.
 - Any other is the run's when the record holds its digest, or by its file's own rule:
   - the statistics, when the record has no digest for them and the row's saved walk stands at its
-    writer or its commit. A walk the store cannot read counts as none;
+    writer or its commit. A walk the store cannot read, or whose graph `graphs` lacks, counts as
+    none;
   - the digest, when it is what `host/clarification_digest_step.py` → `_write_file` makes of
     `HEAD`'s text and the question files whose blocks it holds. Only this rule knows a digest a
     headless drive left;
@@ -193,7 +194,7 @@ def _told_apart(
     rules: dict[str, Callable[[], bool]] = {
         statistics: lambda: (
             statistics not in digests
-            and _writes_statistics(repo_root, branch, graphs[STATISTICS_PHASE.flow])
+            and _writes_statistics(repo_root, branch, graphs.get(STATISTICS_PHASE.flow))
         ),
         digest: lambda: _is_written_digest(
             repo_root, state_dir, branch, digest, main_repo=main_repo, home=home
@@ -226,7 +227,9 @@ def _told_apart(
     return tuple(users), tuple(runs)
 
 
-def _writes_statistics(repo_root: Path, branch: str, graph: FlowGraph) -> bool:
+def _writes_statistics(repo_root: Path, branch: str, graph: FlowGraph | None) -> bool:
+    if graph is None:
+        return False
     try:
         saved = open_walker(repo_root, branch, graph).current()
     except ValueError:

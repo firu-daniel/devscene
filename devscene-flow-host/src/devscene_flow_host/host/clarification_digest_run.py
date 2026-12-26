@@ -7,6 +7,9 @@ The rule:
   phase `CLARIFICATION_DIGEST_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`.
 - The home directory taken out of the digest is the request environment's `HOME`, never this
   process's.
+- With a `terminal`, `host/terminal_closing.py` → `closing_functions` puts a guard before the
+  functions, so a change of the user's in the digest is asked about before it is overwritten
+  or committed.
 - The graph dispatches no agent, so its executor, `RefusingExecutor`, is never built.
 
 Deliberately not covered:
@@ -24,6 +27,7 @@ from devscene_flow_host.host.single_row import (
     RowRequest,
     run_single_row,
 )
+from devscene_flow_host.host.terminal_closing import closing_functions
 
 CLARIFICATION_DIGEST_PAUSE_PHASE: Final = "D"
 ALREADY_PARKED_NARRATION: Final = (
@@ -36,15 +40,18 @@ async def run_clarification_digest_row(request: RowRequest) -> RowOutcome:
     return await run_single_row(
         request,
         latch=latch,
-        functions=ClarificationDigestFunctions(
-            repo_root=request.worktree,
-            main_repo=request.main_repo,
-            state_dir=request.state_dir,
-            branch=request.branch,
-            home=request.environ.get("HOME"),
-            narrate=request.narrate,
-            observations=request.observations,
-            latch=latch,
+        functions=closing_functions(
+            request,
+            ClarificationDigestFunctions(
+                repo_root=request.worktree,
+                main_repo=request.main_repo,
+                state_dir=request.state_dir,
+                branch=request.branch,
+                home=request.environ.get("HOME"),
+                narrate=request.narrate,
+                observations=request.observations,
+                latch=latch,
+            ),
         ),
         executor=lambda _sessions: RefusingExecutor("clarification digest"),
         pause_phase=CLARIFICATION_DIGEST_PAUSE_PHASE,

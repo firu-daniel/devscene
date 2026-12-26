@@ -30,3 +30,8 @@
 - Over the real graphs, each row in a typed run: from its first node to its tick; asked about a user's change, asked again when the answer changes nothing, and gone on once the change is committed or moved away; and a commit refused, with the file left on disk not asked about in the next call.
 - A failed completion check is `park`, its question names the open entries, and an answer runs the check again.
 - A failure of a write or a commit is narrated and the row reaches its tick.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/src/devscene_flow_host/host/closing_files.py`, not a listed target, is changed: a `graphs` that lacks the statistics graph now counts as no saved walk of that row. A `RowRequest` holds its own row's graph alone, so a user's change in the statistics file raised a `KeyError` in the three rows' check, which would have been asked about as a check that failed. The guard looks at its own function's file alone, so the answer for the statistics does not reach these rows; Task 6's row passes its own graph, which is the one needed.
+- **Assumption:** an error while the digest is stored after a function has run is one narrated line and changes no answer, because the function's effect has already happened. At worst the next call asks one needless question. Reversible: one `except` in `GuardedClosingFunctions.run`.
