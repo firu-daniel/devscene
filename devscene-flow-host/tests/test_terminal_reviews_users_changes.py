@@ -273,7 +273,7 @@ def _planted(
     *,
     tests_open: bool = True,
 ) -> TaskPlanningRun:
-    run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
+    run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout, closes=True)
     assert (run.main_repo == run.copy) == main_checkout
     run.commit_implementation(_WORK, tests_open=tests_open)
     return run

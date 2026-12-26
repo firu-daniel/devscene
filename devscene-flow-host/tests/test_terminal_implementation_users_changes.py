@@ -144,7 +144,7 @@ _in_every_checkout: Final = pytest.mark.parametrize(
 def _planted(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
 ) -> TaskPlanningRun:
-    run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
+    run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout, closes=True)
     assert (run.main_repo == run.copy) == main_checkout
     run.commit_plan(_TASKS, _WORK)
     return run

@@ -72,7 +72,6 @@ from round_fixtures import commit, git
 from task_planning_run import (
     DOCS_LIST,
     LEDGER,
-    OBSERVATIONS,
     PAIRS,
     AgentAnswer,
     HeadlessCut,
@@ -99,7 +98,6 @@ from terminal_docs_run import (
 
 _TYPED: Final = "/devscene:branch-start-plan-autonomous"
 _RETURN_FILES: Final = "state/scratch/flow-walker-feat_x"
-_STATISTICS_WRITER: Final = "devscene:statistics-plan-writer"
 _CONFIG: Final = "devscene.config.json"
 _GUIDE_DOC: Final = "docs/guide.md"
 _SETUP_DOC: Final = "docs/setup.md"
@@ -312,43 +310,28 @@ def _files(run: TaskPlanningRun) -> dict[str, bytes]:
 # --- going on, and the end every case shares ------------------------------------------------------
 
 # Takes the run, the agents' answers, the text that answers question 1 once it was asked again, or
-# nothing, and the line a headless drive prints of the answers it used, or nothing.
+# nothing, and the line a headless drive prints of the answers it used.
 _GoOn: TypeAlias = Callable[[TaskPlanningRun, _Answers, str | None, str], None]
 
 
 def _typed_again(run: TaskPlanningRun, script: _Answers, reply: str | None, _consumed: str) -> None:
     replies = [] if reply is None else [reply]
     action = drive_session(run, "task", answers_in_a_terminal(script), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
 
 def _headless(run: TaskPlanningRun, script: _Answers, reply: str | None, consumed: str) -> None:
     if reply is not None:
         run.answer(1, reply)
     run.script(script)
-    assert run.drive(until="Dd") == (3, f"stopped: stop\n{consumed}", "")
-
-
-def _headless_past_the_phase(
-    run: TaskPlanningRun, script: _Answers, reply: str | None, _consumed: str
-) -> None:
-    """With `Dd` ticked on disk, the `STOP` that ends a drive would come before the docs row. The
-    next row is the statistics', at whose agent this drive is killed."""
-    if reply is not None:
-        run.answer(1, reply)
-    run.script(script)
-    run.drive_until_killed(HeadlessCut(_STATISTICS_WRITER))
-    assert run.started.pop().agent == _STATISTICS_WRITER
+    # Where `Dd` is ticked on disk already, a `STOP` at its commit would come before the docs row.
+    assert run.drive(until="D") == (0, f"{consumed}next: done\n", "")
 
 
 _both_ways: Final = pytest.mark.parametrize(
     "go_on",
     [pytest.param(_typed_again, id="typed-again"), pytest.param(_headless, id="headless-next")],
 )
-
-
-def _past(go_on: _GoOn) -> _GoOn:
-    return _headless_past_the_phase if go_on is _headless else go_on
 
 
 def _goes_on(
@@ -364,7 +347,6 @@ def _goes_on(
     script: _Answers | None = None,
     surveyed: int = 3,
     stray: bool = False,
-    was_headless: bool = False,
     reply: str | None = None,
     answered: bool = False,
 ) -> None:
@@ -375,8 +357,7 @@ def _goes_on(
       those this start makes before the others.
     - `lost` is the last agents started, whose returns the host never took.
     - `surveyed` is the place of the commit the list and every agent of `left` name.
-    - `stray` is whether a cut writer left its file, and `was_headless` whether a killed drive left
-      its observations, which it never commits and a session leaves alone.
+    - `stray` is whether a cut writer left its file.
     - `reply` answers question 1 when it is asked again, and with `answered` it was answered
       already."""
     started = _steps(run.started)
@@ -386,7 +367,8 @@ def _goes_on(
     before = _shas(run)
 
     used = answered or reply is not None
-    go_on(run, _script(left) if script is None else script, reply, "consumed: 1\n" if used else "")
+    consumed = "consumed: 1\n" if used else "consumed:\n"
+    go_on(run, _script(left) if script is None else script, reply, consumed)
 
     # The prompts of the whole case: no survey and no writer whose commit landed goes out again.
     assert _steps(run.started) == [*started, *left]
@@ -412,14 +394,11 @@ def _goes_on(
 
     done = ("P0", "P1", "P3", "A", "A2g", "A2f", "Bg", "Bm", "C", "C2g", "C2m", "C2f", "G")
     never = ("P2", "A1.5g", "A1.5f", "E")
-    assert marked(outcome.ledger, "x") == (done if end.skipped else (*done, "Dd"))
+    # Ticked in the planted ledger.
+    closing = ("Ds", "Do", "Dc", "D")
+    assert marked(outcome.ledger, "x") == (*done, *(() if end.skipped else ("Dd",)), *closing)
     assert marked(outcome.ledger, "-") == ((*never, "Dd") if end.skipped else never)
-    observed = go_on is _headless_past_the_phase or (was_headless and go_on is _typed_again)
-    uncommitted = [
-        *([f"?? {_STRAY}"] if stray else []),
-        *([f"?? {OBSERVATIONS}"] if observed else []),
-    ]
-    assert list(outcome.uncommitted) == uncommitted
+    assert list(outcome.uncommitted) == ([f"?? {_STRAY}"] if stray else [])
     questions = {name for name in outcome.clarifications if name.startswith("question_")}
     assert questions == ({"question_1.md"} if used else set())
 
@@ -515,7 +494,6 @@ def test_a_headless_drive_killed_at_an_agent_is_taken_up_by_a_session(
         landed=_LANDED_BEFORE[at.step],
         lost=[at.step],
         stray=at.stray,
-        was_headless=True,
     )
 
 
@@ -570,17 +548,15 @@ def test_a_run_killed_at_a_commit_is_taken_up(
         drive_session_until_killed(run, "task", answers_in_a_terminal(script))
     assert _steps(run.started) == list(kill.steps[: kill.up_to])
 
-    ticks = kill.kind == "ledger-flip"
     # The host ticks the entry itself before it asks for the commit.
-    uncommitted_tick = ticks and not landed
+    uncommitted_tick = kill.kind == "ledger-flip" and not landed
     _goes_on(
         run,
-        _past(go_on) if ticks else go_on,
+        go_on,
         kill.steps[kill.up_to :],
         end=replace(kill.end, commits=kill.end.commits[:4]) if uncommitted_tick else kill.end,
         landed=kill.made + landed,
         first=[_DONE_AT_THE_START] if uncommitted_tick else [],
-        was_headless=was_headless,
     )
 
 
@@ -654,15 +630,7 @@ def test_what_a_refused_skip_left_is_committed_after_a_cut(
     status = outcome_of(run).uncommitted
     assert [line for line in status if "state/docs_catalog/" in line] == left_behind
 
-    _goes_on(
-        run,
-        go_on,
-        _FROM_SETUP,
-        end=_SKIP_REFUSED,
-        landed=1,
-        lost=["write-setup"],
-        was_headless=was_headless,
-    )
+    _goes_on(run, go_on, _FROM_SETUP, end=_SKIP_REFUSED, landed=1, lost=["write-setup"])
 
 
 # --- a return handed back too late ----------------------------------------------------------------
@@ -976,7 +944,7 @@ def test_a_question_left_open_is_asked_until_it_is_answered(
         run.answer(1, "It is done.\n")
     _goes_on(
         run,
-        _past(go_on) if asked.ticked else go_on,
+        go_on,
         asked.left,
         end=asked.end,
         landed=asked.landed,
@@ -1009,6 +977,6 @@ def test_a_run_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert _files(run) == files
     assert len(run.started) == started

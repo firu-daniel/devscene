@@ -25,3 +25,13 @@
 
 - Each file listed that changed passes on its own.
 - The files on disk and the commits these suites expect up to `Dd` are unchanged, and no case finds an observations file in a typed run before the closing step.
+
+**Deviations from plan:**
+
+- More than the typed end moves, because a planted ledger has `Do` ticked at `HEAD` (Task 9's first deviation), so each typed call commits its observations and a headless drive ends in `next: done`:
+  - The two agreement suites of the gates and the documentation phase plant with `closes` and stop both routes with `stops_after`, in the planted cases too. Their typed end is `stopped: stop`, not `done`; the headless answers and the assertion that a typed run leaves no observations file are unchanged.
+  - The six suites of the implementation and the reviews end before the closing steps, but plant a ledger and assert the same about the observations. They plant with `closes`; nothing else in them changes.
+  - The interruption and users-changes suites of the gates and the documentation phase keep the ticked ledger and end in `done` with no `next:`. Their headless drives end in `0` and `next: done`, the interruption suites' ledgers show `Ds` to `D` ticked, and a killed drive's observations are no longer left uncommitted, since the next call commits them. In these suites the observations file is therefore in the branch before the end, its step counting as done.
+  - In the interruption suites the headless drive killed at the statistics writer is gone: no such agent goes out with `Ds` ticked. The drive now runs to its end, which also checks its `consumed:` line. For a held push of `G` that line is `consumed: 2`, since the gates' row, which would use answer 1, does not run once `G` is committed; no case checked it before.
+- The three `test_terminal_task_*` suites named in the targets are unchanged: their runs create their own ledger and end before the closing steps.
+- **Evidence downgrade:** `test_terminal_reviews_interruptions.py` "passes on its own" was not established by a foreground run: the call reached the 600 s limit and was moved to the background, with 149 of its 152 cases passed and none failed in the output returned by then. The claim rests on that output and on the change being the `closes` argument alone; the Run gates phase runs the file.

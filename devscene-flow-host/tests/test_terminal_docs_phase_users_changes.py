@@ -319,7 +319,7 @@ def _drive(
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
 
 def _asked(run: TaskPlanningRun) -> list[str]:
@@ -1401,7 +1401,7 @@ def test_a_headless_run_that_takes_over_asks_about_nothing(
     _writes_mine(run, DOCS_LIST, _MY_LIST)
 
     run.script(_script(_STEPS[1:]))
-    assert run.drive(until="Dd") == (3, "stopped: stop\n", "")
+    assert run.drive(until="Dd") == (0, "consumed:\nnext: done\n", "")
 
     # The documents are put back, and what is under the state directory is committed.
     setup = _written("update Setup", _SETUP_DOC, note, review_file("setup"))
@@ -1429,7 +1429,7 @@ def test_a_headless_run_commits_a_tick_set_by_hand(
 
     left = ("write-guide", "check-guide-0", "index")
     run.script(_script(left))
-    assert run.drive(until="Dd") == (3, "stopped: stop\n", "")
+    assert run.drive(until="Dd") == (0, "consumed:\nnext: done\n", "")
 
     # Its document is not written, and its commit holds the tick alone.
     ticked: _Commit = (_COMMIT_SETUP[0], (DOCS_LIST,))

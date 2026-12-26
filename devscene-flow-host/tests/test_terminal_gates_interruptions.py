@@ -69,7 +69,6 @@ from task_planning_run import (
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     LEDGER,
-    OBSERVATIONS,
     PAIRS,
     AgentAnswer,
     Finding,
@@ -105,7 +104,6 @@ _ROUND_1: Final = "task_round_1"
 _ROUND_5: Final = "task_round_5"
 _ROUNDS: Final = (_ROUND_1, "task_round_2")
 _WORKFLOW: Final = ".github/workflows/ci.yml"
-_STATISTICS_WRITER: Final = "devscene:statistics-plan-writer"
 _FIX: Final = Finding(1, "fix", ("app", "general"))
 _BOUNDED_WAIT_SECONDS: Final = 30.0
 
@@ -130,9 +128,6 @@ _BOTH_LAYERS: Final = {**_WRITES["fix-app"], **_WRITES["fix-general"]}
 _PLAN_LEFT: Final = {fix_plan_finding(2): "### 2. left behind\n"}
 _FIX_LEFT: Final = {"left.txt": "left behind\n", "base.txt": "half done\n"}
 _WORK_FILES: Final = {"base.txt": "base\n", **_BOTH_LAYERS}
-
-# A killed drive never commits its observations, and a session leaves them alone.
-_BY_A_KILLED_DRIVE: Final = (f"?? {OBSERVATIONS}",)
 
 
 # --- the commits, as literals ---------------------------------------------------------------------
@@ -291,8 +286,8 @@ def _files(run: TaskPlanningRun) -> dict[str, bytes]:
 _Answers: TypeAlias = Mapping[str, Sequence[AgentAnswer]]
 
 
-# Takes the run, the agents' answers, the line a headless drive prints of the answers it used, or
-# nothing, and how the round this start finds running ends, once it was found.
+# Takes the run, the agents' answers, the line a headless drive prints of the answers it used, and
+# how the round this start finds running ends, once it was found.
 _GoOn: TypeAlias = Callable[[TaskPlanningRun, _Answers, str, Verdict | None], None]
 
 
@@ -305,7 +300,7 @@ def _typed_again(
 ) -> None:
     waiting = {} if joined is None else {1: _finishes(run, joined)}
     action = drive_session(run, "task", answers_in_a_terminal(script), while_waiting=waiting)
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
 
 def _headless(
@@ -313,16 +308,8 @@ def _headless(
 ) -> None:
     run.script(script)
     with contextlib.nullcontext() if joined is None else _once_running(_finishes(run, joined)):
-        assert run.drive(until="G") == (3, f"stopped: stop\n{consumed}", "")
-
-
-def _headless_past_the_gates(
-    run: TaskPlanningRun, script: _Answers, _consumed: str, _joined: Verdict | None
-) -> None:
-    """With `G` committed the next row is the statistics', at whose agent the drive is killed."""
-    run.script(script)
-    run.drive_until_killed(HeadlessCut(_STATISTICS_WRITER))
-    assert run.started.pop().agent == _STATISTICS_WRITER
+        # Where `G` is ticked already, a `STOP` at its commit would come before the gates' row.
+        assert run.drive(until="D") == (0, f"{consumed}next: done\n", "")
 
 
 @contextlib.contextmanager
@@ -413,7 +400,7 @@ def _goes_on(
     go_on(
         run,
         _script(left, answered=writer_answered) if script is None else script,
-        f"consumed: {consumed}\n" if consumed else "",
+        f"consumed: {consumed}\n" if consumed else "consumed:\n",
         joined,
     )
 
@@ -437,13 +424,11 @@ def _goes_on(
     assert marked(outcome.ledger, "x") == (
         *("P0", "P1", "P3", "A", "A2g", "A2f", "Bg", "Bm", "C", "C2g", "C2m", "C2f"),
         "G",
+        # Ticked in the planted ledger.
+        *("Ds", "Do", "Dc", "D"),
     )
     listed = git(run.copy, "ls-files", "--", ".", ":!state", ":!.gitignore", ":!*.json")
     assert {path: run.read(path) for path in listed.splitlines()} == dict(work)
-    if go_on is _headless_past_the_gates:
-        uncommitted = _BY_A_KILLED_DRIVE
-    elif not session:
-        uncommitted = ()
     assert outcome.uncommitted == tuple(uncommitted)
 
 
@@ -572,7 +557,6 @@ def test_a_headless_drive_killed_at_an_agent_is_taken_up_by_a_session(
         landed=_landed_before(at.step),
         lost=[at.step],
         copies=at.copies,
-        uncommitted=_BY_A_KILLED_DRIVE,
     )
 
 
@@ -638,15 +622,13 @@ def test_a_run_killed_at_a_commit_is_taken_up(
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
     kill.plant_and_kill(run, headless=was_headless)
-    past = kill == _Kill(2, "landed") and go_on is _headless
     _goes_on(
         run,
-        _headless_past_the_gates if past else go_on,
+        go_on,
         # The plan's commit is made with no agent out: its walk stands at the commit.
         _FIX_STEPS if kill.fix_is_open else _STEPS[kill.up_to :],
         landed=kill.at + (kill.when == "landed"),
         copies=_BOTH_LAYERS if kill.fix_is_open else {},
-        uncommitted=_BY_A_KILLED_DRIVE if was_headless else (),
         passed=_PASSED_AT_THE_START if kill == _Kill(2, "ticked") else _PASSED,
     )
 
@@ -717,13 +699,7 @@ def test_a_round_a_killed_headless_drive_left_is_started_once(
     run.drive_until_killed()
     if finished:
         run.finish_round("fail")
-    _goes_on(
-        run,
-        go_on,
-        _STEPS,
-        joined=None if finished else "fail",
-        uncommitted=_BY_A_KILLED_DRIVE,
-    )
+    _goes_on(run, go_on, _STEPS, joined=None if finished else "fail")
 
 
 # --- a return handed back too late ----------------------------------------------------------------
@@ -1056,7 +1032,6 @@ def test_a_run_cut_at_the_writer_with_an_answer_is_taken_up(
         more=[_NOTHING_TO_FIX, _SCREENED],
         lost=["answer"],
         copies=at.copies,
-        uncommitted=_BY_A_KILLED_DRIVE if was_headless else (),
         consumed="1",
         writer_answered=True,
         plans_left=at.plans_left(go_on),
@@ -1110,11 +1085,6 @@ def _rounds_up_to(at: int) -> tuple[LauncherStep, ...]:
     return ends("fail"), runs_on() if at == 2 else ends("pass")
 
 
-def _past(go_on: _GoOn, at: int) -> _GoOn:
-    """With `G` ticked, the `STOP` that ends a headless drive would come before the gates' row."""
-    return _headless_past_the_gates if at == 2 and go_on is _headless else go_on
-
-
 @_both_ways
 @_at_every_commit
 def test_a_refused_commit_is_made_once_answered(
@@ -1129,7 +1099,7 @@ def test_a_refused_commit_is_made_once_answered(
     # made before the refusal, is in the ledger the start commits.
     _goes_on(
         run,
-        _past(go_on, at),
+        go_on,
         _STEPS[up_to:],
         landed=at,
         first=[_PASSED_AT_THE_START, _SCREENED] if at == 2 else [_SCREENED],
@@ -1153,13 +1123,14 @@ def test_a_held_push_is_asked_about_until_it_goes_through(
     run.answer(2, "It is pushed now.\n")
     _goes_on(
         run,
-        _past(go_on, at),
+        go_on,
         _STEPS[up_to:],
         landed=at + 1,
         more=[_SCREENED],
         first=[_SCREENED],
-        # The held push's answer is used at the start, the gates' own one by their row.
-        consumed="2 1",
+        # The held push's answer is used at the start, the gates' own one by their row, which does
+        # not run once `G` is committed.
+        consumed="2" if at == 2 else "2 1",
     )
 
 
@@ -1217,7 +1188,7 @@ def test_a_passed_run_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", "Ds")
+    assert (action.kind, action.next_entry) == ("done", None)
     assert _files(run) == files
     assert len(run.started) == started
     assert run.starts() == list(_ROUNDS)

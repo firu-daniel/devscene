@@ -272,7 +272,7 @@ def _while_round_1_runs(
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
 
 def _question(action: Action) -> str:
@@ -887,12 +887,11 @@ def test_an_edit_made_before_a_session_takes_over_is_put_back(
     _assert_done(_drive(run, at.left))
 
     kept = at.kept(_LATER_EDITS)
-    # A killed drive never commits its observations, and a session leaves them alone.
     _assert_left(
         run,
         commits=[*at.commits, *at.rest],
         files={**_DONE, **kept},
-        status=[f"?? {OBSERVATIONS}", *(f" M {path}" for path in kept)],
+        status=[f" M {path}" for path in kept],
         starts=[*starts, _ROUNDS[1]],
     )
     assert _asked(run) == []

@@ -110,7 +110,7 @@ class _Case:
 
     def plant(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> TaskPlanningRun:
         root.mkdir()
-        run = TaskPlanningRun(root, monkeypatch, qa=self.qa)
+        run = TaskPlanningRun(root, monkeypatch, qa=self.qa, closes=True)
         if self.tasks:
             run.commit_plan(self.tasks, self.work)
         return run
