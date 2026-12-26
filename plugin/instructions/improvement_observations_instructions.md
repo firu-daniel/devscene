@@ -33,7 +33,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On every task run, one typed in a terminal included, and on a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them, and the driver alone writes under it.
+The intake file may already hold sections no session wrote, from the branch's task run or from a user-review-fix round the run driver started. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
 
 In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 

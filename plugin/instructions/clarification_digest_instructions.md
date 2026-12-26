@@ -28,7 +28,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On every task run, one typed in a terminal included, the run driver runs this step and resolves `Dc`; the run's session never does. On a user-review-fix round the run driver started, the driver can run this step itself and resolve `R5c`.
+On a user-review-fix round the run driver started, the driver can run this step itself and resolve `R5c`.
 
 In a user-review-fix round's session, `R5c`, the ledger entry the activating Override names, decides what you do:
 
