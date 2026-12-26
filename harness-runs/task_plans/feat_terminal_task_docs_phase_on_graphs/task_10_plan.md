@@ -25,3 +25,8 @@
 - Every case runs in both kinds of checkout, by parametrization, but for the headless takeover, which happens in a run copy.
 - A file's bytes, mode and index state are compared, not only its presence.
 - In every asked case the question names the path, and no commit was made between the question and the answer.
+
+**Deviations from plan:**
+
+- One more case that cannot be told apart, which the docstring of `host/docs_phase_changes.py` does not list: an untracked file the user makes under `docs.root` while a writer is out is deleted when that writer's answer names it in place of its own document. `users_paths` is what was uncommitted at the hand-out, so the file reads as the writer's. The suite asserts it and its docstring says so. No source file is changed, since this task's target is the suite alone.
+- **Assumption:** the tick by hand on a target at `refused` is made after a process killed at the commit of the skip, because the run closes such a target in the same call that refuses it, and no agent or question comes between. Reversible: only that case's setup rests on it.
