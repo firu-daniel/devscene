@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 7. [x] **Task 7** — Drive a round's start and fix planning from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Hand the observations of a round's planning over once _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Open `run` and `returned` to a user-review round _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Give the session one call for the observations of the planning _(layer: devscene-flow-host)_ _(points: 10)_
+10. [x] **Task 10** — Give the session one call for the observations of the planning _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Hold a typed round's planning equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Prove that a new round starts, and a planned one goes straight on _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Prove interruptions, stops and changes of route _(layer: devscene-flow-host)_ _(points: 20)_

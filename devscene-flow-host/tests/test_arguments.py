@@ -2,10 +2,11 @@
 `# --- Arguments` reads it — the four verbs, each verb's flags plus the added `--flows`, the value
 checks in bash's order — and refuses with bash's exact text, without the `flow-walker: ` prefix.
 `run` and `returned`, which bash never had, take the `docs`, the `task` and the `user_review`
-engine, and all their flags are required.
+engine, and all their flags are required. `observations`, which bash never had either, takes a
+branch and a main checkout, both required.
 
 Every expected text is a literal, written for the four verbs from
-`cli/templates/scripts/flow-walker.sh`'s argument section and header `USAGE`, for the other two from
+`cli/templates/scripts/flow-walker.sh`'s argument section and header `USAGE`, for the others from
 the task plan's rules, never taken from the output of the code under test. Resolving paths and the
 exit status are `commands/flow_walker.py`'s and not covered here.
 """
@@ -180,6 +181,33 @@ def test_the_terminal_verbs_parse(engine: str) -> None:
         main_repo="/m",
         step="0a1b2c3d",
     )
+
+
+_OBSERVATIONS: Final = ["observations", "--branch", "feat_x", "--main-repo", "/m"]
+
+
+def test_observations_parses() -> None:
+    assert parse(_OBSERVATIONS) == Invocation(
+        command="observations", branch="feat_x", main_repo="/m"
+    )
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["observations", "--main-repo", "/m"], "missing required flag --branch"),
+        (["observations", "--branch", "feat_x"], "missing required flag --main-repo"),
+        ([*_OBSERVATIONS, "--branch", ""], "missing required flag --branch"),
+        ([*_OBSERVATIONS, "--main-repo", ""], "missing required flag --main-repo"),
+        ([*_OBSERVATIONS, "--engine", "task"], "'--engine' is not a flag of 'observations'"),
+        ([*_OBSERVATIONS, "--flows", "/f"], "'--flows' is not a flag of 'observations'"),
+        ([*_OBSERVATIONS, "--branch"], "--branch requires a value"),
+        ([*_OBSERVATIONS, "--branch", "a$b"], "the value of --branch carries a '$'"),
+        ([*_OBSERVATIONS, "--main-repo", "/$m"], "the value of --main-repo carries a '$'"),
+    ],
+)
+def test_each_refusal_of_observations(argv: list[str], message: str) -> None:
+    assert _refusal(argv) == message
 
 
 def test_a_flow_with_a_tab_reaches_the_flow_name_check() -> None:

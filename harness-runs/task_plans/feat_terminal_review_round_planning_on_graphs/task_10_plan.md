@@ -28,3 +28,8 @@
 
 - `test_arguments.py`: the verb's flags, a missing one, an unknown one and a `$`.
 - `test_flow_walker.py`: both answers as literals; a second call; a held lock; a file that cannot be written, which exits `2` with one line on stderr and nothing on stdout; the branch checked out in a run copy, with the record in the main checkout.
+
+**Deviations from plan:**
+
+- **Assumption:** the lines `Observations` logs during a hand-over that exits `0`, such as an unreadable record, go to stderr under the `flow-walker: ` prefix, since the plan gives stdout one line and names no place for them. A fault prints its one line only. Reversible: one loop in `main`.
+- **Assumption:** a hand-over that only replaces an entry in place answers `observations: none`, since `hand_over` counts added entries only. Reversible: one condition in `observations_call`.
