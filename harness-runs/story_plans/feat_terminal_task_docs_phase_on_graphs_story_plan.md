@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_docs_phas
 9. [x] **Task 9** — Prove interruptions, stops and changes of route in the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Prove the user's changes survive the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Document the typed docs phase in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-12. [ ] **Task 12** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
+12. [x] **Task 12** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 13. [ ] **Task 13** — Hand the session the run after the docs phase _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Take the docs phase out of the orchestration instructions _(layer: plugin)_ _(points: 20)_
 15. [ ] **Task 15** — Say in the plugin's flow documents who runs a typed run's docs phase _(layer: plugin)_ _(points: 10)_
