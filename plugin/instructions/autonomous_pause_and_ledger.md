@@ -188,12 +188,12 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 | Fork | Entries |
 |---|---|
-| orchestrator | `E`, and `Dd` to `D` |
+| orchestrator | `E`, and `Ds` to `D` |
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
-Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger, and `G` before
-that session reads it for Phase D: flip none of them.
+Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger, and `G` and
+`Dd` before that session reads it for Phase D: flip none of them.
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
@@ -221,7 +221,7 @@ A flip takes one of two forms, chosen by §1.2:
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
 Of either engine's closing steps, one that commits an artifact rides on that commit. A step that wrote
-nothing or whose commit was refused flips alone, and so does every docs entry a fork flips (`Dd`, `R5d`),
+nothing or whose commit was refused flips alone, and so does `R5d`, the one docs entry a fork flips,
 because the docs phase's commits are its own. `R5` rides on the commit of the round's run summary section.
 
 For the initial creation and a re-seed, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
@@ -290,8 +290,9 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
    `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
    states, and this ledger still says which phase to be in.
 
-**The Run gates entries.** `G` is the flow host's: a task run's session that finds it the first `[ ]` entry runs
-no gate and returns to its calling command, whose steps start the flow host. `RG` has no detail index: within
+**The Run gates entries, and `Dd`.** `G` and `Dd` are the flow host's: a task run's session that finds either the
+first `[ ]` entry runs no gate and no step of the docs phase, and returns to its calling command, whose steps
+start the flow host. `RG` has no detail index: within
 that phase the resume point is the phase's own derivation,
 `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` →
 `### G.0 Resolve the round`. An older ledger may carry no `RG.` line: a resume whose first `[ ]` entry is `R5.`
