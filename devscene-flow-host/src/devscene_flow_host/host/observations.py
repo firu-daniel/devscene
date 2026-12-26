@@ -68,6 +68,28 @@ The rule:
   changes nothing else. On an unbound object `put_back` does nothing. The record keeps the entries,
   so the next write and commit carry them again.
 
+A target with `users_checkout` is a run typed in a terminal, whose one drive is spread over several
+processes and whose file lies in the user's checkout. For it alone:
+- The file is read but not written, created or trimmed until `release()`; `commit` and `finish`
+  release by themselves. After that each write reads the file again and changes it in place: an
+  entry it holds stays where it is, a `put` entry replaces the one with its `## ` line, any other
+  goes to the end of its drive's section. A committed entry the file no longer holds stays out.
+- The record is written on every change, also with an empty `text`, and holds the whole drive under
+  `drive`, so that `resume()` in a later process goes on with it. `text` and `running` mean what
+  they mean above, so a headless `start` reads the record as its own. A missing or undecodable
+  `drive` is one log line, and `resume()` is then `start()`.
+- `suspend()` ends a call: it starts the drive when only held entries exist, saves the record and
+  commits nothing.
+- `hand_out` numbers the drive's sessions from 1, across its calls, and never by `Launch.seq`, which
+  starts again between rows. A node has at most one session running, which `running_session` finds.
+  `abandon_sessions` ends every running row as `abandoned`.
+- `users_edit()` is whether the file differs from `HEAD` by anything but the run's own text. The
+  run's are a bare `# Run driver — ` heading, a bare closing label and the entries the record holds
+  under the same heading, each as often as it holds it. A `put` entry not yet committed counts by
+  its `## ` line and its four-line form, because the record is written before the file. Everything
+  `HEAD` holds must be there, unchanged and in order. A file only `HEAD` holds is the user's edit.
+  `finish` then logs `EDITED_LINE` and writes and commits nothing. A failure to read `HEAD` raises.
+
 Deliberately not covered:
 - How a machine path is rewritten: `records/machine_paths.py`.
 - Which events are observed: the callers of the public methods above.
@@ -80,15 +102,22 @@ Deliberately not covered:
 - A round block that the session of a flow typed in a terminal left uncommitted: `start` drops it as
   well, and what only that session observed is lost.
 - A round label whose text changed between two drives: it is a second block.
+- With `users_checkout`, a refused-calls tally, stale item or session counted before `resume`: the
+  drive's own takes its place.
+- In `users_edit`, blank lines at the end of the file, and a changed value in a `put` entry not yet
+  committed.
+- A headless `start` over a file that a refused typed commit left untracked and whose `put` entry
+  the record has since replaced: both versions are in the file.
 """
 
 import json
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final
+from typing import Final, TypeVar
 
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
@@ -102,7 +131,7 @@ from devscene_flow_host.records.branch_artifacts import (
     OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
 )
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.git_tracked import committed_bytes, committed_text
 from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import (
     Needle,
@@ -129,6 +158,9 @@ OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
 ROUND_LABEL_PREFIX: Final = "# User-review fix round "
 DROPPED_LINE: Final = "observations: '{rel}': the uncommitted block '{label}' was dropped"
+EDITED_LINE: Final = (
+    "observations: '{rel}' has a change this run did not make; its observations are not committed"
+)
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
 STALE_PROBLEM: Final = "The plan writer reported stale or missing conventions documents"
 SESSIONS_PROBLEM: Final = "Agent sessions of this drive"
@@ -139,8 +171,15 @@ SESSIONS_COLUMNS: Final = "seq node agent attempt result duration cost: "
 RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
 RECORD_RUNNING_KEY: Final = "running"
+RECORD_DRIVE_KEY: Final = "drive"
 _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
+_ENTRY_FIELDS: Final = ("- **category:** ", "- **evidence:** ", "- **cost this run:** ")
+# A record's `text` has no keys, so an earlier drive's `put` entries are known by these.
+_PUT_LINES: Final = frozenset(
+    _ENTRY_MARK + problem
+    for problem in (REFUSED_PROBLEM, STALE_PROBLEM, SESSIONS_PROBLEM, REDONE_PROBLEM)
+)
 _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 _BLANK_CHARACTERS: Final = " \t\r"
 
@@ -161,6 +200,7 @@ class ObservationsTarget:
     now: datetime
     log: Callable[[str], None]
     closing_label: str = CLOSING_LABEL
+    users_checkout: bool = False
 
     @property
     def path(self) -> Path:
@@ -186,20 +226,52 @@ class _Entry:
     label: str | None = None
 
 
+@dataclass(frozen=True)
+class _Own:
+    """One entry of the run's under its drive's heading, as the file would hold it."""
+
+    heading: str
+    block: str
+    is_put: bool
+    committed: bool
+
+
+@dataclass(frozen=True)
+class _Drive:
+    """The record's `drive`."""
+
+    heading: str
+    recovered: str
+    entries: tuple[_Entry, ...]
+    refused: Mapping[str, tuple[int, int]]
+    stale: tuple[str, ...]
+    table: tuple[tuple[int | None, str], ...]
+    running: Mapping[int, tuple[str, str]]
+    last_session: int
+    interrupted: tuple[str, ...]
+    restore_noted: bool
+    created: bool
+
+
 class Observations:
     def __init__(self) -> None:
         self._target: ObservationsTarget | None = None
         self._started = False
+        self._released = False
+        self._heading = ""
         self._entries: list[_Entry] = []
         self._needles: tuple[Needle, ...] = ()
         # Each agent's refused calls and the sessions that had them.
         self._refused: dict[str, tuple[int, int]] = {}
         self._stale: list[str] = []
         self._table: list[tuple[int | None, str]] = []
-        self._running: dict[int, str] = {}
+        # Each running session's node and agent.
+        self._running: dict[int, tuple[str, str]] = {}
+        self._last_session = 0
         self._interrupted: tuple[str, ...] = ()
         self._restore_noted = False
         # What the file held before this drive, recovered entries included; `None` until it is read.
+        # With `users_checkout`, what it held when last read, this drive's entries included.
         self._base: str | None = None
         self._created = False
         self._recovered = ""
@@ -275,7 +347,7 @@ class Observations:
             )
 
     def session_started(self, seq: int, node: str, agent: str) -> None:
-        self._running[seq] = f"{node} ({agent})"
+        self._running[seq] = (node, agent)
         self._table.append((seq, f"{seq} {node} {agent} running"))
         self._put_sessions()
 
@@ -288,6 +360,21 @@ class Observations:
         else:
             self._table.append((seq, row))
         self._put_sessions()
+
+    def hand_out(self, node: str, agent: str) -> int:
+        running = self.running_session(node)
+        if running is not None:
+            return running
+        self._last_session += 1
+        self.session_started(self._last_session, node, agent)
+        return self._last_session
+
+    def running_session(self, node: str) -> int | None:
+        return next((seq for seq, (held, _) in self._running.items() if held == node), None)
+
+    def abandon_sessions(self) -> None:
+        for seq, (node, agent) in list(self._running.items()):
+            self.session_ended(seq, f"{seq} {node} {agent} abandoned")
 
     def interrupted(self) -> tuple[str, ...]:
         return self._interrupted
@@ -307,23 +394,80 @@ class Observations:
         if target is None or self._started:
             return
         self._started = True
-        self._needles = machine_needles(
-            worktree=str(target.repo_root),
-            main_repo=str(target.main_repo),
-            home=target.home,
-            log=target.log,
-        )
+        self._heading = target.heading
+        self._needles = _needles(target)
         self._recovered, self._interrupted = _read_record(target)
         if self._interrupted:
             self._put_redone(None)
-        if self._entries:
+        if self._entries or target.users_checkout:
             self._save_record(target)
         self._write(target)
+
+    def resume(self) -> None:
+        target = self._target
+        if target is None or self._started:
+            return
+        drive = _read_drive(target)
+        if drive is None:
+            self.start()
+            return
+        self._started = True
+        self._needles = _needles(target)
+        self._heading = drive.heading
+        self._recovered = drive.recovered
+        self._refused = dict(drive.refused)
+        self._stale = list(drive.stale)
+        self._table = list(drive.table)
+        self._running = dict(drive.running)
+        self._last_session = drive.last_session
+        self._interrupted = drive.interrupted
+        self._restore_noted = drive.restore_noted
+        self._created = drive.created
+        added = self._entries
+        self._entries = list(drive.entries)
+        keys = {entry.key for entry in self._entries if entry.key is not None}
+        self._entries += [entry for entry in added if entry.key not in keys]
+        self._unwritten = any(not entry.committed for entry in self._entries)
+        self._save_record(target)
+        self._write(target)
+
+    def suspend(self) -> None:
+        target = self._target
+        if target is None or not (self._started or self._entries):
+            return
+        self.start()
+        self._save_record(target)
+
+    def release(self) -> None:
+        target = self._target
+        if target is None or not target.users_checkout or self._released:
+            return
+        self._released = True
+        if self._started:
+            self._catch_up(target)
+
+    def users_edit(self) -> bool:
+        target = self._target
+        if target is None:
+            return False
+        self.start()
+        committed = committed_bytes(target.repo_root, target.rel)
+        try:
+            held = target.path.read_bytes()
+        except FileNotFoundError:
+            return committed is not None
+        if held == committed:
+            return False
+        before = self._comparable(target, committed or b"")
+        return not _only_adds(
+            before, self._comparable(target, held), self._owned(), target.closing_label
+        )
 
     async def commit(self, flip: str | None = None) -> CommitResult:
         target = self._target
         if target is None:
             raise CommitPointError("the observations are bound to no branch")
+        self._released = True
         self._catch_up(target)
         return await self._land(target, flip)
 
@@ -339,6 +483,10 @@ class Observations:
         if not (self._started or self._entries):
             return
         try:
+            if target.users_checkout and self.users_edit():
+                target.log(EDITED_LINE.format(rel=target.rel))
+                return
+            self._released = True
             self._catch_up(target)
             if not target.path.exists() or (held and self._unwritten):
                 return
@@ -410,23 +558,66 @@ class Observations:
             for entry in self._entries
             if not entry.committed and entry.label is None
         )
-        text = self._recovered + (f"{target.heading}\n\n{pending}" if pending else "")
+        text = self._recovered + (f"{self._heading}\n\n{pending}" if pending else "")
         try:
-            if text:
+            if text or target.users_checkout:
                 document: dict[str, object] = {RECORD_TEXT_KEY: text}
                 if self._running:
-                    document[RECORD_RUNNING_KEY] = list(self._running.values())
+                    document[RECORD_RUNNING_KEY] = [
+                        f"{node} ({agent})" for node, agent in self._running.values()
+                    ]
+                if target.users_checkout:
+                    document[RECORD_DRIVE_KEY] = self._drive_document()
                 replace_file(target.record, json.dumps(document).encode("utf-8"))
             else:
                 target.record.unlink(missing_ok=True)
         except OSError as error:
             target.log(f"observations: cannot write the record of '{target.rel}': {error}")
 
+    def _drive_document(self) -> dict[str, object]:
+        return {
+            "heading": self._heading,
+            "recovered": self._recovered,
+            "entries": [
+                {"key": entry.key, "block": entry.block, "committed": entry.committed}
+                for entry in self._entries
+                if entry.label is None
+            ],
+            "refused": self._refused,
+            "stale": self._stale,
+            "table": self._table,
+            "running": [[seq, node, agent] for seq, (node, agent) in self._running.items()],
+            "last_session": self._last_session,
+            "interrupted": self._interrupted,
+            "restore_noted": self._restore_noted,
+            "created": self._created,
+        }
+
+    def _recovered_entries(self) -> list[_Own]:
+        return [
+            _Own(heading, f"{entry}\n\n", _first_line(entry) in _PUT_LINES, committed=False)
+            for heading, entries in _sections(self._recovered)
+            for entry in entries
+        ]
+
+    def _owned(self) -> list[_Own]:
+        """What the record holds: the earlier drives' recovered entries, then this drive's."""
+        return self._recovered_entries() + [
+            _Own(self._heading, self._rendered(entry), entry.key is not None, entry.committed)
+            for entry in self._entries
+            if entry.label is None
+        ]
+
+    def _comparable(self, target: ObservationsTarget, raw: bytes) -> list["_Segment"]:
+        """The text as a write would carry it over, so what a write changes in it is no edit."""
+        text = rewrite_machine_paths(raw.decode("utf-8", errors="surrogateescape"), self._needles)
+        return _segments(_kept(text, target.closing_label))
+
     def _read_base(self, target: ObservationsTarget) -> str | None:
         try:
             held = target.path.read_bytes().decode("utf-8", errors="surrogateescape")
         except FileNotFoundError:
-            self._created = not self._recovered
+            self._created = self._created or not self._recovered
             self._unwritten = True
             return _with_recovered("", self._recovered)
         except OSError as error:
@@ -437,7 +628,10 @@ class Observations:
         if held != undropped:
             self._unwritten = True
         kept = _kept(held, target.closing_label)
-        base = _with_recovered(kept, self._recovered)
+        if target.users_checkout:
+            base = _with_owned(kept, self._recovered_entries())
+        else:
+            base = _with_recovered(kept, self._recovered)
         if base == kept:
             self._recovered_in_file = True
         else:
@@ -466,13 +660,21 @@ class Observations:
         return "\n".join(kept)
 
     def _write(self, target: ObservationsTarget) -> None:
-        if self._base is None:
+        in_place = target.users_checkout
+        if self._base is None or (in_place and self._released):
             self._base = self._read_base(target)
-        if self._base is None or not self._unwritten:
+        if self._base is None or not self._unwritten or (in_place and not self._released):
             return
-        entries = "".join(self._rendered(entry) for entry in self._entries if entry.label is None)
-        section = f"{target.heading}\n\n{entries}" if entries or self._created else ""
         base = self._base
+        if in_place:
+            base = _with_owned(base, [own for own in self._owned() if own.heading == self._heading])
+            bare = self._created and self._heading not in base.split("\n")
+            section = f"{self._heading}\n\n" if bare else ""
+        else:
+            entries = "".join(
+                self._rendered(entry) for entry in self._entries if entry.label is None
+            )
+            section = f"{self._heading}\n\n{entries}" if entries or self._created else ""
         rounds = ""
         held: dict[str, str] = {}
         for entry in self._entries:
@@ -538,6 +740,15 @@ def _block(category: str, problem: str, evidence: str, cost: str) -> str:
     return block.encode("utf-8", errors="replace").decode("utf-8")
 
 
+def _needles(target: ObservationsTarget) -> tuple[Needle, ...]:
+    return machine_needles(
+        worktree=str(target.repo_root),
+        main_repo=str(target.main_repo),
+        home=target.home,
+        log=target.log,
+    )
+
+
 def _first_line(text: str) -> str:
     return text.split("\n", 1)[0]
 
@@ -572,6 +783,183 @@ def _read_record(target: ObservationsTarget) -> tuple[str, tuple[str, ...]]:
     if not isinstance(running, list):
         return text, ()
     return text, tuple(session for session in running if isinstance(session, str))
+
+
+_T = TypeVar("_T")
+
+
+def _typed(value: object, kind: type[_T]) -> _T:
+    if not isinstance(value, kind) or (kind is int and isinstance(value, bool)):
+        raise TypeError(f"not {kind.__name__}: {value!r}")
+    return value
+
+
+def _strings(value: object) -> tuple[str, ...]:
+    return tuple(_typed(item, str) for item in _typed(value, list))
+
+
+def _read_drive(target: ObservationsTarget) -> _Drive | None:
+    """`None` with no log line for a record `start` cannot read either, since `start` logs that."""
+    try:
+        document = json.loads(target.record.read_bytes())
+    except FileNotFoundError:
+        document = {RECORD_TEXT_KEY: ""}
+    except (OSError, ValueError):
+        return None
+    if not isinstance(document, dict) or not isinstance(document.get(RECORD_TEXT_KEY), str):
+        return None
+    if RECORD_DRIVE_KEY not in document:
+        target.log(f"observations: the record of '{target.rel}' holds no drive; a new one starts")
+        return None
+    try:
+        return _drive_of(_typed(document[RECORD_DRIVE_KEY], dict))
+    except (KeyError, TypeError, ValueError) as error:
+        target.log(
+            f"observations: the drive in the record of '{target.rel}' is unreadable; "
+            f"a new one starts: {one_line(f'{type(error).__name__}: {error}')}"
+        )
+        return None
+
+
+def _drive_of(held: Mapping[str, object]) -> _Drive:
+    heading = _typed(held["heading"], str)
+    if not heading.startswith(SECTION_HEADING) or "\n" in heading:
+        raise ValueError(f"not a drive's heading: {heading!r}")
+    entries: list[_Entry] = []
+    for item in _typed(held["entries"], list):
+        entry = _typed(item, dict)
+        key = None if entry["key"] is None else _typed(entry["key"], str)
+        committed = _typed(entry["committed"], bool)
+        entries.append(_Entry(key, _typed(entry["block"], str), committed, committed))
+    refused: dict[str, tuple[int, int]] = {}
+    for name, counts in _typed(held["refused"], dict).items():
+        calls, sessions = _typed(counts, list)
+        refused[name] = (_typed(calls, int), _typed(sessions, int))
+    table: list[tuple[int | None, str]] = []
+    for item in _typed(held["table"], list):
+        seq, row = _typed(item, list)
+        table.append((None if seq is None else _typed(seq, int), _typed(row, str)))
+    running: dict[int, tuple[str, str]] = {}
+    for item in _typed(held["running"], list):
+        seq, node, agent = _typed(item, list)
+        running[_typed(seq, int)] = (_typed(node, str), _typed(agent, str))
+    return _Drive(
+        heading=heading,
+        recovered=_typed(held["recovered"], str),
+        entries=tuple(entries),
+        refused=refused,
+        stale=_strings(held["stale"]),
+        table=tuple(table),
+        running=running,
+        last_session=_typed(held["last_session"], int),
+        interrupted=_strings(held["interrupted"]),
+        restore_noted=_typed(held["restore_noted"], bool),
+        created=_typed(held["created"], bool),
+    )
+
+
+@dataclass(frozen=True)
+class _Segment:
+    """A `# ` or `## ` line with what follows it up to the next, under its `# ` line."""
+
+    section: str
+    text: str
+
+    @property
+    def is_bare(self) -> bool:
+        return self.text.rstrip("\n") == self.section
+
+    @property
+    def is_entry(self) -> bool:
+        fields = self.text.rstrip("\n").split("\n")[1:]
+        return len(fields) == len(_ENTRY_FIELDS) and all(
+            field.startswith(mark) for field, mark in zip(fields, _ENTRY_FIELDS, strict=True)
+        )
+
+    def holds(self, own: _Own) -> bool:
+        return self.section == own.heading and self.text.rstrip("\n") == own.block.rstrip("\n")
+
+    def is_older(self, own: _Own) -> bool:
+        """Whether this may be `own` as it was before a later `put`."""
+        return (
+            own.is_put
+            and not own.committed
+            and self.section == own.heading
+            and self.is_entry
+            and _first_line(self.text) == _first_line(own.block)
+        )
+
+
+def _segments(text: str) -> list[_Segment]:
+    """The whole of `text`, cut before each `# ` and each `## ` line."""
+    segments: list[_Segment] = []
+    section = ""
+    lines = text.split("\n")
+    for index, line in enumerate(lines):
+        piece = line if index == len(lines) - 1 else line + "\n"
+        if line.startswith(_SECTION_MARK):
+            section = line
+        if not segments or line.startswith((_SECTION_MARK, _ENTRY_MARK)):
+            segments.append(_Segment(section, piece))
+        else:
+            segments[-1] = replace(segments[-1], text=segments[-1].text + piece)
+    return segments
+
+
+def _with_owned(base: str, owned: Sequence[_Own]) -> str:
+    """`base` with each entry of `owned` once, less a committed one that was taken out of it."""
+    segments = _segments(base)
+    free = list(range(len(segments)))
+    missing: list[_Own] = []
+    # A committed entry takes its place first, so an equal one not yet committed is still added.
+    for own in sorted(owned, key=lambda own: not own.committed):
+        found = next((index for index in free if segments[index].holds(own)), None)
+        if found is None:
+            found = next((index for index in free if segments[index].is_older(own)), None)
+            if found is not None:
+                segments[found] = _Segment(own.heading, own.block)
+        if found is not None:
+            free.remove(found)
+        elif not own.committed:
+            missing.append(own)
+    text = "".join(segment.text for segment in segments)
+    for own in missing:
+        text = _appended(text, own.heading, own.block)
+    return text
+
+
+def _only_adds(
+    before: Sequence[_Segment], now: Sequence[_Segment], owned: Sequence[_Own], closing_label: str
+) -> bool:
+    """Whether `now` is `before`, whole and in order, with only the run's own text added."""
+    expected = [segment for segment in before if segment.text]
+    in_head = Counter((segment.section, segment.text.rstrip("\n")) for segment in expected)
+    left: list[_Own] = []
+    for own in owned:
+        place = (own.heading, own.block.rstrip("\n"))
+        if own.committed and in_head[place]:
+            in_head[place] -= 1
+        else:
+            left.append(own)
+    for segment in now:
+        if not segment.text:
+            continue
+        if expected and segment == expected[0]:
+            expected.pop(0)
+            continue
+        if segment.is_bare and (
+            segment.section.startswith(SECTION_HEADING) or segment.section == closing_label
+        ):
+            continue
+        mine = next((own for own in left if segment.holds(own)), None)
+        if mine is None:
+            mine = next((own for own in left if segment.is_older(own)), None)
+        if mine is None:
+            return False
+        left.remove(mine)
+        if expected and expected[0].is_older(mine):
+            expected.pop(0)
+    return not expected
 
 
 def _sections(text: str) -> list[tuple[str, list[str]]]:

@@ -31,7 +31,7 @@
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_closing_steps_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Hold a typed run's observations between two calls _(layer: devscene-flow-host)_ _(points: 20)_
+1. [x] **Task 1** — Hold a typed run's observations between two calls _(layer: devscene-flow-host)_ _(points: 20)_
 2. [ ] **Task 2** — Record what a typed run's agents did _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Take over the session's notes of the interactive tests _(layer: devscene-flow-host)_ _(points: 10)_
 4. [ ] **Task 4** — Tell the user's changes in the closing files from the run's _(layer: devscene-flow-host)_ _(points: 20)_

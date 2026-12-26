@@ -27,3 +27,9 @@
 - Takeovers: a record a typed call left, read by a headless `start`; and a record and a file a killed headless drive left, read by a typed `start`. In both every entry lands once, and the sessions left running make the entry about redone work.
 - `users_edit()`: false for a file of each route's own making, before and after a refused commit; true for a changed word, a removed entry, an added entry the record lacks, and a deleted file.
 - Every older case of the file passes unchanged.
+
+**Deviations from plan:**
+
+- The plan counts a `put` entry by its `## ` line alone. Implemented narrower in `users_edit`: it must also have an entry's four-line form, and once committed it must be unchanged. Otherwise words the user adds under the run's last entry, which is often the session table, would be committed as the run's.
+- **Assumption:** with the flag the record is written on every change and when a drive starts, also with an empty `text`, and a landed commit leaves it in place. Otherwise a first call with no entry would lose the drive's heading, and a call after the commit would lose its drive. Reversible: only `_save_record` decides it, and a headless `start` reads an empty `text` as no entries.
+- **Assumption:** an entry of the drive that was committed and that the file no longer holds is not written again, because the user took it out. Reversible: one condition in `_with_owned`.

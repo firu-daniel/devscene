@@ -18,6 +18,12 @@ under a round label follows this drive's section, or ends that label's block whe
 holds it, once per heading in that block; it is never in the record, `finish` commits the file
 without it until `commit` has landed it, and `start` drops a round block `HEAD` does not hold.
 
+With `users_checkout`, one drive is spread over several objects bound to one record: together they
+give the text one headless drive gives, the file stays as it was until `release`, `commit` or
+`finish`, sessions are numbered from 1 across the calls, either route takes over what the other
+left with every entry once, and `users_edit` tells the user's change of the file from the run's, a
+change `finish` leaves alone.
+
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
 the file for real. Every expected value is a literal written from the task plan's contract, never
@@ -114,7 +120,7 @@ class _Branch:
         self.file.write_text(text, encoding="utf-8")
         commit(self.worktree, [self.file], "observations")
 
-    def bound(self, hour: int = 10) -> Observations:
+    def bound(self, hour: int = 10, *, typed: bool = False) -> Observations:
         observations = Observations()
         observations.bind(
             ObservationsTarget(
@@ -128,8 +134,20 @@ class _Branch:
                 now=datetime(2026, 11, 27, hour, 0, 0, tzinfo=UTC),
                 log=self.lines.append,
                 closing_label=self.closing_label,
+                users_checkout=typed,
             )
         )
+        return observations
+
+    def typed_run(self, hour: int = 10) -> Observations:
+        observations = self.bound(hour, typed=True)
+        observations.start()
+        return observations
+
+    def returned(self, hour: int = 11) -> Observations:
+        """The next call of the drive, a later process with a later time."""
+        observations = self.bound(hour, typed=True)
+        observations.resume()
         return observations
 
     def started(self, hour: int = 10) -> Observations:
@@ -908,3 +926,401 @@ def test_start_keeps_a_round_block_head_holds_byte_for_byte(tmp_path: Path) -> N
     branch.started(11)
     assert branch.file.read_bytes() == committed.encode("utf-8")
     assert branch.lines == []
+
+
+# --- a drive typed in a terminal ----------------------------------------------------------------
+
+
+_EDITED = (
+    f"observations: '{_REL}' has a change this run did not make; its observations are not committed"
+)
+_DONE_ROW = "1 write writer 1/3 done - -"
+
+
+def _drive_of_three_calls(branch: _Branch) -> Observations:
+    """The third call's object, with nothing released."""
+    first = branch.typed_run()
+    first.add("convention", "one", "e", "c")
+    first.put("k", "convention", "counted", "1", "c")
+    first.suspend()
+    second = branch.returned()
+    second.add("convention", "one", "e", "c")
+    second.put("k", "convention", "counted", "2", "c")
+    second.report_stale(["stale-rule: a"])
+    second.suspend()
+    third = branch.returned(12)
+    third.report_stale(["stale-rule: a", "stale-rule: b"])
+    third.note_restore(_RESTORED)
+    third.suspend()
+    return third
+
+
+_THREE_CALLS = (
+    _HEADING
+    + _entry("one")
+    + _entry("counted", evidence="2")
+    + _entry("one")
+    + _stale("stale-rule: a; stale-rule: b", "2 reported item(s)")
+    + _redone(_RESTORED)
+)
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_calls_of_one_drive_give_the_text_of_one_headless_drive(
+    tmp_path: Path, tracked: bool
+) -> None:
+    texts: list[str] = []
+    for name in ("typed", "headless"):
+        (tmp_path / name).mkdir()
+        branch = _Branch(tmp_path / name)
+        if tracked:
+            branch.track("# Improvement observations\n\nearlier\n\n" + _LABEL)
+        if name == "typed":
+            _drive_of_three_calls(branch).release()
+        else:
+            drive = branch.started()
+            drive.add("convention", "one", "e", "c")
+            drive.put("k", "convention", "counted", "1", "c")
+            drive.add("convention", "one", "e", "c")
+            drive.put("k", "convention", "counted", "2", "c")
+            drive.report_stale(["stale-rule: a"])
+            drive.report_stale(["stale-rule: a", "stale-rule: b"])
+            drive.note_restore(_RESTORED)
+        texts.append(branch.text)
+        assert branch.lines == []
+    before = "# Improvement observations\n\nearlier\n\n" if tracked else ""
+    assert texts == [before + _THREE_CALLS + _LABEL] * 2
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+def test_the_file_is_untouched_until_release(tmp_path: Path, tracked: bool) -> None:
+    branch = _Branch(tmp_path)
+    held = "# Improvement observations\n\n\n\n" + _LABEL + "\n\n"
+    if tracked:
+        branch.track(held)
+    observations = _drive_of_three_calls(branch)
+    observations.hand_out("write", "writer")
+    branch.returned(13).abandon_sessions()
+    branch.typed_run(14).suspend()
+    assert (branch.text if branch.file.exists() else None) == (held if tracked else None)
+    assert branch.calls == []
+    branch.returned(15).release()
+    assert branch.text.startswith("# Improvement observations\n\n" if tracked else _HEADING)
+    assert branch.calls == []
+
+
+def test_release_does_nothing_in_a_headless_drive(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    branch.file.write_text("other\n", encoding="utf-8")
+    observations.release()
+    assert branch.text == "other\n"
+
+
+def test_two_typed_drives_are_two_sections(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.typed_run().add("convention", "one", "e", "c")
+    later = branch.typed_run(11)
+    later.add("convention", "two", "e", "c")
+    asyncio.run(later.commit())
+    assert branch.committed == _HEADING + _entry("one") + _LATER_HEADING + _entry("two") + _LABEL
+
+
+def test_a_first_call_with_no_entry_still_gives_the_drive_its_heading(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.typed_run().suspend()
+    later = branch.returned()
+    later.add("convention", "p", "e", "c")
+    later.release()
+    assert branch.text == _HEADING + _entry("p") + _LABEL
+    assert branch.lines == []
+
+
+def test_a_drive_goes_on_after_its_commit(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.typed_run()
+    first.hand_out("write", "writer")
+    first.add("convention", "one", "e", "c")
+    asyncio.run(first.commit(flip="Do"))
+    second = branch.returned()
+    assert second.users_edit() is False
+    second.session_ended(1, _DONE_ROW)
+    second.add("convention", "one", "e", "c")
+    assert branch.text == branch.committed
+    asyncio.run(second.finish())
+    assert branch.committed == (
+        _HEADING + _sessions(_DONE_ROW, 1) + _entry("one") + _entry("one") + _LABEL
+    )
+    assert branch.calls == ["--artifact observations --flip Do --push", _CALL]
+    assert branch.lines == []
+
+
+def test_an_entry_the_user_took_out_and_committed_stays_out(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.typed_run()
+    first.add("convention", "one", "e", "c")
+    first.add("convention", "two", "e", "c")
+    asyncio.run(first.commit())
+    after = "# The user's own section\n\nwords\n\n"
+    branch.file.write_text(_HEADING + _entry("two") + after + _LABEL, encoding="utf-8")
+    commit(branch.worktree, [branch.file], "edited")
+    second = branch.returned()
+    second.add("convention", "three", "e", "c")
+    asyncio.run(second.finish())
+    assert branch.committed == _HEADING + _entry("two") + _entry("three") + after + _LABEL
+    assert branch.lines == []
+
+
+def test_a_landed_commit_the_record_missed_doubles_nothing(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.typed_run()
+    observations.add("convention", "p", "e", "c")
+    before = branch.record.read_bytes()
+    asyncio.run(observations.commit())
+    branch.record.write_bytes(before)
+    asyncio.run(branch.returned().finish())
+    assert branch.committed == _HEADING + _entry("p") + _LABEL
+    branch.record.write_bytes(before)
+    asyncio.run(branch.typed_run(12).finish())
+    assert branch.committed == _HEADING + _entry("p") + _LABEL
+
+
+def test_a_suspended_object_that_never_started_keeps_its_entries(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.bound(typed=True).suspend()
+    assert not branch.record.exists()
+    observations = branch.bound(typed=True)
+    observations.add("convention", "p", "e", "c")
+    observations.suspend()
+    assert not branch.file.exists()
+    branch.returned().release()
+    assert branch.text == _HEADING + _entry("p") + _LABEL
+
+
+def test_an_entry_held_before_resume_joins_the_drive(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.typed_run().add("convention", "one", "e", "c")
+    observations = branch.bound(11, typed=True)
+    observations.add("convention", "two", "e", "c")
+    observations.resume()
+    branch.returned(12).release()
+    assert branch.text == _HEADING + _entry("one") + _entry("two") + _LABEL
+
+
+@pytest.mark.parametrize("drive", [None, 1, {"heading": "x"}])
+def test_a_drive_that_cannot_be_read_is_one_line_and_a_new_drive(
+    tmp_path: Path, drive: object
+) -> None:
+    branch = _Branch(tmp_path)
+    branch.record.parent.mkdir(parents=True)
+    document: dict[str, object] = {
+        "text": _HEADING + _entry("held"),
+        "running": ["review (reviewer)"],
+    }
+    if drive is not None:
+        document["drive"] = drive
+    branch.record.write_text(json.dumps(document), encoding="utf-8")
+    observations = branch.returned()
+    assert len(branch.lines) == 1
+    observations.release()
+    assert branch.text == _after_held(_redone(_KILLED))
+
+
+@pytest.mark.parametrize("raw", [None, b"{"])
+def test_a_missing_or_broken_record_is_one_line(tmp_path: Path, raw: bytes | None) -> None:
+    branch = _Branch(tmp_path)
+    if raw is not None:
+        branch.record.parent.mkdir(parents=True)
+        branch.record.write_bytes(raw)
+    observations = branch.returned()
+    assert len(branch.lines) == 1
+    observations.add("convention", "p", "e", "c")
+    observations.release()
+    assert branch.text == _LATER_HEADING + _entry("p") + _LABEL
+
+
+# --- a typed drive's sessions -------------------------------------------------------------------
+
+
+def test_sessions_are_numbered_across_calls_with_one_row_each(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.typed_run()
+    assert first.hand_out("write", "writer") == 1
+    assert first.hand_out("write", "writer") == 1
+    second = branch.returned()
+    assert second.running_session("write") == 1
+    assert second.running_session("review") is None
+    second.session_ended(1, _DONE_ROW)
+    assert second.running_session("write") is None
+    assert second.hand_out("review", "reviewer") == 2
+    third = branch.returned(12)
+    third.session_ended(2, "2 review reviewer 1/3 PASS - -")
+    assert third.hand_out("write", "writer") == 3
+    third.release()
+    rows = f"{_DONE_ROW}; 2 review reviewer 1/3 PASS - -; 3 write writer running"
+    assert branch.text == _HEADING + _sessions(rows, 3) + _LABEL
+
+
+def test_an_abandoned_session_ends_and_its_node_gets_a_new_number(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.typed_run().hand_out("write", "writer")
+    second = branch.returned()
+    second.abandon_sessions()
+    assert second.running_session("write") is None
+    assert second.hand_out("write", "writer") == 2
+    second.abandon_sessions()
+    assert branch.typed_run(12).interrupted() == ()
+    asyncio.run(branch.returned(13).finish())
+    rows = "1 write writer abandoned; 2 write writer abandoned"
+    assert branch.committed == _HEADING + _sessions(rows, 2) + _LABEL
+
+
+# --- one route taking over from the other -------------------------------------------------------
+
+
+_KILLED_WRITER = "still running when the last drive was killed: write (writer)"
+
+
+def test_a_headless_drive_takes_over_a_typed_record(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    typed = branch.typed_run()
+    typed.add("convention", "p", "e", "c")
+    typed.hand_out("write", "writer")
+    typed.suspend()
+    headless = branch.started(11)
+    assert headless.interrupted() == ("write (writer)",)
+    asyncio.run(headless.finish())
+    assert branch.committed == (
+        _HEADING
+        + _entry("p")
+        + _sessions("1 write writer running", 1)
+        + _LATER_HEADING
+        + _redone(_KILLED_WRITER)
+        + _LABEL
+    )
+    assert branch.lines == []
+
+
+@pytest.mark.parametrize("file_is_behind", [False, True])
+def test_a_typed_drive_takes_over_what_a_killed_headless_one_left(
+    tmp_path: Path, file_is_behind: bool
+) -> None:
+    branch = _Branch(tmp_path)
+    headless = branch.started()
+    headless.add("convention", "p", "e", "c")
+    headless.session_started(4, "review", "reviewer")
+    headless.session_ended(4, "4 review reviewer 1/3 PASS 1s -")
+    left = branch.file.read_bytes()
+    headless.session_started(5, "write", "writer")
+    if file_is_behind:
+        branch.file.write_bytes(left)
+    else:
+        left = branch.file.read_bytes()
+    typed = branch.typed_run(11)
+    assert typed.interrupted() == ("write (writer)",)
+    assert typed.users_edit() is False
+    typed.suspend()
+    assert branch.file.read_bytes() == left
+    asyncio.run(branch.returned(12).finish())
+    rows = "4 review reviewer 1/3 PASS 1s -; 5 write writer running"
+    assert branch.committed == (
+        _HEADING
+        + _entry("p")
+        + _sessions(rows, 2)
+        + _LATER_HEADING
+        + _redone(_KILLED_WRITER)
+        + _LABEL
+    )
+    assert branch.lines == []
+
+
+# --- the user's change of the file --------------------------------------------------------------
+
+
+_HELD = "# Improvement observations\n\n" + _HEADING + _entry("held") + _entry("other") + _LABEL
+
+
+@pytest.mark.parametrize("tracked", [True, False])
+@pytest.mark.parametrize("typed", [True, False])
+def test_the_runs_own_file_is_no_edit_before_and_after_a_refused_commit(
+    tmp_path: Path, tracked: bool, typed: bool
+) -> None:
+    branch = _Branch(tmp_path)
+    if tracked:
+        branch.track(f"at {branch.worktree}/a.py\n\n" + _HELD)
+    branch.refuse(True)
+    observations = branch.typed_run(11) if typed else branch.started(11)
+    assert branch.typed_run(12).users_edit() is False
+    observations.add("convention", "p", f"{branch.home}/x", "c")
+    observations.hand_out("write", "writer")
+    observations.release()
+    reader = branch.returned if typed else branch.typed_run
+    assert reader(12).users_edit() is False
+    asyncio.run(observations.finish())
+    assert branch.lines == [_REFUSED]
+    assert observations.users_edit() is False
+    branch.refuse(False)
+    last = branch.returned(13)
+    assert last.users_edit() is False
+    asyncio.run(last.finish())
+    assert branch.committed.count("## p\n") == 1
+    assert branch.committed.count("## Agent sessions of this drive\n") == 1
+    assert branch.lines == [_REFUSED]
+
+
+_OWN = _LATER_HEADING + _entry("p")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _HELD.replace("**evidence:** e", "**evidence:** changed", 1),
+        _HELD.replace(_entry("other"), ""),
+        _HELD.replace(_entry("held") + _entry("other"), _entry("other") + _entry("held")),
+        _HELD.replace(_LABEL, _entry("the user's") + _LABEL),
+        _HELD.replace(_LABEL, _OWN.replace("## p\n", "## q\n") + _LABEL),
+        _HELD.replace(_LABEL, _OWN + _entry("p") + _LABEL),
+        _HELD.replace(_LABEL, _entry("p") + _LABEL),
+        _HELD + "\na note\n",
+        "words\n" + _HELD,
+        None,
+    ],
+)
+def test_the_users_change_is_an_edit_and_finish_leaves_it(tmp_path: Path, text: str | None) -> None:
+    branch = _Branch(tmp_path)
+    branch.track(_HELD)
+    branch.typed_run(11).add("convention", "p", "e", "c")
+    if text is None:
+        branch.file.unlink()
+    else:
+        branch.file.write_text(text, encoding="utf-8")
+    observations = branch.returned(12)
+    record = branch.recorded
+    assert observations.users_edit() is True
+    asyncio.run(observations.finish())
+    assert (branch.text if branch.file.exists() else None) == text
+    assert branch.calls == []
+    assert branch.lines == [_EDITED]
+    assert branch.recorded == record
+    branch.file.write_text(_HELD, encoding="utf-8")
+    asyncio.run(branch.returned(13).finish())
+    assert branch.committed == _HELD.replace(_LABEL, _OWN + _LABEL)
+
+
+def test_words_under_the_runs_last_entry_are_an_edit(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.typed_run()
+    observations.hand_out("write", "writer")
+    observations.release()
+    assert observations.users_edit() is False
+    branch.file.write_text(branch.text.replace(_LABEL, "a note\n\n" + _LABEL), encoding="utf-8")
+    assert observations.users_edit() is True
+
+
+def test_an_unbound_object_reads_no_edit() -> None:
+    observations = Observations()
+    observations.resume()
+    observations.suspend()
+    observations.release()
+    assert observations.users_edit() is False
