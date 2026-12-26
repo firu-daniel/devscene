@@ -1,10 +1,10 @@
 """The tree a typed run's gate round was started over, and whether its verdict still counts.
 
 Branch `b`'s file is
-`<repo_root>/<stateDir>/.flow_walker_state/started_rounds/<quote(b, safe="")>.json`. It holds a
-`StartedRound`: the round's label, the commit `HEAD` named at the start, and the fingerprint of each
-uncommitted path outside the state directory. `host/gate_round.py` uses it for a round started with
-a `TerminalRound`, never for a headless one.
+`<repo_root>/<stateDir>/.flow_walker_state/started_rounds/<quote(b, safe="")>.json`. It has no
+bash reader. It holds a `StartedRound`: the round's label, the commit `HEAD` named at the start, and
+the fingerprint of each uncommitted path outside the state directory. `host/gate_round.py` uses it
+for a round started with a `TerminalRound`, never for a headless one.
 
 The rule:
 - An uncommitted path is one of `records/git_tracked.py` → `uncommitted_changes` outside the state
