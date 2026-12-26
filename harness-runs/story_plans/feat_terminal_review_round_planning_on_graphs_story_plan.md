@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 
 1. [x] **Task 1** — Take the judgement of the user's files out of the task planning module _(layer: devscene-flow-host)_ _(points: 15)_
 2. [x] **Task 2** — Tell the user's edits of a round's planning files from the run's _(layer: devscene-flow-host)_ _(points: 20)_
-3. [ ] **Task 3** — Keep the commits after a stopped fix planning off the user's edits _(layer: devscene-flow-host)_ _(points: 8)_
+3. [x] **Task 3** — Keep the commits after a stopped fix planning off the user's edits _(layer: devscene-flow-host)_ _(points: 8)_
 4. [ ] **Task 4** — Let no agent of a round work from a file that was not screened _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Let the fix plan's writer and gates be handed out and taken back _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Run the fix-planning row in a typed round _(layer: devscene-flow-host)_ _(points: 20)_

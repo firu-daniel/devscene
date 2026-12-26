@@ -29,6 +29,10 @@ The rule: the graph is bound to the user-review round (`host/fix_plan_graph.py` 
   partial round commit under its own number; a writer gets nothing.
 - A refused save, before a halt or a park, is narrated and observed as `silent-failure`, and the
   halt or the park goes on.
+- With `users_files`, a round is saved only when it answers `()` for the commit's kind. Any other
+  answer narrates `run_exits.NOT_COMMITTED_LINE` in the commit's place, with no observation: the
+  files stay on disk for the round's next commit, and the halt or the park goes on. A pending call
+  is not asked about here: `functions` answers for it, and its `Failed` is a refused save.
 - A STOP is `run_exits.act_on_exit`'s with the user-review engine's command, as `kill_switch` while
   the kill switch is present.
 - Every return-document read is listed in `RETURN_FIELD_READS`.
@@ -37,6 +41,9 @@ Deliberately not covered:
 - Running the drive, filling the outcome, and which answers it used: the caller's.
 - A standing park another fix plan of the branch raised at the same node: `park_once` goes by the
   raiser, so no second question is written until that one is answered.
+- Which files are the user's: the caller's `users_files`, over `host/fix_plan_files.py` →
+  `fix_plan_run_files`, and the `GuardedFixPlanFunctions` it gives as `functions`. What
+  `users_files` raises propagates.
 """
 
 import asyncio
@@ -56,6 +63,7 @@ from graphscene import (
     End,
     Failed,
     FlowGraph,
+    FunctionHost,
     FunctionNode,
     GateRecord,
     Halt,
@@ -73,7 +81,11 @@ from graphscene import (
 from devscene_flow_host.host.call_failures import function_failure_park, origin_node
 from devscene_flow_host.host.commit_points import CommitPointError, landed_wrong_reason
 from devscene_flow_host.host.fix_plan_dispatch import fix_plan_template
-from devscene_flow_host.host.fix_plan_functions import FixPlanFunctions, commit_review_round
+from devscene_flow_host.host.fix_plan_functions import (
+    FIX_PLAN_ROUND_ARTIFACT,
+    FIX_PLAN_ROUND_PARTIAL_ARTIFACT,
+    commit_review_round,
+)
 from devscene_flow_host.host.fix_plan_graph import (
     ARCHITECTURE_NODE,
     BLOCKER_REASON,
@@ -117,6 +129,7 @@ from devscene_flow_host.host.run_exits import (
     FLOW_EFFICIENCY,
     LANDED_WRONG_PROBLEM,
     NOT_CAPTURED,
+    NOT_COMMITTED_LINE,
     NOT_REPORTED,
     PARKED_COST,
     PAUSE_EVIDENCE,
@@ -158,7 +171,7 @@ from devscene_flow_host.records.index_evidence import read_index_evidence
 from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE
 from devscene_flow_host.records.round_evidence import read_round_evidence
 from devscene_flow_host.records.round_files import next_review_index
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line, one_line
 
 BLOCKER_FIELD: Final = "blocker"
 COUNT_FIELDS: Final = ("valid_must_fix", "valid_should_fix", "valid_nice_to_have", "invalid")
@@ -218,7 +231,7 @@ async def act_on_fix_plan_exit(
     outcome: FixPlanOutcome,
     *,
     graph: FlowGraph,
-    functions: FixPlanFunctions,
+    functions: FunctionHost,
     repo_root: Path,
     main_repo: Path,
     state_dir: str,
@@ -228,6 +241,7 @@ async def act_on_fix_plan_exit(
     observations: Observations,
     narrate: Callable[[str], None],
     now: datetime,
+    users_files: Callable[[str], tuple[str, ...]] | None = None,
 ) -> StopKind:
     actor = _Actor(
         outcome,
@@ -242,6 +256,7 @@ async def act_on_fix_plan_exit(
         observations=observations,
         narrate=narrate,
         now=now,
+        users_files=users_files,
     )
     return await actor.act()
 
@@ -252,7 +267,7 @@ class _Actor:
         outcome: FixPlanOutcome,
         *,
         graph: FlowGraph,
-        functions: FixPlanFunctions,
+        functions: FunctionHost,
         repo_root: Path,
         main_repo: Path,
         state_dir: str,
@@ -262,6 +277,7 @@ class _Actor:
         observations: Observations,
         narrate: Callable[[str], None],
         now: datetime,
+        users_files: Callable[[str], tuple[str, ...]] | None,
     ) -> None:
         self._outcome = outcome
         self._graph = graph
@@ -275,6 +291,7 @@ class _Actor:
         self._observations = observations
         self._narrate = narrate
         self._now = now
+        self._users_files = users_files
         self._index = self._path(INDEX_PATH)
 
     async def act(self) -> StopKind:
@@ -418,6 +435,13 @@ class _Actor:
             )
 
     async def _save_round(self, number: int, *, partial: bool) -> None:
+        if self._users_files is not None:
+            kind = FIX_PLAN_ROUND_PARTIAL_ARTIFACT if partial else FIX_PLAN_ROUND_ARTIFACT
+            paths = await asyncio.to_thread(self._users_files, kind)
+            if paths:
+                listed = ", ".join(encodable_line(rel) for rel in paths)
+                self._narrate(NOT_COMMITTED_LINE.format(paths=listed))
+                return
         what = ROUND_SAVE.format(number=number)
         try:
             result = await commit_review_round(
