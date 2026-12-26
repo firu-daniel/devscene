@@ -24,3 +24,10 @@
 - `test_planning_files.py` passes with its expected values unchanged. Only an import of a private name that moved may be edited there.
 - `test_run_files.py`: the three situations and the judgement over a `RunFiles` with two made-up kinds and nodes; `users_files_under` over a path no kind holds; a record of one directory never read through another.
 - No name in `run_files.py` mentions a plan, a story or a task.
+
+**Deviations from plan:**
+
+- The `test_planning_files.py` bullet was not run: this task did not edit that file, so its run is deferred to the Run gates phase. The claim rests on reading the moved code against the old and on `mypy` over `tests`.
+- `PlanningFiles`, `PlanningFilesStore` and `planning_files_path` also stay in `planning_files.py`, over the new module, because `test_planning_files.py` imports them and only an import of a private name may change there.
+- `UNCHECKED_FILES_CAUSE` stays in `planning_files.py`, because its text names the plan files. The shared guard function takes it as an argument.
+- The docstring of `test_planning_files.py` still says that `host/planning_files.py` lists the edits that cannot be told apart. The list is now in `host/run_files.py`, which `planning_files.py` names. The line was left, because this task allows only an import edit in that file.

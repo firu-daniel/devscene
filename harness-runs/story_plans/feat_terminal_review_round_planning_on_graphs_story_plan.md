@@ -30,7 +30,7 @@ A round started with `/devscene:branch-start-user-review-fix-autonomous` follows
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_planning_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Take the judgement of the user's files out of the task planning module _(layer: devscene-flow-host)_ _(points: 15)_
+1. [x] **Task 1** — Take the judgement of the user's files out of the task planning module _(layer: devscene-flow-host)_ _(points: 15)_
 2. [ ] **Task 2** — Tell the user's edits of a round's planning files from the run's _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Keep the commits after a stopped fix planning off the user's edits _(layer: devscene-flow-host)_ _(points: 8)_
 4. [ ] **Task 4** — Let no agent of a round work from a file that was not screened _(layer: devscene-flow-host)_ _(points: 15)_
