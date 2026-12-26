@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Errors`, the bullet 'A rendered line a caller parses keeps `cli/templates/scripts/flow-walker.sh`'s wire grammar'. It says `run` and `returned` drive the task engine until the gates passed and the ledger's `G` is resolved, handing over at an open `E` and after `G`. They now drive it through the documentation phase until `Dd` is resolved, handing over at an open `E` and at the first open entry after `Dd`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, `## Cores, forks and the single-owner rule`, the bullet 'A commit step is `<commit_call>` followed by its `--unit` or `--artifact` arguments'. It says the session of a task run typed in a terminal commits for `E` and from the first entry after `G`; the flow host now also makes the documentation phase's commits, so the session commits for `E` and from the first entry after `Dd`. Its exception for the docs phase, which commits each document through the wrapper's subject form, now holds only for a user-review round whose session runs that phase itself. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. The rule under `## Errors`, last bullet, that `run` and `returned` drive the task engine until the gates passed and the ledger's `G` is resolved, handing over to the session at an open `E` and after `G`, is falsified: they now drive it through the documentation phase until `Dd` is resolved, and hand over at an open `E` and at the first open entry after `Dd`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
