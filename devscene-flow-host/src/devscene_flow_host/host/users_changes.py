@@ -1,6 +1,7 @@
 """Which uncommitted files of a docs catalog run typed in a terminal are the user's own,
 `users_changes`; with `ChecklistEditLatch` and `ChecklistEdited`, how that run learns that its
-checklist changed after it was screened.
+checklist changed after it was screened; and `USERS_CHANGES_CAUSE` and `NOT_CHECKED_CAUSE`, the
+words of a refusal over such files, which the docs phase of a typed run uses too.
 
 The rule:
 - `users_changes` looks only at the paths the documents row would put back or commit: the document
@@ -68,6 +69,11 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 
+USERS_CHANGES_CAUSE: Final = (
+    "you have uncommitted changes in files this run would put back or commit: {paths}. "
+    "Commit them or move them away, then answer."
+)
+NOT_CHECKED_CAUSE: Final = "your uncommitted changes could not be checked: {cause}"
 _TITLE_MARK: Final = b"# "
 _SECTION_MARK: Final = b"## "
 
