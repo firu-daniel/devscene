@@ -27,3 +27,8 @@
 - Every removed step is one the graphs or the flow host take, or stands in the fixes fork.
 - The first command holds no `$`, stands alone in its block, and names the main checkout's copy.
 - `terminal_walk.md` still holds for a task run and a docs catalog run.
+
+**Deviations from plan:**
+
+- **Assumption:** the command's fixes step also says what to do when the fixes fork returns because an entry before `R3` is open: go back to the flow host's step and issue the first command again. Task 23 has the fork return to its calling command there, and no step received it. Reversible: one sentence.
+- `claude plugin validate --strict plugin` was refused by the permission layer and did not run. That the manifest still validates rests on reading: this task changes one command's body and two instruction files, and no manifest or frontmatter.
