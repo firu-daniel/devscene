@@ -23,3 +23,10 @@
 - Every command an operator types stands in a fenced block, one command per line.
 - Each path and symbol the new section names exists, and no older decision's text is rewritten.
 - The cases `docs/cli.md` lists are those the docstring of `host/task_files.py` lists under *"What cannot be told apart"*, with the hand-set tick and each case of a headless takeover added.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` had no script-table row for `task_run_gates.graph.json`, so one is added after the four review graphs' row. The `commit-on-branch.sh` row changed too, since it ended a typed task run's commits at the last review.
+- `docs/cli.md` §6, **What a host needs.**, changed too: it said that an autonomous flow started from a terminal runs its gates from its own session, which now holds for a user-review round alone.
+- `docs/cli.md` also says that a tick set by hand at `G` stays, so the gates are taken as passed. The plan's cases do not name it; it follows from the rule for `G` in `host/engine_run.py`.
+- What `docs/cli.md` says of a headless run that takes over a user's uncommitted files during the gates rests on reading `host/run_gates_run.py` and the stage set in `commit-on-branch.sh`: `test_terminal_gates_interruptions.py` leaves that case out by its own header.
