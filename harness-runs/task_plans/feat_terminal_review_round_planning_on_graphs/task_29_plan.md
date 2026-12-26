@@ -20,3 +20,9 @@
 
 - For each list of section 1 that changed, the grep over `plugin/` and the list name the same files.
 - Every heading, path and symbol the changed text names exists.
+
+**Deviations from plan:**
+
+- The fix-plan core's list needed no edit: it covers the `## Dispatch blocks` headings alone, and the fix-plan file was never on it.
+- **Assumption:** with class (i) gone, the class of the two shared contracts, (i-b), is now class (i). Its clarification-channel entry stays, marked as cited by no fork today, because the notes on moving that section still apply. Reversible: labels and one clause in one document.
+- **Assumption:** `## 10`'s notes on the `next:`, `summary:` and `note:` lines now name the user-review round too, although no Work bullet names that section: they said `next:` is a task run's alone. Reversible: three sentences.
