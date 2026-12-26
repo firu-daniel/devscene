@@ -21,3 +21,7 @@
 - Every command an operator types stands in a fenced block, one command per line.
 - Each case Task 14's suite asserts as not told apart is in the list, and no other.
 - `docs/config.md` needs no change: it already says that a user-review round typed in a terminal gets no end-of-run checks.
+
+**Deviations from plan:**
+
+- The plan lists a failed push among the questions. The run asks only about a push that was refused or held, or whose remote branch is gone; one that failed for another reason goes out with the next push (`devscene-flow-host/src/devscene_flow_host/host/planning_functions.py` → `push_outcome`). The paragraph says so.
