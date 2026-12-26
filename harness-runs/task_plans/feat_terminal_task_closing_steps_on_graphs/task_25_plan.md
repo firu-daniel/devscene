@@ -22,3 +22,8 @@
 - Every command an operator types stands in a fenced block, one command per line.
 - The cases listed as not to be told apart are those of the two docstrings, with the hand-set ticks and the headless takeover added.
 - `git grep -nE "are not applied|none when typed|from its own instructions" -- docs/cli.md docs/config.md` finds only sentences on user-review rounds or on the interactive tests.
+
+**Deviations from plan:**
+
+- The list of edits that cannot be told apart also holds cases from outside the two docstrings: an edit made after a pause or a prompt edit just before the statistics writer starts (`host/statistics_run.py`), one made while a function runs (`host/terminal_closing.py`), and an uncommitted workflow-file edit put back while a fix is unfinished (`host/end_of_run_step.py` → `_put_workflows_back`).
+- **Assumption:** the reader also needs what a headless run does with uncommitted files when it takes over during the end-of-run checks, so `docs/cli.md` states it from the rule of `host/end_of_run_step.py`. It is reversible: one item under **Changing routes.**
