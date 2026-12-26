@@ -34,7 +34,7 @@
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_run_gates_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Let a gate round outlast the call that started it _(layer: devscene-flow-host)_ _(points: 20)_
+1. [x] **Task 1** — Let a gate round outlast the call that started it _(layer: devscene-flow-host)_ _(points: 20)_
 2. [ ] **Task 2** — Keep a round's verdict while the user has uncommitted files _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Let a typed call end with no agent out _(layer: devscene-flow-host)_ _(points: 10)_
 4. [ ] **Task 4** — Tell the user's files from a gate round's _(layer: devscene-flow-host)_ _(points: 20)_
