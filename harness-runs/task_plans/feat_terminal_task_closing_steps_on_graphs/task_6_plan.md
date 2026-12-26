@@ -4,7 +4,7 @@
 
 **Depends on:**
 
-- Task 4: `users_closing_changes(…)` with the record's `note` and `forget`. A changed statistics file is the run's when the record holds its digest, or when it holds none and the row's saved walk stands at `write` or `commit`.
+- Task 4: `users_closing_changes(repo_root, state_dir, branch, *, main_repo, home, observations, graphs)`, called here with `request.main_repo` and `request.environ.get("HOME")`, and the record's `note` and `forget`. A changed statistics file is the run's when the record holds its digest, or when it holds none and the row's saved walk stands at `write` or `commit`.
 - Task 5: `GuardedClosingFunctions` in `host/terminal_closing.py`, with its table of which file each function touches.
 
 `host/docs_survey_run.py` → `run_docs_row` is the row to follow for the hand-out, and its `ScreenedExecutor` (`host/terminal_docs_phase.py`) is reused.

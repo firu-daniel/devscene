@@ -6,7 +6,7 @@
 
 **Depends on:**
 
-- Task 4: `runs_closing_changes(repo_root, state_dir, branch, *, observations, graphs)` in `host/closing_files.py` names the changed closing files that are the run's own, and the run reports record while its bytes have the digest noted for it. The module's record of digests has `note(rel)` and `forget(rel)`. Nothing notes the reports record yet.
+- Task 4: `runs_closing_changes(repo_root, state_dir, branch, *, main_repo, home, observations, graphs)` in `host/closing_files.py` names the changed closing files that are the run's own, and the run reports record while its bytes have the digest noted for it. The module's record of digests has `note(rel)` and `forget(rel)`. Nothing notes the reports record yet.
 - Task 2, which also changes `host/node_sessions.py`.
 
 **Where this task stops.** Task 8 passes the paths in. A docs catalog run passes none, and behaves as before.
