@@ -1,0 +1,32 @@
+### Task 4 — Tell the user's changes in the closing files from the run's
+
+**Goal:** One function names the closing files whose uncommitted change is the user's: the branch statistics, the improvement observations, the clarification digest and the run summary.
+
+**Depends on:** Task 1, whose `Observations.users_edit()` answers this for the observations file.
+
+**Where this task stops.** It reads, keeps one small record and answers. Tasks 5 and 6 ask the user, and Task 7 uses the answer for the end-of-run checks.
+
+### Targets
+
+- `devscene-flow-host/src/devscene_flow_host/host/closing_files.py` (new)
+- `devscene-flow-host/src/devscene_flow_host/host/users_changes.py` (only to share the test of a written summary)
+- `devscene-flow-host/src/devscene_flow_host/records/run_reports.py`
+- `devscene-flow-host/tests/test_closing_files.py` (new)
+
+**Work:**
+
+- [ ] The record: `<stateDir>/.flow_walker_state/closing_files/<quote(branch)>.json`, repo-relative path to the SHA-256 of the bytes the run last left there. `note(rel)` stores a file's digest, `forget(rel)` drops it. It is written whole and under `RefusalStore`'s lock. A record that does not decode reads as empty.
+- [ ] `users_closing_changes(repo_root, state_dir, branch, *, observations, graphs) -> tuple[str, ...]`, and `runs_closing_changes(…)`, the other changed closing files. A change is a path of `uncommitted_changes`, less `stored_as_committed`. Each is the run's when the record holds its digest, or by its own rule:
+  - the statistics: the record has no digest for it, and the saved walk of `task_branch_statistics` stands at `write` or `commit`, so an agent was out or its file was about to be committed;
+  - the digest: the text is what `append_blocks` makes from `HEAD`'s text and the question files whose blocks the disk holds and `HEAD` does not;
+  - the summary: `HEAD`'s text, or the title line, followed only by one `## Task run` section. Share the byte test with `host/users_changes.py`, whose own answers stay as they are;
+  - the observations: `users_edit()` is false.
+- [ ] `records/run_reports.py`: `TASK_RUN_HEADING = "## Task run"` beside `DOCS_CATALOG_HEADING`, with its line in the docstring. Task 16 has the run summary's package import it.
+- [ ] The docstring lists what cannot be told apart: an edit of the statistics while the writer is out, or after an interrupted writer or one of a headless run; an edit inside the summary's uncommitted section; an observation added in the run's own form that the record holds; and a version that is only staged.
+
+**Verification:**
+
+- `test_closing_files.py`, over a planted repository, per file: the run's own text by digest, the run's own text by form with no record, and a user's edit of each; a file deleted on disk; one staged and then committed.
+- The digest with a quoted END marker, with a question asked after it was written, and with a user's word changed in an older block.
+- A walk at `write` whose file the record knows with another digest is the user's change.
+- An edit of any other file is named by neither function.
