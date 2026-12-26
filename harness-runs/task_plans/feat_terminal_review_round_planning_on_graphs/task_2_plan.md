@@ -31,3 +31,9 @@
 - After a headless run that was killed with its writer out, every file is the run's but those the record names as the user's.
 - The guard refuses each of the four functions with the literal text and runs nothing. An exception of `before_final_commit` passes and nothing is committed.
 - One case sources `cli/templates/scripts/lib/unit-commit-lib.sh` read-only and compares `ucl_artifact`'s paths for the four kinds with the table. The review file is the one stated difference.
+
+**Deviations from plan:**
+
+- `fix_plan_run_files` also takes `repo_root`: `fix_plan_run_files(graph, repo_root, state_dir, branch, review_round)`. `writer_files`, which it must call, reads the disk and `HEAD`.
+- `writer_files` names the round's notes one by one, as they are at that moment, so a `RunFiles` built at the start of a call misses a file written later in it, the answers record among them. `GuardedFixPlanFunctions` therefore takes the graph and builds the `RunFiles` at each check. Task 6 must build it anew for each `vouch` and each `users_files`.
+- **Assumption:** the guard asks for the user's files first and calls `before_final_commit` after it, right before the commit. The plan gives no order, and swapping the two is a local change.

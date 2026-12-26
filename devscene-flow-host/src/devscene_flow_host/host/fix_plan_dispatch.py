@@ -16,8 +16,9 @@ names.
   `feedback` when `HEAD` holds the plan index and `initial` otherwise, and the pairs follow its
   block, rendered by `answered_pairs_text`. Every other dispatch takes the walk's variant.
 - A dispatch equal to one built before returns that text unchanged.
-- `restore_writer_files` returns to `HEAD` the plan index, its folder, the files named
-  `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, and `LESSONS_PATH`, and touches no other path.
+- `writer_files` is the one list of the writer's files, repo-relative: the plan index, its folder,
+  the files named `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, on disk or at `HEAD`, and
+  `LESSONS_PATH`. `restore_writer_files` returns them to `HEAD` and touches no other path.
   `FixPlanExecutor` calls it before every writer run, a retry included.
 - After `returned`, the plan index must be on disk, and so must the round's revision note unless
   the prompt was `initial`: without its note a revision cannot be told from an unrevised plan. A
@@ -32,6 +33,8 @@ Deliberately not covered:
   this executor goes around.
 - Committing what the writer left: `host/fix_plan_functions.py`'s.
 - Which pairs a drive has: `host/fix_plan_entry.py`'s.
+- Whether a writer's file holds a change of the user's: `host/fix_plan_files.py`, which imports
+  this module and is never imported here.
 - A note `HEAD` already holds for the same round, which counts as this run's.
 """
 
@@ -213,9 +216,9 @@ class FixPlanPromptBuilder:
         }
 
 
-def restore_writer_files(
+def writer_files(
     graph: FlowGraph, repo_root: Path, state_dir: str, branch: str, review_round: int
-) -> None:
+) -> tuple[str, ...]:
     revisions = render_path(PLAN_REVISIONS_FOLDER, state_dir, branch)
     folder = repo_root / revisions
     on_disk = [entry.name for entry in folder.iterdir()] if folder.is_dir() else []
@@ -225,15 +228,18 @@ def restore_writer_files(
         for name in (*on_disk, *committed)
         if name.startswith(f"fix_plan_{review_round}_") and "/" not in name
     }
-    restore_to_head(
-        repo_root,
-        (
-            render_path(graph.paths[INDEX_PATH], state_dir, branch),
-            render_path(graph.paths[FILES_PATH], state_dir, branch),
-            *(revisions + name for name in sorted(names)),
-            render_path(LESSONS_PATH, state_dir, branch),
-        ),
+    return (
+        render_path(graph.paths[INDEX_PATH], state_dir, branch),
+        render_path(graph.paths[FILES_PATH], state_dir, branch),
+        *(revisions + name for name in sorted(names)),
+        render_path(LESSONS_PATH, state_dir, branch),
     )
+
+
+def restore_writer_files(
+    graph: FlowGraph, repo_root: Path, state_dir: str, branch: str, review_round: int
+) -> None:
+    restore_to_head(repo_root, writer_files(graph, repo_root, state_dir, branch, review_round))
 
 
 class FixPlanExecutor:

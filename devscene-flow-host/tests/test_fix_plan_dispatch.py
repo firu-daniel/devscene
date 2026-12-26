@@ -35,7 +35,12 @@ from graphscene import (
     load_graph_file,
 )
 
-from devscene_flow_host.host.fix_plan_dispatch import FixPlanExecutor, FixPlanPromptBuilder
+from devscene_flow_host.host.fix_plan_dispatch import (
+    FixPlanExecutor,
+    FixPlanPromptBuilder,
+    restore_writer_files,
+    writer_files,
+)
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import AnsweredPair
@@ -386,6 +391,32 @@ def test_a_half_revised_plan_and_its_note_return_to_head(tmp_path: Path) -> None
     seen: list[dict[str, str]] = []
     _run(tmp_path, _revision(tmp_path), lambda: seen.append(_snapshot(tmp_path)))
     assert seen == [committed]
+
+
+@_ROUNDS
+def test_the_writers_files_are_named_and_they_alone_return_to_head(
+    tmp_path: Path, number: int, suffix: str
+) -> None:
+    index = f"state/user_reviews/feat_x_fix_plan{suffix}.md"
+    finding = f"state/user_reviews/feat_x_fix_plan{suffix}/finding_1.md"
+    at_head = f"{_REVISIONS}/fix_plan_{number}_answers.md"
+    on_disk = f"{_REVISIONS}/fix_plan_{number}_revision_1.md"
+    other = f"{_REVISIONS}/fix_plan_{3 - number}_revision_1.md"
+    committed = {rel: "committed\n" for rel in (index, finding, at_head, other, _LESSONS)}
+    _plant(tmp_path, committed)
+    (tmp_path / at_head).unlink()
+    for rel in (index, finding, on_disk, other, _LESSONS):
+        _write(tmp_path, rel, "changed\n")
+
+    assert writer_files(_graph(number), tmp_path, "state", "feat_x", number) == (
+        index,
+        f"state/user_reviews/feat_x_fix_plan{suffix}/",
+        at_head,
+        on_disk,
+        _LESSONS,
+    )
+    restore_writer_files(_graph(number), tmp_path, "state", "feat_x", number)
+    assert _snapshot(tmp_path) == {**committed, other: "changed\n"}
 
 
 def test_a_gate_is_passed_on_and_restores_nothing(tmp_path: Path) -> None:
