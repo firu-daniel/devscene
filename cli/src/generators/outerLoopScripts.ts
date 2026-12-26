@@ -311,8 +311,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // stays `true` so the generated permission profile does not change. It carries no
   // `DENY_SCRIPT_BASENAMES` entry.
   Object.freeze({ file: 'launch-sandboxed-gates.sh', mode: 0o755, agentInvocable: true, runsUnsandboxed: true }),
-  // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
-  // No `runsUnsandboxed`: it needs no network and must stay sandboxed.
+  // Run by the flow host alone; no session's instructions issue it. `agentInvocable` stays `true` so
+  // the generated permission profile does not change. No `runsUnsandboxed`: it needs no network and
+  // must stay sandboxed.
   Object.freeze({ file: 'prompt-injection-screen.sh', mode: 0o755, agentInvocable: true }),
   Object.freeze({ file: 'create-worktree.sh', mode: 0o755, agentInvocable: false }),
   Object.freeze({ file: 'setup-worktree.sh', mode: 0o755, agentInvocable: false }),

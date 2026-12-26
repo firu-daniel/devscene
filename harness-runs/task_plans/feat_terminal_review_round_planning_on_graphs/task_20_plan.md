@@ -24,3 +24,10 @@
 
 - `git diff` shows only comment lines changed in the script.
 - Each changed sentence still covers a headless round, a task run and a docs catalog run as before.
+
+**Deviations from plan:**
+
+- `prompt-injection-screen.sh`, header, **WHO RUNS IT** also changed: it said the session of a typed user-review round runs the script, which the flow host now does.
+- Two files outside the targets, `cli/templates/scripts/README.md` and a comment in `cli/src/generators/outerLoopScripts.ts`, said the session runs the screen. Both now name the flow host; no later task owns them.
+- `improvement_observations/README.md`: the sentence on an absent file after a run without the driver now also allows for a step not reached and a step that failed. It said absence never meant a failed step, which the paragraph's own best-effort rule contradicts.
+- **Assumption:** the header names the flow host's readers as the modules that import `SCREEN_ORIGIN`, not one by one, so a new reader needs no edit there. Reversible: comment text only.
