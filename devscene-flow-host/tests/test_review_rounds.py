@@ -2,8 +2,9 @@
 under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
 with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
 another branch's review are never counted; `review_files` is every review file's repo-relative path,
-by round, and lists neither of those; `is_review_file` holds for the same names, whether or not
-such a file exists; `review_path` is round 1's repo-relative path;
+by round, and lists neither of those, and with `through` none of a later round; `has_review_round`
+holds for a round one of whose files exists; `is_review_file` holds for the same names, whether or
+not such a file exists; `review_path` is round 1's repo-relative path;
 `round_review_path` is round `n`'s, a `ValueError` below round 1; and
 `round_suffix` is empty for round 1, `_<n>` above it, and a `ValueError` below it.
 
@@ -21,6 +22,7 @@ import pytest
 
 from devscene_flow_host.records.review_rounds import (
     active_review_round,
+    has_review_round,
     is_review_file,
     review_files,
     review_path,
@@ -158,3 +160,18 @@ def test_a_dangling_review_file_is_listed_and_names_no_round(tmp_path: Path) -> 
     (tmp_path / "state/user_reviews/feat_x_review_2.md").symlink_to(tmp_path / "gone.md")
     assert review_files(tmp_path, "state", "feat_x") == ("state/user_reviews/feat_x_review_2.md",)
     assert active_review_round(tmp_path, "state", "feat_x") is None
+    assert has_review_round(tmp_path, "state", "feat_x", 2) is False
+
+
+def test_the_review_files_through_a_round_leave_out_a_later_one(tmp_path: Path) -> None:
+    _plant(tmp_path, "feat_x_review_10.md", "feat_x_review_02.md", "feat_x_review.md")
+    first = "state/user_reviews/feat_x_review.md"
+    second = "state/user_reviews/feat_x_review_02.md"
+    assert review_files(tmp_path, "state", "feat_x", through=1) == (first,)
+    assert review_files(tmp_path, "state", "feat_x", through=2) == (first, second)
+
+
+def test_a_round_is_there_by_any_spelling_of_its_file(tmp_path: Path) -> None:
+    _plant(tmp_path, "feat_x_review_02.md", "feat_x_review_4.md")
+    found = [n for n in range(1, 6) if has_review_round(tmp_path, "state", "feat_x", n)]
+    assert found == [2, 4]

@@ -39,3 +39,9 @@
 - `test_setup_functions.py`: `write_ledger` with `fixing_round=1` and a review file of round 2 on disk is `present` and the ledger keeps its bytes; without it, the newer round's ledger is written as today; with round 1's file missing, the failure names it.
 - `test_setup_run.py`: the field reaches the row, so a walk from its start over a newer review file keeps the older round's ledger.
 - The cases already in the five test files pass unchanged.
+
+**Deviations from plan:**
+
+- `records/review_rounds.py` and `tests/test_review_rounds.py` changed too, though they are not targets: `has_review_round` and `review_files(…, through=…)`. That module owns which round a file name is of, `_review_02.md` included, and both the screen check and the setup row need it.
+- **Assumption:** in `fixes_begun`, a record that cannot be decoded counts only when `HEAD`'s index has an entry, as in `unfinished_fix`, which reads no record without one. No fix can have been picked before its plan is committed. Reversible: one condition in one function.
+- **Assumption:** `fixing_round` does not switch off `skips_interactive_tests`, so a headless drive passing both would still mark an open `R4` skipped. Only a typed run passes `fixing_round`, and it never skips. Reversible: one condition in `_write_ledger`.

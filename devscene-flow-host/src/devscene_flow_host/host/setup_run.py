@@ -31,7 +31,8 @@ The rule:
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
-- `interrupted_paths` reaches `SetupFunctions` as given, for `check_tree` to leave out.
+- `interrupted_paths` reaches `SetupFunctions` as given, for `check_tree` to leave out, and
+  `fixing_round` as given, for `write_ledger` to keep that round's ledger.
 - With a `terminal` on the `user_review` engine, `check_tree` asks `Observations.users_edit`, so
   the user's own edit of the improvement observations parks as one of any other tracked file does.
   Every other run leaves that file out.
@@ -258,7 +259,8 @@ class SetupRequest:
     is set while the round's ledger is not written yet, and on every launch of a docs catalog run,
     which keeps no walk between launches; `interrupted_paths` is what an interrupted drive of the
     round may have left modified; `terminal` is set only in a run typed in a terminal, whose session
-    starts the agents."""
+    starts the agents; `fixing_round` is the user-review round whose fixes have begun, set to keep
+    its ledger while a newer review file is on disk."""
 
     branch: str
     worktree: Path
@@ -283,6 +285,7 @@ class SetupRequest:
     restart: bool = False
     interrupted_paths: tuple[str, ...] = ()
     terminal: TerminalDrive | None = None
+    fixing_round: int | None = None
 
 
 @dataclass(frozen=True)
@@ -394,6 +397,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
                 if terminal is not None and request.engine == USER_REVIEW_ENGINE
                 else None
             ),
+            fixing_round=request.fixing_round,
         )
         executor = _executor(request, sessions, screen_state)
         if terminal is not None:

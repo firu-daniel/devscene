@@ -23,6 +23,11 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `write_round_ledger` with the same three values, an empty `graph_files` being the same
   `RecordError`. It answers `Completed(WRITTEN_OUTCOME)` when that wrote or replaced the ledger,
   and `Completed(PRESENT_OUTCOME)` when the ledger is already this round's.
+- With `fixing_round`, the round whose fixes have begun, `write_ledger` for the `user_review` engine
+  never calls `write_round_ledger`, which would drop that round's open fixes for a newer review
+  file: it answers `Completed(PRESENT_OUTCOME)`, reading no graph file. That round's own review file
+  missing is a `RecordError` naming it, since the screen would pass and the check after it refuse,
+  without end.
 - With `skips_interactive_tests`, which a headless drive sets, `write_ledger`, for either engine and
   whether the ledger was written or found, then calls `host/ledger_skips.py` →
   `skip_interactive_tests`, whatever `remote_skipped` holds, so an open interactive-test entry is
@@ -91,13 +96,19 @@ from devscene_flow_host.host.screen_functions import (
     ScreenFunctions,
     ScreenState,
 )
+from devscene_flow_host.host.screened_prompt import REVIEW_MISSING_CAUSE
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import modified_tracked_files
 from devscene_flow_host.records.graph_hash import read_graph_hash
 from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE, ledger_path
-from devscene_flow_host.records.review_rounds import active_review_round, review_path
+from devscene_flow_host.records.review_rounds import (
+    active_review_round,
+    has_review_round,
+    review_path,
+    round_review_path,
+)
 from devscene_flow_host.records.run_reports import run_reports_path
 
 CHECK_TASK_PROMPT: Final = "check_task_prompt"
@@ -148,6 +159,7 @@ class SetupFunctions:
         interrupted_paths: Sequence[str] = (),
         skips_interactive_tests: bool = True,
         observations_edited: Callable[[], bool] | None = None,
+        fixing_round: int | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -159,6 +171,7 @@ class SetupFunctions:
         self._interrupted_paths = tuple(interrupted_paths)
         self._skips_interactive_tests = skips_interactive_tests
         self._observations_edited = observations_edited
+        self._fixing_round = fixing_round
         self._screen = ScreenFunctions(
             repo_root=repo_root,
             main_repo=main_repo,
@@ -218,6 +231,9 @@ class SetupFunctions:
 
     async def _ensure_ledger(self) -> bool:
         if self._engine == USER_REVIEW_ENGINE:
+            if self._fixing_round is not None:
+                self._require_own_review(self._fixing_round)
+                return False
             if not self._graph_files:
                 raise RecordError(_NO_GRAPH_FILES)
             return await asyncio.to_thread(self._write_round_ledger)
@@ -227,6 +243,11 @@ class SetupFunctions:
             raise RecordError(_NO_GRAPH_FILES)
         await asyncio.to_thread(self._create_ledger)
         return True
+
+    def _require_own_review(self, number: int) -> None:
+        if not has_review_round(self._repo_root, self._state_dir, self._branch, number):
+            path = round_review_path(self._state_dir, self._branch, number)
+            raise RecordError(REVIEW_MISSING_CAUSE.format(path=path))
 
     def _create_ledger(self) -> None:
         create_ledger(

@@ -1,5 +1,5 @@
-"""What an interrupted fix of a user-review round left behind, and whether the round's fixes are
-finished.
+"""What an interrupted fix of a user-review round left behind, and whether the round's fixes have
+begun or are finished.
 
 The rule: what is finished is read from `HEAD`, never from the disk, since a killed drive can leave
 a tick that no commit holds.
@@ -21,6 +21,11 @@ a tick that no commit holds.
   itself, and returns the paths it changed. A file `HEAD` does not hold is left alone even when it
   is staged: a commit killed after its staging leaves the fix's review files so, and they still
   count.
+- `fixes_begun` holds when `R3` is resolved in `HEAD`'s ledger, whose round the caller passes as
+  `number`; or when that round's fix plan index in `HEAD` has a ticked entry, which is a landed fix
+  since the plan's writer leaves every entry open; or when `OpenFixStore`'s record is the
+  `park_unit` of an entry of that index, or cannot be decoded. With no entry in `HEAD`'s index the
+  record is not read. A tick on disk alone, or a record of another round, is no sign.
 - `fixes_resolved` holds when `R3` is resolved in `HEAD`'s ledger and `loop_resolved` holds.
 Any other `RecordError` propagates.
 
@@ -41,6 +46,7 @@ from typing import Final
 from graphscene import Walker
 
 from devscene_flow_host.host.entry_loop import LoopRow, first_open_unit, loop_path, park_unit
+from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.observations import observations_path
 from devscene_flow_host.host.open_fix import OpenFixStore
@@ -103,6 +109,25 @@ def unfinished_fix(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -
             return True
     ticked = _ticked_on_disk(repo_root / index)
     return any((entry.word, entry.id) in ticked for entry in open_entries)
+
+
+def fixes_begun(repo_root: Path, state_dir: str, branch: str, number: int) -> bool:
+    ledger = read_committed_ledger_entries(repo_root, state_dir, branch)
+    if _mark(ledger, FIX_IMPLEMENTATION_ENTRY) in RESOLVED_VALUES:
+        return True
+    row = fix_item_row(number)
+    entries = read_committed_readiness(
+        repo_root, loop_path(row.index, state_dir=state_dir, branch=branch)
+    )
+    if not entries:
+        return False
+    if any(not entry.open for entry in entries):
+        return True
+    try:
+        started = OpenFixStore(repo_root, state_dir, branch).read()
+    except ValueError:
+        return True
+    return started in [park_unit(row, entry) for entry in entries]
 
 
 def reopen_uncommitted_tick(
