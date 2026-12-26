@@ -29,3 +29,10 @@
 - A box ticked by hand while the record of its target is at `open` names the list in `target_list`.
 - Each of the target list, a target's document, the `INDEX`, `needs_review.md` and a review file of a target, staged with another text while the disk holds `HEAD`'s, is named nowhere, as the docstring says. So is a new document, and a new review file, that is staged and then deleted from the disk, at a path `HEAD` does not hold.
 - A headless leftover names nothing: the files on disk after `save` wrote the list and before its commit, and after `close` had its commit refused twice.
+
+**Deviations from plan:**
+
+- The plan names three of Task 2's cases that cannot be told apart. The docstring of `host/docs_list_changes.py` lists a fourth, an entry added by hand exactly as the run adds the index or a missed document, so the docstring of `host/docs_phase_changes.py` lists it too, with what happens to it.
+- `host/docs_files.py` is changed although the targets do not list it: the Work asks for the test of one register line beside the templates, which are read there (`opens_as_entry`).
+- **Assumption:** "the record names that target" compares the slug and the path and not the `surveyed` commit, so a target taken over from an earlier section keeps its own review files; reversible, one comparison in `_is_users_review_file`.
+- **Assumption:** a `review_<n>.md` in a subfolder of a review folder is the user's, since the run writes none there; reversible, one condition in `_is_users_review_file`.

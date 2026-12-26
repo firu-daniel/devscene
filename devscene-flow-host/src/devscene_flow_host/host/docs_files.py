@@ -21,6 +21,8 @@ The rule:
 - An entry is one line of the register, its text from `docs_documents_templates/`, package data less
   its one trailing newline, its tokens replaced in one pass. `append_needs_review` keeps the
   register's bytes as a prefix and leaves out an entry equal to a whole line it already holds.
+- `opens_as_entry` is whether a line starts with the text of one of the four templates up to its
+  first token after the branch, for that slug and branch.
 - `append_parity_gaps` writes one line per gap under the section `## <slug>`, which ends at the next
   `## ` line. It leaves out a gap that section already holds as a whole line, keeps every other
   byte, and writes nothing when no gap is left.
@@ -69,6 +71,14 @@ REVISION_NOT_MADE_TEMPLATE: Final = "revision_not_made.md"
 REVIEW_NOT_MADE_TEMPLATE: Final = "review_not_made.md"
 UNTRUSTED_REPORT_TEMPLATE: Final = "untrusted_report.md"
 NO_CAUSE: Final = "no cause was recorded"
+_ENTRY_TEMPLATES: Final = (
+    OPEN_FINDINGS_TEMPLATE,
+    REVISION_NOT_MADE_TEMPLATE,
+    REVIEW_NOT_MADE_TEMPLATE,
+    UNTRUSTED_REPORT_TEMPLATE,
+)
+# The first token of an entry's template that is neither its slug nor its branch.
+_AFTER_BRANCH: Final = re.compile(r"<(?!slug>|branch>)[a-z_]+>")
 
 _UNSAFE_IN_FOLDER: Final = re.compile(r"\A\.|[^A-Za-z0-9._-]")
 _FILE_MODES: Final = (REGULAR_MODE, EXECUTABLE_MODE)
@@ -247,6 +257,15 @@ def review_not_made_entry(*, slug: str, branch: str, cause: str) -> str:
 def untrusted_report_entry(*, slug: str, branch: str, report: str) -> str:
     """An instruction an agent reported instead of following."""
     return _entry(UNTRUSTED_REPORT_TEMPLATE, slug=slug, branch=branch, report=report)
+
+
+def opens_as_entry(line: bytes, *, slug: str, branch: str) -> bool:
+    flat = {"slug": one_line(slug), "branch": one_line(branch)}
+    # Cut before the values go in: a slug may itself hold a token.
+    openings = (_AFTER_BRANCH.split(_template(name), maxsplit=1)[0] for name in _ENTRY_TEMPLATES)
+    return any(
+        line.startswith(render_loop_template(opening, flat).encode("utf-8")) for opening in openings
+    )
 
 
 def _entry(template: str, **values: str) -> str:
