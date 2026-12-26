@@ -15,7 +15,7 @@ The accompanying suites are present for every new module. This review ran no sui
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Say in `docs/cli.md` that the documentation phase can end with documents left open _(layer: general)_
+1. [x] **Finding 2** — Say in `docs/cli.md` that the documentation phase can end with documents left open _(layer: general)_
 2. [ ] **Finding 1** — Have the session's observations report the targets the docs phase never reached _(layer: plugin, general)_
 
 ---

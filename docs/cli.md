@@ -484,6 +484,8 @@ The same calls then go on to the reviews of the branch: for parity where `phases
 - **What does not stop the documentation phase.** The session tells you about each of these in a note, and the run goes on:
   - The survey failed, or its list could not be committed. No document is written.
   - A document could not be written, or its commit was refused twice. The document is put back, and the list marks it `[-]` with the cause.
+  - The phase could not go on to its next document, for example because `docs.root` was removed during the run or the list could not be written. The documents still `[ ]` in the list are not written, and this run does not try them again. A later hands-on-review round with the documentation phase on takes them over.
+  - The committed list could not be read. No further document is written, and the list stays as it is.
   - A document still fails its review after three revisions, or a review or a revision could not be made. The document is committed as it is, and `<stateDir>/docs_catalog/needs_review.md` names it.
   - A push failed for another reason than a workflow file. The commits go out with the next push.
 - **After the documentation phase.** The session does the branch statistics, the improvement observations, the clarification digest and the end of the run from its own instructions. It starts the agents and makes the commits itself, and asks its questions live. The configured `endOfRunChecks` are not applied ([`config.md`](config.md) §5).
