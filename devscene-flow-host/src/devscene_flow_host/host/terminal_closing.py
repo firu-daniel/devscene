@@ -1,6 +1,7 @@
 """`GuardedClosingFunctions`, a `FunctionHost` that keeps a closing row's function nodes off the
-user's files in a run typed in a terminal, and `closing_functions`, which puts it before a row's own
-functions.
+user's files in a run typed in a terminal; `closing_functions`, which puts it before a row's own
+functions; and `asked_before_agent`, the guard's question before an agent that writes a closing
+file.
 
 The rule:
 - Before a function of `_FILE_OF` runs, `host/closing_files.py` → `users_closing_changes` is asked,
@@ -15,6 +16,10 @@ The rule:
 - Any other function goes straight to the inner host: the completion check and the ticks touch no
   closing file.
 - `closing_functions` gives the row's functions back unchanged without a `terminal`.
+- `asked_before_agent` makes the guard's check of one file. Where it refuses, it writes one park
+  raised by the agent's node, whose body is `terminal_closing_templates/users_changes.md` beside
+  this module, read through `importlib.resources` less its one trailing newline, its tokens replaced
+  in one pass, and answers true.
 
 Deliberately not covered:
 - A user's edit made while a guarded function is running, between its check and its commit.
@@ -23,6 +28,7 @@ Deliberately not covered:
 
 import asyncio
 from collections.abc import Callable, Mapping
+from importlib.resources import files
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -35,13 +41,16 @@ from devscene_flow_host.host.clarification_digest_step import (
     clarification_digest_path,
 )
 from devscene_flow_host.host.closing_files import ClosingFilesRecord, users_closing_changes
+from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.host.observations import Observations, observations_path
 from devscene_flow_host.host.observations_step import (
     COMMIT_OBSERVATIONS,
     WRITE_CLOSING_OBSERVATIONS,
 )
+from devscene_flow_host.host.row_walk import park_once
 from devscene_flow_host.host.run_complete_step import COMMIT_RUN_SUMMARY, WRITE_RUN_SUMMARY
 from devscene_flow_host.host.single_row import RowRequest
+from devscene_flow_host.host.statistics_step import COMMIT_STATISTICS, statistics_path
 from devscene_flow_host.host.users_changes import (
     NOT_CHECKED_CAUSE,
     USERS_CHANGES_CAUSE,
@@ -53,6 +62,13 @@ from devscene_flow_host.records.run_reports import run_summary_path
 from devscene_flow_host.records.text import encodable_line
 
 NOT_NOTED_LINE: Final = "D: what the run left in {path} was not recorded: {cause}"
+TERMINAL_CLOSING_TEMPLATE_DIRECTORY: Final = "terminal_closing_templates"
+USERS_CHANGES_TEMPLATE: Final = "users_changes.md"
+USERS_CHANGES_TITLE: Final = "The agent at {node} was not started: it writes {path}"
+
+
+def _statistics(_repo_root: Path, state_dir: str, branch: str) -> str:
+    return plain_path(statistics_path(state_dir, branch))
 
 
 def _observations(repo_root: Path, state_dir: str, branch: str) -> str:
@@ -69,6 +85,7 @@ def _summary(repo_root: Path, state_dir: str, branch: str) -> str:
 
 _FILE_OF: Final[Mapping[str, Callable[[Path, str, str], str]]] = MappingProxyType(
     {
+        COMMIT_STATISTICS: _statistics,
         WRITE_CLOSING_OBSERVATIONS: _observations,
         COMMIT_OBSERVATIONS: _observations,
         WRITE_CLARIFICATION_DIGEST: _digest,
@@ -115,7 +132,7 @@ class GuardedClosingFunctions:
         if file_of is None:
             return await self._inner.run(call)
         rel = file_of(self._repo_root, self._state_dir, self._branch)
-        refusal = await asyncio.to_thread(self._refusal, rel)
+        refusal = await asyncio.to_thread(self.refusal, rel)
         if refusal is not None:
             return Failed("agent", refusal)
         result = await self._inner.run(call)
@@ -125,7 +142,7 @@ class GuardedClosingFunctions:
             self._narrate(NOT_NOTED_LINE.format(path=self._clean(rel), cause=self._cause(error)))
         return result
 
-    def _refusal(self, rel: str) -> str | None:
+    def refusal(self, rel: str) -> str | None:
         try:
             users = users_closing_changes(
                 self._repo_root,
@@ -156,8 +173,38 @@ class GuardedClosingFunctions:
 
 
 def closing_functions(request: RowRequest, functions: FunctionHost) -> FunctionHost:
-    if request.terminal is None:
-        return functions
+    return functions if request.terminal is None else guarded_functions(request, functions)
+
+
+async def asked_before_agent(
+    request: RowRequest,
+    guard: GuardedClosingFunctions,
+    *,
+    node: str,
+    rel: str,
+    already_parked: str,
+) -> bool:
+    reason = await asyncio.to_thread(guard.refusal, rel)
+    if reason is None:
+        return False
+    resource = files("devscene_flow_host.host") / TERMINAL_CLOSING_TEMPLATE_DIRECTORY
+    template = (resource / USERS_CHANGES_TEMPLATE).read_bytes().decode("utf-8")
+    values = {"node": node, "path": rel, "reason": reason}
+    await park_once(
+        graph=request.graph,
+        node=node,
+        title=USERS_CHANGES_TITLE.format(node=node, path=rel),
+        body=render_loop_template(template.removesuffix("\n"), values),
+        repo_root=request.worktree,
+        state_dir=request.state_dir,
+        branch=request.branch,
+        narrate=request.narrate,
+        already_parked=already_parked.format(node=node),
+    )
+    return True
+
+
+def guarded_functions(request: RowRequest, functions: FunctionHost) -> GuardedClosingFunctions:
     return GuardedClosingFunctions(
         functions,
         repo_root=request.worktree,

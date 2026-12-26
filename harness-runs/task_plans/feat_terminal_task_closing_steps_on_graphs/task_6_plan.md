@@ -32,3 +32,9 @@
 - A user's change before the writer goes out is asked about with no agent started; one made between the return and a commit cut by STOP is asked about at the commit; one that stands is asked about again.
 - An interrupted writer's file raises no question, and the writer goes out again.
 - An edited prompt raises `PromptEdited` before the writer goes out; an owed return is taken although the prompt was edited.
+
+**Deviations from plan:**
+
+- The question before the walk has one more condition than the plan lists: it is not asked when the saved walk stands at `commit` or `tick`. Typing the command again clears the terminal record, so after a STOP between the return and the commit the drive no longer resumes the row; with the plan's conditions alone the question would be raised by `write`, while the verification wants it at the commit.
+- **Assumption:** the new template also carries the reason, `USERS_CHANGES_CAUSE` or `NOT_CHECKED_CAUSE`, besides the file's path, so that one text is true for a user's change and for a check that failed. It is wording only and can be changed in one file.
+- A user's edit made while the saved walk waits at `write` and no writer was handed out, after a PAUSE or an edited task prompt, counts as the run's and is not asked about: Task 4's rule reads that saved walk as an interrupted writer's. The module docstring of `host/statistics_run.py` states it; telling the two apart would change `host/closing_files.py`, which is outside this task's targets.
