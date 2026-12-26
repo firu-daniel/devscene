@@ -51,7 +51,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_run_gates
 15. [x] **Task 15** — Bring the shipped script texts and one check in line _(layer: cli)_ _(points: 10)_
 16. [x] **Task 16** — Give the session the wait and the second start _(layer: plugin)_ _(points: 10)_
 17. [x] **Task 17** — Take the gates out of the orchestration instructions _(layer: plugin)_ _(points: 20)_
-18. [ ] **Task 18** — Say in the plugin's flow documents who runs a typed run's gates _(layer: plugin)_ _(points: 10)_
+18. [x] **Task 18** — Say in the plugin's flow documents who runs a typed run's gates _(layer: plugin)_ _(points: 10)_
 19. [ ] **Task 19** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 20. [ ] **Task 20** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 21. [ ] **Task 21** — Document how a typed run takes its gates _(layer: general)_ _(points: 20)_
