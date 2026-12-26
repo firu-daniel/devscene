@@ -28,17 +28,17 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 - Run this step at **Phase D**, after the branch statistics and before the D.2 Done summary, at the point your fork's Override names.
 - **One write per round**, at that single point. This binds this session; when the run driver writes is `## The script-driven path — what the run driver writes`.
 - **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
-- **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
-- **When the branch's intake file is already tracked, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
+- **Skip the whole step when this session observed nothing and the branch's intake file is not on disk**, tested after the `observations` call where your fork's Override makes one: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
+- **When the branch's intake file is on disk, tracked or not, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
 
 ## The script-driven path — what the run driver writes
 
-The intake file may already hold sections no session wrote, from the branch's task run or from a user-review-fix round the run driver started. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
+The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
 
 In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a round the run driver started, add no entry for an occurrence a driver section already reports.
+- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
 
 ## What the orchestrator may log — rules
 
@@ -232,7 +232,7 @@ After exit 1, 2 or 4, log it, do these duties and go on; none of them stops the 
 
 **Flipping the ledger entry.** `<entry>` is the entry the activating Override names.
 
-- **The file changed** — the call above also carries `--flip <entry>`. A file changed only by the machine-path rewrite counts as changed, and so does one an interrupted session left uncommitted.
+- **The file changed** — the call above also carries `--flip <entry>`. A file changed only by the machine-path rewrite counts as changed, and so do one the `observations` call added entries to and one an interrupted session left uncommitted.
 - **The file did not change, or the whole step was skipped** — do not call the wrapper on the file; flip `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
 - **The commit did not land** — a refused call, or a machine-path hit that could not be cleared: do the revert and re-stage stated above first, then flip `<entry>` alone. The re-stage call carries no `--flip`: with one it would commit the tick instead of returning exit 3.
 
@@ -250,7 +250,7 @@ When observations were logged, the run's D.2 Done summary carries one additional
 
 `📋 <N> improvement observation(s) logged → <state_dir>/improvement_observations/<branch>.md`
 
-- `<N>` is the number of observations **this session wrote** and the file still holds. Never count an earlier session's or round's blocks, or a trip-wire you did not add again.
+- `<N>` is the number of observations **this session wrote**, the entries its `observations` call added included, and the file still holds. Never count an earlier session's or round's blocks, or a trip-wire you did not add again.
 - **Leave the bullet out when that number is none**, whatever the exit.
 - **A reverted write** gets no bullet: report its exit and the observations it lost.
 - **A first write that did not land** keeps the bullet. Beside it, report the failed commit and any path left staged.

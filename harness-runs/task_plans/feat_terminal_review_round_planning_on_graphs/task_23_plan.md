@@ -27,3 +27,8 @@
 - `git grep -n "user_review_fix_plan_writing_instructions_autonomous" -- plugin/instructions/user_review_fixes_instructions_autonomous.md` has no hit.
 - Every override the core's Phases A to D need is still there, and each cited section exists.
 - The supervised and semi-autonomous fixes files need no change: neither reads a ledger or an observations file.
+
+**Deviations from plan:**
+
+- **Assumption:** the skip test of the observations step now asks whether the intake file is on disk, where it asked whether it is tracked, in both files. A session cut between the verb and the commit leaves the entries in an untracked file, and a second call then prints `observations: none`, so the old test would have dropped them. Reversible: one condition in each file.
+- `claude plugin validate --strict plugin` was refused by the permission layer and did not run. That the manifest still validates rests on reading: this task changes two instruction files and no manifest or frontmatter.
