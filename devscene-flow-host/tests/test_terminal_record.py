@@ -4,7 +4,8 @@ field reads back as written, a GraphScene result included; a missing file and on
 decode are both `None`; `write` and `clear` take `RefusalStore`'s lock and change nothing without
 it; a second `lock()` is refused at once; and nothing is written outside `terminal_runs/` but
 `RefusalStore`'s own lock file. `refusal_of` answers `None` for the current hand-out and one literal
-line for each cause, and changes no file; a walk written again with the same bytes is a cause.
+line for each cause, and changes no file; a walk written again with the same bytes is a cause. A
+record that hands no agent out is judged by the same rules.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
 
@@ -460,4 +461,34 @@ def test_an_absent_return_of_a_waiting_node_is_refused(tmp_path: Path) -> None:
     assert _refusal(tmp_path, _RECORD) == (
         "the return file of writer is absent: "
         f"{tmp_path}/state/scratch/flow-walker-feat_x/writer.md"
+    )
+
+
+def _waiting(tmp_path: Path) -> TerminalRecord | None:
+    """A record that hands no agent out, written over the planted walk and read back."""
+    _plant_walk(tmp_path)
+    _store(tmp_path).write(replace(_RECORD, handed_out=(), progress=None))
+    return _store(tmp_path).read()
+
+
+def test_a_record_with_no_hand_out_is_current_with_its_own_step(tmp_path: Path) -> None:
+    record = _waiting(tmp_path)
+    assert record is not None
+    assert record.handed_out == ()
+    assert _refusal(tmp_path, record) is None
+
+
+def test_a_record_with_no_hand_out_is_refused_with_another_step(tmp_path: Path) -> None:
+    assert _refusal(tmp_path, _waiting(tmp_path), step="deadbeef") == (
+        "step deadbeef is not the one handed out last; "
+        "type /devscene:branch-start-docs-autonomous feat/x again"
+    )
+
+
+def test_a_record_with_no_hand_out_is_refused_once_the_walk_has_moved(tmp_path: Path) -> None:
+    record = _waiting(tmp_path)
+    _plant(tmp_path, _WALK, b"abcd")
+    assert _refusal(tmp_path, record) == (
+        "another run went on in between: the saved walk has changed; "
+        "type /devscene:branch-start-docs-autonomous feat/x again"
     )

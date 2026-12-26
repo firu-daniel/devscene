@@ -1,5 +1,6 @@
 """`TerminalDrive`, which makes a GraphScene run stop when it needs an agent and go on in a later
-process with that agent's return; with `TerminalExecutor`, `TerminalSessions` and `AgentsNeeded`.
+process with that agent's return; with `TerminalExecutor`, `TerminalSessions`, `AgentsNeeded` and
+`WaitNeeded`, which ends a call at a step that waits for a process and needs no agent.
 
 GraphScene keeps a node's attempts and the overload count for one `start_run` / `continue_run` call.
 A step's earlier results are therefore given back in order at the next call, and GraphScene counts
@@ -28,6 +29,14 @@ The rule:
   contract is a `LookupError` and a blank prompt a `ValueError`, as in `ClaudeExecutor`.
 - `hold` is called by the row `AgentsNeeded` passes. It removes any file at the return path of a
   node it hands out, then writes the record. `users_paths` is what is uncommitted at that moment.
+- `hold_wait` is called by a row whose step waits for a process that outlives the call; the row then
+  raises `WaitNeeded`. It forgets the finished step as `abandon` does, because results restored from
+  the record would count as answers still to take, then writes a record with no hand-out.
+- A drive built over a record with no hand-out owes a wait until the row calls `wait_taken`, once
+  the waiting step runs again. Until then `signals` answers no STOP and no PAUSE, without asking: a
+  halt comes before a step runs, so it would leave the process running with nothing to end it.
+  `wait_taken` ends that step, and does nothing when no wait is owed. A wait is no dispatch and is
+  not counted.
 - `narrate` drops a line said inside a node's executor while that node's return is owed and not yet
   taken: the call that handed the agent out has said it.
 - `note_consumed` keeps the clarification pairs a call has used for `consumed()`, first-seen order,
@@ -110,6 +119,10 @@ class AgentsNeeded(Exception):
     """The walk needs the agents `TerminalDrive.pending` lists."""
 
 
+class WaitNeeded(Exception):
+    """The walk waits for a process; the message is one line that says what it waits for."""
+
+
 @dataclass(frozen=True)
 class PendingAgent:
     """`iteration` is the dispatch's `iteration` counter, `0` where the graph has none. `heartbeat`
@@ -156,6 +169,7 @@ class TerminalDrive:
             self._members[item.node] = _Member(
                 item.agent, [stored.to_result() for stored in item.results], owed=item.waiting
             )
+        self._owes_wait = record is not None and not record.handed_out
         self._counted = sum(len(each.results) + each.owed for each in self._members.values())
 
     def resumes(self, flow: str) -> bool:
@@ -177,6 +191,7 @@ class TerminalDrive:
         self._members.clear()
         self._pending.clear()
         self._flow = None
+        self._owes_wait = False
         self._counted = 0
 
     def narrate(self, line: str) -> None:
@@ -220,6 +235,14 @@ class TerminalDrive:
             )
         )
 
+    def hold_wait(self, flow: str, state: Mapping[str, object]) -> None:
+        self.abandon()
+        self.hold(flow, state, checklist=None)
+
+    def wait_taken(self) -> None:
+        if self._owes_wait:
+            self.abandon()
+
     def owed_return(self, node: str) -> Path | None:
         member = self._members.get(node)
         path = self._return_file(node)
@@ -249,8 +272,10 @@ class TerminalDrive:
         if self._is_over():
             self.abandon()
 
-    def has_answers_to_take(self) -> bool:
-        return any(each.owed or each.taken < len(each.results) for each in self._members.values())
+    def holds_signals(self) -> bool:
+        return self._owes_wait or any(
+            each.owed or each.taken < len(each.results) for each in self._members.values()
+        )
 
     def take_counted(self) -> int:
         """How many dispatches counted by an earlier call were still to come, this one included."""
@@ -318,10 +343,10 @@ class _TerminalSignals:
 
     def stop_requested(self) -> bool:
         self._drive.set_starts()
-        return not self._drive.has_answers_to_take() and self._inner.stop_requested()
+        return not self._drive.holds_signals() and self._inner.stop_requested()
 
     def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
-        return not self._drive.has_answers_to_take() and self._inner.pause_requested(pending)
+        return not self._drive.holds_signals() and self._inner.pause_requested(pending)
 
 
 class _TerminalCounter:
