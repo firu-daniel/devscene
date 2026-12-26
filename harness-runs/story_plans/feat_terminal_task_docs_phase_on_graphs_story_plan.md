@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_docs_phas
 6. [x] **Task 6** — Drive the docs phase from the command, after the gates _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Carry the planted task run on to the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Hold a typed docs phase equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Prove interruptions, stops and changes of route in the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Prove interruptions, stops and changes of route in the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Prove the user's changes survive the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Document the typed docs phase in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_

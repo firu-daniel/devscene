@@ -21,3 +21,8 @@
 - Every case ends with the list, documents, ticks, ledger marks and commit subjects of the uninterrupted run. An added commit or review file is a literal where it occurs.
 - No `chore: Record docs targets for feat_x` carries a second survey of the run, and no document is written again once its commit landed: the prompts of the whole case show it.
 - A run whose documentation phase is over, started again with an uncommitted statistics file, document and source file, answers `next: Ds` and leaves them as they are.
+
+**Deviations from plan:**
+
+- The plan says a survey's list is committed before STOP, the kill switch and PAUSE stop the run. That holds for PAUSE alone: `graphscene/README.md` → **STOP and PAUSE.** asks STOP before every call and exempts a node flagged `atomicWithPredecessor` from PAUSE only. After STOP or the kill switch the list stays on disk uncommitted, and the next start commits it with no second survey. The suite asserts both.
+- **Assumption:** the question about the user's own changes is not among "each question of the phase" here, since Task 10 proves it on its own; the module docstring lists it as not covered. Reversible: it is one more `_Question`.
