@@ -21,6 +21,10 @@ With `terminal`, a `TerminalRound`, the round is a run's typed in a terminal, wh
 call that started it:
 - No start calls the launcher: each goes straight to `_start_suite`, narrating `TERMINAL_LINE` in
   place of `UNSANDBOXED_LINE`.
+- A call that is not `resumed` first asks `host/started_round.py` → `verdict_stands`. When it
+  holds, nothing is started and the wait reads the verdict from the lane. Every start that runs the
+  script does so inside `recorded_start`, which writes that module's record; a round that is joined
+  writes none.
 - With `resumed`, the call narrates no heartbeat, starts nothing and goes to the wait. There a
   `pass` or `fail` in the lane is the result, whatever the tree looks like. A `no_run` starts the
   round once more unless `relaunched` says an earlier call did, which raises `GateRoundError`.
@@ -91,7 +95,8 @@ value is capped to it, and `0` is no sleep. It is a test-only override; a real r
 Deliberately not covered:
 - Deciding the round and its arm: `host/gate_rounds.py`.
 - The pause record and the halt: GraphScene's signals and the row runner.
-- The reuse of a finished verdict: `run-test-suite.sh`'s own `ONE RUN PER LABEL`.
+- Which finished verdict is reused: `run-test-suite.sh`'s own `ONE RUN PER LABEL`, and, for a typed
+  run over uncommitted files, `host/started_round.py`.
 """
 
 import asyncio
@@ -101,6 +106,7 @@ import re
 import signal
 import time
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -112,6 +118,7 @@ from devscene_flow_host.host.run_control import (
     FileRunSignals,
     kill_switch_present,
 )
+from devscene_flow_host.host.started_round import recorded_start, verdict_stands
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.gate_lane import (
@@ -253,10 +260,19 @@ async def run_gate_round(
         """`True` when the round in flight is unsandboxed, `False` when it is the launcher's."""
         if terminal is None:
             return await _launch(launcher, suite, request, clock)
-        await _start_suite(suite, request, clock, TERMINAL_LINE)
+        recorded = recorded_start(
+            request.worktree, request.state_dir, request.branch, request.label
+        )
+        await _start_suite(suite, request, clock, TERMINAL_LINE, recorded)
         return True
 
-    unsandboxed = True if resumed else await start()
+    nothing_to_start = resumed or (
+        terminal is not None
+        and verdict_stands(
+            request.worktree, request.state_dir, request.branch, request.label, now=clock()
+        )
+    )
+    unsandboxed = True if nothing_to_start else await start()
     signals = FileRunSignals(request.worktree, request.state_dir)
     poll = gate_poll_seconds(request.environ)
     relaunched = terminal is not None and terminal.relaunched
@@ -322,14 +338,19 @@ async def _launch(
     if answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT:
         return False
     if answer.exit == IN_SESSION_EXIT and answer.stdout == "in-session":
-        await _start_suite(suite, request, clock, UNSANDBOXED_LINE)
+        await _start_suite(suite, request, clock, UNSANDBOXED_LINE, contextlib.nullcontext())
         return True
     raise _start_error(LAUNCHER_SCRIPT, answer)
 
 
 async def _start_suite(
-    suite: Path, request: GateRoundRequest, clock: Callable[[], float], start_line: str
+    suite: Path,
+    request: GateRoundRequest,
+    clock: Callable[[], float],
+    start_line: str,
+    recorded: AbstractContextManager[None],
 ) -> None:
+    """`recorded` is entered only when the script runs, and a failed start raises inside it."""
     request.narrate(start_line.format(label=request.label))
     with contextlib.suppress(RecordError):
         lane = read_gate_lane(
@@ -337,19 +358,21 @@ async def _start_suite(
         )
         if lane.kind == "pending":
             return
-    answer = await _run(
-        ["bash", str(suite), request.label],
-        cwd=request.worktree,
-        environ={name: text for name, text in request.environ.items() if name != SUITE_WORKER_ENV},
-        start_new_session=True,
-    )
-    started = (
-        (answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT)
-        or (answer.exit == PASS_EXIT and answer.stdout == PASS_LINE)
-        or (answer.exit == FAIL_EXIT and answer.stdout.startswith(FAIL_PREFIX))
-    )
-    if not started:
-        raise _start_error(SUITE_SCRIPT, answer)
+    environ = {name: text for name, text in request.environ.items() if name != SUITE_WORKER_ENV}
+    with recorded:
+        answer = await _run(
+            ["bash", str(suite), request.label],
+            cwd=request.worktree,
+            environ=environ,
+            start_new_session=True,
+        )
+        started = (
+            (answer.exit == PENDING_EXIT and answer.stdout == PENDING_VERDICT)
+            or (answer.exit == PASS_EXIT and answer.stdout == PASS_LINE)
+            or (answer.exit == FAIL_EXIT and answer.stdout.startswith(FAIL_PREFIX))
+        )
+        if not started:
+            raise _start_error(SUITE_SCRIPT, answer)
 
 
 def _start_error(script: str, answer: _Answer) -> GateRoundError:

@@ -10,8 +10,9 @@ at 0 for an mtime in the future. `gate_lane_dir` composes the lane as `hr_test_r
 `hr_sanitize_branch` does (`cli/templates/scripts/lib/harness-run-lib.sh`). `gate_log_path` is the
 repo-relative `<label>.log` in that lane for label `gate_label(gate_key, j)`, the shape
 `run-test-suite.sh`'s header comment opening `THE LOG IS VERSIONED PER ROUND` states, and
-`gate_commit_path` is the repo-relative `<label>.commit` in the same lane for the same label. A
-verdict file is judged as bytes with every trailing newline removed, as `$(cat …)` removes them.
+`gate_commit_path` and `gate_verdict_path` are the repo-relative `<label>.commit` and
+`<label>.verdict` in the same lane for the same label. A verdict file is judged as bytes with every
+trailing newline removed, as `$(cat …)` removes them.
 These functions return values and decide nothing about the walk.
 
 Deliberately not covered:
@@ -67,6 +68,12 @@ def gate_log_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:
 def gate_commit_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:
     return (
         gate_lane_dir(Path(), state_dir, branch) / f"{gate_label(gate_key, j)}.commit"
+    ).as_posix()
+
+
+def gate_verdict_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:
+    return (
+        gate_lane_dir(Path(), state_dir, branch) / f"{gate_label(gate_key, j)}{VERDICT_SUFFIX}"
     ).as_posix()
 
 

@@ -4,7 +4,9 @@ any line, so a folder is tracked when any file under it is; `committed_text` is 
 `committed_bytes` is the same read with the bytes unchanged, UTF-8 or not;
 `committed_file` is the path's mode and bytes at `HEAD` or the commit given, `None` for a folder;
 `head_commit` is `HEAD`'s commit id; `holds_commit` is `False`, not an error, for an id the
-repository does not hold; `filtered_paths` is the paths a `filter` attribute is set on;
+repository does not hold; `same_content_outside` is whether a commit and `HEAD` hold the same files
+outside a folder, `False` for a commit the repository does not hold;
+`filtered_paths` is the paths a `filter` attribute is set on;
 `stored_as_committed` is the regular files git would store as what `HEAD` holds, line endings
 converted, and runs no filter program;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
@@ -54,6 +56,7 @@ from devscene_flow_host.records.git_tracked import (
     ignored_files,
     is_tracked,
     modified_tracked_files,
+    same_content_outside,
     stored_as_committed,
     uncommittable_paths,
     uncommitted_changes,
@@ -321,6 +324,58 @@ def test_only_a_commit_the_repository_holds_is_held(tmp_path: Path) -> None:
     assert holds_commit(root, git(root, "rev-parse", "HEAD").strip()) is True
     assert holds_commit(root, "1" * 40) is False
     assert holds_commit(root, git(root, "rev-parse", "HEAD^{tree}").strip()) is False
+
+
+def test_a_commit_that_touches_only_the_folder_has_the_same_content_outside_it(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    before = head_commit(root)
+    assert same_content_outside(root, before, "state") is True
+    _commit_file(root, "state/é/plan.md")
+    assert same_content_outside(root, before, "state") is True
+    # The working copy is not compared.
+    (root / "docs/index.md").write_text("working copy\n", encoding="utf-8")
+    assert same_content_outside(root, before, "state") is True
+
+
+@pytest.mark.parametrize("change", ["edited", "added", "deleted", "mode", "sibling"])
+def test_a_commit_that_changes_a_file_outside_the_folder_is_not_the_same(
+    tmp_path: Path, change: str
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    before = head_commit(root)
+    index = root / "docs/index.md"
+    if change == "edited":
+        _commit_file(root, "docs/index.md", "changed\n")
+    elif change == "added":
+        _commit_file(root, "docs/new.md")
+    elif change == "deleted":
+        index.unlink()
+        commit(root, [index], "deleted")
+    elif change == "mode":
+        index.chmod(0o755)
+        commit(root, [index], "mode")
+    else:
+        _commit_file(root, "state_two/x.md")
+    assert same_content_outside(root, before, "state") is False
+
+
+def test_a_change_committed_and_taken_back_is_the_same_content(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    before = head_commit(root)
+    _commit_file(root, "docs/index.md", "changed\n")
+    _commit_file(root, "docs/index.md", "committed\n")
+    assert same_content_outside(root, before, "state") is True
+
+
+def test_a_commit_the_repository_lacks_is_not_the_same_content(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert same_content_outside(root, "1" * 40, "state") is False
 
 
 def test_committed_bytes_that_are_not_utf8_are_a_record_error(tmp_path: Path) -> None:

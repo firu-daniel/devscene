@@ -25,7 +25,9 @@ untracked embedded repository with its final `/`.
 `committed_file` is one path's mode and raw bytes at `commit`, `HEAD` unless given, `None` when that
 commit holds no file or symbolic link there. `head_commit` is the id of the commit `HEAD` names.
 `holds_commit` is whether the repository holds a commit, `False` and no `RecordError` for an id it
-does not hold. `filtered_paths` is those of the given paths whose `filter` attribute is neither
+does not hold. `same_content_outside` is whether that commit and `HEAD` hold the same paths, modes
+and objects outside `folder`, `False` for a commit `holds_commit` does not find.
+`filtered_paths` is those of the given paths whose `filter` attribute is neither
 `unspecified` nor `unset`, the test by which `commit-on-branch.sh` refuses a path.
 `stored_as_committed` is those of the given paths that are regular files whose mode, and whose
 content in the form git stores after its built-in conversions, are what `HEAD` holds. It leaves out
@@ -43,9 +45,10 @@ against its first parent. It is `()` with no `origin` ref at all and on a detach
 fetches nothing, so a commit pushed from elsewhere counts as unpushed until the ref is refreshed.
 
 **`uncommitted_changes`, `ignored_files`, `uncommittable_paths`, `modified_tracked_files`,
-`committed_file`, `head_commit`, `holds_commit`, `filtered_paths`, `stored_as_committed` and
-`unpushed_workflow_paths` run outside the sandbox over a working copy whose `.git/config` a session
-may have edited, so they must run nothing that configuration names.** They use only `ls-tree`,
+`committed_file`, `head_commit`, `holds_commit`, `same_content_outside`, `filtered_paths`,
+`stored_as_committed` and `unpushed_workflow_paths` run outside the sandbox over a working copy
+whose `.git/config` a session may have edited, so they must run nothing that configuration names.**
+They use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
 `for-each-ref`, `rev-list` and `log`,
 never `git status` or `git diff`, which can run a filter driver, pass `-c core.fsmonitor=false`, and
@@ -70,7 +73,7 @@ import stat
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
@@ -148,6 +151,17 @@ def holds_commit(repo_root: Path, commit: str) -> bool:
         stdin=os.fsencode(commit) + b"\n",
     )
     return answer.strip() == b"commit"
+
+
+def same_content_outside(repo_root: Path, commit: str, folder: str) -> bool:
+    if not holds_commit(repo_root, commit):
+        return False
+    then, now = _entries(repo_root, commit), _head_entries(repo_root)
+    return all(
+        PurePosixPath(rel).is_relative_to(folder)
+        for rel in then.keys() | now.keys()
+        if then.get(rel) != now.get(rel)
+    )
 
 
 def filtered_paths(repo_root: Path, rels: Sequence[str]) -> frozenset[str]:
@@ -296,9 +310,13 @@ def unpushed_workflow_paths(repo_root: Path) -> tuple[str, ...]:
 
 
 def _head_entries(repo_root: Path) -> dict[str, tuple[str, str, str]]:
-    """The mode, kind and object id of each path `HEAD` holds."""
+    return _entries(repo_root, "HEAD")
+
+
+def _entries(repo_root: Path, commit: str) -> dict[str, tuple[str, str, str]]:
+    """The mode, kind and object id of each path `commit` holds."""
     entries: dict[str, tuple[str, str, str]] = {}
-    for entry in _inert_git(repo_root, "ls-tree", "-r", "-z", "HEAD").split(b"\0"):
+    for entry in _inert_git(repo_root, "ls-tree", "-r", "-z", commit).split(b"\0"):
         if entry:
             meta, _, name = entry.partition(b"\t")
             mode, kind, object_id = meta.decode("ascii").split(" ")

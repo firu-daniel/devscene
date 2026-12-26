@@ -8,7 +8,9 @@ when that launcher answers `in-session`, asked again on every start, joins a liv
 starting one, and ends such a round by its worker's process group, never the driver's own. With a
 `TerminalRound` it asks no launcher, leaves a round running by `GateRoundRunning` when the call
 ends, collects that round in a resumed call without starting it again, and ends a round of either
-form, never two.
+form, never two. A typed start over a standing verdict runs no script; one that runs the script
+leaves the record `host/started_round.py` reads, and none when that start fails. A headless start
+writes no such record.
 
 Every launcher is planted through `fake_launcher.plant_launcher` under `tmp_path`, and every suite
 but one through `plant_suite`, with `PD_GATE_POLL_SECS=0`; every expected value is a literal written
@@ -56,6 +58,7 @@ from devscene_flow_host.host.gate_round import (
 from devscene_flow_host.host.gate_round import (
     read_process_table as default_read_process_table,
 )
+from devscene_flow_host.host.started_round import StartedRoundStore
 from devscene_flow_host.records.gate_lane import gate_lane_dir
 from fake_launcher import LauncherStep
 from round_fixtures import commit, git
@@ -731,7 +734,17 @@ def _typed(tmp_path: Path, suite_script: Sequence[LauncherStep]) -> tuple[Path, 
     """The launcher has no step, so a call to it would refuse and be on its record."""
     main, worktree, launcher = _setup(tmp_path, [])
     suite = fake_launcher.plant_suite(worktree, _STATE, _BRANCH, suite_script)
+    git(worktree, "init", "-q", "-b", _BRANCH)
+    # The fake suite writes its own play record beside itself, which must not dirty the tree.
+    (worktree / ".gitignore").write_text("/scripts/\n", encoding="utf-8")
+    (worktree / "app.py").write_text("one\n", encoding="utf-8")
+    commit(worktree, [worktree / ".gitignore", worktree / "app.py"], "plant the checkout")
     return main, worktree, launcher, suite
+
+
+def _started_rounds(worktree: Path) -> list[str]:
+    folder = worktree / _STATE / ".flow_walker_state" / "started_rounds"
+    return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
 
 
 def _never_ends() -> bool:
@@ -792,6 +805,104 @@ def test_a_typed_start_joins_a_live_round(tmp_path: Path) -> None:
     assert len(asked) == 1
     assert _argv(launcher) == []
     assert _argv(suite) == []
+    assert _started_rounds(worktree) == []
+
+
+def _typed_start(main: Path, worktree: Path) -> tuple[GateRoundResult, list[str]]:
+    return _run(main, worktree, terminal=TerminalRound(_never_ends))
+
+
+@pytest.mark.parametrize(
+    ("line", "kind"),
+    [
+        ("pass", "pass"),
+        ("fail harness-runs/test_run_logs/feat-x/task_round_1.log", "fail"),
+    ],
+)
+def test_a_typed_start_over_a_standing_verdict_runs_no_script(
+    tmp_path: Path, line: str, kind: str
+) -> None:
+    main, worktree, launcher, suite = _typed(tmp_path, [fake_launcher.pending(line)])
+    (worktree / "app.py").write_text("two\n", encoding="utf-8")
+    _typed_start(main, worktree)
+    result, lines = _typed_start(main, worktree)
+    assert (result.kind, result.line) == (kind, line)
+    assert lines == [_HEARTBEAT, f"[G · gates · round 1] {line}"]
+    assert _argv(launcher) == []
+    assert _argv(suite) == ["task_round_1"]
+
+
+def test_a_typed_start_over_a_changed_file_starts_the_round_and_records_it(
+    tmp_path: Path,
+) -> None:
+    main, worktree, _, suite = _typed(
+        tmp_path, [fake_launcher.pending("pass"), fake_launcher.pending("pass")]
+    )
+    (worktree / "app.py").write_text("two\n", encoding="utf-8")
+    _typed_start(main, worktree)
+    (worktree / "app.py").write_text("three\n", encoding="utf-8")
+    result, lines = _typed_start(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _TYPED, "[G · gates · round 1] pass"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+    assert _started_rounds(worktree) == ["feat%2Fx.json"]
+    started = StartedRoundStore(worktree, _STATE, _BRANCH).read()
+    assert started is not None
+    assert started.label == "task_round_1"
+    assert started.head == git(worktree, "rev-parse", "HEAD").strip()
+    blob = git(worktree, "hash-object", "app.py").strip()
+    assert started.changes == {"app.py": f"100644 {blob}"}
+
+
+def test_a_failed_typed_start_does_not_make_an_older_verdict_stand(tmp_path: Path) -> None:
+    main, worktree, _, suite = _typed(
+        tmp_path, [fake_launcher.refuse("no current branch"), fake_launcher.pending("pass")]
+    )
+    _lane_file(worktree, ".verdict", "fail an-older-run.log\n")
+    (worktree / "app.py").write_text("two\n", encoding="utf-8")
+    with pytest.raises(GateRoundError):
+        _typed_start(main, worktree)
+    assert _started_rounds(worktree) == []
+    result, _ = _typed_start(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+
+
+@pytest.mark.parametrize("uncommitted", [True, False])
+def test_a_typed_start_after_the_verdict_was_deleted_runs_the_script(
+    tmp_path: Path, uncommitted: bool
+) -> None:
+    main, worktree, _, suite = _typed(
+        tmp_path, [fake_launcher.pending("pass"), fake_launcher.pending("pass")]
+    )
+    if uncommitted:
+        (worktree / "app.py").write_text("two\n", encoding="utf-8")
+    _typed_start(main, worktree)
+    if not uncommitted:
+        _lane_file(worktree, ".commit", git(worktree, "rev-parse", "HEAD"))
+    (gate_lane_dir(worktree, _STATE, _BRANCH) / "task_round_1.verdict").unlink()
+    result, lines = _typed_start(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _TYPED, "[G · gates · round 1] pass"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+
+
+def test_a_typed_start_over_a_clean_tree_leaves_the_reuse_to_the_script(tmp_path: Path) -> None:
+    main, worktree, _, suite = _typed(
+        tmp_path, [fake_launcher.pending("pass"), fake_launcher.reused()]
+    )
+    _typed_start(main, worktree)
+    result, lines = _typed_start(main, worktree)
+    assert result == GateRoundResult(kind="pass", line="pass")
+    assert lines == [_HEARTBEAT, _TYPED, "[G · gates · round 1] pass"]
+    assert _argv(suite) == ["task_round_1", "task_round_1"]
+
+
+def test_a_headless_start_writes_no_started_round(tmp_path: Path) -> None:
+    main, worktree, _, suite = _unsandboxed(tmp_path, [fake_launcher.pending("pass")])
+    _run(main, worktree)
+    assert _argv(suite) == ["task_round_1"]
+    assert _started_rounds(worktree) == []
 
 
 def test_a_call_ends_while_the_round_runs_and_a_resumed_one_takes_the_verdict(
