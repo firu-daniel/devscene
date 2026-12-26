@@ -20,3 +20,9 @@
 - Every path, symbol and heading the changed paragraphs name exists.
 - The lists of citers match a fresh grep for each module Tasks 13 and 14 changed or stopped citing.
 - The tree guards this file selects pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- **Assumption:** Task 14 made `plugin/instructions/plan_orchestration_instructions_autonomous.md` a new citer of `plugin/instructions/untrusted_input.md` → `## The rule`, in words other than the pointer `cli/test/untrusted-input-corpus.test.mjs` pins. That test holds the plugin entries of the list equal to the files carrying a pinned pointer, so an entry for the fork would fail it. The section names the fork in its opening paragraph instead. Reversible: once the test's rows cover the fork, the sentence becomes an entry.
+- The same list gained `devscene-flow-host/src/devscene_flow_host/records/digest_keys.py`, a citer outside the plugin that was already missing.
+- Added beyond the named passages: the `Override H` sentence in section 7, and the pointer from the `needs_review.md` note in section 10 to `### The docs target list`.
