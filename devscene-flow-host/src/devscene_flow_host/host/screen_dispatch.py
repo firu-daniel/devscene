@@ -1,8 +1,8 @@
 """`ScreenPromptBuilder`, the setup graph's `AgentPromptBuilder`, and `ScreenReplySink`, the
 `UsageSink` that writes the reviewer's reply where `prompt-injection-screen.sh verdict` reads it.
 
-The rule: the reviewer is dispatched and its return handed over as
-`plugin/instructions/prompt_injection_screen.md` step 3 states.
+The rule: the reviewer is sent its dispatch block and nothing else, and its reply reaches the
+script unread and unaltered.
 - Construction cuts each dispatch node's block through `records/prompt_blocks.py`, and raises
   `ValueError` for a node that declares no `promptSource` or whose heading carries a block count
   other than 1; a source that does not parse or read raises unchanged.
@@ -10,8 +10,8 @@ The rule: the reviewer is dispatched and its return handed over as
   `<repo-relative path>` with the target's path, `<engine>` and `<branch>`, and appending nothing:
   no pairs, no `context_notes:` line. A setup-graph `Dispatch` carries no per-file value, so
   nothing is cached on it. With no target it raises `ValueError` before any launch.
-- `ScreenReplySink` writes `reply_text(usage.stream)` verbatim — the reply alone, a form the step's
-  verdict file admits — to `repo_root / verdict_file_path(state_dir, branch)` for a `Completed`
+- `ScreenReplySink` writes `reply_text(usage.stream)` verbatim — the verdict file holds the
+  reviewer's reply alone — to `repo_root / verdict_file_path(state_dir, branch)` for a `Completed`
   `SCREEN_AGENT` usage with a reply, creating the directory and replacing the file through a
   temporary file beside it; it writes nothing otherwise, and forwards every usage unchanged to its
   inner sink after the write.

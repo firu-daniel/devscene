@@ -58,8 +58,8 @@ The rule:
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
   - an `Interrupt` bound `SCREEN_PARK_BINDING` at a function node is `park`: the screen script
     wrote the park, so nothing is written and `run_exits.PARKED_LINE` is narrated;
-  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a dispatch node is `park`, the screen's step-0
-    fail-closed halt (`plugin/instructions/prompt_injection_screen.md`): with an open question
+  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a dispatch node is `park`, the screen's
+    fail-closed halt, since a file whose reviewer failed was not screened: with an open question
     whose `raised_by` starts with `screen_calls.SCREEN_ORIGIN`, `ALREADY_PARKED_NARRATION` is
     narrated and nothing written; otherwise one park is written through `run_records.write_park`,
     raised by `SCREEN_ORIGIN`, `SCREEN_HALT_TITLE` / `SCREEN_HALT_BODY` quoting the node's

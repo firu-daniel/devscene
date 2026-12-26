@@ -376,7 +376,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
         # The setup graph moves this command's session-start steps 1–4.
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
-        # This one moves its command's steps 4 and 5, and the screen between them.
+        # This command is the flow's entry and holds none of the graph's steps.
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
         DOCS_CATALOG_SETUP_FLOW: "plugin/commands/branch-start-docs-autonomous.md",
         DOCS_CATALOG_DOCUMENTS_FLOW: (
