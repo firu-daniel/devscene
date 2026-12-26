@@ -1,0 +1,9 @@
+# Architecture review — feat_terminal_task_docs_phase_on_graphs
+
+## Context
+
+Branch `feat_terminal_task_docs_phase_on_graphs`, reviewed 2026-12-26 against `origin/dev`: the 40 changed files that move a typed task run's documentation phase onto the `task_docs_survey` graph, in the `devscene-flow-host`, `cli`, `plugin` and `general` layers. 33 run-artifact files excluded from the reviewed diff. The review was made by reading the diff, for the larger test files their headers and imports only; no test, lint or type check was run. The architecture holds. The four new flow-host modules (`host/docs_row_state.py`, `host/docs_list_changes.py`, `host/docs_phase_changes.py`, `host/terminal_docs_phase.py`) apply harness rules over the records or answer GraphScene's `FunctionHost` and `Executor`, so they belong in `host`; they import only `host`, `records`, `graphscene`'s public names and the standard library, and each has a suite and a docstring stating its rule and what it leaves out. `commands/terminal_run.py` gains only the docs row in its table and the matching contract text. The target list's format has no second copy, since the check replays the run's own edit functions, and the words of a refusal over the user's files moved to `host/users_changes.py`, which both callers import. The graph files are unchanged, this repository's copies of `flow-walker.sh` and the flow-progress README equal their templates, and the plugin's orchestration fork gives up the documentation phase while the user-review fork keeps its own `Override H`. Two conventions documents, `.claude/context/devscene-flow-host.md` and `.claude/context/plugin.md`, still say that a typed task run is handed over after `G`; the plan's scope register (row 39) leaves them to `corpus_staleness`, and the run's improvement observations report both, so this is recorded here and is not a finding.
+
+## Phase 2 Readiness — Ordered Fix List
+
+No findings.
