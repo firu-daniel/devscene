@@ -19,7 +19,7 @@ Two touched layers have no finding:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Have a tick the user sets at `Dd` end the documentation phase of a typed run _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Have a tick the user sets at `Dd` end the documentation phase of a typed run _(layer: devscene-flow-host, general)_
 
 ---
 

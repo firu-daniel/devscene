@@ -213,8 +213,11 @@ open, a fresh drive hands the survey out after the start's steps, and a drive re
 or at a document's writer goes straight to that row. A task prompt edited before the writer is
 screened first and nothing is surveyed again; edited while the last reviewer is out, it is screened
 before the hand-off at `Ds`. `Dd` at `[-]` or `[x]` is passed over, but a walk saved at `tick` is
-finished; a `Dd` ticked on disk alone stays, committed by the setup row; and a park before the row
-leaves an answer raised at `switched_off` unused.
+finished, as is one saved at `switched_off` with `Dd` `[-]`, or at `land` with a list on disk that
+names nothing to write. A walk saved at `next`, at `switched_off` with `Dd` `[x]`, or at `land` with
+any other list or none is passed over, where a headless drive runs the row at `next`. A `Dd` ticked
+on disk alone stays, committed by the setup row; and a park before the row leaves an answer raised
+at `switched_off` unused.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
@@ -338,7 +341,7 @@ from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
 from devscene_flow_host.records.run_reports import run_reports_path
-from docs_drive_run import GUIDE_TARGET
+from docs_drive_run import GUIDE, GUIDE_TARGET
 from drive_scripts import (
     CLEAN_REVIEW_INDEX,
     drive_record,
@@ -6335,6 +6338,76 @@ def test_a_typed_drive_finishes_a_walk_saved_at_tick_although_dd_is_ticked(
     assert _run(request) == EngineOutcome("park")
     [passed] = survey
     assert passed.terminal is request.terminal
+
+
+def _save_docs_walk(root: Path, outcome: str, node: str, *, parked: bool) -> None:
+    """Saves the walk at `node`, which `check` leads to on `outcome`."""
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_DOCS_FLOW + ".graph.json")))
+    walker.start("check")
+    walker.next(outcome, "check")
+    if parked:
+        walker.next("error", node)
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_a_typed_drive_passes_over_a_walk_saved_at_next_once_dd_is_ticked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="x", ds=" ")
+    _save_docs_walk(root, "open", "next", parked=parked)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    outcome = _run(_typed_docs_request(tmp_path, root))
+    assert outcome == EngineOutcome("handed_off", next_entry="Ds")
+    assert survey == []
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_a_headless_drive_runs_a_walk_saved_at_next_although_dd_is_ticked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="x", ds=" ")
+    _save_docs_walk(root, "open", "next", parked=parked)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    assert _run(_docs_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert len(survey) == 1
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+@pytest.mark.parametrize(("dd", "runs"), [("-", True), ("x", False)], ids=["skipped", "ticked"])
+def test_a_typed_drive_finishes_a_walk_saved_at_switched_off_only_with_dd_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str, runs: bool, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd=dd, ds=" ")
+    _save_docs_walk(root, "phase_off", "switched_off", parked=parked)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    expected = EngineOutcome("park") if runs else EngineOutcome("handed_off", next_entry="Ds")
+    assert _run(_typed_docs_request(tmp_path, root)) == expected
+    assert len(survey) == int(runs)
+
+
+@pytest.mark.parametrize(
+    ("listed", "runs"),
+    [
+        ("## Survey — task\n- surveyed: abc\n- result: none\n- reason: no change\n", True),
+        (f"## Survey — task\n- surveyed: abc\n- result: targets\n- [ ] {GUIDE}", False),
+        ("## Survey — task\n- surveyed: abc\n", False),
+        (None, False),
+    ],
+    ids=["nothing", "targets", "unreadable", "missing"],
+)
+def test_a_typed_drive_finishes_a_walk_saved_at_land_only_with_nothing_to_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listed: str | None, runs: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="x", ds=" ")
+    if listed is not None:
+        path = root / "state/docs_catalog/feat_x_doc_targets.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(listed, encoding="utf-8")
+    _save_docs_walk(root, "written", "land", parked=False)
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    expected = EngineOutcome("park") if runs else EngineOutcome("handed_off", next_entry="Ds")
+    assert _run(_typed_docs_request(tmp_path, root)) == expected
+    assert len(survey) == int(runs)
 
 
 def test_a_typed_park_before_the_docs_row_leaves_the_answer_about_the_phase_unused(

@@ -14,7 +14,11 @@ a new document and an old one, each passes its first review, and the `INDEX` fol
 - a file open that a writer's answer names in place of its own document. It stays, where one the
   writer made is put back;
 - an edited task prompt while a writer and while a reviewer is out, found safe, and found unsafe,
-  which ends the run.
+  which ends the run;
+- a tick at the ledger's `Dd`, set after a STOP while a reviewer is out, or while a question about a
+  change of the user's or about the phase switched off and on again is open. The phase is done then:
+  the tick is committed, no further agent of it goes out, no document is committed, and one being
+  worked on stays on disk.
 
 What cannot be told apart, in the order of the docstring of `host/docs_phase_changes.py`:
 - An edit of the run's own section before its first commit is committed as the survey:
@@ -904,6 +908,107 @@ def test_an_unsafe_edit_of_the_task_prompt_ends_the_run(
         status=[f" M {PROMPT}", *edit.status],
     )
     _assert_blob(run, f"HEAD:{PROMPT}", "# Task\n")
+
+
+# --- a tick at the ledger's `Dd` ------------------------------------------------------------------
+
+_CONFIG: Final = "devscene.config.json"
+# The setup row commits the ledger as it is on disk, before an answer is screened.
+_TICKED_BY_HAND: Final[_Commit] = ("chore: Add flow-progress ledger for feat_x", (LEDGER,))
+
+
+def _ticks_dd(run: TaskPlanningRun) -> None:
+    ledger = run.read(LEDGER)
+    assert ledger.count("- [ ] Dd.") == 1, ledger
+    run.write(LEDGER, ledger.replace("- [ ] Dd.", "- [x] Dd."))
+
+
+def _switches_docs(run: TaskPlanningRun, *, on: bool) -> _Commit:
+    was, now = f'"docs": {str(not on).lower()}', f'"docs": {str(on).lower()}'
+    config = run.read(_CONFIG)
+    assert config.count(was) == 1, config
+    run.write(_CONFIG, config.replace(was, now))
+    subject = f"turn docs {'on' if on else 'off'}"
+    commit(run.copy, [run.copy / _CONFIG], subject)
+    return subject, (_CONFIG,)
+
+
+def _assert_dd_ticked_in_head(run: TaskPlanningRun) -> None:
+    assert "- [x] Dd." in git(run.copy, "show", f"HEAD:{LEDGER}")
+
+
+@_in_every_checkout
+def test_a_tick_at_dd_after_a_stop_ends_the_phase(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout)
+    stop = run.copy / "state/STOP"
+    action = _drive(run, _STEPS[:3], while_out={_REVIEWER_OUT: stop.touch})
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
+    stop.unlink()
+    _ticks_dd(run)
+
+    _assert_done(_drive(run, ()))
+
+    commits = [_LISTED, _TICKED_BY_HAND]
+    _assert_left(run, commits=commits, files=_GUIDE_READY, status=_GUIDE_UNCOMMITTED)
+    _assert_dd_ticked_in_head(run)
+    assert _steps(run) == list(_STEPS[:3])
+    assert _asked(run) == []
+
+
+@_in_every_checkout
+def test_a_tick_at_dd_while_a_change_is_asked_about_ends_the_phase(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout)
+    edits = {_SURVEY_OUT: lambda: _writes_mine(run, _SETUP_DOC, _MINE)}
+    action = _drive(run, _STEPS[:1], while_out=edits)
+    assert action.kind == "ask", action
+    git(run.copy, "checkout", "HEAD", "--", _SETUP_DOC)
+    _ticks_dd(run)
+
+    _assert_done(_drive(run, (), replies=["Done.\n"]))
+
+    _assert_left(run, commits=[_LISTED, _TICKED_BY_HAND, _SCREENED], files=_SURVEYED)
+    _assert_dd_ticked_in_head(run)
+    assert _steps(run) == ["survey", _SCREEN]
+    assert _asked(run) == ["question_1.md"]
+
+
+@_in_every_checkout
+def test_a_tick_at_dd_while_the_switched_off_phase_is_asked_about_ends_the_phase(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout)
+    switches: list[_Commit] = []
+    off = {_REVIEWER_OUT: lambda: switches.append(_switches_docs(run, on=False))}
+    action = _drive(run, _STEPS[:3], while_out=off)
+    assert action.kind == "ask", action
+    [(question, _)] = action.questions
+    assert question.read_text(encoding="utf-8").startswith(
+        "# The docs phase was found off at switched_off\n"
+    )
+    switches.append(_switches_docs(run, on=True))
+    _ticks_dd(run)
+
+    _assert_done(_drive(run, (), replies=["It is set.\n"]))
+
+    _assert_left(
+        run,
+        commits=[
+            _LISTED,
+            switches[0],
+            _COMMIT_GUIDE,
+            switches[1],
+            _TICKED_BY_HAND,
+            _SCREENED,
+        ],
+        files={**_GUIDE_READY, DOCS_LIST: _ONE_WRITTEN},
+    )
+    _assert_dd_ticked_in_head(run)
+    assert _steps(run) == [*_STEPS[:3], _SCREEN]
+    assert _asked(run) == ["question_1.md"]
 
 
 # --- what cannot be told apart --------------------------------------------------------------------
