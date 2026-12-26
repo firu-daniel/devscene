@@ -26,6 +26,14 @@ A walk the store cannot read (its `ValueError`) is no walk, and a start then car
 `lost_walk`. The drive never discards this walk for a restore: a restore touches nothing under
 `stateDir`, and no step here reads anything else back. A `RecordError` propagates.
 
+`resumed_fix_plan_entry` is the entry of a call typed in a terminal that brings the returns of the
+agents an earlier call handed out: the saved `Dispatch` or `DispatchSet` continued with
+`outcome=None`. For the writer it carries the answered pairs whose number is in `appended`, the
+numbers its prompt carried, so a question answered since is left for the next writer; for a gate it
+carries none. Any other saved step is a `ValueError`, and so is a walk the store cannot read.
+`decide_fix_plan_entry` cannot stand in for it: until the draft is committed, rule 5 finds the
+writer's pairs unused and starts the writer again.
+
 `interrupted_paths` is the plan's index and folder, the findings folders, `PLAN_REVISIONS_FOLDER`
 and `LESSONS_PATH`, repo-relative, a folder ending in `/`. It is `()` for a saved `End`, a saved
 `Interrupt` on `<questions_ask>` and a saved `Stop` for `cap` or `branch_gone`: everything was
@@ -40,6 +48,7 @@ Deliberately not covered:
 - Whether `interrupted_paths` is asked at all: the caller's, only while `R1` or `R2` is open.
 """
 
+from collections.abc import Collection
 from pathlib import Path
 from typing import Final
 
@@ -75,6 +84,7 @@ from devscene_flow_host.host.fix_plan_graph import (
 )
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.planning_entry import (
+    NOTHING_TO_RESUME,
     ContinueWalk,
     PlanningDone,
     PlanningEntry,
@@ -155,6 +165,20 @@ def decide_fix_plan_entry(
         budget_start=applied.start_round,
     )
     return StartWalk(entry, resume, (), lost_walk)
+
+
+def resumed_fix_plan_entry(
+    walker: Walker, repo_root: Path, state_dir: str, branch: str, *, appended: Collection[int]
+) -> ContinueWalk:
+    graph = walker.graph
+    saved = walker.current()
+    if not isinstance(saved, (Dispatch, DispatchSet)):
+        raise ValueError(NOTHING_TO_RESUME.format(flow=graph.flow))
+    if isinstance(saved, DispatchSet) or saved.node != WRITER_NODE:
+        return ContinueWalk(None, ())
+    index = render_path(graph.paths[INDEX_PATH], state_dir, branch)
+    answered = read_fix_plan_pairs(repo_root, state_dir, branch, index)
+    return ContinueWalk(None, tuple(pair for pair in answered if pair.index in appended))
 
 
 def interrupted_paths(walker: Walker, state_dir: str, branch: str) -> tuple[str, ...]:
