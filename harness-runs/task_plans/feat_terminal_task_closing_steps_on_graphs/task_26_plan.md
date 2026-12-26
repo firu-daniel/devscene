@@ -28,3 +28,8 @@
 - Each path and symbol the new section names exists, and no older decision's text is rewritten.
 - `git grep -nE "until its documentation phase|after .Dd." -- docs/watcher.md` finds no sentence that ends a typed task run there.
 - The tree guards these files select pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` described the observations record nowhere. **Assumption:** the plan wants the fact stated all the same, so **Where node streams land.** now names `observations.json` and says that a typed run uses the same file; reversible, since it is two sentences of prose.
+- The `run-summary.sh` row cited `## Override L — the run summary file (autonomous fork only)` of the orchestration fork, a heading this branch removed. The citation is removed with the row's update.
