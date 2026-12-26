@@ -19,24 +19,26 @@ At the end of the run, record the harness, workflow and architecture problems yo
 
 Your fork's Override names where this step runs in Phase D and which ledger entry it owns. It also names the unit, the review roots, and the `## Setup` that binds the cap `MAX_TOTAL_DISPATCHES`.
 
+**Where your fork's Override names a notes file**, follow only the sections and parts of this file that Override names, with the tokens above, write to the notes file as it states, and take no other step of this file.
+
 **Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first. `<fix_round>` is not the user-review-fix flow's `<round>`, which numbers its QA-review folder.
 
 ## Where it runs & the non-blocking rule
 
 - Run this step at **Phase D**, after the branch statistics and before the D.2 Done summary, at the point your fork's Override names.
-- **One write per run**, at that single point. This binds this session; when the run driver writes is `## The script-driven path — what the run driver writes`.
+- **One write per round**, at that single point. This binds this session; when the run driver writes is `## The script-driven path — what the run driver writes`.
 - **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
 - **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
 - **When the branch's intake file is already tracked, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
 
 ## The script-driven path — what the run driver writes
 
-On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them.
+On every task run, one typed in a terminal included, and on a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them, and the driver alone writes under it.
 
-In this session, the ledger entry the activating Override names — `Do` in the task flow, `R5o` in the user-review-fix flow — decides what you do:
+In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a task run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. On a run or a round the run driver started, add no entry for an occurrence a driver section already reports.
+- **The entry open** — run the step as this file states. On a round the run driver started, add no entry for an occurrence a driver section already reports.
 
 ## What the orchestrator may log — rules
 
@@ -148,7 +150,6 @@ The intake file is `<state_dir>/improvement_observations/<branch>.md` — **one 
 **A later round or a resumed session appends to the same file. Never overwrite it.**
 
 - **The user-review-fix flow labels every write**, the one that creates the file included: `# User-review fix round <fix_round> — <what this round fixed>`, with its `##` entries below. `<fix_round>` is the suffix on the fix-plan index the flow was invoked with (`<branch>_fix_plan.md` = 1, `<branch>_fix_plan_2.md` = 2, …), never a count of writes to this file.
-- **The task flow adds no label of its own.**
 - **Leave every earlier block as it is**, the driver's `# Run driver — <UTC ISO-8601 time>` sections, its `# Task run (Phase D)` label and its `# User-review fix round <fix_round>` labels with their entries included. Two edits are allowed: the rewrite `## Commit mechanics` → **Machine-path check — before every wrapper call.** asks for, and the new trip-wire figure below.
 - **A resumed session appends only what it observed itself, under the same round's block**, with no second label. It appends nothing when it observed nothing.
 - **Do not add a trip-wire block the file already carries.** Read the existing blocks first. Where the count has changed, note the new figure inside the existing block.
