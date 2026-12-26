@@ -26,3 +26,11 @@
 - A file's bytes, mode and index state are compared, not only its presence.
 - In every asked case the question names the path, and no commit was made between the question and the answer.
 - An observation the run could not commit because the user had edited the file is named in a note and still in the record.
+
+**Deviations from plan:**
+
+- Two cases besides the headless takeover run in a run copy alone, because a headless drive comes first in them: the digest such a drive left, and the statistics of a writer it started.
+- **Assumption:** "between its write and its commit" is a call killed at that commit, since both nodes run in one call and nothing else lets the user act between them. Reversible: one helper of the new suite.
+- **Assumption:** "after the last step" is an edit made once a call was killed right after the summary's commit landed. The edit is then screened by the next `run`, before the checks. Reversible: one helper of the new suite.
+- Added, from the "Deliberately not covered" list of `host/closing_files.py`: a version of a closing file that is only staged is dropped, and is in no commit.
+- The clock of both commands is replaced by one that moves a minute per reading, as in `test_terminal_closing_interruptions.py`.
