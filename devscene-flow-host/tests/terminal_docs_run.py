@@ -19,6 +19,12 @@ process with `run`, then with each `then:` command, adding the `--main-repo` and
   is out, once it wrote its files and before its return is there. A `SessionCut` ends the session at
   an agent and returns its `dispatch`, the agents printed before it having returned; `hand_back`
   types that action's `then:` command later.
+- At `action: wait` the session does what `while_waiting` holds for that wait, then types `then:`.
+  The waits of one drive are counted from 1, and a round still running after `_MOST_WAITS` fails the
+  case. A `WaitCut` ends the session at a wait and returns its action, whose command `hand_back`
+  types.
+- With `tests`, the session plays the interactive tests where the run hands over at `E`: it calls
+  `tests` once and types `run` again. Without it, the drive ends there.
 - `drive_session` with `until` ends the session where that node is handed out and returns its
   `dispatch`: no agent of that action starts, so none is in the run's `started`.
 - `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
@@ -64,6 +70,7 @@ _PLUGIN_DIR: Final = Path(__file__).resolve().parents[2] / "plugin"
 _WALKER: Final = FLOWS.parent / "flow-walker.sh"
 _COMMAND: Final = (sys.executable, "-m", "devscene_flow_host.commands.flow_walker")
 _CALL_SECONDS: Final = 60.0
+_MOST_WAITS: Final = 20
 _DOCS: Final = "docs"
 _OVERLOADED: Final = "API Error: 529 Overloaded"
 _FRAME: Final = "[Subagent hand-back] The text below is the final report of a subagent. It follows:"
@@ -108,6 +115,7 @@ class Action:
     go_on: str | None = None
     summary: Path | None = None
     next_entry: str | None = None
+    waiting_for: str | None = None
 
 
 # The action a call with these arguments prints, `None` when the call was killed.
@@ -121,6 +129,13 @@ class SessionCut:
 
     agent: int
     wrote: bool
+
+
+@dataclass(frozen=True)
+class WaitCut:
+    """The session ends at wait `wait`, while the round runs."""
+
+    wait: int
 
 
 def overload(writes: Mapping[str, str] | None = None) -> ScriptedAnswer:
@@ -150,13 +165,25 @@ def drive_session(
     *,
     replies: Sequence[str] = (),
     while_out: Mapping[int, Callable[[], None]] | None = None,
-    cut: SessionCut | None = None,
+    cut: SessionCut | WaitCut | None = None,
     until: str | None = None,
+    while_waiting: Mapping[int, Callable[[], None]] | None = None,
+    tests: Callable[[], None] | None = None,
 ) -> Action:
     """The action the run ended in, the one the session was cut at, or the one that hands the node
     `until` out. `answers` holds each agent's by its `agent:` value; an answer given is taken out of
     it."""
-    session = _Session(run, engine, answers, list(replies), while_out or {}, cut, until)
+    session = _Session(
+        run,
+        engine,
+        answers,
+        replies=list(replies),
+        while_out=while_out or {},
+        cut=cut,
+        until=until,
+        while_waiting=while_waiting or {},
+        tests=tests,
+    )
     action = session.drive(lambda argv: _call(run, argv))
     assert action is not None
     assert cut is None or session.was_cut, "the session ended before its cut"
@@ -209,15 +236,19 @@ class _Session:
     answers: Mapping[str, list[ScriptedAnswer]]
     replies: list[str] = field(default_factory=list)
     while_out: Mapping[int, Callable[[], None]] = field(default_factory=dict)
-    cut: SessionCut | None = None
+    cut: SessionCut | WaitCut | None = None
     until: str | None = None
+    while_waiting: Mapping[int, Callable[[], None]] = field(default_factory=dict)
+    tests: Callable[[], None] | None = None
     handed_out: int = 0
+    waits: int = 0
     was_cut: bool = False
 
     def drive(self, call: _Caller) -> Action | None:
         """The action the session ended in, `None` when a call was killed."""
-        argv = ["run", "--engine", self.engine, "--branch", "feat_x"]
-        argv += ["--plugin-dir", str(_PLUGIN_DIR)]
+        typed = ["run", "--engine", self.engine, "--branch", "feat_x"]
+        typed += ["--plugin-dir", str(_PLUGIN_DIR)]
+        argv = typed
         while True:
             action = call(argv)
             if action is None:
@@ -232,6 +263,19 @@ class _Session:
                 for _, answer_file in action.questions:
                     assert answer_file is not None
                     answer_file.write_text(self.replies.pop(0), encoding="utf-8")
+            elif action.kind == "wait":
+                self.waits += 1
+                self.was_cut = self.cut == WaitCut(self.waits)
+                if self.was_cut:
+                    return action
+                assert self.waits <= _MOST_WAITS, f"no wait ended the round: {action.waiting_for}"
+                if self.waits in self.while_waiting:
+                    self.while_waiting[self.waits]()
+            elif action.next_entry == "E" and self.tests is not None:
+                self.tests()
+                self.tests = None
+                argv = typed
+                continue
             else:
                 return action
             argv = _argv_of(action)
@@ -241,9 +285,10 @@ class _Session:
         self.run.started.extend(Session(each.agent, each.prompt) for each in agents)
         first = self.handed_out + 1
         self.handed_out += len(agents)
+        cut = self.cut if isinstance(self.cut, SessionCut) else None
         for number, handed in enumerate(agents, start=first):
-            self.was_cut = self.cut is not None and self.cut.agent == number
-            if self.cut is None or not self.was_cut or self.cut.wrote:
+            self.was_cut = cut is not None and cut.agent == number
+            if cut is None or not self.was_cut or cut.wrote:
                 self._returns(handed, number)
             if self.was_cut:
                 return
@@ -352,6 +397,9 @@ def read_action(text: str) -> Action:
             questions.append((Path(lines.one("question")), Path(lines.one("answer_file"))))
         assert questions, "an ask holds no question"
         action = Action(kind, notes, questions=tuple(questions), then=lines.one("then"))
+    elif kind == "wait":
+        waiting_for = lines.one("waiting_for")
+        action = Action(kind, notes, waiting_for=waiting_for, then=lines.one("then"))
     elif kind == "stopped":
         reason, go_on = lines.one("reason"), lines.one("go_on")
         parks = tuple((Path(each), None) for each in lines.every("question"))

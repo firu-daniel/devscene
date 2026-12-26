@@ -26,3 +26,13 @@
 
 - `test_task_planning_run.py`: the wrapper's two new forms against the real library; a start counted once; a round over an uncommitted file that leaves a verdict and no `.commit`; a pending round ended by the test; a kill before the tick, after it and after the commit of a fix.
 - Each older suite this task edits passes, run one file at a time. A case whose expectation moved for any reason but the run's end is reported as a deviation.
+
+**Deviations from plan:**
+
+- Of the older suites only the three `test_terminal_reviews_*` ones were edited. The task and implementation suites end at the first reviewer's hand-out, so their end did not change.
+- Not run here, deferred to the Run gates phase: the six `test_terminal_task_*` and `test_terminal_implementation_*` suites and the other suites over `fake_launcher.py`, `test_gate_round.py` among them. This unit edited the support code they share but not the files themselves. That they still pass rests on reading and on the whole-tree typecheck.
+- `test_terminal_reviews_agreement.py` and `test_terminal_reviews_interruptions.py` stop by a `STOP` once `C2f` is committed. `test_terminal_reviews_users_changes.py` leaves `E` open, because a prompt edited during the last fix is screened at a hand-over and not at a `STOP`. Its case with a headless drive uses a `STOP`, because a headless drive skips an open `E`.
+- `test_a_finished_run_started_again_leaves_a_later_steps_files_alone` now ends in `next: E`: with `G` open and `E` skipped, the command typed again would start a gate round.
+- The planted `.gitignore` also ignores `state/test_run_logs/`, and the planted run copy's `.git/info/exclude` its gate script.
+- **Assumption:** a refused start is not counted as a start, since no round began; reversible, in `fake_launcher.py` alone.
+- **Assumption:** `runs_on(kills_driver=True)` was added so that Task 12 can leave a round running behind a killed headless driver; reversible, as nothing but the tests uses it.
