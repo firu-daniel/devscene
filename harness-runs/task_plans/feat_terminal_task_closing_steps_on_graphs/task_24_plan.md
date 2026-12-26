@@ -25,3 +25,7 @@
 - Every path, symbol and heading the changed paragraphs name exists.
 - The lists of citers match a fresh grep for each module Tasks 19 to 21 changed or stopped citing.
 - The tree guards this file selects pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- The plan's work list does not name `### The fixes loop`. Its bullet on the override letters still gave the orchestration fork a run summary override, which Task 20 removed, so that bullet was corrected too.

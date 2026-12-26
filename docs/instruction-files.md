@@ -167,7 +167,6 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 - `plugin/instructions/task_plan_writing_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
-- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 - `plugin/instructions/user_review_fixes_instructions_autonomous.md`
 - `plugin/instructions/review_files.md`
 - `plugin/agents/task-plan-reviewer.md`
@@ -236,7 +235,7 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 ### `plugin/instructions/untrusted_input.md`
 
-This list is closed for plugin files. Its plugin entries are the files that carry one of the module's pointers in the exact words `cli/test/untrusted-input-corpus.test.mjs` pins, and that test fails when the two differ. One more plugin file points at a heading in words of its own, so it is not an entry: `plugin/instructions/plan_orchestration_instructions_autonomous.md`, whose `## Override I` names `## The rule` for a quoted line of `needs_review.md`. A change to that heading reaches it too. The files outside the plugin that point at one of the module's headings are listed last.
+This list is closed for plugin files. Its plugin entries are the files that carry one of the module's pointers in the exact words `cli/test/untrusted-input-corpus.test.mjs` pins, and that test fails when the two differ. The files outside the plugin that point at one of the module's headings are listed last.
 
 - `plugin/agents/architecture-reviewer.md`
 - `plugin/agents/branch-reviewer.md`
@@ -281,11 +280,11 @@ This list is closed for plugin files. Its plugin entries are the files that carr
 
 `plugin/instructions/mode_contract.md` defines how a mode-free core and a thin fork per mode compose. A core leaves named bindings open and each fork supplies their values. The notes here are for changing a core, a fork or the set of bindings.
 
-The three autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. In a task run, the session orchestrates two parts: the interactive tests, Phase E, and the closing steps, Phase D. The flow host plans, implements and reviews before the first, and runs the gates and then the documentation phase between the two. So the orchestration fork runs its core's Phases E and D, no step of its Phase G and none of the documentation phase, and it enters Phase D at the first open entry after `Dd`. Phases A to C2 of that core serve the semi-autonomous fork as a flow, and every autonomous task run, headless or typed in a terminal, as the source of the reviewers' prompts. Phase G serves the semi-autonomous fork and the user-review forks as steps, and every autonomous task run as the source of the prompts that write, review and revise a test fix plan. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
+The three autonomous forks serve a flow typed in a terminal: its session reads the fork and runs the core. In a task run, the session orchestrates one part, the interactive tests, so the orchestration fork is its core's Phase E alone. The flow host plans, implements and reviews before it, and runs the gates, the documentation phase, the closing steps and the end-of-run checks after it. Phases A to C2 of that core serve the semi-autonomous fork as a flow, and every autonomous task run, headless or typed in a terminal, as the source of the reviewers' prompts. Phase G serves the semi-autonomous fork and the user-review forks as steps, and every autonomous task run as the source of the prompts that write, review and revise a test fix plan. Phase D serves the semi-autonomous fork as steps, and every autonomous task run as the source of the statistics writer's prompt, the block under its `### D.1 Write the first branch-statistics file (pre-user-review)`. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
 
 The families are numbered: 1 is the orchestrator loop, 2 task-plan writing, 3 user-review fixing and 4 user-review fix-plan writing.
 
-Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while the flow host plans, implements, reviews, runs the gates and runs the documentation phase of a task run typed in a terminal, and the two contracts of class (i-b) below.
+Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while the flow host drives a task run typed in a terminal, which is all of the run but the interactive tests, and the two contracts of class (i-b) below.
 
 ### When to mint a binding — rule (3)
 
@@ -431,7 +430,7 @@ Step 5's rule that a landed commit is never repaired is the one statement of it 
 
 ## 4. The ledger and the pause protocol
 
-`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a task run typed in a terminal they change hands: the flow host keeps them until the reviews' findings are fixed and `C2f` is resolved, the orchestration fork for `E`, the flow host again for `G` and `Dd`, and the fork from `Ds` on. So the flow host flips `Dd` in every autonomous task run, and the fork never does. In a user-review round started from a terminal, the fixes fork flips `R5d`. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
+`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone: the run driver keeps them on a headless run, and the autonomous forks in a flow typed in a terminal. In a task run typed in a terminal they change hands: the flow host keeps them until the reviews' findings are fixed and `C2f` is resolved, the orchestration fork for `E`, and the flow host again from `G` to `D`. So in every autonomous task run the flow host flips `Dd`, `Ds`, `Do`, `Dc` and `D` and makes the completion check, and the fork flips `E` alone. In a user-review round started from a terminal, the fixes fork flips `R5d`, `R5s`, `R5o`, `R5c` and `R5`. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
 
 ### Who parses the templates
 
@@ -478,7 +477,7 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - It holds no checkbox, so the scan for the first `[ ]` cannot take one of its lines for an entry.
 - It records both switches when the ledger is written, so a later reader does not derive a `[-]`'s cause from a configuration or a prompt that has changed since. `remote-skipped: none` is written out to tell a run where QA can run from one where nobody recorded it.
 - The completion check compares only the `phases:` line with the live configuration, because the `remote-skipped:` line has no live counterpart.
-- The `graph-hash` line is the digest of the graphs the flow host walks. Only the flow host writes it, on a headless run and in the parts it drives of a task run typed in a terminal, which are everything up to `C2f`, then `G` and `Dd`, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
+- The `graph-hash` line is the digest of the graphs the flow host walks. Only the flow host writes it, on a headless run and in the parts it drives of a task run typed in a terminal, which are every entry but `E`, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
 
 ### Creating, flipping and checking the ledger
 
@@ -507,9 +506,15 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
   - **A change to the entries of `needs_review.md`, or to where reviews are saved or how their files are named,** reaches `host/docs_phase_changes.py`, with `devscene-flow-host/tests/test_docs_phase_changes.py`. It knows the run's own lines by `opens_as_entry` in `host/docs_files.py`, so a new kind of entry also joins `_ENTRY_TEMPLATES` there.
   - **A new file the phase writes, or a function node that newly touches one of these files,** reaches `host/docs_phase_changes.py` and `_LOOKS_AT` in `host/terminal_docs_phase.py`, which says what is checked before each function node, with `devscene-flow-host/tests/test_terminal_docs_phase.py`.
 - **A change to what the row holds while an agent is out,** the fields of a target included, also reaches `devscene-flow-host/src/devscene_flow_host/host/docs_row_state.py`, which keeps that state from one call of a typed run to the next, with `devscene-flow-host/tests/test_docs_row_state.py`.
-- **`## Override I` of `plugin/instructions/plan_orchestration_instructions_autonomous.md` reads the committed list and `needs_review.md`**, because the session may not have seen the phase's calls. A change to the path of either file, to the heading `## Survey — task`, to the `[-]` or `[ ]` mark, to a `cause:` that opens with `moved to`, or to the words `` on `<branch>` `` in a line of `needs_review.md` is also an edit there.
 - **In the user-review engine the list holds each target's progress, and the ledger's `R5d` the phase's.**
 - **The section heading names the run** because one file serves every run on the branch. Without the name, a resume could take an earlier run's section for its own.
+
+### The closing files of a task run
+
+The closing files are the branch's statistics, improvement observations, clarification digest and run summary. The flow host writes and commits all four in every autonomous task run. In one typed in a terminal, it asks before it writes over or commits a change of the user's in one of them. Two modules under `devscene-flow-host/src/devscene_flow_host/` decide that:
+
+- **A change to the form of the observations, the digest or the summary** also reaches `host/closing_files.py`, which knows the run's own text by that form, with `devscene-flow-host/tests/test_closing_files.py`. Text in a form it does not know counts as the user's, so the run would ask about its own work. It has no such rule for the statistics: it knows them by the digest of what the run last left there, or by the statistics row's saved walk.
+- **A function node that newly writes or commits a closing file** also joins `_FILE_OF` in `host/terminal_closing.py`, which says which file is checked before each function, with `devscene-flow-host/tests/test_terminal_closing.py`. A new closing file also needs its rule in `host/closing_files.py`.
 
 ### The pause files
 
@@ -611,12 +616,13 @@ There are two exclusions:
 
 `plugin/instructions/clarification_digest_instructions.md` keeps what a park asked and how it was answered. The question and answer files are machine-local and are removed with the run copy; the digest is the committed copy.
 
-- **One Override activates each module in each autonomous fork.** The digest is activated by `Override J` and the improvement-observations intake, `plugin/instructions/improvement_observations_instructions.md`, by `Override I`. Both are in `plugin/instructions/plan_orchestration_instructions_autonomous.md` and `plugin/instructions/user_review_fixes_instructions_autonomous.md`. Do not add a second activation in a fork. Until a fork has one, nothing runs the module. The early pointer that two start commands carry to the observations rules is read-only and is not an activation.
+- **Only the user-review fixes fork activates this module and the improvement-observations intake**, `plugin/instructions/improvement_observations_instructions.md`. In `plugin/instructions/user_review_fixes_instructions_autonomous.md`, `Override J` activates the digest and `Override I` the intake. Do not add a second activation there. The early pointer that `plugin/commands/branch-start-user-review-fix-autonomous.md` carries to the observations rules is read-only and is not an activation.
+- **The orchestration fork activates neither**, because the flow host writes both files in every autonomous task run. It has no digest Override, and its `Override I` takes only named parts of the intake module, for the notes file [section 9](#9-the-improvement-observations) describes.
 - **An Override states only what its fork binds:** where the step runs in Phase D, which ledger entry it owns or must precede, and the Done-summary bullet. No core's bullet list is edited for it.
 - **Where the step owns no ledger entry, it runs before the flow's last flip.** A pause after that flip resumes into a Phase D that the resume skips, and the write would be lost.
 - **It is built from files, never from memory**, so a resumed session derives the same blocks. A block's key is the question file's number, which is unique for the branch, the `answered/` folder included.
 - **A missing digest means nothing to digest on a run that finished.** It does not mean the branch never parked, because only a run that reaches Phase D writes one.
-- **The wrapper's artifact kind fixes the path and the subject**, so the two forks cannot drift apart on either.
+- **The wrapper's artifact kind fixes the path and the subject**, so the flow host and the fork cannot drift apart on either.
 
 ---
 
@@ -647,7 +653,7 @@ There are two exclusions:
 - **QA.0 always dispatches the plan writer**, because a user review can introduce UI on a branch that had none.
 - **The augmented plan gets no second review.** Its only new input is a fix plan that already passed the gates. `ui-tests-plan-reviewer` grades against the task prompt, the story index and the per-task files, so it would grade the augment against the wrong requirement. A review loop would also add a findings folder, a commit point and more dispatches. A wrong test is still caught when QA runs it.
 - **The augment is committed before anything else acts on the writer's return**, because a park commits nothing and the resumed command stops on a modified tracked file.
-- **The fork's override letters match the orchestration fork's, except `L`**, so some letters are missing. Per-unit review is on here, so there is no `Override F`. `Override H`, the docs phase, exists here alone, because the flow host runs that phase in every autonomous task run. `Override L` commits the UI-test plan augment here and is the run summary override in the orchestration fork; the round's run summary override is `Override M`.
+- **The fork's override letters match the orchestration fork's where both have one**, so some letters are missing. Per-unit review is on here, so there is no `Override F`. Overrides D, H, J, K, L and M exist here alone, because the orchestration fork is Phase E alone. `Override I` is in both and differs: here it runs the intake, there it writes the notes file.
 
 ---
 
@@ -678,7 +684,10 @@ The screen is the first step of every autonomous engine. On a headless run, and 
 
 `plugin/instructions/improvement_observations_instructions.md` is the intake step that records the harness problems a run met. [Section 6](#the-clarification-digest) says which Override activates it.
 
-- **Two passages are read at session start**, by the orchestrators of `plugin/commands/branch-start-plan-autonomous.md` and `plugin/commands/branch-start-user-review-fix-autonomous.md`: the bullet **Retained during the run, written at the end.** and the section `## What the orchestrator may log — rules`. What a run observed is on disk nowhere, so the duty has to be known before the run. Both passages must make sense to a reader who has read nothing else in the file.
+- **The session's notes of the interactive tests have two owners.** In a task run typed in a terminal, `## Override I` of `plugin/instructions/plan_orchestration_instructions_autonomous.md` has the session write them, and `devscene-flow-host/src/devscene_flow_host/records/session_notes.py` reads them. The flow host's observations step then adds each note to the intake file and removes the notes file.
+  - **The path**, `<state_dir>/scratch/session_observations/<branch>.md`, is `SESSION_OBSERVATIONS` in `devscene-flow-host/src/devscene_flow_host/records/branch_artifacts.py`. A change to it is an edit there and to the Override.
+  - **The form** is the module's `## The entry format`: a `## ` line with the problem, then the fields `category`, `evidence`, `cost this run` and, optionally, `hypothesis`. A change to it also reaches `session_notes.py`, with `devscene-flow-host/tests/test_session_notes.py`. A change to the categories also reaches `CATEGORIES` in `devscene-flow-host/src/devscene_flow_host/host/observations.py`; a note with a category not in it is filed as `flow-efficiency`.
+- **Two passages are read at session start**, by the orchestrator of `plugin/commands/branch-start-user-review-fix-autonomous.md` alone: the bullet **Retained during the run, written at the end.** and the section `## What the orchestrator may log — rules`. What that session observed is on disk nowhere until its Phase D, so the duty has to be known before the round. A task run's session reads neither at its start: it notes a problem of the interactive tests on disk when it meets it. Both passages must make sense to a reader who has read nothing else in the file.
 - **Never write a dispatch cap, or a number worked out from one, into the module or an Override.** The owning core's `## Setup` sets the cap and can change it.
 - **Each category's gloss names a real past failure as a class**, with no project, branch or product name. A category with no example is never assigned.
 - **A disposition left by an earlier merged branch can enter the range** when `origin/<default_branch>` is behind. The short SHA in the entry is what shows it. No second range rule is added for that.
@@ -688,6 +697,7 @@ The screen is the first step of every autonomous engine. On a headless run, and 
 **Labels other files name.** A change to one is a change to each file that names it:
 
 - the two passages above;
+- `## The entry format`, **Comparing rounds**, `## Dispositioned units — an entry per unit closed without a fix` and `## Reading review findings — the narrow Phase-D exception`, which the orchestration fork's `## Override I` names;
 - **The match's one case rule.**;
 - **Wrapper exit status (surface the error).**;
 - the **round-suffixed folder** text;
@@ -711,9 +721,9 @@ The flow host does this loop for every entry, the `INDEX` included, on a headles
 
 - **A change to one of the three dispatch blocks under `## Per-entry loop`** — `### The write dispatch`, `### The review dispatch` and `### The revision dispatch` — also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which cuts each block and fills its tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. A renamed block heading also reaches `plugin/agents/docs-writer.md` and `plugin/agents/docs-reviewer.md`, which name the blocks they are sent. A renamed heading, `## Per-entry loop` itself included, also reaches that node's `promptSource` in `docs_catalog_documents.graph.json`, in both its copies, under `cli/templates/scripts/flows/` and `scripts/flows/`; `devscene-flow-host/tests/test_core_agreement.py` holds the graph to the headings.
 - **A change to a heading or a token under `` ## Final entry — `INDEX` ``**, that heading itself included, also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which names the four blocks there and fills their tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. No `promptSource` names those headings, so no graph changes.
-- **`## The session's part` acts on what `flow-walker.sh run` prints.** `devscene-flow-host/src/devscene_flow_host/commands/terminal_run.py` owns those lines, for a task run too. A change to one also reaches `plugin/instructions/terminal_walk.md`, **OUTPUT** in the header of `cli/templates/scripts/flow-walker.sh` and of its copy `scripts/flow-walker.sh`, and the table of actions in `devscene-flow-host/README.md` → `## The command line`. A change to the `summary:` or `note:` lines also reaches `## The session's part`. Two of the lines are a task run's alone:
+- **`## The session's part` acts on what `flow-walker.sh run` prints.** `devscene-flow-host/src/devscene_flow_host/commands/terminal_run.py` owns those lines, for a task run too. A change to one also reaches `plugin/instructions/terminal_walk.md`, **OUTPUT** in the header of `cli/templates/scripts/flow-walker.sh` and of its copy `scripts/flow-walker.sh`, and the table of actions in `devscene-flow-host/README.md` → `## The command line`. A change to the `summary:` or `note:` lines also reaches `## The session's part`, here and in `plugin/instructions/task_plan_writing_instructions_autonomous.md`. Two of the lines are a task run's alone:
   - **`action: wait`**, with its `waiting_for:` line, ends a call while a gate round still runs. No agent is out, and the session issues the printed `then:` command at once. The step verbs `start`, `next` and `current` print an `action: wait` of their own, with other keys, whose reader is `plugin/instructions/task_plan_writing_instructions_core.md`.
-  - **`next:`** names the entry the session takes over: `E`, or the first open one after `Dd`. The call that sees the gates pass goes on to the documentation phase and prints no `next:` between the two. A change to it also reaches `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## The session's part` and the steps of `plugin/commands/branch-start-plan-autonomous.md`.
+  - **`next:`** names the entry the session takes over, which is `E` alone. An `action: done` without it means the run is over: the call that sees the gates pass goes on to the documentation phase and the closing steps, and hands no entry over. A change to it also reaches `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## The session's part` and the steps of `plugin/commands/branch-start-plan-autonomous.md`.
 
 **The flow host's modules, and what a change to each also reaches:**
 
