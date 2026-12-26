@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_run_gates
 11. [x] **Task 11** — Hold typed gates equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Prove interruptions, stops and changes of route in the gates _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Prove the user's changes survive the gates _(layer: devscene-flow-host)_ _(points: 20)_
-14. [ ] **Task 14** — Document the typed gates in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+14. [x] **Task 14** — Document the typed gates in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [ ] **Task 15** — Bring the shipped script texts and one check in line _(layer: cli)_ _(points: 10)_
 16. [ ] **Task 16** — Give the session the wait and the second start _(layer: plugin)_ _(points: 10)_
 17. [ ] **Task 17** — Take the gates out of the orchestration instructions _(layer: plugin)_ _(points: 20)_
