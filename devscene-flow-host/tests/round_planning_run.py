@@ -37,6 +37,11 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
   reviewer included. That session is in `started`, and no `STOP` file is written.
+- `take_over_observations` types `devscene-flow-walker observations` and returns its line.
+  `close_observations` is the session's whole step at `R5o`: it does the same, adds one block of
+  one entry under `# User-review fix round <n>`, commits the file with `R5o` ticked, and returns
+  that line. With `refused` the commit is refused once: the session puts a tracked file back and
+  ticks `R5o` alone.
 
 Deliberately not covered:
 - The rows after fix planning, and what each route prints or logs on the way.
@@ -44,6 +49,7 @@ Deliberately not covered:
 """
 
 import hashlib
+import io
 import json
 import os
 import re
@@ -60,6 +66,7 @@ from typing import Final
 import pytest
 from graphscene import End, WalkState
 
+from devscene_flow_host.commands.flow_walker import main as flow_walker
 from devscene_flow_host.host.ledger_creation import render_ledger
 from devscene_flow_host.host.phases import FIX_PLANNING_PHASE, PHASE_TABLES, SETUP_TABLES
 from devscene_flow_host.host.store import walk_state_path, walk_store
@@ -305,6 +312,39 @@ class RoundPlanningRun(FixPlanRun):
         )
         assert (ended.returncode, ended.stdout, ended.stderr) == (-signal.SIGKILL, "", "")
         self._take_sessions()
+
+    # --- the session's step at `R5o` -------------------------------------------------------------
+
+    def take_over_observations(self) -> str:
+        out, err = io.StringIO(), io.StringIO()
+        argv = ["observations", "--branch", "feat_x", "--main-repo", str(self.main_repo)]
+        status = flow_walker(argv, stdout=out, stderr=err, cwd=self.copy)
+        assert (status, err.getvalue()) == (0, ""), err.getvalue()
+        return out.getvalue()
+
+    def close_observations(self, number: int = 1, *, refused: bool = False) -> str:
+        answer = self.take_over_observations()
+        held = self.read(OBSERVATIONS) if self.exists(OBSERVATIONS) else ""
+        block = (
+            f"# User-review fix round {number}\n\n## The test server was started twice\n"
+            "- **category:** flow-efficiency\n"
+            "- **evidence:** two starts\n- **cost this run:** one minute\n\n"
+        )
+        self.write(OBSERVATIONS, held + block)
+        if refused:
+            self._refuse_at.write_text("observations", encoding="utf-8")
+        status = self._commit_by_wrapper("observations", "--flip", "R5o")
+        assert status == (1 if refused else 0)
+        if refused:
+            if git(self.copy, "ls-files", "--", OBSERVATIONS):
+                self.write(OBSERVATIONS, git(self.copy, "show", f"HEAD:{OBSERVATIONS}"))
+            assert self._commit_by_wrapper("ledger-flip", "--entry", "R5o", "--flip", "R5o") == 0
+        return answer
+
+    def _commit_by_wrapper(self, kind: str, *flags: str) -> int:
+        wrapper = self.main_repo / _SCRIPTS_DIR / "commit-on-branch.sh"
+        argv = ["bash", str(wrapper), "--repo", str(self.copy), "--artifact", kind, *flags]
+        return subprocess.run([*argv, "--push"], capture_output=True, check=False).returncode
 
     def _entries(self, agent: str) -> list[dict[str, object]]:
         return [each.for_a_session() for each in self._left.get(agent, [])]

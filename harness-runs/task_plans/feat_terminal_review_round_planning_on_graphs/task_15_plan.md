@@ -25,3 +25,9 @@
 
 - Each case counts the `## ` headings in the committed file and compares them with a literal list.
 - No case has an observations commit on the typed route before the session's own.
+
+**Deviations from plan:**
+
+- The comparison with a headless drive leaves out one entry the plan does not name: `A STOP file ended the run`. `round_planning_run.py` ends a headless drive after the plan with that file, so the entry comes from the stand-in, and each headless case asserts it.
+- **Assumption:** the fixes and the later entries are ticked by hand before `R5o`, on both routes, since the planted wrapper commits no fix. Reversible: one helper in the new suite.
+- **Assumption:** the step that fails at its commit is planted over a finished task run, so the file is tracked and the session puts it back. A file that was never committed stays on disk by the session's instructions, and its entries are then not lost. Reversible: one line of that case.
