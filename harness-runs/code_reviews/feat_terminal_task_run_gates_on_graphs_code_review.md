@@ -23,7 +23,7 @@ Layers with no finding:
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Point two reader docstrings at the fork that still states the answer lookup _(layer: devscene-flow-host)_
-2. [ ] **Finding 3** — Decode the picked entry with the shared `state_unit` _(layer: devscene-flow-host)_
+2. [x] **Finding 3** — Decode the picked entry with the shared `state_unit` _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Delete the Phase G pair paragraph from the task fork and pin the rule that replaces it _(layer: cli, plugin)_
 
 ---

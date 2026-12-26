@@ -87,7 +87,7 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.host.fix_loop import COMMIT_NODE
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
-from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory
+from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory, state_unit
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screened_prompt import require_screened_prompt
 from devscene_flow_host.host.set_aside import reopen_index_ticks, set_aside
@@ -270,7 +270,8 @@ class TerminalLoop:
     def _restore(self, stored: Mapping[str, object], generator: ReviewGenerator | None) -> None:
         if set(stored) != {_PICKED_KEY, _NOTES_KEY, _CLAUSES_KEY, _REVIEW_KEY}:
             raise ValueError("its keys are not the row's")
-        self.picked = _picked(stored[_PICKED_KEY])
+        picked = stored[_PICKED_KEY]
+        self.picked = None if picked is None else state_unit(picked, "the picked entry")
         self.notes = UnitNotes.restored(stored[_NOTES_KEY])
         self._clauses = stored[_CLAUSES_KEY]
         review = stored[_REVIEW_KEY]
@@ -351,16 +352,6 @@ class TerminalLoop:
 
     def end(self) -> None:
         self.files.save()
-
-
-def _picked(value: object) -> tuple[str, str] | None:
-    if value is None:
-        return None
-    if isinstance(value, list) and len(value) == 2:
-        word, unit_id = value
-        if isinstance(word, str) and isinstance(unit_id, str):
-            return word, unit_id
-    raise ValueError("the picked entry is not a word and an id")
 
 
 class TakenReturns:
