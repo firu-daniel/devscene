@@ -1,7 +1,7 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run, or a task run until its Run gates passed. Each runs the
-engine until it needs an agent or an answer, until its time is up while a gate round runs, or until
-the drive ends, and returns the one action to print.
+in a terminal drives a docs catalog run, or a task run until its documentation phase is resolved.
+Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
+runs, or until the drive ends, and returns the one action to print.
 
 The rule:
 - Both hold the record's `lock()` for the whole call.
@@ -13,12 +13,13 @@ The rule:
   deadline, which only a GitHub job has.
   - On `docs` it runs the engine's whole table, then `end_drive` with `users_checkout` set.
   - On `task` it runs the setup row, the planning row, the implementation row and the parity,
-    architecture, code and skeptic review rows and the Run gates row. It hands off at `E` when that
-    entry is open after the reviews, since the interactive tests are the session's, which ticks `E`
-    and types the command again; and once `G` is resolved, every row after it being the session's.
-    With `E` skipped, one call goes from the last review to the gates. `graph_files` covers the
-    whole table, as the ledger's graph hash does. `commit_run_reports` follows every end but agents
-    needed, a wait and a fault. `end_drive` never runs, since the session goes on with the run.
+    architecture, code and skeptic review rows, the Run gates row and the docs row. It hands off at
+    `E` when that entry is open after the reviews, since the interactive tests are the session's,
+    which ticks `E` and types the command again; and once `Dd` is resolved, every row after it
+    being the session's. With `E` skipped, one call goes from the last review to the gates, and the
+    call that sees them pass goes on to the docs row. `graph_files` covers the whole table, as the
+    ledger's graph hash does. `commit_run_reports` follows every end but agents needed, a wait and
+    a fault. `end_drive` never runs, since the session goes on with the run.
 - A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
   time counts from the call's start, since a call may commit and push before its round.
   `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
@@ -44,7 +45,7 @@ The rule:
     `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
     `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
   - `action: done`; on `docs`, `summary:` when `HEAD` holds the run's section; on `task`, `next:`
-    with the entry handed over: `E`, or the ledger's first open entry after `G`, when one is open.
+    with the entry handed over: `E`, or the ledger's first open entry after `Dd`, when one is open.
   Every path is absolute.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
@@ -88,6 +89,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import (
     ARCHITECTURE_REVIEW_PHASE,
     BRANCH_REVIEW_PHASE,
+    DOCS_SURVEY_PHASE,
     IMPLEMENTATION_PHASE,
     PARITY_REVIEW_PHASE,
     PHASE_TABLES,
@@ -161,6 +163,7 @@ _TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
         BRANCH_REVIEW_PHASE,
         SKEPTIC_REVIEW_PHASE,
         RUN_GATES_PHASE,
+        DOCS_SURVEY_PHASE,
     ),
 }
 # The file each engine's screen reads.

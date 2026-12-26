@@ -208,7 +208,13 @@ task prompt edited meanwhile screened first; with `E` skipped or ticked it calls
 drive and `call_ends`. A drive resumed at that row, by a round it waits for or by an agent that is
 out, calls the row before a STOP, a held-push check, the gate or the setup row, and passes its
 `WaitNeeded` or `AgentsNeeded` on with no reports commit. A `PromptEdited` out of it runs the setup
-row, then the row again with nothing waited for.
+row, then the row again with nothing waited for. With the docs-survey row in the table and `Dd`
+open, a fresh drive hands the survey out after the start's steps, and a drive resumed at the survey
+or at a document's writer goes straight to that row. A task prompt edited before the writer is
+screened first and nothing is surveyed again; edited while the last reviewer is out, it is screened
+before the hand-off at `Ds`. `Dd` at `[-]` or `[x]` is passed over, but a walk saved at `tick` is
+finished; a `Dd` ticked on disk alone stays, committed by the setup row; and a park before the row
+leaves an answer raised at `switched_off` unused.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
@@ -332,6 +338,7 @@ from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
 from devscene_flow_host.records.run_reports import run_reports_path
+from docs_drive_run import GUIDE_TARGET
 from drive_scripts import (
     CLEAN_REVIEW_INDEX,
     drive_record,
@@ -5403,6 +5410,9 @@ _REVIEWED_TABLE: Final = (
     Phase(BRANCH_REVIEW_FLOW, ("Bg", "Bm", "C"), "[review-drive] "),
     _SKEPTIC_PHASE,
 )
+_TYPED_DOCS_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE, _DOCS_PHASE)
+_DOCS_LIST_COMMIT: Final = "--artifact docs-targets --push"
+_FLIPPED_DD: Final = "chore: Flow progress Dd for feat_x"
 _ARCH_LABEL: Final = "the architecture review"
 _CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
 _CODE_META: Final = "state/review_plan_reviews/feat_x/"
@@ -5456,6 +5466,7 @@ class _TaskRun:
             ("check_graphs", "gate"),
             ("run_planning", "planning"),
             ("run_entry_loop", "implementation"),
+            ("run_docs_survey_row", "docs"),
         ):
             self._spy_on(monkeypatch, name, label)
         self.drive = _terminal(self.root)
@@ -5494,8 +5505,14 @@ class _TaskRun:
         self.steps.clear()
         self.drive = _terminal(self.root)
         rows = SETUP_TABLES["task"] + PHASE_TABLES["task"]
+        request = _request(self._tmp_path, self.root, self.log, table=self.table)
+        graphs = {
+            phase.flow: load_graph_file(_FLOWS / (phase.flow + ".graph.json"))
+            for phase in self.table
+        }
         request = replace(
-            _request(self._tmp_path, self.root, self.log, table=self.table),
+            request,
+            graphs={**request.graphs, **graphs},
             graph_files=table_graph_files(_FLOWS, rows),
             run_reports=_reports_target(self.root),
             terminal=self.drive,
@@ -5577,6 +5594,50 @@ class _TaskRun:
         for node in self.gates:
             self.gate_returns(node)
         assert self.call() == ["implement"]
+
+    def turns_docs_on(self) -> None:
+        """Before the first call, since the ledger is seeded from it. The branch then changes one
+        source file since `main`."""
+        config = json.loads(self.read("devscene.config.json"))
+        config["phases"]["docs"] = True
+        config["docs"] = {"root": "docs"}
+        self.write("devscene.config.json", json.dumps(config))
+        commit(self.root, [self.root / "devscene.config.json"], "fixture: docs on")
+        git(self.root, "branch", "main")
+        self.write("src/a.py", "changed\n")
+        commit(self.root, [self.root / "src/a.py"], "fixture: the change")
+
+    def at_the_docs_phase(self) -> None:
+        """Every entry before `Dd` resolved, `Dd` open and no agent out."""
+        self.turns_docs_on()
+        self.at_the_first_task()
+        self.table = _TYPED_DOCS_TABLE
+        before, dd, after = self.read(_LEDGER).partition("- [ ] Dd. ")
+        assert dd
+        self.write(_LEDGER, before.replace("- [ ] ", "- [x] ") + dd + after)
+        self.write(_STORY_FILE, _TWO_TASKS.replace("[ ]", "[x]"))
+        planted = [self.root / rel for rel in (_LEDGER, _STORY_FILE)]
+        commit(self.root, planted, "fixture: the gates passed")
+        TerminalRecordStore(self.root, "state", _BRANCH).clear()
+
+    def at_the_documents_review(self) -> None:
+        """The one document of the survey is written and its reviewer is out."""
+        self.at_the_docs_phase()
+        assert self.call() == ["survey"]
+        self.surveyed()
+        assert self.call() == ["write"]
+        self.write("docs/guide.md", "# Guide\n")
+        self.returns("write", {"outcome": "written", "doc_path": "docs/guide.md"})
+        assert self.call() == ["review"]
+
+    def surveyed(self) -> None:
+        self.returns("survey", {"outcome": "targets", "targets": [dict(GUIDE_TARGET)]})
+
+    def document_passes(self) -> None:
+        findings = "state/docs_catalog/reviews/guide/review_0.md"
+        self.write(findings, "verdict: PASS\n")
+        document = {"outcome": "PASS", "findings_file": findings, "summary": "accurate"}
+        self.returns("review", {**document})
 
     def implemented(self) -> None:
         self.returns("implement", {"outcome": "implemented"})
@@ -6156,6 +6217,144 @@ def test_a_prompt_edited_before_the_fix_plans_writer_runs_the_setup_row_then_the
         "gates, resumed: False",
     ]
     assert log == [_PLANNING_RESOLVED, _PROMPT_CHANGED, _PLANNING_RESOLVED]
+
+
+def test_a_fresh_typed_drive_at_an_open_dd_hands_the_survey_out_after_the_start(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_docs_phase()
+    assert task_run.call() == ["survey"]
+    assert task_run.steps == ["held-push check", "gate", "setup", "held-push check", "docs"]
+    assert task_run.log[-3:] == [
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        "[docs-drive] [D · docs survey · iter 0] → docs-writer",
+    ]
+
+
+def test_a_resumed_survey_and_a_resumed_writer_go_straight_to_the_docs_row(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_docs_phase()
+    assert task_run.call() == ["survey"]
+    task_run.surveyed()
+    assert task_run.call() == ["write"]
+    assert task_run.steps == ["docs"]
+
+    task_run.write("docs/guide.md", "# Guide\n")
+    task_run.returns("write", {"outcome": "written", "doc_path": "docs/guide.md"})
+    assert task_run.call() == ["review"]
+    assert task_run.steps == ["docs"]
+
+    task_run.document_passes()
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="Ds")
+    assert task_run.steps == ["docs", "held-push check"]
+    assert task_run.log[-4:] == [
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_RESOLVED,
+        "[run-drive] hand-off: next Ds",
+    ]
+    assert task_run.subjects()[-1] == _FLIPPED_DD
+
+
+def test_a_prompt_edited_before_the_documents_writer_is_screened_and_nothing_surveyed_again(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_docs_phase()
+    assert task_run.call() == ["survey"]
+    task_run.surveyed()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["docs", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+
+    task_run.is_screened()
+    assert task_run.call() == ["write"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "docs"]
+    assert task_run.subjects().count(_DOCS_LIST_COMMIT) == 1
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_prompt_edited_while_the_last_reviewer_is_out_is_screened_before_the_hand_off(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_documents_review()
+    task_run.document_passes()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["docs", "held-push check", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+    assert "[run-drive] hand-off: next Ds" not in task_run.log
+    assert _FLIPPED_DD in task_run.subjects()
+
+    task_run.is_screened()
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="Ds")
+    assert task_run.steps == ["setup", "held-push check", "gate"]
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_dd_ticked_on_disk_alone_stays_and_the_setup_row_commits_it(task_run: _TaskRun) -> None:
+    task_run.at_the_docs_phase()
+    ticked = task_run.ticks_on_disk("Dd")
+    before = len(task_run.subjects())
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="Ds")
+    assert "docs" not in task_run.steps
+    assert git(task_run.root, "show", f"HEAD:{_LEDGER}") == ticked
+    assert task_run.subjects()[before:] == ["chore: Add flow-progress ledger for feat_x"]
+
+
+def _typed_docs_request(tmp_path: Path, root: Path) -> EngineRequest:
+    request = _docs_request(tmp_path, root, [])
+    return replace(request, table=_TYPED_DOCS_TABLE, terminal=_terminal(root))
+
+
+@pytest.mark.parametrize("dd", ["-", "x"])
+def test_a_typed_drive_passes_over_a_resolved_dd(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str
+) -> None:
+    root = _plant_done(tmp_path, dd=dd, ds=" ")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    outcome = _run(_typed_docs_request(tmp_path, root))
+    assert outcome == EngineOutcome("handed_off", next_entry="Ds")
+    assert survey == []
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_a_typed_drive_finishes_a_walk_saved_at_tick_although_dd_is_ticked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="x", ds=" ")
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_DOCS_FLOW + ".graph.json")))
+    walker.start("check")
+    walker.next("nothing", "check")
+    if parked:
+        walker.next("error", "tick")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    request = _typed_docs_request(tmp_path, root)
+    assert _run(request) == EngineOutcome("park")
+    [passed] = survey
+    assert passed.terminal is request.terminal
+
+
+def test_a_typed_park_before_the_docs_row_leaves_the_answer_about_the_phase_unused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    question = "# Q\n\nRaised by: task_docs_survey switched_off (script-driven planning)\n\n"
+    (pairs / "question_1.md").write_text(question + "## Q1 — Go?\n", encoding="utf-8")
+    (pairs / "answer_1.md").write_text("Done.\n", encoding="utf-8")
+
+    async def parks(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", parks)
+    request = _typed_docs_request(tmp_path, root)
+    assert _run(request) == EngineOutcome("park", held=(1,))
+    assert request.terminal is not None
+    assert request.terminal.consumed() == ()
 
 
 def _refuse_the_docs_steps(monkeypatch: pytest.MonkeyPatch) -> None:

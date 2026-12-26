@@ -144,17 +144,18 @@ its own commit.
 - In the ledger, the `[x]` of every entry such a row owns: its `ledger_entry`, its generator's
   `review_entry` and its meta-review's `entry` (`host/fix_item_entry.py` →
   `reopen_uncommitted_tick`). A `[-]` stays, since an operator corrects a wrongly seeded parity
-  entry by hand that way, and so does any other entry's tick. `G`'s is one: the pass it records
-  stands, and the setup row commits the ledger as it is on disk.
+  entry by hand that way, and so does any other entry's tick. `G`'s and `Dd`'s are such ticks: the
+  pass each records stands. The docs row finishes a walk still saved at a function node, which
+  commits `Dd`'s, and the setup row commits the ledger as it is on disk.
 - In each row's index, through `host/set_aside.py` → `reopen_index_ticks`. An index that differs
   from `HEAD` in more than ticks is read as it is on disk.
 - While `G` is open, in every test fix plan index of `TASK_GATE_KEY`, the same way: a tick kept
   there would start the next gate round without its fix. A user-review round's test fix plans are
   not touched.
 A `task` drive with a `terminal` differs in this:
-- Its table is the planning row, the implementation row, the four review rows and the Run gates row.
-  The interactive tests, whose entry is `E`, and every row after `G` are the session's, which runs
-  them from its own instructions.
+- Its table is the planning row, the implementation row, the four review rows, the Run gates row and
+  the docs-survey row. The interactive tests, whose entry is `E`, and every row after `Dd` are the
+  session's, which runs them from its own instructions.
 - An entry step 7 finds, today `E` alone, is no fault: the row is not run, and the drive hands off
   with `next_entry` naming the entry, narrated `hand-off: next <entry>`. `E` at `[-]` or `[x]` is
   passed over.
@@ -171,7 +172,7 @@ A `task` drive with a `terminal` differs in this:
   since its reviewers read the prompt.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
-  Since every row is resolved by then, that entry comes after `G`.
+  Since every row is resolved by then, that entry comes after `Dd`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded

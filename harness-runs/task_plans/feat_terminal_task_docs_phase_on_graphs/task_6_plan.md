@@ -24,6 +24,12 @@
 - [ ] `test_terminal_task_run.py`: a skipped target, a survey that failed and a refused commit each show as `note:` lines, and the call goes on.
 - [ ] The cases there that end in `next: Dd` with the phase on, and the one that leaves a later step's files alone at `Dd`, now end at the documentation phase's own first action or at `Ds`. Change what they expect and nothing else.
 
+**Deviations from plan:**
+
+- `commands/flow_walker.py` is unchanged: its docstring leaves what `run` and `returned` drive to `commands/terminal_run.py`.
+- The two existing cases that ended in `next: Dd` plant `phases.docs` off with `Dd` open, so they now end at the phase's question about the switched-off phase, its first action there. Only what they expect changed.
+- An answer to a held push is used by the start's check before it is screened, so its archived copy is screened in the next call too. Every row behaves so and this task does not change it; the held-push case states it.
+
 **Verification:**
 
 - With `Dd` at `[-]` or `[x]`, a call after the gates ends in `next: Ds` and hands nothing out. An uncommitted target list, document, statistics file and source file are byte for byte as they were.
