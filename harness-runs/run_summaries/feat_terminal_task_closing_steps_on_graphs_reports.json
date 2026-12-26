@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule`, the `<commit_call>` bullet, says the session of a task run typed in a terminal also commits \"from the first entry after `Dd`\". It now commits only for the interactive tests and the ledger's `E`; the flow host makes every other commit. Follow-up: restate it with a supervised `/devscene:analyze plugin` run or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, the bullet on rendered lines, says `run` and `returned` drive the task engine only until `Dd` is resolved and hand over at an open `E` and at the first open entry after `Dd`. They now drive the whole table and the end-of-run checks, and hand over at an open `E` alone. Follow-up: restate it with a supervised `/devscene:analyze devscene-flow-host` run or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. Under `## Errors`, the last bullet says that `run` and `returned` drive the task engine through the documentation phase until the ledger's `Dd` is resolved, handing over to the session at an open `E` and at the first open entry after `Dd`. This branch falsifies it: they drive the engine's whole table through `D`, then the end-of-run checks, and hand over only at an open `E`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
