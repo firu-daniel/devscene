@@ -2,7 +2,8 @@
 under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
 with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
 another branch's review are never counted; `review_files` is every review file's repo-relative path,
-by round, and lists neither of those; `review_path` is round 1's repo-relative path;
+by round, and lists neither of those; `is_review_file` holds for the same names, whether or not
+such a file exists; `review_path` is round 1's repo-relative path;
 `round_review_path` is round `n`'s, a `ValueError` below round 1; and
 `round_suffix` is empty for round 1, `_<n>` above it, and a `ValueError` below it.
 
@@ -20,6 +21,7 @@ import pytest
 
 from devscene_flow_host.records.review_rounds import (
     active_review_round,
+    is_review_file,
     review_files,
     review_path,
     round_review_path,
@@ -106,6 +108,22 @@ def test_another_file_is_never_counted(tmp_path: Path, other: str) -> None:
     (tmp_path / "state/user_reviews/feat_x_review.md").write_text("- one\n", encoding="utf-8")
     assert active_review_round(tmp_path, "state", "feat_x") == 1
     assert review_files(tmp_path, "state", "feat_x") == ("state/user_reviews/feat_x_review.md",)
+    assert not is_review_file("state", "feat_x", f"state/user_reviews/{other}")
+
+
+@pytest.mark.parametrize(
+    ("rel", "expected"),
+    [
+        ("state/user_reviews/feat_x_review.md", True),
+        ("state/user_reviews/feat_x_review_2.md", True),
+        ("state/user_reviews/feat_x_review_10.md", True),
+        ("user_reviews/feat_x_review.md", False),
+        ("other/state/user_reviews/feat_x_review.md", False),
+    ],
+)
+def test_a_review_file_is_known_by_its_path_alone(rel: str, expected: bool) -> None:
+    assert is_review_file("state", "feat_x", rel) is expected
+    assert is_review_file("./state", "feat_x", rel) is expected
 
 
 def test_a_missing_directory_has_no_review_file(tmp_path: Path) -> None:

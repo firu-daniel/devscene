@@ -25,3 +25,8 @@
 - A review file and the task prompt edited while an implementer is out: both are in the leave-out list and in neither `runs` nor `shared`.
 - A record of round 1 with an open fix, read with `fix_round=2`: no unit is open, and every change is the user's.
 - The cases already in the file keep their expected values.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/src/devscene_flow_host/records/review_rounds.py` and `devscene-flow-host/tests/test_review_rounds.py` changed too. A deleted review file is recognised by its name alone, and that module owns the names' pattern, so `is_review_file` was added there.
+- **Assumption:** at `pick`, `OpenFixStore` is also asked when a record of this flow names a unit that is no longer the first one open, not only when there is no such record. A headless run can land the recorded fix and start the next one, whose changes would otherwise count as the user's. Reversible: one condition in `loop_units`.

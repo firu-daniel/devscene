@@ -7,7 +7,8 @@ highest, `None` when no file names a round of 1 or more, a missing directory inc
 `review_files` is the repo-relative path of every review file of the branch, as
 `cli/templates/scripts/prompt-injection-screen.sh` → `PLAN` lists them for `user_review`:
 `<branch>_review.md`, then every `<branch>_review_<n>.md` ascending by `<n>`, a dangling link
-included. `review_path` is the repo-relative path of round 1's file, and `round_review_path` that of
+included. `is_review_file` is whether a repo-relative path is spelled as one of them, on disk or
+not. `review_path` is the repo-relative path of round 1's file, and `round_review_path` that of
 round `n`'s. `round_suffix` is the suffix a round's file names carry, as `ucl_artifact` derives it
 (`cli/templates/scripts/lib/unit-commit-lib.sh`): empty for round 1, `_<n>` for round `n` above it;
 a number below 1 is a `ValueError`. The module returns values and decides nothing with them.
@@ -19,7 +20,7 @@ Deliberately not covered:
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 REVIEWS_DIRECTORY: Final = "user_reviews"
@@ -53,6 +54,14 @@ def review_files(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...
     files = [first] if os.path.lexists(first) else []
     files.extend(file for _, file in sorted(_numbered_files(first)))
     return tuple(f"{state_dir}/{REVIEWS_DIRECTORY}/{file.name}" for file in files)
+
+
+def is_review_file(state_dir: str, branch: str, rel: str) -> bool:
+    stem = str(PurePosixPath(review_path(state_dir, branch)).with_suffix(""))
+    if not rel.startswith(stem):
+        return False
+    rest = rel.removeprefix(stem)
+    return rest == ".md" or _ROUND_SUFFIX.fullmatch(rest) is not None
 
 
 def _numbered_files(first: Path) -> list[tuple[int, Path]]:

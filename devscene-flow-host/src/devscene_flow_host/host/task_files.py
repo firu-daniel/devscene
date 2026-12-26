@@ -1,12 +1,14 @@
-"""Which uncommitted files are the user's and which the run's agents changed, in a task run typed in
-a terminal: `TaskFiles`, for one row of the unit loop or for the Run gates row, the per-branch
-record it keeps between two calls, and `loop_units`, which names a loop row's open unit.
+"""Which uncommitted files are the user's and which the run's agents changed, in a task run or a
+user-review round typed in a terminal: `TaskFiles`, for one row of the unit loop, a round's fixes
+among them, or for the Run gates row, the per-branch record it keeps between two calls, and
+`loop_units`, which names a loop row's open unit.
 
 The rule:
-- A unit is a task, one of a review's findings, or a review itself, from its reviewer's hand-out to
-  the commit that resolves its generating ledger entry. A task or a finding is named by
-  `unit_label`, a review by its generator's `label`. In a gate round it is the round's test fix
-  plan or one of its fixes, named by `host/gate_units.py`.
+- A unit is a task, one of a review's findings, a fix of a user-review round, or a review itself,
+  from its reviewer's hand-out to the commit that resolves its generating ledger entry. A task, a
+  finding or a fix is named by `park_unit`, which for a fix carries its round, a review by its
+  generator's `label`. In a gate round it is the round's test fix plan or one of its fixes, named
+  by `host/gate_units.py`.
 - Branch `b`'s record is
   `<repo_root>/<stateDir>/.flow_walker_state/task_files/<quote(b, safe="")>.json`. It has no bash
   reader. A missing file and one that does not decode are both `None`. The record and the list
@@ -27,15 +29,23 @@ The rule:
     names the unit open at the walk's node, and every change but those of the record's `users`,
     whatever its flow, with their fingerprint is the run's. No unit is open with a walk that cannot
     be read.
+- `fix_round` is the user-review round whose fixes the caller runs, `None` for every other row. With
+  it, a recorded unit that is not a fix of that round is not open, though the record's `users` still
+  count, so a later round neither undoes nor commits an older one's interrupted fix.
 - `loop_units` is the `open_unit` of a row of the unit loop. No unit is open at a node not named
   here:
   - `generate`, `answer`, `revise`, `meta`, `commit_review`, `commit_questions`: the review, unless
     `HEAD`'s ledger has its generating entry resolved;
-  - `implement`, `advance`, `commit`: the first entry open in `HEAD`'s copy of the row's index;
+  - `limit`, `implement`, `review`, `advance`, `commit`: the first entry open in `HEAD`'s copy of
+    the row's index;
   - `pick`, on a row with a review generator: the unit of a record of this flow, while it is still
-    the first one open there. A call was killed right after it started the walk again.
+    the first one open there. A call was killed right after it started the walk again;
+  - `pick`, on a row with a findings folder: the first one open there, when a record of this flow or
+    `OpenFixStore` names it, or that store cannot be decoded. A headless run that has started no fix
+    leaves none open.
 - With no unit open, every change is the user's. With one open, in this order: the task prompt is
-  the user's; a path of `users` with its fingerprint is the user's; a path of `asked` is the user's
+  the user's, and with `fix_round` so is each of the branch's review files, of any round, present or
+  deleted; a path of `users` with its fingerprint is the user's; a path of `asked` is the user's
   in `to_undo` and the run's in `for_commit`; a path of `users` with another fingerprint is shared;
   so is a file git ignored at the hand-out, which `users` holds as `IGNORED`, once it is a change;
   a path of `runs` is the run's with its fingerprint and shared with another one; any other is the
@@ -54,13 +64,13 @@ The rule:
   walk moved to an agent's node and before the hand-out was saved leaves a record that names them.
 
 What cannot be told apart:
-- An edit made while an implementer or a reviewer is out: it counts as the run's, or as shared in a
-  file that was the user's at the hand-out.
+- An edit made while an implementer or a reviewer is out, a fix's included: it counts as the run's,
+  or as shared in a file that was the user's at the hand-out.
 - An edit made between a session that ended while an implementer or a reviewer was out, or a call
   killed after the walk reached the agent's node and before the hand-out was saved, and the next
   typed command: it counts as the run's.
-- An edit made before a session takes over from a headless run that stopped inside a task, a review
-  or a finding: it counts as the run's.
+- An edit made before a session takes over from a headless run that stopped inside a task, a review,
+  a finding or a fix: it counts as the run's.
 - In a gate round, the same three for a test fix and its implementer, and, inside the test fix
   plan's own files, for the plan and its writer or reviewer.
 - An edit of the flow-progress ledger or of the run reports record, which are not judged: it goes
@@ -71,8 +81,9 @@ Deliberately not covered:
 - A file git ignores under the state directory, which is the run's own.
 - An unchanged file with a `filter` attribute, such as a Git LFS one, whose stored form differs from
   the disk's: `uncommitted_changes` always names it, so it is judged as a change.
-- A task whose call was killed right after the walk started again at `pick`: none is open, and what
-  its agent changed counts as the user's.
+- A task, on a row with neither a review generator nor a findings folder, whose call was killed
+  right after the walk started again at `pick`: none is open, and what its agent changed counts as
+  the user's.
 - A `RecordError` of the committed index, of the committed ledger or of git: it propagates.
 """
 
@@ -90,15 +101,19 @@ from graphscene import Walker
 
 from devscene_flow_host.host.entry_loop import (
     GENERATOR_NODES,
+    LIMIT_NODE,
     PICK_NODE,
     REVIEW_COMMITS,
+    REVIEW_NODE,
     LoopRow,
     first_open_unit,
     loop_path,
-    unit_label,
+    park_unit,
 )
+from devscene_flow_host.host.fix_item_row import fix_item_row, names_fix
 from devscene_flow_host.host.fix_loop import ADVANCE_NODE, COMMIT_NODE, IMPLEMENT_NODE
 from devscene_flow_host.host.observations import observations_path
+from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
 from devscene_flow_host.records.atomic_file import replace_file
@@ -115,6 +130,7 @@ from devscene_flow_host.records.ledger import (
     read_committed_ledger_entries,
 )
 from devscene_flow_host.records.readiness import read_committed_readiness
+from devscene_flow_host.records.review_rounds import is_review_file
 from devscene_flow_host.records.run_reports import run_reports_path
 
 TASK_FILES_DIRECTORY: Final = "task_files"
@@ -126,7 +142,9 @@ _VERSION: Final = 2
 _VERSION_KEY: Final = "version"
 # The two commit nodes carry their function's name.
 _OPEN_REVIEW_NODES: Final = GENERATOR_NODES | REVIEW_COMMITS
-_OPEN_ENTRY_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
+_OPEN_ENTRY_NODES: Final = frozenset(
+    {LIMIT_NODE, IMPLEMENT_NODE, REVIEW_NODE, ADVANCE_NODE, COMMIT_NODE}
+)
 
 _Owner: TypeAlias = Literal["user", "run", "shared", "asked"]
 # Given a saved walk's node, and the unit a record of the same flow holds or `None`, the name of the
@@ -221,7 +239,17 @@ def loop_units(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> Op
     def first_open_entry() -> str | None:
         index = loop_path(row.index, state_dir=state_dir, branch=branch)
         entry = first_open_unit(read_committed_readiness(repo_root, index))
-        return None if entry is None else unit_label(row, entry)
+        return None if entry is None else park_unit(row, entry)
+
+    def open_fix(recorded: str | None) -> str | None:
+        first = first_open_entry()
+        if first is None or first == recorded:
+            return first
+        try:
+            started = OpenFixStore(repo_root, state_dir, branch).read()
+        except ValueError:
+            return first
+        return first if first == started else None
 
     def open_unit(node: str, recorded: str | None) -> str | None:
         if node in _OPEN_REVIEW_NODES:
@@ -230,6 +258,8 @@ def loop_units(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> Op
             return first_open_entry()
         if node == PICK_NODE and row.generator is not None and recorded is not None:
             return recorded if first_open_entry() == recorded else None
+        if node == PICK_NODE and row.findings_folder is not None:
+            return open_fix(recorded)
         return None
 
     return open_unit
@@ -237,7 +267,8 @@ def loop_units(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> Op
 
 class TaskFiles:
     """`open_unit` names the units of `walker`'s flow. `resumes` is whether this call brings the
-    return of the agent an earlier call handed out."""
+    return of the agent an earlier call handed out. `fix_round` is the number of the user-review
+    round whose fixes the walk makes, `None` for any other walk."""
 
     def __init__(
         self,
@@ -248,11 +279,13 @@ class TaskFiles:
         open_unit: OpenUnit,
         *,
         resumes: bool,
+        fix_round: int | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
         self._flow = walker.graph.flow
+        self._fix_round = fix_round
         self._store = TaskFilesStore(repo_root, state_dir, branch)
         self._prompt = _plain(TASK_PROMPT.format(state_dir=state_dir, branch=branch))
         self._not_judged = frozenset(
@@ -277,7 +310,9 @@ class TaskFiles:
             self._users = record.users
             self._runs = record.runs
             self._asked = frozenset(record.asked)
-            if record.unit is not None and record.runs is None and not resumes:
+            if fix_round is not None and not _is_fix_of(fix_round, record.unit):
+                self.closed()
+            elif record.unit is not None and record.runs is None and not resumes:
                 self._runs = self._not_the_users()
         elif stamp is not None:
             recorded = record.unit if record is not None and of_this_flow else None
@@ -417,11 +452,16 @@ class TaskFiles:
         return {
             rel: state
             for rel, state in self._changes().items()
-            if rel != self._prompt and self._users.get(rel) != state
+            if not self._is_input(rel) and self._users.get(rel) != state
         }
 
+    def _is_input(self, rel: str) -> bool:
+        return rel == self._prompt or (
+            self._fix_round is not None and is_review_file(self._state_dir, self._branch, rel)
+        )
+
     def _owner(self, rel: str, state: str) -> _Owner:
-        if self._unit is None or rel == self._prompt or self._users.get(rel) == state:
+        if self._unit is None or self._is_input(rel) or self._users.get(rel) == state:
             return "user"
         if rel in self._asked:
             return "asked"
@@ -442,6 +482,11 @@ def _file(repo_root: Path, state_dir: str, branch: str, suffix: str) -> Path:
         / TASK_FILES_DIRECTORY
         / (quote(branch, safe="") + suffix)
     )
+
+
+def _is_fix_of(number: int, unit: str | None) -> bool:
+    ending = fix_item_row(number).park_label.partition("{k}")[2]
+    return unit is not None and names_fix(unit) and unit.endswith(ending)
 
 
 def _owned(owners: Mapping[str, _Owner], *wanted: _Owner) -> tuple[str, ...]:

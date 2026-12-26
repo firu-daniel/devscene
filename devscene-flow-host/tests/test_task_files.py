@@ -16,13 +16,17 @@ shared, and the answer survives the end of a call:
   is shared where it would be the user's; the task prompt is always the user's; the run's own
   records are not judged;
 - the leave-out list holds the user's paths of the last `for_commit`, NUL-separated;
+- a fix of a user-review round is open at `limit`, `implement`, `review`, `advance` and `commit`,
+  and at `pick` when the record or the open-fix record names it, or that one cannot be read; with
+  `fix_round`, every review file of the branch is the user's, and another round's recorded fix is
+  not open;
 - in the Run gates flow the units are those of `gate_units`, and an undo kept within a test fix
   plan's paths names nothing outside them.
 
 Every repository is planted under `tmp_path`, with the machine's `git` configuration shut out. The
 graphs are the shipped `task_implementation`, `task_branch_review`, `task_architecture_review`,
-`task_skeptic_review` and `task_run_gates`, read-only, and every saved walk is made by the real
-`Walker`. Every expected value is a literal written from the task plan's rules.
+`task_skeptic_review`, `task_run_gates` and `user_review_fixes`, read-only, and every saved walk is
+made by the real `Walker`. Every expected value is a literal written from the task plan's rules.
 
 Deliberately not covered:
 - Two calls at once: the caller's call lock keeps them apart.
@@ -42,6 +46,7 @@ import pytest
 from graphscene import Walker, load_graph_file
 
 from devscene_flow_host.host.entry_loop import LoopRow
+from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.gate_units import gate_units, plan_paths
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_ROW,
@@ -49,6 +54,7 @@ from devscene_flow_host.host.loop_rows import (
     SKEPTIC_REVIEW_ROW,
     TASK_ROW,
 )
+from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.task_files import (
     CommitFiles,
     OpenUnit,
@@ -69,6 +75,7 @@ _BRANCH_GRAPH: Final = _GRAPHS / "task_branch_review.graph.json"
 _ARCH_GRAPH: Final = _GRAPHS / "task_architecture_review.graph.json"
 _SKEPTIC_GRAPH: Final = _GRAPHS / "task_skeptic_review.graph.json"
 _GATES_GRAPH: Final = _GRAPHS / "task_run_gates.graph.json"
+_FIXES_GRAPH: Final = _GRAPHS / "user_review_fixes.graph.json"
 _CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
 _CODE_FOLDER: Final = "state/code_reviews/feat_x_code_review/"
 _META_FOLDER: Final = "state/review_plan_reviews/feat_x/"
@@ -164,8 +171,16 @@ class _Run:
     def commit(self, *rels: str) -> None:
         commit(self.root, [self.root / rel for rel in rels], "chore: Plant")
 
-    def files(self, *, resumes: bool = False) -> TaskFiles:
-        return TaskFiles(self.root, "state", "feat_x", self.walker, self.units, resumes=resumes)
+    def files(self, *, resumes: bool = False, fix_round: int | None = None) -> TaskFiles:
+        return TaskFiles(
+            self.root,
+            "state",
+            "feat_x",
+            self.walker,
+            self.units,
+            resumes=resumes,
+            fix_round=fix_round,
+        )
 
     def walk_to(self, node: str) -> None:
         self.walker.start("pick")
@@ -1074,3 +1089,212 @@ def test_an_undo_within_the_plans_paths_leaves_a_source_file_alone(run: _Run) ->
         ("b.txt", _PLAN_REVIEW, _PLAN, beside), ("a.txt", _PLAN_FINDING)
     )
     assert killed.to_undo(within=()) == _NOTHING
+
+
+# --- a fix of a user-review round ----------------------------------------------------------------
+
+_FIX_PLAN: Final = "state/user_reviews/feat_x_fix_plan.md"
+_FIX_PLAN_2: Final = "state/user_reviews/feat_x_fix_plan_2.md"
+_REVIEW: Final = "state/user_reviews/feat_x_review.md"
+_REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
+_REVIEW_3: Final = "state/user_reviews/feat_x_review_3.md"
+_OPEN_FIX: Final = "state/.flow_walker_state/open_fix/feat_x.json"
+_OLD_FIX: Final = "Finding 2 of user-review round 1"
+_FIX: Final = "Finding 2 of user-review round 2"
+_NEXT_FIX: Final = "Finding 1 of user-review round 2"
+# The outcomes that lead from `pick` to each node a fix is open at.
+_TO_FIX_NODE: Final = {
+    "limit": ("next",),
+    "implement": ("next", "within"),
+    "review": ("next", "within", "implemented"),
+    "advance": ("next", "within", "implemented", "PASS"),
+    "commit": ("next", "within", "implemented", "PASS", "last_layer"),
+}
+
+
+def _round(run: _Run, number: int, plan: str) -> None:
+    """Turns to round `number`, whose committed fix plan has two open findings."""
+    run.write(plan, _review_text(" ", " "))
+    run.commit(plan)
+    run.turn_to(_FIXES_GRAPH, fix_item_row(number))
+
+
+def _fix_out(run: _Run, unit: str, number: int) -> None:
+    """A call that ends with the implementer of `unit` out."""
+    files = run.files(fix_round=number)
+    run.walk("pick", *_TO_FIX_NODE["implement"], node="implement")
+    files.hand_out(unit)
+    files.save()
+
+
+def _land_the_first_fix(run: _Run) -> None:
+    run.write(_FIX_PLAN_2, _review_text("x", " "))
+    run.commit(_FIX_PLAN_2)
+
+
+@pytest.mark.parametrize("node", list(_TO_FIX_NODE))
+def test_another_route_inside_a_fix_opens_the_first_one_open_at_head(run: _Run, node: str) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    run.write("a.txt", "mine\n")
+    run.write("b.txt", "mine\n")
+    run.files(fix_round=2).save()
+    run.walk("pick", *_TO_FIX_NODE[node], node=node)
+    run.write("b.txt", "both\n")
+    run.write("c.txt", "agent\n")
+    files = run.files(fix_round=2)
+    assert files.unit == _FIX
+    assert files.to_undo() == UndoFiles(("c.txt",), ("b.txt",))
+
+
+@pytest.mark.parametrize("node", ["pick", *_TO_FIX_NODE])
+def test_a_recorded_fix_holds_at_each_of_its_nodes(run: _Run, node: str) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    run.write("a.txt", "mine\n")
+    files = run.files(fix_round=2)
+    run.walk("pick", *_TO_FIX_NODE.get(node, ()), node=node)
+    files.hand_out(_FIX)
+    run.write("b.txt", "agent\n")
+    files.returned()
+    files.save()
+    assert run.record().unit == _FIX
+    run.write("c.txt", "mine, after the return\n")
+    again = run.files(fix_round=2)
+    assert again.unit == _FIX
+    assert again.to_undo() == UndoFiles(("b.txt",), ())
+    assert again.for_commit(_FIX_PLAN_2) == CommitFiles(("b.txt",), (), False)
+
+
+def test_a_call_killed_at_a_fixs_pick_keeps_the_interrupted_fix(run: _Run) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    run.write("a.txt", "mine\n")
+    _fix_out(run, _FIX, 2)
+    run.write("b.txt", "agent\n")
+    run.walk("pick", node="pick")
+    files = run.files(fix_round=2)
+    assert files.unit == _FIX
+    assert files.to_undo() == UndoFiles(("b.txt",), ())
+
+
+@pytest.mark.parametrize("started", [None, _FIX, _NEXT_FIX])
+def test_after_the_recorded_fix_landed_only_a_started_one_is_open_at_pick(
+    run: _Run, started: str | None
+) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    _fix_out(run, _FIX, 2)
+    _land_the_first_fix(run)
+    if started is not None:
+        OpenFixStore(run.root, "state", "feat_x").write(started)
+    run.walk("pick", node="pick")
+    run.write("a.txt", "changed\n")
+    files = run.files(fix_round=2)
+    is_open = started == _NEXT_FIX
+    assert files.unit == (_NEXT_FIX if is_open else None)
+    assert files.to_undo() == (UndoFiles(("a.txt",), ()) if is_open else _NOTHING)
+
+
+@pytest.mark.parametrize(
+    ("open_fix", "landed", "unit"),
+    [
+        (None, False, None),
+        (f'{{"version": 1, "unit": "{_FIX}"}}', False, _FIX),
+        (f'{{"version": 1, "unit": "{_FIX}"}}', True, None),
+        (f'{{"version": 1, "unit": "{_OLD_FIX}"}}', False, None),
+        ("not json", False, _FIX),
+        ("not json", True, _NEXT_FIX),
+    ],
+    ids=["absent", "present", "landed", "older_round", "unreadable", "unreadable_after_one"],
+)
+def test_at_pick_with_no_record_the_open_fix_record_names_the_fix(
+    run: _Run, open_fix: str | None, landed: bool, unit: str | None
+) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    if landed:
+        _land_the_first_fix(run)
+    if open_fix is not None:
+        run.write(_OPEN_FIX, open_fix)
+    run.walk("pick", node="pick")
+    run.write("a.txt", "changed\n")
+    files = run.files(fix_round=2)
+    assert files.unit == unit
+    assert files.to_undo() == (_NOTHING if unit is None else UndoFiles(("a.txt",), ()))
+
+
+def test_with_every_fix_landed_none_is_open_at_pick(run: _Run) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    run.write(_FIX_PLAN_2, _review_text("x", "x"))
+    run.commit(_FIX_PLAN_2)
+    run.write(_OPEN_FIX, "not json")
+    run.walk("pick", node="pick")
+    assert run.files(fix_round=2).unit is None
+
+
+@pytest.mark.parametrize("resumes", [True, False], ids=["returned", "session_ended"])
+def test_a_rounds_inputs_edited_while_an_implementer_is_out_are_the_users(
+    run: _Run, resumes: bool
+) -> None:
+    run.write(_REVIEW, "- a finding\n")
+    run.write(_REVIEW_2, "- another finding\n")
+    run.commit(_REVIEW, _REVIEW_2)
+    _round(run, 2, _FIX_PLAN_2)
+    run.write(_REVIEW_2, "- mine before\n")
+    _fix_out(run, _FIX, 2)
+    run.write(_PROMPT, "build more\n")
+    (run.root / _REVIEW).unlink()
+    run.write(_REVIEW_2, "- mine before and after\n")
+    run.write(_REVIEW_3, "- a new round\n")
+    run.write("a.txt", "agent\n")
+    files = run.files(resumes=resumes, fix_round=2)
+    if resumes:
+        files.returned()
+    assert files.unit == _FIX
+    assert files.to_undo() == UndoFiles(("a.txt",), ())
+    assert files.for_commit(_FIX_PLAN_2) == CommitFiles(("a.txt",), (), False)
+    assert files.leave_out_file() == _LEAVE_OUT
+    left_out = f"{_PROMPT}\0{_REVIEW}\0{_REVIEW_2}\0{_REVIEW_3}\0"
+    assert (run.root / _LEAVE_OUT).read_bytes() == left_out.encode()
+
+
+def test_without_a_fix_round_a_review_file_is_judged_as_any_other(run: _Run) -> None:
+    run.handed_out()
+    run.write(_REVIEW, "- a finding\n")
+    files = run.files(resumes=True)
+    files.returned()
+    assert files.to_undo() == UndoFiles((_REVIEW,), ())
+
+
+@pytest.mark.parametrize("walk_is_saved", [True, False])
+def test_an_older_rounds_fix_is_not_open_in_a_later_one(run: _Run, walk_is_saved: bool) -> None:
+    _round(run, 1, _FIX_PLAN)
+    run.write("a.txt", "mine\n")
+    _fix_out(run, _OLD_FIX, 1)
+    run.write("b.txt", "round 1's agent\n")
+    assert run.files(fix_round=1).to_undo() == UndoFiles(("b.txt",), ())
+
+    _round(run, 2, _FIX_PLAN_2)
+    if not walk_is_saved:
+        (run.root / "state/.flow_walker_state/user_review_fixes/feat_x.json").unlink()
+    files = run.files(fix_round=2)
+    assert files.unit is None
+    assert files.to_undo() == _NOTHING
+    assert files.for_commit(_FIX_PLAN_2) == CommitFiles((), (), False)
+    assert files.leave_out_file() == _LEAVE_OUT
+    assert (run.root / _LEAVE_OUT).read_bytes() == b"a.txt\0b.txt\0"
+
+
+def test_round_twelves_fix_is_not_round_twos(run: _Run) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    _fix_out(run, "Finding 2 of user-review round 12", 2)
+    assert run.files(fix_round=2).unit is None
+
+
+def test_an_older_rounds_record_still_names_the_users_files(run: _Run) -> None:
+    _round(run, 1, _FIX_PLAN)
+    run.write("a.txt", "mine\n")
+    _fix_out(run, _OLD_FIX, 1)
+
+    _round(run, 2, _FIX_PLAN_2)
+    run.walk("pick", *_TO_FIX_NODE["review"], node="review")
+    run.write("b.txt", "round 2's agent\n")
+    files = run.files(fix_round=2)
+    assert files.unit == _FIX
+    assert files.to_undo() == UndoFiles(("b.txt",), ())
