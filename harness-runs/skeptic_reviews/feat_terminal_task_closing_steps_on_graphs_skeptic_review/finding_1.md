@@ -85,3 +85,7 @@ That `create-worktree.sh` leaves the record in place was confirmed by reading th
    rm -f <stateDir>/scratch/session_observations/<branch>.md
    ```
    ````
+
+**Deviations from plan:**
+
+- Step 4: the replacement text as given has a first line of 101 characters, over the 100-character limit the step sets (`ruff` E501). The same words were re-wrapped in `host/observations.py`.

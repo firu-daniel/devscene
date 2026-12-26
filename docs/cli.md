@@ -605,6 +605,18 @@ These rules hold for the flow host's part, which is everything but the interacti
 
 After a stop, type the command above again in the same checkout. The run goes on at the first ledger entry that is still open. A closing step whose commit has landed is not done again. A statistics writer that was interrupted is started again, and one whose answer the run had already taken is not.
 
+To start over under a branch name an unfinished run used before, remove what that run observed first, or the new run commits it as its own. `create-worktree.sh` removes the record in the main checkout when it cuts the branch. When you cut the branch by hand, remove it yourself, from the main checkout:
+
+```bash
+rm -f <stateDir>/autonomous_logs/<branch>.planning/observations.json
+```
+
+When you use the same checkout again, also remove the notes of the interactive tests there:
+
+```bash
+rm -f <stateDir>/scratch/session_observations/<branch>.md
+```
+
 A finished run can be typed again too. It starts no writer and no reviewer and writes no closing file again. It applies the end-of-run checks once more, so it can fix and commit files, or ask, as at the end of any run. It also commits observations whose commit was refused before. When the checks pass, the session says that the run was already finished, and shows the summary and the optional next step.
 
 When the flow host's environment is missing, the command stops before any agent starts and names the command that builds it. Run that command from the main checkout, in your own terminal and outside any sandbox:

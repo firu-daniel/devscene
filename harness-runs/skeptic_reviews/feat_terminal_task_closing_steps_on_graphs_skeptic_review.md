@@ -12,7 +12,7 @@ There is one net-new finding, a Must Fix: a typed run takes over the observation
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Remove an abandoned run's observations record when a new branch is cut, and document the branch cut by hand _(layer: cli, devscene-flow-host, general)_
+1. [x] **Finding 1** — Remove an abandoned run's observations record when a new branch is cut, and document the branch cut by hand _(layer: cli, devscene-flow-host, general)_
 
 ---
 

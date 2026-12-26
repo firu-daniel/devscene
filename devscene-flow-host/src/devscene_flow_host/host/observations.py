@@ -97,8 +97,10 @@ Deliberately not covered:
 - An edit another process makes to the file during a drive: the next change overwrites it.
 - A `put` that replaced a committed entry and was then lost with its drive: both versions are in
   the file after the next `start`, since the record does not say what it replaced.
-- A record left by an earlier run of the same branch name: the watcher removes it when it cuts the
-  branch (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`).
+- A record left by an earlier run of the same branch name:
+  `cli/templates/scripts/create-worktree.sh` removes it when it cuts the branch, and so does the
+  watcher (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`). For a branch cut
+  by hand the user removes it (`docs/cli.md` §5).
 - A round block that the session of a flow typed in a terminal left uncommitted: `start` drops it as
   well, and what only that session observed is lost.
 - A round label whose text changed between two drives: it is a second block.
