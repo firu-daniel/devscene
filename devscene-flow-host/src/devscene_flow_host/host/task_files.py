@@ -1,11 +1,12 @@
 """Which uncommitted files are the user's and which the run's agents changed, in a task run typed in
-a terminal: `TaskFiles`, for one row of the unit loop, and the per-branch record it keeps between
-two calls.
+a terminal: `TaskFiles`, for one row of the unit loop or for the Run gates row, the per-branch
+record it keeps between two calls, and `loop_units`, which names a loop row's open unit.
 
 The rule:
 - A unit is a task, one of a review's findings, or a review itself, from its reviewer's hand-out to
   the commit that resolves its generating ledger entry. A task or a finding is named by
-  `unit_label`, a review by its generator's `label`.
+  `unit_label`, a review by its generator's `label`. In a gate round it is the round's test fix
+  plan or one of its fixes, named by `host/gate_units.py`.
 - Branch `b`'s record is
   `<repo_root>/<stateDir>/.flow_walker_state/task_files/<quote(b, safe="")>.json`. It has no bash
   reader. A missing file and one that does not decode are both `None`. The record and the list
@@ -22,15 +23,17 @@ The rule:
     while the agent was out, so every change but those of `users` with their fingerprint is the
     run's.
   - *another flow's record* and no walk saved: no unit is open.
-  - *another route went on*, a saved walk and no matching record: the walk's node says which unit
-    is open, and every change but those of the record's `users`, whatever its flow, with their
-    fingerprint is the run's. No unit is open at a node not named here, or with a walk that cannot
-    be read:
-    - `generate`, `answer`, `revise`, `meta`, `commit_review`, `commit_questions`: the review,
-      unless `HEAD`'s ledger has its generating entry resolved;
-    - `implement`, `advance`, `commit`: the first entry open in `HEAD`'s copy of the row's index;
-    - `pick`, on a row with a review generator: the unit of a record of this flow, while it is
-      still the first one open there. A call was killed right after it started the walk again.
+  - *another route went on*, a saved walk and no matching record: the constructor's `open_unit`
+    names the unit open at the walk's node, and every change but those of the record's `users`,
+    whatever its flow, with their fingerprint is the run's. No unit is open with a walk that cannot
+    be read.
+- `loop_units` is the `open_unit` of a row of the unit loop. No unit is open at a node not named
+  here:
+  - `generate`, `answer`, `revise`, `meta`, `commit_review`, `commit_questions`: the review, unless
+    `HEAD`'s ledger has its generating entry resolved;
+  - `implement`, `advance`, `commit`: the first entry open in `HEAD`'s copy of the row's index;
+  - `pick`, on a row with a review generator: the unit of a record of this flow, while it is still
+    the first one open there. A call was killed right after it started the walk again.
 - With no unit open, every change is the user's. With one open, in this order: the task prompt is
   the user's; a path of `users` with its fingerprint is the user's; a path of `asked` is the user's
   in `to_undo` and the run's in `for_commit`; a path of `users` with another fingerprint is shared;
@@ -38,6 +41,8 @@ The rule:
   a path of `runs` is the run's with its fingerprint and shared with another one; any other is the
   user's. `asked` comes before `runs`, whose fingerprint `ask` refreshes: a file the user was asked
   about is never undone.
+- `to_undo` with `within`, an interrupted test fix plan, names only the paths at or under those
+  given. The plan's agents write nowhere else, so a change outside is the user's.
 - `for_commit` counts the row's index as shared, or as the run's once asked about, where it would be
   the user's: the commit takes it whole. With `within`, a review's commit, it names as shared only
   the paths at or under those given, since that commit takes no other.
@@ -56,6 +61,8 @@ What cannot be told apart:
   typed command: it counts as the run's.
 - An edit made before a session takes over from a headless run that stopped inside a task, a review
   or a finding: it counts as the run's.
+- In a gate round, the same three for a test fix and its implementer, and, inside the test fix
+  plan's own files, for the plan and its writer or reviewer.
 - An edit of the flow-progress ledger or of the run reports record, which are not judged: it goes
   into the run's next commit that takes the file, for the ledger a unit's commit too.
 
@@ -71,7 +78,7 @@ Deliberately not covered:
 
 import json
 import os
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, fields
 from pathlib import Path, PurePosixPath
@@ -122,6 +129,9 @@ _OPEN_REVIEW_NODES: Final = GENERATOR_NODES | REVIEW_COMMITS
 _OPEN_ENTRY_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
 
 _Owner: TypeAlias = Literal["user", "run", "shared", "asked"]
+# Given a saved walk's node, and the unit a record of the same flow holds or `None`, the name of the
+# unit open there, `None` when none is.
+OpenUnit: TypeAlias = Callable[[str, str | None], str | None]
 
 
 @dataclass(frozen=True)
@@ -199,9 +209,35 @@ class TaskFilesStore:
         replace_file(self._path, json.dumps(document).encode("utf-8"))
 
 
+def loop_units(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> OpenUnit:
+    def open_review() -> str | None:
+        generator = row.generator
+        if generator is None:
+            return None
+        committed = read_committed_ledger_entries(repo_root, state_dir, branch)
+        marks = {entry.id: entry.mark for entry in committed}
+        return None if marks.get(generator.review_entry) in RESOLVED_VALUES else generator.label
+
+    def first_open_entry() -> str | None:
+        index = loop_path(row.index, state_dir=state_dir, branch=branch)
+        entry = first_open_unit(read_committed_readiness(repo_root, index))
+        return None if entry is None else unit_label(row, entry)
+
+    def open_unit(node: str, recorded: str | None) -> str | None:
+        if node in _OPEN_REVIEW_NODES:
+            return open_review()
+        if node in _OPEN_ENTRY_NODES:
+            return first_open_entry()
+        if node == PICK_NODE and row.generator is not None and recorded is not None:
+            return recorded if first_open_entry() == recorded else None
+        return None
+
+    return open_unit
+
+
 class TaskFiles:
-    """`row` is the row `walker`'s flow runs. `resumes` is whether this call brings the return of
-    the agent an earlier call handed out."""
+    """`open_unit` names the units of `walker`'s flow. `resumes` is whether this call brings the
+    return of the agent an earlier call handed out."""
 
     def __init__(
         self,
@@ -209,14 +245,13 @@ class TaskFiles:
         state_dir: str,
         branch: str,
         walker: Walker,
-        row: LoopRow,
+        open_unit: OpenUnit,
         *,
         resumes: bool,
     ) -> None:
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
-        self._row = row
         self._flow = walker.graph.flow
         self._store = TaskFilesStore(repo_root, state_dir, branch)
         self._prompt = _plain(TASK_PROMPT.format(state_dir=state_dir, branch=branch))
@@ -246,7 +281,8 @@ class TaskFiles:
                 self._runs = self._not_the_users()
         elif stamp is not None:
             recorded = record.unit if record is not None and of_this_flow else None
-            self._unit = self._unit_of_walk(walker, recorded)
+            node = self._node_of_walk(walker)
+            self._unit = None if node is None else open_unit(node, recorded)
             if self._unit is not None:
                 self._users = {} if record is None else record.users
                 self._runs = self._not_the_users()
@@ -266,8 +302,13 @@ class TaskFiles:
     def returned(self) -> None:
         self._runs = self._not_the_users()
 
-    def to_undo(self) -> UndoFiles:
-        owners = {rel: self._owner(rel, state) for rel, state in self._changes().items()}
+    def to_undo(self, within: Collection[str] | None = None) -> UndoFiles:
+        """`within` is the files and folders the unit's agents write, `None` for any file."""
+        owners = {
+            rel: self._owner(rel, state)
+            for rel, state in self._changes().items()
+            if within is None or _at_or_under(rel, within)
+        }
         return UndoFiles(runs=_owned(owners, "run"), shared=_owned(owners, "shared"))
 
     def users_under(self, paths: Collection[str]) -> tuple[str, ...]:
@@ -351,34 +392,12 @@ class TaskFiles:
     def _lock(self) -> AbstractContextManager[None]:
         return RefusalStore(self._repo_root, self._state_dir, self._branch).lock()
 
-    def _unit_of_walk(self, walker: Walker, recorded: str | None) -> str | None:
-        """`recorded` is the unit of a record of this flow."""
+    def _node_of_walk(self, walker: Walker) -> str | None:
         try:
             walk = walker.store.read()
         except ValueError:
             return None
-        if walk is None or walk.flow != self._flow:
-            return None
-        if walk.node in _OPEN_REVIEW_NODES:
-            return self._open_review()
-        if walk.node in _OPEN_ENTRY_NODES:
-            return self._first_open_entry()
-        if walk.node == PICK_NODE and self._row.generator is not None and recorded is not None:
-            return recorded if self._first_open_entry() == recorded else None
-        return None
-
-    def _open_review(self) -> str | None:
-        generator = self._row.generator
-        if generator is None:
-            return None
-        committed = read_committed_ledger_entries(self._repo_root, self._state_dir, self._branch)
-        marks = {entry.id: entry.mark for entry in committed}
-        return None if marks.get(generator.review_entry) in RESOLVED_VALUES else generator.label
-
-    def _first_open_entry(self) -> str | None:
-        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
-        entry = first_open_unit(read_committed_readiness(self._repo_root, index))
-        return None if entry is None else unit_label(self._row, entry)
+        return None if walk is None or walk.flow != self._flow else walk.node
 
     def _changes(self) -> dict[str, str]:
         found = {

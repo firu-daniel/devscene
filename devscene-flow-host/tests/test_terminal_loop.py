@@ -61,7 +61,7 @@ from devscene_flow_host.host.loop_rows import (
 from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.screened_prompt import PromptEdited
-from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore
+from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore, loop_units
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, PendingAgent, TerminalDrive
 from devscene_flow_host.host.terminal_loop import GuardedLoopFunctions, TerminalLoop
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
@@ -819,7 +819,14 @@ def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run:
     elsewhere.mkdir()
     functions = GuardedLoopFunctions(
         _NeverRun(),
-        TaskFiles(run.root, "state", "feat_x", walker, TASK_ROW, resumes=False),
+        TaskFiles(
+            run.root,
+            "state",
+            "feat_x",
+            walker,
+            loop_units(run.root, "state", "feat_x", TASK_ROW),
+            resumes=False,
+        ),
         UnitNotes(),
         repo_root=elsewhere,
         state_dir="state",

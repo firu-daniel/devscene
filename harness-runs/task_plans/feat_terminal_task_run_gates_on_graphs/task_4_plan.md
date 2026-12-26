@@ -26,3 +26,9 @@
 - `test_gate_units.py`: each node of `task_run_gates` against its unit, for a fresh plan, a plan in answer mode, a plan with an open and with no open entry, and a second round whose first finding has the same number as the first round's.
 - `test_task_files.py`: a record of the skeptic review's flow with no saved gates walk leaves no unit open; a saved gates walk no record matches opens the unit its node names; `to_undo(within=…)` leaves a source file changed while the writer was out alone.
 - Every existing case of `test_task_files.py` and `test_terminal_loop.py` keeps its expected values.
+
+**Deviations from plan:**
+
+- `plan_paths` is a module function, `plan_paths(state_dir, branch, j)`, since the paths need the first two.
+- **Assumption:** at `commit_plan`, where the current round has no plan on disk, the plan before it is judged. A landed plan with no open entry moves `resolve_gate_round` on before the walk leaves the node, and the next round's plan, which nobody has started, would be named as open. Reversible: one condition in `gate_units.py`, with its own test cases.
+- **Assumption:** at the fix nodes the round is read as it is on disk, so a tick of the last fix that no commit holds must be taken back before `TaskFiles` is built, which Task 8 does. Reversible: stated under *"Deliberately not covered"* in `gate_units.py`.

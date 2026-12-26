@@ -89,7 +89,7 @@ from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screened_prompt import require_screened_prompt
 from devscene_flow_host.host.set_aside import reopen_index_ticks, set_aside
-from devscene_flow_host.host.task_files import TaskFiles
+from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.clarifications import AnsweredPair
@@ -169,7 +169,14 @@ class TerminalLoop:
                 self._restore(drive.row_state(), generator)
             except ValueError as error:
                 raise self._bad_state(error) from None
-        self.files = TaskFiles(repo_root, state_dir, branch, walker, row, resumes=self.resumes)
+        self.files = TaskFiles(
+            repo_root,
+            state_dir,
+            branch,
+            walker,
+            loop_units(repo_root, state_dir, branch, row),
+            resumes=self.resumes,
+        )
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
         self._heartbeat = ""
