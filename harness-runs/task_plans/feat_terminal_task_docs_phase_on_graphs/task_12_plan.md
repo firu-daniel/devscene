@@ -17,7 +17,7 @@
 
 - [ ] `flow-walker.sh`: how far `run` and `returned` drive a task run, and where it is handed over the second time.
 - [ ] `scripts/README.md`: the list of graphs `run` and `returned` walk with `--engine task` gains `flows/task_docs_survey.graph.json`; the entries that are the session's to flip start after `Dd`.
-- [ ] `docs_catalog/README.md`: who writes the target list, the register and the documents of a delivery run typed in a terminal, that the run asks before it touches a change of yours there, and that a box ticked by hand is asked about. What it says of a user-review round keeps its text.
+- [ ] `docs_catalog/README.md`: who writes the target list, the register and the documents of a delivery run typed in a terminal, that the run asks before it touches a change of yours there, and that a box ticked by hand is asked about, except on the document the run has already had written and not yet committed: there the run takes the tick for its own and may commit the document without the review or revision still owed. What it says of a user-review round keeps its text.
 - [ ] `flow_progress/README.md`: who flips `Dd` and the entries after it in a typed delivery run, and when `Dd` becomes `[-]` there.
 
 **Verification:**
