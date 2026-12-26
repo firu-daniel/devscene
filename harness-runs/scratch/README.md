@@ -6,6 +6,8 @@ The GitHub route of `/devscene:branch-pause`, `-resume`, `-answer` and `-user-re
 
 The unattended engines' prompt-injection screen writes the agent's verdict to `<state_dir>/scratch/prompt-injection-screen-<branch_fold>/verdict.md`, `<branch_fold>` folded the same way, and `prompt-injection-screen.sh verdict` removes that file once it has read it. It is the second named exception to *"nothing depends on a probe file's name"*.
 
+The session of a delivery run typed in a terminal notes what went wrong in the interactive tests in `<state_dir>/scratch/session_observations/<branch>.md`. The harness's flow host adds those notes to the branch's improvement observations near the end of the run, and then removes the file. It is the third named exception. **Do not delete it while the run is unfinished**: it is the only copy of those notes.
+
 A probe file here is written by the dispatched implementer or reviewer that needs the answer. **Nothing reads it**, and the harness's scratch runner is the route the flow **provides** for executing it — the route to use, not the only one that exists. It lives for the length of one dispatch — the agent that wrote it is the last participant with a reason to care about it — so this directory's steady state is empty. Nothing rotates or archives it, which makes deleting it once the answer is in hand the whole of the housekeeping.
 
 Its contents are **machine-local and gitignored**: the directory is ignored by its contents rather than as a directory, and this README survives by an explicit negation, which makes it the only committed file here.

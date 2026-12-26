@@ -18,7 +18,7 @@ The Pass 0 sweep gave one hit and no finding: `devscene-flow-host/tests/test_ter
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Name the flow host as the caller and committer of a typed task run's summary in two docstrings _(layer: devscene-run-report)_
-2. [ ] **Finding 2** — Name the session's notes file in both copies of the scratch README _(layer: cli, general)_
+2. [x] **Finding 2** — Name the session's notes file in both copies of the scratch README _(layer: cli, general)_
 3. [ ] **Finding 1** — Cut the task-run description from two instruction modules only a user-review round's session activates _(layer: plugin)_
 
 ---
