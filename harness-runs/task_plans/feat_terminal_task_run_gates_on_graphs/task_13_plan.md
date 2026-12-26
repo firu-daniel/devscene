@@ -27,3 +27,10 @@
 - Every case runs in both kinds of checkout, by parametrization.
 - A file's bytes, mode and index state are compared, not only its presence.
 - Each case the documentation lists as one the run cannot tell apart has a test that shows what happens to the edit: made while an implementer is out, after a session ended with one out, and before a session takes over from a headless run.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` changed too: `outcome_of` read every tracked file under the state directory and failed on one the user had deleted. It now leaves such a file out of `files`. No suite could have passed over the old line with such a file, so no other expectation moves. The other suites that share this module were not run here: deferred to the Run gates phase.
+- "The round is not started again after the answer" holds while nothing outside the state directory changed since the round started. A source file edited after a cut at the writer makes the verdict stale, by the rule of `host/started_round.py`, so round 1 starts once more. The cut and takeover cases assert that start. The case that moves a plan file away moves it to another place under the state directory.
+- An index the user wrote before round 1 is only moved away, never committed: a committed index with no open entry reads as a finished round's (`resolve_gate_round`). The suite's header names this as not covered.
+- One more case that cannot be told apart is shown: a file added to the plan's review folder after a cut at the writer goes into the plan's commit, since nothing is put back in that folder.

@@ -706,8 +706,8 @@ class LandedCommit:
 @dataclass(frozen=True)
 class Outcome:
     """`commits` is the branch's, oldest first and the planted one included. `files` is the text of
-    every other file under the state directory that git does not ignore, by path. `observations` is
-    the files of each commit that holds the improvement observations."""
+    every other file on disk under the state directory that git does not ignore, by path.
+    `observations` is the files of each commit that holds the improvement observations."""
 
     prompts: tuple[tuple[Session, ...], ...]
     commits: tuple[LandedCommit, ...]
@@ -1107,7 +1107,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
         ),
         commits=tuple(commits),
         ledger=run.read(LEDGER),
-        files={path: _placeless(run, run.read(path)) for path in kept},
+        files={path: _placeless(run, run.read(path)) for path in kept if run.exists(path)},
         clarifications={
             path.name: _placeless(run, path.read_text(encoding="utf-8")) for path in pairs
         },
