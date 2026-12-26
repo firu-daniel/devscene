@@ -19,3 +19,5 @@
 
 - `cmp cli/templates/scripts/flow-walker.sh scripts/flow-walker.sh` and `cmp cli/templates/scripts/run-test-suite.sh scripts/run-test-suite.sh` print nothing.
 - The README differs from its template only where it did before this branch.
+
+**Deviations from plan:** The plan asks for each script "with its mode". The templates are tracked `100644` and this repository's copies `100755`, as every installed wrapper is, so the copies keep `100755`; only the text was taken from the template.
