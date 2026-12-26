@@ -15,9 +15,10 @@ numeric `<n>`, each origin read as `read_answered_pairs` reads one; no subdirect
 called only for pairs the caller has kept, so a `Phase G` answer is never opened before Phase D.
 `max_question_index` reads the directory as `hr_max_question_index` does (the same harness
 library): the highest `<n>` of an existing `question_<n>.md`, `<n>` all digits read base-10, at the
-top level and under `answered/` together, else `0`. `pairs_naming` reads as the autonomous fork's
-`<park_answer_lookup>` row does (`plugin/instructions/plan_orchestration_instructions_autonomous.md`
-→ `## Mode contract`): every `question_<n>.md` directly under the directory and under its
+top level and under `answered/` together, else `0`. `pairs_naming` reads as the autonomous
+user-review fork's `<park_answer_lookup>` row does
+(`plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## Mode contract —
+bindings`): every `question_<n>.md` directly under the directory and under its
 `answered/` archive whose bytes contain the given text, kept only where `answer_<n>.md` sits in the
 same directory, as repo-relative question paths, sorted; a missing directory yields `()`. It opens
 no answer file. `read_question_files` reads every question of the branch with its answer, for the
