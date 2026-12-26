@@ -21,7 +21,8 @@
 # `arg.findings_file`) and the prompt variant. This holds for the step verbs
 # (`start`, `next`, `current`). `run` and `returned` check STOP, PAUSE and the
 # kill switch and count each agent themselves, and print each whole prompt:
-# their caller does none of it again.
+# their caller does none of it again. `observations` checks and counts nothing:
+# it starts no agent.
 #
 # USAGE — each call one literal command from the repository root:
 #
@@ -29,21 +30,31 @@
 #   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>]
 #   bash <scripts_dir>/flow-walker.sh current --flow <flow> --branch <branch>
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings <path>
-#   bash <main checkout>/<scripts_dir>/flow-walker.sh run      --engine <docs|task> --branch <branch> --plugin-dir <dir>
-#   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh run      --engine <docs|task|user_review> --branch <branch> --plugin-dir <dir>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task|user_review> --branch <branch> --plugin-dir <dir> --step <token>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
 #   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
-#   end-of-run checks included — and by nothing else: the main checkout's copy
-#   of this script, from the root of the checkout the run is in. A task run is
+#   end-of-run checks included, or a user-review round (`user_review`), up to
+#   its committed fix plan — and by nothing else: the main checkout's copy of
+#   this script, from the root of the checkout the run is in. A task run is
 #   driven through its last ledger entry, `D`, and handed to the session once at
 #   most: at `E`, when that entry is open after the reviews, for the interactive
-#   tests, after which the session ticks `E` and issues `run` again. `run`
+#   tests, after which the session ticks `E` and issues `run` again. A
+#   user-review round is handed to the session at its first open entry, `R3`
+#   after a fresh plan, and the rest of the round is the session's. `run`
 #   starts the run, or goes on from the files on disk. `returned` goes on once
 #   every agent of the last `action: dispatch` has answered and each answer is
 #   in its `return_file:`, or at once after an `action: wait`, for which no
 #   return file is owed; its <token> is the one in that action's `then:`. <dir>
 #   is the plugin's root.
+#
+#   `observations` is called by the session of a user-review round, at the
+#   round's observations step, from the same copy and the same root. It writes
+#   what the flow host noticed during the round's planning into the branch's
+#   observations file and commits nothing: the session commits that file.
+#
 #   Every flag is required, and no value may carry a `$`.
 #
 #   `check-round-file` runs the check a round gate's return must pass, for a
@@ -144,6 +155,12 @@
 #             <terminal_handoff>  report: <key> <value> per recorded key
 #             then its skip: / round: / ledger: lines.
 #
+#   `observations` prints one of these two lines, <path> relative to the
+#   repository root:
+#
+#     observations: <n> added to <path>
+#     observations: none
+#
 #   `run` and `returned` print one `note: <line>` per line the run narrated, then
 #   one of these five actions; every path is absolute:
 #
@@ -158,13 +175,15 @@
 #   ask       action: ask / per open question question: <path> and
 #             answer_file: <path> / then: <the `run` command>
 #   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
-#             undelivered|stop|kill-switch|graph-change (`task` only: the user
-#             answered `stop` to changed graphs) / go_on: <one sentence: the
-#             file to delete or edit, if any, and the command to type> / for
-#             `unsafe`, question: <path> per question
-#   done      action: done / for `task`, next: E when the run is handed over
-#             there; otherwise the run has ended, and summary: <path> follows
-#             when `HEAD` holds the run's section
+#             undelivered|stop|kill-switch|graph-change (`task` and `user_review`
+#             only: the user answered `stop` to changed graphs) / go_on: <one
+#             sentence: the file to delete or edit, if any, and the command to
+#             type; for `unsafe` on `user_review`, each file to edit,
+#             `, `-joined> / for `unsafe`, question: <path> per question
+#   done      action: done / next: <entry> when the run is handed over: for
+#             `task`, E; for `user_review`, the first open entry, any from R3
+#             on. Otherwise no entry is open, and summary: <path> follows when
+#             `HEAD` holds the section of the run or the round
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
@@ -173,23 +192,26 @@
 # command line` gives them, plus this script's own refusals:
 #
 #   0  an action was printed; for check-round-file, the named round file is
-#      valid and nothing is printed
+#      valid and nothing is printed; for observations, its line was printed,
+#      `none` included, and stderr may carry `flow-walker: ` lines beside it
 #   1  refusal: a usage error; a step the walk refuses (an undeclared outcome,
 #      a gate not pending, a missing `--node`, a finished walk, an `--entry`
 #      outside the flow's entries, an unresolvable phase flag); `next` or
 #      `current` with no saved walk (a re-entry's "no saved walk"); no
 #      `<this script's dir>/flows/<flow>.graph.json`; for `run` and `returned`,
-#      an `--engine` other than `docs` or `task`, a value carrying a `$`, or
-#      another call for the branch still running; for `returned`, no agents
-#      handed out and no wait open, a <token> that is not the last one, another
-#      run that went on in between, or an absent return file
+#      an `--engine` other than `docs`, `task` or `user_review`; for those two
+#      and `observations`, a value carrying a `$`, or another call for the
+#      branch still running; for `returned`, no agents handed out and no wait
+#      open, a <token> that is not the last one, another run that went on in
+#      between, or an absent return file
 #   2  a fault: not inside a git repository; a graph that does not load or
-#      declares another flow; a lock not acquired within 120 s; any other
-#      failure, `internal error: <type>: <message>` among them. This script's
-#      own: lib/harness-run-lib.sh predates this walker; for `run` and
-#      `returned`, the main checkout cannot be placed; the flow host's
-#      workspace is incomplete, answered `npx devscene init --upgrade`; the
-#      flow host's environment is not provisioned, answered
+#      declares another flow; a lock not acquired within 120 s; for
+#      `observations`, an observations file that cannot be read or written; any
+#      other failure, `internal error: <type>: <message>` among them. This
+#      script's own: lib/harness-run-lib.sh predates this walker; for `run`,
+#      `returned` and `observations`, the main checkout cannot be placed; the
+#      flow host's workspace is incomplete, answered `npx devscene init
+#      --upgrade`; the flow host's environment is not provisioned, answered
 #      `flow-host-provision.sh` (HAND-OFF)
 #   3  check-round-file only: the named round file is invalid or absent. That
 #      command's usage refusals stay 1 and its faults 2
@@ -212,9 +234,9 @@
 #      the command keeps its per-branch directory — and prints nothing about
 #      it. When the root or `stateDir` does not resolve, deletes nothing and
 #      leaves the cause to the command.
-#   3. For `run` and `returned`: places the main checkout with the library's
-#      `hr_wrapper_main_of`, from this script's own directory and never from the
-#      caller. When it cannot be placed: exit 2, running nothing.
+#   3. For `run`, `returned` and `observations`: places the main checkout with
+#      the library's `hr_wrapper_main_of`, from this script's own directory and
+#      never from the caller. When it cannot be placed: exit 2, running nothing.
 #   4. Refuses with exit 2, running nothing, when the library's
 #      `hr_flow_host_missing` names a cause, choosing the remedy by its status.
 #      Status 2, a workspace root file under `<scripts_dir>/python/` is absent:
@@ -233,12 +255,13 @@
 #      Why no environment variable chooses what runs, and why `--no-cache` is
 #      always passed, is that function's header.
 #
-#      `--flows` is appended for every verb but `check-round-file`, and
-#      `--main-repo` for `run` and `returned` only, because the command refuses a
-#      flag its verb does not take. Both come last, and the command keeps a
-#      repeated flag's last value, so a caller overrides neither. Every other
-#      argument passes through unchanged, and the command's stdout, stderr and
-#      exit status are the caller's answer.
+#      `--flows` is appended for every verb but `check-round-file` and
+#      `observations`, and `--main-repo` for `run`, `returned` and
+#      `observations` only, because the command refuses a flag its verb does not
+#      take. Both come last, and the command keeps a repeated flag's last value,
+#      so a caller overrides neither. Every other argument passes through
+#      unchanged, and the command's stdout, stderr and exit status are the
+#      caller's answer.
 #
 #   THE WALK'S STATE, LOCKS AND RECORDS ARE THE COMMAND'S, under
 #   `<state_dir>/.flow_walker_state/` (`devscene-flow-host/README.md` →
@@ -289,8 +312,8 @@ done
 
 fw_added=()
 case "${1-}" in
-  start|next|current|run|returned)
-    fw_added=(--flows "$fw_dir/flows")
+  start|next|current|run|returned|observations)
+    [ "$1" = observations ] || fw_added=(--flows "$fw_dir/flows")
     if fw_root="$(hr_repo_root)" && fw_state_dir="$(hr_state_dir "$fw_root")"; then
       fw_flat="$fw_root/$fw_state_dir/.flow_walker_state"
       if [ -f "$fw_flat" ] && [ ! -L "$fw_flat" ]; then
@@ -300,7 +323,7 @@ case "${1-}" in
     ;;
 esac
 case "${1-}" in
-  run|returned)
+  run|returned|observations)
     if ! fw_main="$(hr_wrapper_main_of "$fw_dir")"; then
       printf 'flow-walker: cannot place the main checkout from %s\n' "$fw_dir" >&2
       exit 2

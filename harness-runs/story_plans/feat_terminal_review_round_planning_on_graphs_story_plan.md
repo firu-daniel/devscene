@@ -57,7 +57,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 25. [x] **Task 25** — Cut the round's command and fix-plan file to the session's part _(layer: plugin)_ _(points: 20)_
 26. [x] **Task 26** — Cut the screen's document to the prompt and the two rules that stay _(layer: plugin)_ _(points: 8)_
 27. [x] **Task 27** — Say in the plugin's flow documents how a typed round runs _(layer: plugin)_ _(points: 10)_
-28. [ ] **Task 28** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
+28. [x] **Task 28** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 29. [ ] **Task 29** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
 30. [ ] **Task 30** — Document how a user-review round typed in a terminal runs _(layer: general)_ _(points: 20)_
 31. [ ] **Task 31** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 20)_
