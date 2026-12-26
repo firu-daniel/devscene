@@ -13,7 +13,8 @@ The rule:
   `render/review_round.py`'s, which never passes them here.
 - `append_section` writes nothing when the file holds a line exactly its `heading`, and returns
   `unchanged` with that section as the file holds it, up to the next `## ` line or the end;
-  `append_task_run_section` is it with `TASK_RUN_HEADING`. Otherwise the section passes through
+  `append_task_run_section` is it with `TASK_RUN_HEADING`, which
+  `devscene_flow_host.records.run_reports` owns. Otherwise the section passes through
   `rewrite_machine_paths` with the caller's needles and then `scrub_absolute_paths`, whose `roots`
   are the names directly under `/`, as `devscene-flow-host`'s `host/clarification_digest_step.py`
   applies them. A new file opens with `SUMMARY_HEADER`; an existing file's
@@ -22,8 +23,8 @@ The rule:
   `replace_file`.
 
 Deliberately not covered:
-- Committing the file: the run driver, or the session of a flow typed in a terminal, commits it
-  through `--artifact run-summary`.
+- Committing the file: the flow host, or the session of a user-review round typed in a terminal,
+  commits it through `--artifact run-summary`.
 - Reading any record: the caller reads the three records and passes their values in.
 - The session's own witnessed additions to the file, which are not this module's.
 """
@@ -51,6 +52,7 @@ from devscene_flow_host.records.machine_paths import (
 )
 from devscene_flow_host.records.run_reports import (
     REVIEWERS,
+    TASK_RUN_HEADING,
     NoneReported,
     NotReported,
     RunReports,
@@ -101,7 +103,6 @@ from devscene_run_report.records.task_run_review import (
 
 SUMMARY_TEMPLATE_DIRECTORY: Final = "summary_templates"
 TASK_RUN_TEMPLATE: Final = "task_run.md"
-TASK_RUN_HEADING: Final = "## Task run"
 SUMMARY_HEADER: Final = "# Run summary — {branch}\n\n"
 SECTION_HEADING_PREFIX: Final = "## "
 UNREADABLE: Final = "could not be read — {cause}"

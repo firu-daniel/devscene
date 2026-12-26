@@ -188,15 +188,15 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 | Fork | Entries |
 |---|---|
-| orchestrator | `E`, and `Ds` to `D` |
+| orchestrator | `E` |
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
-Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger, and `G` and
-`Dd` before that session reads it for Phase D: flip none of them.
+Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
+run's session flips none of them.
 
-The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
-flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
+In a user-review round, the run driver writes `R0` when it started the round,
+flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, flips `RU`
 when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive, flips
 `R5s` when it updated the round's branch statistics, flips `R5o` when it wrote the round's closing
 observations, and flips `R5c` when it ran the round's clarification-digest step. **Sub-agents
@@ -220,7 +220,7 @@ A flip takes one of two forms, chosen by §1.2:
 - **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
-Of either engine's closing steps, one that commits an artifact rides on that commit. A step that wrote
+Of a user-review round's closing steps, one that commits an artifact rides on that commit. A step that wrote
 nothing or whose commit was refused flips alone, and so does `R5d`, the one docs entry a fork flips,
 because the docs phase's commits are its own. `R5` rides on the commit of the round's run summary section.
 
@@ -277,8 +277,8 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
 1. Read `<state_dir>/flow_progress/<branch>_progress.md`.
 2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is never the resume point.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
-   re-commit. This holds step by step inside either engine's closing phase: start at its first `[ ]` closing
-   entry and run no resolved step again.
+   re-commit. This holds step by step inside a user-review round's closing phase: start at its first `[ ]`
+   closing entry and run no resolved step again.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
    - **`RU`** has no detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
    - **`R1`** — a fix plan whose `R1` is `[ ]`, with its draft on disk, is reviewed again, never skipped,
@@ -290,23 +290,23 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
    `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
    states, and this ledger still says which phase to be in.
 
-**The Run gates entries, and `Dd`.** `G` and `Dd` are the flow host's: a task run's session that finds either the
-first `[ ]` entry runs no gate and no step of the docs phase, and returns to its calling command, whose steps
-start the flow host. `RG` has no detail index: within
+**A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
+nothing and returns to its calling command, whose steps start the flow host.
+
+**The Run gates entry of a round.** `RG` has no detail index: within
 that phase the resume point is the phase's own derivation,
 `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` →
 `### G.0 Resolve the round`. An older ledger may carry no `RG.` line: a resume whose first `[ ]` entry is `R5.`
 on such a ledger runs Phase G before Phase D and records no flip for it. §1.8 reads only the entries present.
 
 ### 1.8 Completion check — no Done summary over an unresolved ledger
-Verify that the ledger is fully resolved **before** flipping the terminal entry:
+In a task run the flow host makes this check and flips `D`; its session does neither. In a user-review round,
+verify that the ledger is fully resolved **before** flipping the terminal entry, `R5`:
 
-- **When.** Once per run, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
+- **When.** Once per round, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
   statistics, the phase's dispatch-additions record, the improvement-observations write, and the
   clarification-digest write) and **before** the terminal entry's flip, with only the round's run summary
-  section, in the user-review engine, written between the two. In the task engine that is
-  when `D` is the only Phase D entry still `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` with every
-  other entry. In the user-review engine that is when `R5` is the only closing entry still `[ ]`, and the check
+  section written between the two. That is when `R5` is the only closing entry still `[ ]`, and the check
   covers `R5d`, `R5s`, `R5o` and `R5c` with every other entry of the round.
 - **What is read.** The committed ledger, whole — both checklist sections and the `## Run mode` block's
   `phases:` line — and the live `devscene.config.json`.

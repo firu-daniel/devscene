@@ -55,6 +55,11 @@ The rule:
   `host/terminal_drive.py` → `TerminalSessions` keeps returns by node and records it. A
   `RecordError`, `OSError` or `ValueError` from it is narrated as `NOT_RECORDED_PREFIX` and the
   flattened cause, never raised. Routing is never changed by it.
+- Once a report is recorded, `ClosingFilesRecord` notes the digest of the run reports record when
+  the bytes the report was added to were the run's own: what `HEAD` holds, its absence included, or
+  bytes with the noted digest. Otherwise it forgets the digest, so a user's edit a report was added
+  to stays the user's. An error of either is dropped with no narration: the digest then noted is not
+  the file's, so at worst the run asks about the file.
 - The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
   attempts left is `flow-efficiency`; a final `Failed` — `agent`, or `infra` on the last attempt,
   which the walk records as error — is `silent-failure`. A `Failed("undelivered", …)` is the
@@ -91,8 +96,11 @@ from typing import Final
 from graphscene import CallRun, Completed, Failed, Launch, NodeResult
 
 from devscene_flow_host.host.claude_executor import LiveStream, SessionUsage
+from devscene_flow_host.host.closing_files import ClosingFilesRecord
+from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_reports import record_report
+from devscene_flow_host.host.users_changes import bytes_at_head
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import Needle
 from devscene_flow_host.records.run_reports import (
@@ -100,6 +108,7 @@ from devscene_flow_host.records.run_reports import (
     OUTCOME_KEY,
     PLAN_WRITER,
     REPORTING_OUTCOMES,
+    run_reports_path,
 )
 from devscene_flow_host.records.text import one_line
 
@@ -149,6 +158,35 @@ def _first_seq(directory: Path) -> int:
 def _append(path: Path, data: bytes) -> None:
     with path.open("ab") as handle:
         handle.write(data)
+
+
+def _reports_file(target: RunReportsTarget) -> str:
+    path = run_reports_path(target.repo_root, target.state_dir, target.branch)
+    return path.relative_to(target.repo_root).as_posix()
+
+
+def _reports_are_runs(target: RunReportsTarget) -> bool:
+    """Whether the run reports record on disk holds nothing but what the run left in it."""
+    try:
+        rel = _reports_file(target)
+        path = target.repo_root / rel
+        digest = document_digest(path)
+        noted = ClosingFilesRecord(target.repo_root, target.state_dir, target.branch).read()
+        if digest is not None and noted.get(rel) == digest:
+            return True
+        held = None if digest is None else path.read_bytes()
+        return held == bytes_at_head(target.repo_root, rel)
+    except Exception:
+        return False
+
+
+def _note_reports(target: RunReportsTarget, *, runs: bool) -> None:
+    with contextlib.suppress(Exception):
+        record = ClosingFilesRecord(target.repo_root, target.state_dir, target.branch)
+        if runs:
+            record.note(_reports_file(target))
+        else:
+            record.forget(_reports_file(target))
 
 
 class _NodeStream:
@@ -360,12 +398,15 @@ class NodeSessions:
             if isinstance(reported, list)
             else []
         )
+        runs = _reports_are_runs(target)
         try:
             record_report(
                 target.repo_root, target.state_dir, target.branch, agent, entries, target.needles
             )
         except (RecordError, OSError, ValueError) as error:
             self._narrate(NOT_RECORDED_PREFIX + one_line(str(error)))
+            return
+        _note_reports(target, runs=runs)
 
     def _track_attempts(
         self, node: str, attempt: int, max_attempts: int, result: NodeResult, seq_text: str
@@ -385,37 +426,15 @@ class NodeSessions:
     def _observe(
         self, launch: Launch, seq_text: str, paired: tuple[int, SessionUsage] | None
     ) -> None:
-        who = f"#{seq_text} {launch.node} ({launch.agent})"
         denials = 0 if paired is None else paired[1].permission_denials
         if denials > 0:
             self._observations.count_refused(launch.agent, denials)
+        document = None if paired is None else paired[1].return_document
+        self._observe_launch(launch, seq_text, document)
         result = launch.result
-        if (
-            launch.agent == PLAN_WRITER
-            and isinstance(result, Completed)
-            and paired is not None
-            and paired[1].return_document is not None
-        ):
-            reported = paired[1].return_document.get(CORPUS_STALENESS_KEY)
-            if isinstance(reported, list):
-                self._observations.report_stale(
-                    [item for item in reported if isinstance(item, str)]
-                )
-        if isinstance(result, Completed) and paired is not None:
-            self._record_report(launch.agent, paired[1].return_document)
-        if not isinstance(result, Failed):
-            return
-        if result.failure == "undelivered":
-            count = launch.undelivered_strikes + 1
-            if count >= self._undelivered_limit:
-                return
-            self._observations.add(
-                "flow-efficiency",
-                "An undelivered dispatch was re-dispatched",
-                f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
-                f"reason: {result.reason}",
-                "one re-dispatch per node",
-            )
+        if isinstance(result, Completed):
+            self._record_report(launch.agent, document)
+        elif result.failure == "undelivered" and self._goes_out_again(launch):
             if self._backoff_seconds > 0:
                 self._narrate(
                     f"undelivered: backing off {self._backoff_seconds:g}s "
@@ -423,6 +442,36 @@ class NodeSessions:
                 )
             else:
                 self._narrate(f"undelivered: re-dispatching {launch.node} at once")
+
+    def _goes_out_again(self, launch: Launch) -> bool:
+        """Whether an undelivered `launch` is below the undelivered limit."""
+        return launch.undelivered_strikes + 1 < self._undelivered_limit
+
+    def _observe_launch(
+        self, launch: Launch, seq_text: str, document: Mapping[str, object] | None
+    ) -> None:
+        """The observations a headless and a typed drive both make of one launch."""
+        who = f"#{seq_text} {launch.node} ({launch.agent})"
+        result = launch.result
+        if launch.agent == PLAN_WRITER and isinstance(result, Completed) and document is not None:
+            reported = document.get(CORPUS_STALENESS_KEY)
+            if isinstance(reported, list):
+                self._observations.report_stale(
+                    [item for item in reported if isinstance(item, str)]
+                )
+        if not isinstance(result, Failed):
+            return
+        if result.failure == "undelivered":
+            if not self._goes_out_again(launch):
+                return
+            count = launch.undelivered_strikes + 1
+            self._observations.add(
+                "flow-efficiency",
+                "An undelivered dispatch was re-dispatched",
+                f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
+                f"reason: {result.reason}",
+                "one re-dispatch per node",
+            )
             return
         attempts = f"attempt {launch.attempt} of {launch.max_attempts}"
         if result.failure == "infra" and launch.attempt < launch.max_attempts:

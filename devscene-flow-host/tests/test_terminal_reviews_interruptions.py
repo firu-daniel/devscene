@@ -277,7 +277,7 @@ def _again_from(step: _Step, *, wrote: bool, steps: Sequence[_Step] = _STEPS) ->
 
 
 def _planted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TaskPlanningRun:
-    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
     run.restore_at_start()
     run.commit_implementation({"base.txt": "base\n"})
     return run
@@ -719,7 +719,7 @@ def test_a_run_killed_at_a_commit_is_taken_up(
 def test_a_headless_drive_killed_at_a_tasks_commit_is_taken_up_by_a_headless_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str
 ) -> None:
-    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
     run.restore_at_start()
     run.commit_plan([PlannedTask(1, "one"), PlannedTask(2, "two")])
     first, second = implements({"one.txt": "one\n"}), implements({"two.txt": "two\n"})
@@ -1152,7 +1152,7 @@ def test_a_held_push_is_asked_about_until_it_goes_through(
 def test_a_finished_run_started_again_leaves_a_later_steps_files_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
     # The later step is the interactive tests, at which a typed run hands over.
     run.commit_implementation({"base.txt": "base\n"}, tests_open=True)
     drive_session(run, "task", answers_in_a_terminal(_script(_STEPS)))

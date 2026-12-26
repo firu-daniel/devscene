@@ -25,7 +25,8 @@
 #                or carrying no default branch, is a refusal; so is a local
 #                `refs/heads/<branch>` that already exists. This is what the
 #                watcher calls when a prompt arrives for a branch that does not
-#                exist yet.
+#                exist yet. It then removes the observations record an earlier
+#                run of the same branch name left beside the run logs.
 #   --no-bootstrap  Skip the bootstrap. Alone, a variant of default mode: cut,
 #                push and sync out the new branch the same way. With
 #                `--existing`, check out the existing branch and never push. Its
@@ -574,6 +575,14 @@ if ! hr_copy_sync_out_var "$main_repo" "$clone_dir/.git" "refs/remotes/origin/$b
 fi
 
 trap - EXIT HUP INT TERM
+# The branch is new, so a record of uncommitted observations under its name is
+# an earlier run's, and a run of this branch would commit it as its own. The path
+# mirrors the flow host's host/node_sessions.py → planning_directory and
+# host/observations.py → RECORD_FILENAME.
+stale_observations="$regdir/$branch.planning/observations.json"
+if ! rm -f -- "$stale_observations"; then
+  echo "create-worktree.sh: could not remove an earlier run's observations at $stale_observations — remove it before you start a run on '$branch'" >&2
+fi
 if [ "$no_bootstrap" -eq 1 ]; then
   echo "create-worktree.sh: worktree ready at $clone_dir (not bootstrapped)"
 else

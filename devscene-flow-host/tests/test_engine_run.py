@@ -217,7 +217,12 @@ finished, as is one saved at `switched_off` with `Dd` `[-]`, or at `land` with a
 names nothing to write. A walk saved at `next`, at `switched_off` with `Dd` `[x]`, or at `land` with
 any other list or none is passed over, where a headless drive runs the row at `next`. A `Dd` ticked
 on disk alone stays, committed by the setup row; and a park before the row leaves an answer raised
-at `switched_off` unused.
+at `switched_off` unused. With the four closing rows in the table too and `Ds` open, a fresh drive
+hands the statistics writer out after the start's steps, and a drive resumed there goes straight to
+that row and on to the end. A task prompt edited before the writer goes out again, or while it is
+out, is screened first or before the hand-off at `done`. A `Ds` ticked by hand is passed over and
+committed by the setup row. `already_finished` is true for a drive that found every entry resolved,
+and false once a row ran in the call, one before an edited prompt included.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
@@ -319,12 +324,14 @@ from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.open_ui_test_update import UiTestUpdateStore
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
+    OBSERVATIONS_PHASE,
     PHASE_TABLES,
     PLANNING_PHASE,
     REVIEW_COMPLETE_PHASE,
     REVIEW_DOCS_PHASE,
     RUN_COMPLETE_PHASE,
     SETUP_TABLES,
+    STATISTICS_PHASE,
     Phase,
     table_graph_files,
 )
@@ -1800,7 +1807,7 @@ def test_a_skip_mark_and_a_gates_tick_on_disk_alone_stay(tmp_path: Path, typed: 
 
     outcome = _run(replace(request, terminal=_terminal(root)) if typed else request)
 
-    assert outcome == EngineOutcome("handed_off")
+    assert outcome == EngineOutcome("handed_off", already_finished=typed)
     assert (root / _LEDGER).read_text(encoding="utf-8") == on_disk
     assert _new_subjects(root) == ["chore: Add flow-progress ledger for feat_x"]
 
@@ -5414,6 +5421,35 @@ _REVIEWED_TABLE: Final = (
     _SKEPTIC_PHASE,
 )
 _TYPED_DOCS_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE, _DOCS_PHASE)
+_CLOSING_TABLE: Final = (
+    *_TYPED_DOCS_TABLE,
+    STATISTICS_PHASE,
+    OBSERVATIONS_PHASE,
+    CLARIFICATION_DIGEST_PHASE,
+    RUN_COMPLETE_PHASE,
+)
+_STATISTICS_FILE: Final = "state/branch_statistics/feat_x/statistics.md"
+_STATISTICS_RETURN: Final[dict[str, object]] = {
+    "outcome": "written",
+    "statistics_file": _STATISTICS_FILE,
+    "story_points_total": 10,
+    "issue_cost_total": 0,
+    "story_plan_tasks": 1,
+    "user_review_issues": 0,
+    "success_rate": "n/a",
+    "status": "pre-user-review",
+}
+# The rows a call runs once the statistics writer returned, each followed by its held-push check.
+_CLOSING_STEPS: Final = [
+    "statistics",
+    "held-push check",
+    "observations",
+    "held-push check",
+    "digest",
+    "held-push check",
+    "run complete",
+    "held-push check",
+]
 _DOCS_LIST_COMMIT: Final = "--artifact docs-targets --push"
 _FLIPPED_DD: Final = "chore: Flow progress Dd for feat_x"
 _ARCH_LABEL: Final = "the architecture review"
@@ -5463,6 +5499,8 @@ class _TaskRun:
         self.steps: list[str] = []
         self.table: tuple[Phase, ...] = (PLANNING_PHASE,)
         self.gates = dict(_TASK_GATES)
+        # The observations' record; with none, a call binds no observations.
+        self.record: Path | None = None
         for name, label in (
             ("held_push_paths", "held-push check"),
             ("run_setup", "setup"),
@@ -5470,6 +5508,10 @@ class _TaskRun:
             ("run_planning", "planning"),
             ("run_entry_loop", "implementation"),
             ("run_docs_survey_row", "docs"),
+            ("run_statistics_row", "statistics"),
+            ("run_observations_row", "observations"),
+            ("run_clarification_digest_row", "digest"),
+            ("run_run_complete_row", "run complete"),
         ):
             self._spy_on(monkeypatch, name, label)
         self.drive = _terminal(self.root)
@@ -5519,13 +5561,36 @@ class _TaskRun:
             graph_files=table_graph_files(_FLOWS, rows),
             run_reports=_reports_target(self.root),
             terminal=self.drive,
+            observations=self._observed(),
         )
         try:
             outcome = _run(request)
         except AgentsNeeded:
+            self.drive.note_started(request.observations)
             return [agent.node for agent in self.drive.pending()]
+        finally:
+            request.observations.suspend()
         TerminalRecordStore(self.root, "state", _BRANCH).clear()
         return outcome
+
+    def _observed(self) -> Observations:
+        observations = Observations()
+        if self.record is not None:
+            observations.bind(
+                ObservationsTarget(
+                    repo_root=self.root,
+                    main_repo=self.root,
+                    state_dir="state",
+                    branch=_BRANCH,
+                    wrapper=self.root / "bin" / "commit-on-branch.sh",
+                    record=self.record,
+                    home=None,
+                    now=datetime.now(UTC),
+                    log=lambda _line: None,
+                    users_checkout=True,
+                )
+            )
+        return observations
 
     def returns(self, node: str, document: dict[str, object]) -> None:
         # The screen refuses a verdict with prose around it.
@@ -5613,15 +5678,26 @@ class _TaskRun:
     def at_the_docs_phase(self) -> None:
         """Every entry before `Dd` resolved, `Dd` open and no agent out."""
         self.turns_docs_on()
+        self._resolved_before("Dd", _TYPED_DOCS_TABLE)
+
+    def at_the_closing_steps(self) -> None:
+        """Every entry before `Ds` resolved, `Ds` open and no agent out."""
+        self._resolved_before("Ds", _CLOSING_TABLE)
+
+    def _resolved_before(self, entry: str, table: tuple[Phase, ...]) -> None:
         self.at_the_first_task()
-        self.table = _TYPED_DOCS_TABLE
-        before, dd, after = self.read(_LEDGER).partition("- [ ] Dd. ")
-        assert dd
-        self.write(_LEDGER, before.replace("- [ ] ", "- [x] ") + dd + after)
+        self.table = table
+        before, opened, after = self.read(_LEDGER).partition(f"- [ ] {entry}. ")
+        assert opened
+        self.write(_LEDGER, before.replace("- [ ] ", "- [x] ") + opened + after)
         self.write(_STORY_FILE, _TWO_TASKS.replace("[ ]", "[x]"))
         planted = [self.root / rel for rel in (_LEDGER, _STORY_FILE)]
-        commit(self.root, planted, "fixture: the gates passed")
+        commit(self.root, planted, f"fixture: resolved before {entry}")
         TerminalRecordStore(self.root, "state", _BRANCH).clear()
+
+    def statistics_written(self) -> None:
+        self.write(_STATISTICS_FILE, "# Statistics\n")
+        self.returns("write", _STATISTICS_RETURN)
 
     def at_the_documents_review(self) -> None:
         """The one document of the survey is written and its reviewer is out."""
@@ -5742,6 +5818,25 @@ def test_a_set_partly_answered_when_the_prompt_changed_goes_out_again_whole(
     assert task_run.call() == ["screen_review"]
     task_run.is_screened()
     assert task_run.call() == list(_TASK_GATES)
+
+
+def test_an_edited_prompt_ends_the_sessions_it_drops_as_abandoned_in_the_same_drive(
+    tmp_path: Path, task_run: _TaskRun
+) -> None:
+    task_run.record = tmp_path / "observations.json"
+    task_run.at_the_gates()
+    task_run.gate_returns("architecture_review")
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    text = json.loads(task_run.record.read_text(encoding="utf-8"))["text"]
+    [evidence] = [line for line in text.splitlines() if "seq node agent" in line]
+    rows = evidence.split(": ", 1)[1].split("; ")
+    # The screen's reviewer and the plan writer had the first two numbers of the drive.
+    assert rows[3:] == [
+        "4 plan_review task-plan-reviewer abandoned",
+        "5 screen_review prompt-injection-reviewer running",
+    ]
+    assert text.count("# Run driver — ") == 1
 
 
 def test_a_terminal_drive_over_both_rows_hands_off_after_a(task_run: _TaskRun) -> None:
@@ -6025,8 +6120,31 @@ def test_a_resolved_plan_hands_off_at_the_first_open_entry_in_a_terminal(
 
     outcome = _run(replace(_request(tmp_path, root, log), terminal=_terminal(root)))
 
-    assert outcome == EngineOutcome("handed_off", next_entry=next_entry)
+    finished = next_entry is None
+    assert outcome == EngineOutcome("handed_off", next_entry=next_entry, already_finished=finished)
     assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, f"[run-drive] hand-off: next {narrated}"]
+
+
+def test_a_row_that_ran_before_an_edited_prompt_leaves_the_run_not_already_finished(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path, p3=" ")
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("passed")
+
+    async def planning(request: PlanningRequest) -> PlanningOutcome:
+        _replace_on_disk(root, _LEDGER, "- [ ] P3. ", "- [x] P3. ")
+        raise PromptEdited("edited")
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "run_planning", planning)
+    log: list[str] = []
+
+    outcome = _run(replace(_request(tmp_path, root, log), terminal=_terminal(root, _FLOW)))
+
+    assert outcome == EngineOutcome("handed_off")
+    assert log == [_PROMPT_CHANGED, _PLANNING_RESOLVED, "[run-drive] hand-off: next done"]
 
 
 def test_an_answer_used_before_agents_are_needed_is_noted_on_the_drive(
@@ -6305,6 +6423,81 @@ def test_a_dd_ticked_on_disk_alone_stays_and_the_setup_row_commits_it(task_run: 
     assert "docs" not in task_run.steps
     assert git(task_run.root, "show", f"HEAD:{_LEDGER}") == ticked
     assert task_run.subjects()[before:] == ["chore: Add flow-progress ledger for feat_x"]
+
+
+def test_a_fresh_and_a_resumed_typed_drive_at_ds_run_the_closing_rows_to_the_end(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_closing_steps()
+    assert task_run.call() == ["write"]
+    assert task_run.steps == [
+        "held-push check",
+        "gate",
+        "setup",
+        "held-push check",
+        "statistics",
+    ]
+    task_run.statistics_written()
+    assert task_run.call() == EngineOutcome("handed_off")
+    assert task_run.steps == _CLOSING_STEPS
+    assert task_run.log[-1] == "[run-drive] hand-off: next done"
+    committed = git(task_run.root, "show", f"HEAD:{_LEDGER}")
+    assert [entry for entry in ("Ds", "Do", "Dc", "D") if f"- [x] {entry}. " in committed] == [
+        "Ds",
+        "Do",
+        "Dc",
+        "D",
+    ]
+
+    commits = task_run.subjects()
+    assert task_run.call() == EngineOutcome("handed_off", already_finished=True)
+    assert task_run.steps == ["held-push check", "gate", "setup", "held-push check"]
+    assert task_run.subjects() == commits
+
+
+def test_a_closing_entry_ticked_by_hand_is_passed_over_and_committed(task_run: _TaskRun) -> None:
+    task_run.at_the_closing_steps()
+    ticked = task_run.ticks_on_disk("Ds")
+    assert task_run.call() == EngineOutcome("handed_off")
+    assert "statistics" not in task_run.steps
+    assert "observations" in task_run.steps
+    commits = git(task_run.root, "log", "--format=%H", "-1", "--grep=Add flow-progress ledger")
+    assert git(task_run.root, "show", f"{commits.strip()}:{_LEDGER}") == ticked
+
+
+def test_a_prompt_edited_before_the_statistics_writer_goes_out_again_is_screened_first(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_closing_steps()
+    assert task_run.call() == ["write"]
+    task_run.write("state/scratch/flow-walker-feat_x/write.md", "I could not finish.")
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["statistics", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+
+    task_run.is_screened()
+    assert task_run.call() == ["write"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "statistics"]
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
+def test_a_prompt_edited_while_the_statistics_writer_is_out_is_screened_before_the_end(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_closing_steps()
+    assert task_run.call() == ["write"]
+    task_run.statistics_written()
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == [*_CLOSING_STEPS, "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+    assert "[run-drive] hand-off: next done" not in task_run.log
+    assert "- [x] D. " in git(task_run.root, "show", f"HEAD:{_LEDGER}")
+
+    task_run.is_screened()
+    assert task_run.call() == EngineOutcome("handed_off", already_finished=True)
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
 
 
 def _typed_docs_request(tmp_path: Path, root: Path) -> EngineRequest:

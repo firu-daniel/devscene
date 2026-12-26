@@ -7,11 +7,15 @@ and walked past, never parked; only a ledger entry nobody could tick parks, sinc
 would repeat the step.
 - `entry` is the ledger entry every commit flips and the tick ticks: `Do` by default, a task run's,
   and `R5o` for a round.
-- `write_closing_observations`, with no `review_round`, adds each of `closing_entries`' items with
-  `add_once`, so a second run adds nothing. With `review_round`, one `asyncio.to_thread` call takes
+- `write_closing_observations`, with no `review_round`, calls `Observations.release`, then adds each
+  of `closing_entries`' items and each of `read_session_notes`' notes with `add_once`, so a second
+  run adds nothing. A note's hypothesis joins its evidence, and a category outside `CATEGORIES` is
+  `UNKNOWN_CATEGORY`. The notes file is removed only after its last note was added; a removal that
+  fails is one `NOTES_KEPT_LINE`. With `review_round`, one `asyncio.to_thread` call takes
   `round_closing_label` and `round_closing_entries` for that round, and each entry is added under
-  that label with `add_closing`, which adds nothing the label's block already has. It answers only
-  `Completed(WRITTEN_OUTCOME)`. Any `Exception` is one `NOT_WRITTEN_LINE`.
+  that label with `add_closing`, which adds nothing the label's block already has; the session's
+  notes are neither read nor removed. It answers only `Completed(WRITTEN_OUTCOME)`. Any `Exception`
+  is one `NOT_WRITTEN_LINE`, and what was added before it stays.
 - `commit_observations` answers only `Completed`. One `Observations.commit` carries the file, the
   `entry` tick and the push. A commit as asked, or the wrapper's nothing-to-commit, is
   `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
@@ -52,7 +56,7 @@ from devscene_flow_host.host.entry_ticks import (
     report_push,
     tick_entry,
 )
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import CATEGORIES, Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.round_closing_observations import (
@@ -61,6 +65,7 @@ from devscene_flow_host.host.round_closing_observations import (
 )
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import OBSERVATIONS_ENTRY
+from devscene_flow_host.records.session_notes import read_session_notes, session_notes_path
 from devscene_flow_host.records.text import one_line
 
 WRITE_CLOSING_OBSERVATIONS: Final = "write_closing_observations"
@@ -75,6 +80,9 @@ OBSERVATIONS_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 NOT_WRITTEN_LINE: Final = "D: closing observations not written: {cause}"
+NOTES_KEPT_LINE: Final = "D: the session's notes were taken over but not removed: {cause}"
+HYPOTHESIS_SUFFIX: Final = "; hypothesis: {text}"
+UNKNOWN_CATEGORY: Final = "flow-efficiency"
 NOT_COMMITTED_LINE: Final = "D: the improvement observations were not committed: {cause}"
 OBSERVATIONS_COMMITTED_LINE: Final = "D: improvement observations committed: {sha} {subject}"
 
@@ -138,11 +146,29 @@ class ObservationsFunctions:
         return Completed(WRITTEN_OUTCOME)
 
     async def _write_task_run(self) -> None:
+        self._observations.release()
         entries = await asyncio.to_thread(
             closing_entries, self._repo_root, self._state_dir, self._branch, self._narrate
         )
         for entry in entries:
             self._observations.add_once(entry.category, entry.problem, entry.evidence, entry.cost)
+        self._take_over_session_notes()
+
+    def _take_over_session_notes(self) -> None:
+        # No `await` between the read and the removal: a cancellation there would leave the notes
+        # half taken over.
+        for note in read_session_notes(self._repo_root, self._state_dir, self._branch):
+            category = note.category if note.category in CATEGORIES else UNKNOWN_CATEGORY
+            evidence = note.evidence
+            if note.hypothesis is not None:
+                evidence += HYPOTHESIS_SUFFIX.format(text=note.hypothesis)
+            self._observations.add_once(category, note.problem, evidence, note.cost)
+        try:
+            session_notes_path(self._repo_root, self._state_dir, self._branch).unlink(
+                missing_ok=True
+            )
+        except OSError as error:
+            self._narrate(NOTES_KEPT_LINE.format(cause=one_line(str(error))))
 
     async def _write_round(self, number: int) -> None:
         def derive() -> tuple[str, tuple[ClosingEntry, ...]]:

@@ -11,6 +11,9 @@ The rule:
 - The step's `consumed` joins the outcome's, without duplicates, whether it passed or parked.
 - **Nothing that writes a file on the branch may run after the step**: the one file written after it
   is a held push's question, under the ignored clarifications directory.
+- `users_checkout` and `own_changes` reach the step as given. With both, a file the run itself left
+  uncommitted, which `own_changes` answers, does not hold up a first fix; without `own_changes`
+  every uncommitted change counts as the user's.
 - The two checks narrate through `drive_narrate`, the step through `checks_narrate`.
 
 Deliberately not covered:
@@ -40,8 +43,10 @@ async def end_drive(
     drive_narrate: Callable[[str], None],
     checks_narrate: Callable[[str], None],
     users_checkout: bool = False,
+    own_changes: Callable[[], tuple[str, ...]] | None = None,
 ) -> EngineOutcome:
-    """`users_checkout` is `EndOfRunRequest`'s: the user works in `worktree`."""
+    """`users_checkout` and `own_changes` are `EndOfRunRequest`'s: the user works in `worktree`, and
+    the paths there that the run itself left uncommitted."""
 
     async def parked_at_held_push() -> bool:
         paths = await held_push_paths(main_repo, worktree, drive_narrate)
@@ -68,6 +73,7 @@ async def end_drive(
             environ=environ,
             narrate=checks_narrate,
             users_checkout=users_checkout,
+            own_changes=own_changes,
         )
     )
     consumed = tuple(dict.fromkeys((*outcome.consumed, *step.consumed)))

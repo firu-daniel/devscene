@@ -136,7 +136,7 @@ _WORK_FILES: Final = {
 
 
 def _planted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TaskPlanningRun:
-    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
     run.restore_at_start()
     run.commit_plan(_TASKS, _WORK)
     return run

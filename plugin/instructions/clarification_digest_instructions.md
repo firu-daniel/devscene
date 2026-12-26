@@ -28,9 +28,9 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On a task run or a user-review-fix round the run driver started, the driver can run this step itself and resolve its ledger entry.
+On a user-review-fix round the run driver started, the driver can run this step itself and resolve `R5c`.
 
-In this session, the ledger entry the activating Override names — `Dc` in the task flow, `R5c` in the user-review-fix flow — decides what you do:
+In a user-review-fix round's session, `R5c`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: write, commit and flip nothing for it.
 - **The entry open** — run the step as this file states.

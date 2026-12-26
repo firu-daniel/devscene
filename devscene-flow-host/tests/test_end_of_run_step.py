@@ -6,7 +6,8 @@ second commit. A workflow file is put back, never committed. A file under a git 
 the commit wrapper refuses, is owed until a person commits it, and no longer; so is a file whose
 line endings git converts, which the wrapper would store unconverted. In a checkout the user works
 in, no fix starts over an uncommitted change of the user's, and none is committed with a fix or put
-back, one made after a headless step parked included.
+back, one made after a headless step parked included. A file `own_changes` answers holds no fix
+back, and is committed only when a fix changes it.
 
 The main checkout and the run copy are planted under `tmp_path`: the run copy a real repository, the
 checks and fixes real bash scripts, the commit wrapper a bash script that makes a real commit of its
@@ -21,17 +22,20 @@ Deliberately not covered:
 import asyncio
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
 import pytest
 
+from devscene_flow_host.host.closing_files import ClosingFilesRecord, runs_closing_changes
 from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
 from devscene_flow_host.host.end_of_run_step import (
     EndOfRunOutcome,
     EndOfRunRequest,
     run_end_of_run_step,
 )
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.git_tracked import uncommitted_changes
 from round_fixtures import commit, git
 
@@ -126,7 +130,12 @@ class _Run:
     def head(self) -> str:
         return git(self.root, "rev-parse", "HEAD").strip()
 
-    def step(self, *, users_checkout: bool = False) -> EndOfRunOutcome:
+    def step(
+        self,
+        *,
+        users_checkout: bool = False,
+        own_changes: Callable[[], tuple[str, ...]] | None = None,
+    ) -> EndOfRunOutcome:
         request = EndOfRunRequest(
             worktree=self.root,
             main_repo=self.main,
@@ -135,6 +144,7 @@ class _Run:
             environ=os.environ,
             narrate=self.lines.append,
             users_checkout=users_checkout,
+            own_changes=own_changes,
         )
         return asyncio.run(run_end_of_run_step(request))
 
@@ -720,6 +730,118 @@ def test_files_that_differ_from_head_unedited_do_not_hold_a_fix_back(tmp_path: P
     run.write_main("bin/bad-fix.sh", "touch made.txt\n")
     assert run.step(users_checkout=True) == _PASSED
     assert run.committed() == ["made.txt"]
+
+
+_LEFTOVER: Final = "state/run_summaries/feat_x.md"
+_REPORTS: Final = "state/run_summaries/feat_x_reports.json"
+
+
+def _leftover_run(tmp_path: Path) -> _Run:
+    """`a.md` needs the fix, and the run left `_LEFTOVER` uncommitted."""
+    run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
+    run.write("a.md", "bad\n")
+    run.commit()
+    run.write(_LEFTOVER, "left by the run\n")
+    return run
+
+
+def test_a_leftover_of_the_run_lets_the_fix_start_and_stays_uncommitted(tmp_path: Path) -> None:
+    run = _leftover_run(tmp_path)
+    assert run.step(users_checkout=True, own_changes=lambda: (_LEFTOVER,)) == _PASSED
+    assert run.committed() == ["a.md"]
+    assert list(uncommitted_changes(run.root)) == [_LEFTOVER]
+    assert run.read(_LEFTOVER) == "left by the run\n"
+    assert run.record.read() is None
+
+
+def test_a_leftover_the_fix_rewrites_is_committed_with_the_fix(tmp_path: Path) -> None:
+    run = _leftover_run(tmp_path)
+    run.write_main("bin/bad-fix.sh", f"{_FIX_BAD}echo fixed > {_LEFTOVER}\n")
+    assert run.step(users_checkout=True, own_changes=lambda: (_LEFTOVER,)) == _PASSED
+    assert run.committed() == ["a.md", _LEFTOVER]
+    assert uncommitted_changes(run.root) == {}
+
+
+def test_a_leftover_beside_a_users_change_parks_naming_the_users_file_alone(
+    tmp_path: Path,
+) -> None:
+    run = _leftover_run(tmp_path)
+    run.write("notes.txt", "the user's\n")
+    assert run.step(users_checkout=True, own_changes=lambda: (_LEFTOVER,)) == _PARK
+    assert run.ran() == ["bad-check"]
+    assert run.question().startswith(_USERS_CHANGES)
+    assert "\n- `notes.txt`\n\nCommit" in run.question()
+    assert _LEFTOVER not in run.question()
+    assert run.record.read() is None
+
+
+def test_a_leftover_counts_as_the_users_without_the_argument_or_when_it_fails(
+    tmp_path: Path,
+) -> None:
+    def fails() -> tuple[str, ...]:
+        raise OSError("no answer")
+
+    run = _leftover_run(tmp_path)
+    assert run.step(users_checkout=True) == _PARK
+    assert f"\n- `{_LEFTOVER}`\n" in run.question()
+    run.answer()
+    assert run.step(users_checkout=True, own_changes=fails) == EndOfRunOutcome("park", (1,))
+    assert f"\n- `{_LEFTOVER}`\n" in run.question(2)
+    assert run.fix_commits() == 0
+
+
+def test_the_leftovers_are_asked_for_only_before_a_first_fix_in_the_users_checkout(
+    tmp_path: Path,
+) -> None:
+    asked: list[str] = []
+
+    def own_changes() -> tuple[str, ...]:
+        asked.append("asked")
+        return (_LEFTOVER,)
+
+    run = _leftover_run(tmp_path)
+    assert run.step(own_changes=own_changes) == _PASSED
+    assert run.fix_commits() == 1
+    assert run.step(users_checkout=True, own_changes=own_changes) == _PASSED
+    assert asked == []
+    git(run.root, "revert", "--no-edit", "HEAD")
+    assert run.step(users_checkout=True, own_changes=own_changes) == _PASSED
+    assert run.fix_commits() == 2
+    assert asked == ["asked"]
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["as-the-run-left-it", "edited"])
+def test_a_reports_record_no_commit_holds_is_told_from_a_users_edit_of_it(
+    tmp_path: Path, edited: bool
+) -> None:
+    run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
+    run.write("a.md", "bad\n")
+    run.commit()
+    run.write(_REPORTS, '{"reports": {}}\n')
+    ClosingFilesRecord(run.root, "state", "feat_x").note(_REPORTS)
+    if edited:
+        run.write(_REPORTS, '{"reports": {}, "mine": 1}\n')
+
+    def own_changes() -> tuple[str, ...]:
+        return runs_closing_changes(
+            run.root,
+            "state",
+            "feat_x",
+            main_repo=run.main,
+            home=None,
+            observations=Observations(),
+            graphs={},
+        )
+
+    outcome = run.step(users_checkout=True, own_changes=own_changes)
+    assert list(uncommitted_changes(run.root)) == [_REPORTS]
+    if edited:
+        assert outcome == _PARK
+        assert f"\n- `{_REPORTS}`\n\nCommit" in run.question()
+        assert run.fix_commits() == 0
+    else:
+        assert outcome == _PASSED
+        assert run.committed() == ["a.md"]
 
 
 _WORKFLOW_CHECK: Final = "! grep -rq bad .github a.md\n"

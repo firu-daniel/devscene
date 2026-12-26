@@ -8,6 +8,8 @@ call with neither `--flip` nor `--push`; an untracked file keeps its text.
 `tick_observations` ticks `Do` and always makes the pushed `ledger-flip --entry Do` commit, a
 refusal a `Failed`. A push that did not land is logged and changes no outcome.
 `OBSERVATIONS_FUNCTIONS` binds exactly the shipped graph's functions.
+The session's notes follow the closing entries of a task run, each heading once, and their file is
+removed once they are taken over; unreadable notes cost no closing entry, and a round reads none.
 For a user-review round, `write_closing_observations` puts the round's label and its derived
 entries after the drive's section, once, whatever an earlier block of another label holds, and the
 commit and the tick flip `R5o` in place of `Do`.
@@ -20,6 +22,7 @@ expected value is a literal written from the task plan's rules, never taken from
 code under test.
 
 Deliberately not covered:
+- How the notes file is read into notes: `tests/test_session_notes.py`.
 - The real wrapper's `observations` and `ledger-flip` kinds: its own suite's.
 - Which conditions are derived: `tests/test_closing_observations.py` and
   `tests/test_round_closing_observations.py`.
@@ -156,10 +159,12 @@ class _Run:
         tracked: str | None = None,
         entry: str = "Do",
         review_round: int | None = None,
+        typed: bool = False,
     ) -> None:
         """`calls` is one `(exit code, stdout)` per wrapper call, in order; `tracked` is the
         observations file's text committed before the drive starts. With `review_round` the file
-        ends on no closing label, as a user-review drive's does."""
+        ends on no closing label, as a user-review drive's does. `typed` is a run typed in a
+        terminal."""
         self.main = tmp_path / "main"
         self.worktree = tmp_path / "copy"
         self.lines: list[str] = []
@@ -199,6 +204,8 @@ class _Run:
             self.file.parent.mkdir(parents=True)
             self.file.write_text(tracked, encoding="utf-8")
             commit(self.worktree, [self.file], "chore: Plant")
+        self.notes = self.worktree / "state/scratch/session_observations/feat_x.md"
+        self.record = tmp_path / "logs" / "observations.json"
         self.observations = Observations()
         self.observations.bind(
             ObservationsTarget(
@@ -207,11 +214,12 @@ class _Run:
                 state_dir="state",
                 branch="feat_x",
                 wrapper=wrapper,
-                record=tmp_path / "logs" / "observations.json",
+                record=self.record,
                 home=str(tmp_path / "home"),
                 now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
                 log=self.lines.append,
                 closing_label="# Task run (Phase D)" if review_round is None else "",
+                users_checkout=typed,
             )
         )
         self.observations.start()
@@ -259,6 +267,10 @@ class _Run:
         index.parent.mkdir(parents=True)
         index.write_text("# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n", encoding="utf-8")
         commit(self.worktree, [*reviews, index], "chore: Plant")
+
+    def plant_notes(self, data: bytes) -> None:
+        self.notes.parent.mkdir(parents=True, exist_ok=True)
+        self.notes.write_bytes(data)
 
     def run(self, function: str) -> NodeResult:
         call = Call("node", function, MappingProxyType({}), MappingProxyType({}), (), ())
@@ -341,6 +353,100 @@ def test_a_derivation_that_raises_is_logged_and_still_written(tmp_path: Path) ->
     assert run.write() == Completed("written")
     assert run.lines == ["D: closing observations not written: embedded null byte"]
     assert run.text == _HEADING + _LABEL
+
+
+# --- the session's notes ------------------------------------------------------------------------
+
+
+def _note(problem: str, *, category: str = "convention", evidence: str = "e") -> str:
+    return (
+        f"## {problem}\n- **category:** {category}\n- **evidence:** {evidence}\n"
+        "- **cost this run:** c\n\n"
+    )
+
+
+@pytest.mark.parametrize("typed", [False, True])
+def test_the_sessions_notes_follow_the_closing_entries_once(tmp_path: Path, typed: bool) -> None:
+    run = _Run(tmp_path, typed=typed)
+    run.plant_closing_conditions()
+    run.plant_notes(
+        b"## first\n- **category:** convention\n- **evidence:** e\n- **cost this run:** c\n"
+        b"- **hypothesis:** a stale server\n\n"
+        b"## second\n- **category:** idea\n- **evidence:** e\n- **cost this run:** c\n"
+    )
+    expected = (
+        _HEADING
+        + _CLOSING
+        + _note("first", evidence="e; hypothesis: a stale server")
+        + _note("second", category="flow-efficiency")
+        + _LABEL
+    )
+    assert run.write() == Completed("written")
+    assert run.text == expected
+    assert not run.notes.exists()
+    assert run.write() == Completed("written")
+    assert run.text == expected
+    assert run.lines == []
+
+
+def test_a_note_the_file_or_the_drive_already_has_is_not_repeated(tmp_path: Path) -> None:
+    earlier = "# Run driver — 2026-11-26T10:00:00Z\n\n" + _note("in the file")
+    run = _Run(tmp_path, tracked=earlier + _LABEL)
+    run.observations.add("convention", "in the drive", "e", "c")
+    run.plant_notes(
+        (
+            _note("in the file", evidence="other")
+            + _note("in the drive", evidence="other")
+            + _note("new")
+        ).encode()
+    )
+    assert run.write() == Completed("written")
+    assert run.text == earlier + _HEADING + _note("in the drive") + _note("new") + _LABEL
+    assert not run.notes.exists()
+
+
+def test_a_machine_path_in_a_note_is_rewritten(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_notes(_note("p", evidence=f"see {run.worktree}/src/a.py").encode())
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _note("p", evidence="see src/a.py") + _LABEL
+
+
+def test_a_refused_commit_keeps_the_notes_in_the_record(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED], tracked=_COMMITTED_TEXT)
+    run.plant_notes(_note("p").encode())
+    assert run.write() == Completed("written")
+    assert run.commit() == Completed("not_committed")
+    assert run.text == _COMMITTED_TEXT
+    assert not run.notes.exists()
+    assert json.loads(run.record.read_text(encoding="utf-8")) == {"text": _HEADING + _note("p")}
+
+
+def test_unreadable_notes_are_logged_and_the_closing_entries_stay(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_closing_conditions()
+    run.plant_notes(b"## p\n- **evidence:** \xff\n")
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _CLOSING + _LABEL
+    assert run.lines == [f"D: closing observations not written: {run.notes}: not UTF-8 text"]
+    assert run.notes.read_bytes() == b"## p\n- **evidence:** \xff\n"
+
+
+def test_a_notes_file_that_cannot_be_removed_is_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _Run(tmp_path)
+    run.plant_notes(_note("p").encode())
+
+    def refuse(path: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "unlink", refuse)
+    kept = "D: the session's notes were taken over but not removed: [Errno 13] Permission denied"
+    for _ in range(2):
+        assert run.write() == Completed("written")
+        assert run.text == _HEADING + _note("p") + _LABEL
+    assert run.lines == [kept, kept]
 
 
 # --- commit_observations ------------------------------------------------------------------------
@@ -550,6 +656,15 @@ def test_an_earlier_task_run_block_with_the_same_heading_does_not_stop_a_round(
     assert run.write() == Completed("written")
     assert run.text == _TASK_RUN_BLOCK + _ROUND_LABEL + _ROUND_ENTRIES
     assert run.lines == []
+
+
+def test_a_round_reads_no_session_notes(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_notes(_note("p").encode())
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _ROUND_LABEL + _ROUND_ENTRIES
+    assert run.notes.read_bytes() == _note("p").encode()
 
 
 def test_a_round_derivation_that_raises_is_logged_and_still_written(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
-"""The `devscene-run-summary` command: the run driver on a headless run, or the session of a flow
-typed in a terminal, calls it to write the run summary, and that session alone calls it to put back
-one that could not be committed.
+"""The `devscene-run-summary` command: the flow host, or the session of a user-review round typed in
+a terminal, calls it to write the run summary, and that session alone calls it to put back one that
+could not be committed.
 
 The rule: the command answers by `devscene-flow-walker`'s scheme
 (`devscene_flow_host.commands.flow_walker`):
@@ -28,9 +28,9 @@ flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `Syst
 `git rev-parse --show-toplevel`; the configuration's `stateDir`; then the verb.
 
 Deliberately not covered:
-- Committing the summary: the run driver, or the session of a flow typed in a terminal, commits it
-  through `--artifact run-summary`: together with the `D` tick on a task run and the `R5` tick on a
-  round, and with no tick on a docs catalog run.
+- Committing the summary: the flow host, or the session of a user-review round typed in a terminal,
+  commits it through `--artifact run-summary`: together with the `D` tick on a task run and the `R5`
+  tick on a round, and with no tick on a docs catalog run.
 - The launch route and `uv`: `run-summary.sh` → `harness-run-lib.sh` → `hr_flow_host_exec`.
 - A dropped machine needle: its log is discarded, because `scrub_absolute_paths` still runs after.
 - Recording a report: `devscene-flow-host`'s `devscene-run-reports`.

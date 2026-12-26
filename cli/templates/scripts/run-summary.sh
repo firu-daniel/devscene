@@ -22,11 +22,10 @@
 #   line, followed by the task-run section. `write-round` prints the same first
 #   line, followed by the user-review round's section, and `write-docs`, called
 #   once no entry of a docs catalog run's checklist is open, the same first
-#   line, followed by that run's section. The run driver calls `write` and
-#   `write-round`, from the main checkout; in a task run or a round typed in a
-#   terminal, that flow's session does. The flow host calls `write-docs`, from
-#   the main checkout, on a headless docs catalog run and on one typed in a
-#   terminal.
+#   line, followed by that run's section. The flow host calls `write` and
+#   `write-docs`, from the main checkout, on a headless run and on one typed in
+#   a terminal. The run driver calls `write-round`, from the main checkout; in a
+#   round typed in a terminal, that round's session does.
 #   `put-back`, called only by the session of a user-review round typed in a
 #   terminal, when the summary could not be committed, prints one
 #   `put back: <path>` or `unchanged: <path>` line. `report` prints one

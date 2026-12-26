@@ -10,15 +10,15 @@ ticks, ledger entries, records and commits, up to the tick of `G`.
   answer in a prompt it is not about fails.
 - Every case but two starts at a reviewed branch with `C2f` ticked. The others go from the task
   prompt to `G` in one session, which is asked nothing.
-- A headless run that parked is resumed by its next drive, and is stopped by a `STOP` once `G` is
-  committed. A typed run ends there by itself.
+- A headless run that parked is resumed by its next drive. Either run would go on to its closing
+  steps, and is stopped before them by a `STOP` once `G` is committed.
 - A terminal run starts no agent session: in every case the agent CLI first on `PATH` is never
   called, so its prompts are those an `action: dispatch` printed.
 - One byte more in a writer's prompt fails the comparison.
 
 These differences are allowed, and each is asserted:
 - the headless run alone has an improvement observations file, committed by itself once per drive: a
-  typed run's session keeps no such record;
+  typed run holds its observations outside the branch until its own step for them;
 - a question that says how to have a round run again names the round's `.verdict` file in the
   terminal and its `.commit` file in a headless run: a typed run keeps a verdict over the user's
   uncommitted files without reading `.commit`;
@@ -231,7 +231,7 @@ class _Case:
 
     def plant(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> TaskPlanningRun:
         root.mkdir()
-        run = TaskPlanningRun(root, monkeypatch, qa=self.qa)
+        run = TaskPlanningRun(root, monkeypatch, qa=self.qa, closes=True)
         if not self.planned:
             run.commit_reviews(self.work)
         return run
@@ -263,14 +263,15 @@ class _Case:
         waited: list[int] = []
 
         def session(replies: Sequence[str]) -> Action:
-            return drive_session(
-                run,
-                "task",
-                answers,
-                replies=replies,
-                while_waiting=self._waits(run, waited),
-                tests=run.tests_pass if self.qa else None,
-            )
+            with run.stops_after("G"):
+                return drive_session(
+                    run,
+                    "task",
+                    answers,
+                    replies=replies,
+                    while_waiting=self._waits(run, waited),
+                    tests=run.tests_pass if self.qa else None,
+                )
 
         within: list[str] = []
         for reply in self.replies:
@@ -325,7 +326,7 @@ def _driven(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     assert headless_run.starts() == list(starts)
     assert terminal_run.starts() == list(starts)
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)

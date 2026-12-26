@@ -111,7 +111,9 @@ def users_changes(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
         if rel == parity_gaps:
             return not _is_saved_parity_gaps(repo_root, record, rel)
         if rel == summary:
-            return not _section_at_head(repo_root, rel) and not _is_written_summary(repo_root, rel)
+            return not _section_at_head(repo_root, rel) and not is_written_summary(
+                repo_root, rel, DOCS_CATALOG_HEADING
+            )
         if folder is None or not PurePosixPath(rel).is_relative_to(folder):
             return False
         return record is None or folder != plain_path(review_folder(state_dir, record.slug))
@@ -184,11 +186,11 @@ def _section_at_head(repo_root: Path, rel: str) -> bool:
     return text is not None and holds_section(text, DOCS_CATALOG_HEADING)
 
 
-def _is_written_summary(repo_root: Path, rel: str) -> bool:
+def is_written_summary(repo_root: Path, rel: str, heading: str) -> bool:
+    """Whether the file is `HEAD`'s text, or a title line, and then only `heading`'s section."""
     on_disk = regular_bytes(repo_root / rel)
     if on_disk is None:
         return False
-    heading = DOCS_CATALOG_HEADING.encode("utf-8")
     head = bytes_at_head(repo_root, rel)
     if head is None:
         title, _, section = on_disk.partition(b"\n\n")
@@ -200,7 +202,9 @@ def _is_written_summary(repo_root: Path, rel: str) -> bool:
             return False
         section = on_disk[len(before) :]
     first, *others = section.split(b"\n")
-    return first == heading and not any(line.startswith(_SECTION_MARK) for line in others)
+    return first == heading.encode("utf-8") and not any(
+        line.startswith(_SECTION_MARK) for line in others
+    )
 
 
 def regular_bytes(path: Path) -> bytes | None:

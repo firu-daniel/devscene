@@ -11,15 +11,15 @@ entries, questions and commits, up to the tick of `Dd`.
   one session that is asked nothing, so the user types one command.
 - What goes wrong without ending the phase is named in a `note:` of the typed run, and both runs go
   on to the tick of `Dd`.
-- A headless run that parked is resumed by its next drive, and is stopped by a `STOP` once `Dd` is
-  committed. A typed run ends there by itself.
+- A headless run that parked is resumed by its next drive. Either run would go on to its closing
+  steps, and is stopped before them by a `STOP` once `Dd` is committed.
 - A terminal run starts no agent session: in every case the agent CLI first on `PATH` is never
   called, so its prompts are those an `action: dispatch` printed.
 - One byte more in a writer's prompt fails the comparison.
 
 These differences are allowed, and each is asserted:
 - the headless run alone has an improvement observations file, committed by itself once per drive: a
-  typed run's session keeps no such record;
+  typed run holds its observations outside the branch until its own step for them;
 - the answer to a held push is screened a second time in the terminal, at its archived path, which
   is the one its ledger names: the start uses that answer before the screen, and a typed call
   archives what it used when it ends at the screen's agent, while a headless run's pair is archived
@@ -305,8 +305,8 @@ class _Case:
     """`before` acts on the planted run before it is driven, and `while_out` while the first session
     of the agent it names is out: that session leaves the files the act writes, so it happens at the
     same moment on both routes. With `planned` the run starts at its task prompt. `drives_on` is how
-    many more headless drives follow the last reply's, for a run whose `Dd` is ticked on disk before
-    it is committed: from then on the planted wrapper writes a `STOP` at every commit."""
+    many more drives follow the last reply's, for a run whose `Dd` is ticked on disk before it is
+    committed: from then on the planted wrapper writes a `STOP` at every commit."""
 
     script: Script = field(default_factory=dict)
     index: bool = False
@@ -318,13 +318,22 @@ class _Case:
     replies: Sequence[_Reply] = ()
     drives_on: int = 0
 
+    @property
+    def until(self) -> str:
+        return "Dd" if self.docs else "G"
+
     def plant(
         self, root: Path, monkeypatch: pytest.MonkeyPatch
     ) -> tuple[TaskPlanningRun, dict[str, Sequence[AgentAnswer]]]:
         """The run and the answers of its agents."""
         root.mkdir()
         run = TaskPlanningRun(
-            root, monkeypatch, docs=self.docs, index=self.index, changed=self.changed
+            root,
+            monkeypatch,
+            docs=self.docs,
+            index=self.index,
+            changed=self.changed,
+            closes=True,
         )
         run.restore_at_start()
         if self.planned:
@@ -345,11 +354,10 @@ class _Case:
     ) -> tuple[TaskPlanningRun, list[tuple[int, str, str]]]:
         """The run and what each of its drives answered."""
         run, script = self.plant(root, monkeypatch)
-        until = "Dd" if self.docs else "G"
 
         def drive() -> tuple[int, str, str]:
             (run.copy / "state/STOP").unlink(missing_ok=True)
-            return run.drive(until=until)
+            return run.drive(until=self.until)
 
         run.script(script)
         answered = [drive()]
@@ -375,16 +383,23 @@ class _Case:
             notes.extend(action.notes)
             return action
 
-        with monkeypatch.context() as patched:
+        def drive() -> Action:
+            (run.copy / "state/STOP").unlink(missing_ok=True)
+            return drive_session(run, "task", answers)
+
+        with monkeypatch.context() as patched, run.stops_after(self.until):
             patched.setattr(terminal_docs_run, "read_action", noted)
-            action = drive_session(run, "task", answers)
+            action = drive()
             for reply in self.replies:
                 assert action.kind == "ask", action
                 [(_, answer_file)] = action.questions
                 assert answer_file is not None
                 reply.first(run)
                 answer_file.write_text(reply.text, encoding="utf-8")
-                action = drive_session(run, "task", answers)
+                action = drive()
+            for _ in range(self.drives_on):
+                assert (action.kind, action.reason) == ("stopped", "stop"), action
+                action = drive()
 
         left = {agent for agent, rest in answers.items() if rest and agent != SCREEN_REVIEWER}
         assert left == set(), "the session was handed fewer agents than were scripted"
@@ -415,7 +430,7 @@ def _agreed(
     terminal_run, action, notes = case.terminal(tmp_path / "terminal", monkeypatch)
 
     assert answered == ([_PARKED, *resumed] if case.replies else [_STOPPED])
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()

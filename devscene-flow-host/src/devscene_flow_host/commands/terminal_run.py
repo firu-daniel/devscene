@@ -1,5 +1,5 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run, or a task run until its documentation phase is resolved.
+in a terminal drives a docs catalog run or a task run to its end.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
 
@@ -9,17 +9,25 @@ The rule:
   parks and, with a question still open, answers `ask` with nothing driven.
 - `returned` asks `host/terminal_record.py` → `refusal_of`, whose cause is a `TerminalRefusal` with
   nothing changed. This module makes no check of its own.
-- The drive is `run_engine` with a new `TerminalDrive`. It binds no observations. It is given no job
-  deadline, which only a GitHub job has.
-  - On `docs` it runs the engine's whole table, then `end_drive` with `users_checkout` set.
-  - On `task` it runs the setup row, the planning row, the implementation row and the parity,
-    architecture, code and skeptic review rows, the Run gates row and the docs row. It hands off at
-    `E` when that entry is open after the reviews, since the interactive tests are the session's,
-    which ticks `E` and types the command again; and once `Dd` is resolved, every row after it
-    being the session's. With `E` skipped, one call goes from the last review to the gates, and the
-    call that sees them pass goes on to the docs row. `graph_files` covers the whole table, as the
-    ledger's graph hash does. `commit_run_reports` follows every end but agents needed, a wait and
-    a fault. `end_drive` never runs, since the session goes on with the run.
+- The drive is `run_engine` with a new `TerminalDrive`, over the engine's whole table. It is given
+  no job deadline, which only a GitHub job has.
+  - On `docs` it binds no observations, and `end_drive` with `users_checkout` set follows it.
+  - On `task` it hands off at `E` when that entry is open after the reviews, since the interactive
+    tests are the session's, which ticks `E` and types the command again. With `E` skipped, one call
+    goes from the last review to the gates, and the call that sees them pass goes on to the docs
+    row. The call that ends that row goes on to the four closing rows: the statistics, whose writer
+    is their one agent, the observations, the clarification digest and the run-complete row. A tick
+    set by hand at `Ds` to `D` counts as that step being done.
+- A `task` drive's observations are bound with `users_checkout`. Their record is the one a headless
+  run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the log
+  `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other left. A
+  `run` starts a drive of them and a `returned` goes on with it.
+- However `run_engine` ended on `task`, a fault included, `host/terminal_observations.py` →
+  `end_call` is awaited once, after `TerminalDrive.note_started` when agents are needed. Then, in
+  the headless order:
+  - `commit_run_reports`, at every end but agents needed, a wait and a fault;
+  - only after a hand-off with no entry open, `end_drive` with `users_checkout` and `own_changes`,
+    whose consumed pairs are archived too.
 - A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
   time counts from the call's start, since a call may commit and push before its round.
   `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
@@ -44,9 +52,10 @@ The rule:
     and the command to type; for `unsafe`, its `question:` lines, the file being the checklist on
     `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
     `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
-  - `action: done`; on `docs`, `summary:` when `HEAD` holds the run's section; on `task`, `next:`
-    with the entry handed over: `E`, or the ledger's first open entry after `Dd`, when one is open.
+  - `action: done`; on `task`, `next:` with the entry handed over, `E`; with none handed over, on
+    either engine, `summary:` when `HEAD` holds the run's section.
   Every path is absolute.
+- A `run` whose outcome has `already_finished` has `ALREADY_FINISHED` as its last `note:`.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
 - A run with an unsafe park open is `unsafe`, whatever else is open: no reply lets it go on.
@@ -65,8 +74,9 @@ import shlex
 import sys
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -79,27 +89,20 @@ from devscene_flow_host.commands.run_driver import (
     phase_graph,
     remove_scratch,
 )
+from devscene_flow_host.host.closing_files import runs_closing_changes
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.drive_end import end_drive
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
-from devscene_flow_host.host.node_sessions import RunReportsTarget
-from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.phases import (
-    ARCHITECTURE_REVIEW_PHASE,
-    BRANCH_REVIEW_PHASE,
-    DOCS_SURVEY_PHASE,
-    IMPLEMENTATION_PHASE,
-    PARITY_REVIEW_PHASE,
-    PHASE_TABLES,
-    PLANNING_PHASE,
-    RUN_GATES_PHASE,
-    SETUP_TABLES,
-    SKEPTIC_REVIEW_PHASE,
-    Phase,
-    table_graph_files,
+from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
+from devscene_flow_host.host.observations import (
+    CLOSING_LABELS,
+    RECORD_FILENAME,
+    Observations,
+    ObservationsTarget,
 )
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, table_graph_files
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -117,6 +120,7 @@ from devscene_flow_host.host.terminal_drive import (
     TerminalDrive,
     WaitNeeded,
 )
+from devscene_flow_host.host.terminal_observations import end_call
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
     questions_to_ask,
@@ -139,12 +143,16 @@ from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.run_reports import (
     DOCS_CATALOG_HEADING,
+    TASK_RUN_HEADING,
     holds_section,
     run_summary_path,
 )
 from devscene_flow_host.records.text import encodable_line
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
+# The directory under the main checkout's state directory where
+# `cli/templates/scripts/autonomous-watcher.sh` → `LOGS_DIR` puts a headless run's log.
+RUN_LOGS_DIRECTORY: Final = "autonomous_logs"
 NOTE_LINE: Final = "note: {line}"
 UNSAFE_REASON: Final = "unsafe"
 GRAPH_CHANGE_REASON: Final = "graph-change"
@@ -152,24 +160,16 @@ GO_ON: Final = "Type {command} to go on."
 GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
-# The rows a terminal drives of each engine's table.
-_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = {
-    DOCS_ENGINE: PHASE_TABLES[DOCS_ENGINE],
-    TASK_ENGINE: (
-        PLANNING_PHASE,
-        IMPLEMENTATION_PHASE,
-        PARITY_REVIEW_PHASE,
-        ARCHITECTURE_REVIEW_PHASE,
-        BRANCH_REVIEW_PHASE,
-        SKEPTIC_REVIEW_PHASE,
-        RUN_GATES_PHASE,
-        DOCS_SURVEY_PHASE,
-    ),
-}
+ALREADY_FINISHED: Final = "the run was already finished"
 # The file each engine's screen reads.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
     TASK_ENGINE: TASK_PROMPT,
+}
+# The heading of each engine's section in the run summary.
+_SUMMARY_HEADINGS: Final[Mapping[str, str]] = {
+    DOCS_ENGINE: DOCS_CATALOG_HEADING,
+    TASK_ENGINE: TASK_RUN_HEADING,
 }
 CALL_SECONDS: Final = 300.0
 CALL_SECONDS_ENV: Final = "PD_TERMINAL_CALL_SECS"
@@ -187,6 +187,7 @@ def call_seconds(environ: Mapping[str, str]) -> float:
 def terminal_call(invocation: Invocation, repo_root: Path) -> str:
     ends_at = time.monotonic() + call_seconds(os.environ)
     call = _Call(
+        verb=invocation.command,
         engine=_given(invocation.engine),
         repo_root=repo_root,
         state_dir=read_config(repo_root).state_dir,
@@ -220,9 +221,10 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
 
 @dataclass(frozen=True)
 class _Call:
-    """One call's engine and places; every path is absolute. `ends_at` is on `time.monotonic`'s
-    clock."""
+    """One call's verb, engine and places; every path is absolute. `ends_at` is on
+    `time.monotonic`'s clock."""
 
+    verb: str
     engine: str
     repo_root: Path
     state_dir: str
@@ -241,7 +243,7 @@ class _Call:
         return kill_switch_present(self.main_repo) or signals.stop_requested()
 
     def drive(self) -> str:
-        rows = SETUP_TABLES[self.engine] + _TABLES[self.engine]
+        rows = SETUP_TABLES[self.engine] + PHASE_TABLES[self.engine]
         graphs = {phase.flow: phase_graph(self.flows, phase) for phase in rows}
         run = (self.repo_root, self.state_dir, self.branch)
         answered = [pair.index for pair in read_answered_pairs(*run)]
@@ -264,6 +266,8 @@ class _Call:
             action = self._ended(ended)
             if ended.kind == "graph_stop" and ended.detail is not None:
                 narrated.append(ended.detail)
+            if ended.already_finished and self.verb == RUN_COMMAND:
+                narrated.append(ALREADY_FINISHED)
         notes = [
             NOTE_LINE.format(line=encodable_line(" ".join(line.splitlines()))) for line in narrated
         ]
@@ -272,61 +276,119 @@ class _Call:
     async def _driven(
         self, terminal: TerminalDrive, graphs: Mapping[str, FlowGraph], scratch: Path
     ) -> EngineOutcome:
-        setup = SETUP_TABLES[self.engine]
+        setup, table = SETUP_TABLES[self.engine], PHASE_TABLES[self.engine]
         environ = {name: value for name, value in os.environ.items() if name != DEADLINE_ENV}
-        outcome = await run_engine(
-            EngineRequest(
+        observations = Observations()
+        if self.engine == TASK_ENGINE:
+            observations.bind(self._observations_target(terminal, environ))
+        request = EngineRequest(
+            branch=self.branch,
+            worktree=self.repo_root,
+            main_repo=self.main_repo,
+            plugin_dir=self.plugin_dir,
+            # A terminal drive writes no log, starts no formatter and launches no session.
+            log_path=scratch / "run.log",
+            formatter="",
+            plugin_dir_added=False,
+            command=(),
+            shared_args=(),
+            environ=environ,
+            venv=Path(sys.prefix) if sys.prefix != sys.base_prefix else None,
+            scratch=scratch,
+            observations=observations,
+            engine=self.engine,
+            table=table,
+            setup=setup,
+            graphs=graphs,
+            graph_files=table_graph_files(self.flows, setup + table),
+            narrator=lambda _prefix: terminal.narrate,
+            run_reports=RunReportsTarget(
+                repo_root=self.repo_root,
+                state_dir=self.state_dir,
                 branch=self.branch,
-                worktree=self.repo_root,
-                main_repo=self.main_repo,
-                plugin_dir=self.plugin_dir,
-                # A terminal drive writes no log, starts no formatter and launches no session.
-                log_path=scratch / "run.log",
-                formatter="",
-                plugin_dir_added=False,
-                command=(),
-                shared_args=(),
-                environ=environ,
-                venv=Path(sys.prefix) if sys.prefix != sys.base_prefix else None,
-                scratch=scratch,
-                observations=Observations(),
-                engine=self.engine,
-                table=_TABLES[self.engine],
-                setup=setup,
-                graphs=graphs,
-                graph_files=table_graph_files(self.flows, setup + PHASE_TABLES[self.engine]),
-                narrator=lambda _prefix: terminal.narrate,
-                run_reports=RunReportsTarget(
-                    repo_root=self.repo_root,
-                    state_dir=self.state_dir,
-                    branch=self.branch,
-                    needles=machine_needles(
-                        worktree=str(self.repo_root),
-                        main_repo=str(self.main_repo),
-                        home=environ.get("HOME"),
-                        log=lambda _line: None,
-                    ),
+                needles=machine_needles(
+                    worktree=str(self.repo_root),
+                    main_repo=str(self.main_repo),
+                    home=environ.get("HOME"),
+                    log=lambda _line: None,
                 ),
-                terminal=terminal,
-                call_ends=lambda: time.monotonic() >= self.ends_at,
-            )
+            ),
+            terminal=terminal,
+            call_ends=lambda: time.monotonic() >= self.ends_at,
         )
         if self.engine == TASK_ENGINE:
-            not_committed = await commit_run_reports(
-                commit_wrapper_path(self.main_repo), self.repo_root, self.state_dir, self.branch
+            return await self._task_driven(request, terminal)
+        return await self._checked(await run_engine(request), request, terminal)
+
+    async def _task_driven(self, request: EngineRequest, terminal: TerminalDrive) -> EngineOutcome:
+        run = (self.repo_root, self.state_dir, self.branch)
+        observations = request.observations
+        try:
+            outcome = await run_engine(request)
+        except AgentsNeeded:
+            terminal.note_started(observations)
+            raise
+        finally:
+            await end_call(
+                observations,
+                repo_root=self.repo_root,
+                state_dir=self.state_dir,
+                branch=self.branch,
             )
-            if not_committed is not None:
-                terminal.narrate(not_committed)
+        not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
+        if not_committed is not None:
+            terminal.narrate(not_committed)
+        if outcome.kind != "handed_off" or outcome.next_entry is not None:
             return outcome
+
+        def own_changes() -> tuple[str, ...]:
+            return runs_closing_changes(
+                *run,
+                main_repo=self.main_repo,
+                home=request.environ.get("HOME"),
+                observations=observations,
+                graphs=request.graphs,
+            )
+
+        ended = await self._checked(outcome, request, terminal, own_changes)
+        terminal.note_consumed(ended.consumed)
+        return ended
+
+    async def _checked(
+        self,
+        outcome: EngineOutcome,
+        request: EngineRequest,
+        terminal: TerminalDrive,
+        own_changes: Callable[[], tuple[str, ...]] | None = None,
+    ) -> EngineOutcome:
         return await end_drive(
             outcome,
             worktree=self.repo_root,
             main_repo=self.main_repo,
             state_dir=self.state_dir,
             branch=self.branch,
-            environ=environ,
+            environ=request.environ,
             drive_narrate=terminal.narrate,
             checks_narrate=terminal.narrate,
+            users_checkout=True,
+            own_changes=own_changes,
+        )
+
+    def _observations_target(
+        self, terminal: TerminalDrive, environ: Mapping[str, str]
+    ) -> ObservationsTarget:
+        logs = self.main_repo / read_config(self.main_repo).state_dir / RUN_LOGS_DIRECTORY
+        return ObservationsTarget(
+            repo_root=self.repo_root,
+            main_repo=self.main_repo,
+            state_dir=self.state_dir,
+            branch=self.branch,
+            wrapper=commit_wrapper_path(self.main_repo),
+            record=planning_directory(logs / f"{self.branch}.log") / RECORD_FILENAME,
+            home=environ.get("HOME"),
+            now=datetime.now(UTC),
+            log=terminal.narrate,
+            closing_label=CLOSING_LABELS[self.engine],
             users_checkout=True,
         )
 
@@ -423,12 +485,11 @@ class _Call:
         return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
 
     def _done(self, next_entry: str | None) -> list[str]:
-        if self.engine == TASK_ENGINE:
-            following = [] if next_entry is None else [NEXT_LINE.format(entry=next_entry)]
-            return ["action: done", *following]
+        if next_entry is not None:
+            return ["action: done", NEXT_LINE.format(entry=next_entry)]
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
-        if text is None or not holds_section(text, DOCS_CATALOG_HEADING):
+        if text is None or not holds_section(text, _SUMMARY_HEADINGS[self.engine]):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]
 

@@ -36,6 +36,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
     DOCS_CATALOG_HEADING,
+    TASK_RUN_HEADING,
     NoneReported,
     NotReported,
     Reported,
@@ -94,8 +95,9 @@ def test_the_paths_sit_under_run_summaries(tmp_path: Path) -> None:
     )
 
 
-def test_the_docs_catalog_heading_is_its_literal() -> None:
+def test_each_heading_is_its_literal() -> None:
     assert DOCS_CATALOG_HEADING == "## Docs catalog run"
+    assert TASK_RUN_HEADING == "## Task run"
 
 
 @pytest.mark.parametrize(
