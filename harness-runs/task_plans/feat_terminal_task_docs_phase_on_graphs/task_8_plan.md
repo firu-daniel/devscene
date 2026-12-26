@@ -21,3 +21,10 @@
 - `forbid_agent_cli` finds no call of an agent CLI in any typed case, and every agent of a typed case was printed in an `action: dispatch`.
 - A difference between the routes that must stay is a literal in the module docstring with its reason. The one known is the improvement observations file, which a headless run alone writes.
 - Expected subjects, paths and list lines are literals, never taken from the code under test.
+
+**Deviations from plan:**
+
+- The plan names one difference that stays, the improvement observations file. There is a second: a typed run screens the answer to a held push twice, the second time at its archived path, and its ledger names that path. Task 6's plan records it as how every row behaves and leaves it. The module docstring states it with its reason, and `test_a_held_push` asserts it exactly and compares everything else.
+- A headless drive never uses the answer to a refused commit of the tick. `Dd` is then ticked on disk, so the planted wrapper writes a `STOP` at every later commit, the observations' included. The headless side deletes the `STOP` and drives once more, up to the committed screen of the answer. The two outcomes are equal, and the module docstring lists the gap.
+- **Assumption:** a change made while an agent is out (the phase turned off before a document, a commit refused at the tick, a hold on pushes) is left by that agent's scripted session, since a headless drive has no other moment for it. Reversible: it is the case's `while_out` alone.
+- `tests/test_task_planning_run.py`, which this task did not create or edit, was run once before the new file was written. It passed.
