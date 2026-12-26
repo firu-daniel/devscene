@@ -33,12 +33,13 @@
 #   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
-#   a docs catalog run (`docs`), or a task run until its Run gates passed and
-#   the ledger's `G` is ticked (`task`) — and by nothing else: the main
-#   checkout's copy of this script, from the root of the checkout the run is in.
-#   A task run is handed to the session twice: at `E`, when that entry is open
-#   after the reviews, for the interactive tests, after which the session ticks
-#   `E` and issues `run` again; and after `G`. `run` starts the run, or goes on
+#   a docs catalog run (`docs`), or a task run until its documentation phase is
+#   over and the ledger's `Dd` is resolved, `[x]` or `[-]` (`task`) — and by
+#   nothing else: the main checkout's copy of this script, from the root of the
+#   checkout the run is in. A task run is handed to the session twice: at `E`,
+#   when that entry is open after the reviews, for the interactive tests, after
+#   which the session ticks `E` and issues `run` again; and at the first open
+#   entry after `Dd`. `run` starts the run, or goes on
 #   from the files on disk. `returned` goes on once every agent of the last
 #   `action: dispatch` has answered and each answer is in its `return_file:`,
 #   or at once after an `action: wait`, for which no return file is owed; its
@@ -163,7 +164,7 @@
 #             `unsafe`, question: <path> per question
 #   done      action: done / for `docs`, summary: <path>, when `HEAD` holds the
 #             run's section; for `task`, next: <the entry handed over>: `E`, or
-#             the ledger's first open entry after `G`, when one is open
+#             the ledger's first open entry after `Dd`, when one is open
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
