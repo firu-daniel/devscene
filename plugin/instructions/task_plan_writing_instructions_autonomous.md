@@ -1,4 +1,4 @@
-# Autonomous task planning, implementation, reviews and gates — the session's part, and two contracts every autonomous flow shares
+# Autonomous task planning, implementation, reviews, gates and documentation phase — the session's part, and two contracts every autonomous flow shares
 
 ---
 
@@ -19,7 +19,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the planning, the implementation, the reviews and the gates that the steps below do not give you.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the planning, the implementation, the reviews, the gates and the documentation phase that the steps below do not give you.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -30,7 +30,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
 2. **Act on what it prints** as `${CLAUDE_PLUGIN_ROOT}/instructions/terminal_walk.md` states, until `action: done`, or until another action or a failed call ends the run.
 3. **On `action: done`**, go by the `next:` line, straight on in this session. There is no approval gate: do not pause or ask.
    - **`next: E`** — go to the calling command's step for the interactive tests.
-   - **`next:` with any later entry** — the gates have passed. Go to the calling command's step for the closing steps, at that entry.
+   - **`next:` with any later entry** — the gates have passed and the documentation phase is over. Go to the calling command's step for the closing steps, at that entry.
    - **No `next:` line** — tell the user that the run is already complete, and end.
 
 These bind every step above:
@@ -43,7 +43,7 @@ These bind every step above:
 
 ## Clarification channel — file format (canonical, single source of truth)
 
-This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in the part of a run typed in a terminal that it drives, which in a task run is the planning, the implementation, the reviews and the gates; and the prompt-injection screen's script. A session writes no question of its own.
+This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in the part of a run typed in a terminal that it drives, which in a task run is the planning, the implementation, the reviews, the gates and the documentation phase; and the prompt-injection screen's script. A session writes no question of its own.
 
 - **Directory:** `<state_dir>/clarifications/<branch>/`, inside the run copy, so each run copy has its own. The question, answer and archived files are **machine-local**: none is ever committed. The record that survives the run copy is Phase D's digest of each resolved pair, the committed `<state_dir>/clarification_digests/<branch>.md` (`${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md`).
 - **Question file:** `question_<n>.md`, **one file per park**, holding every question that park raises, where `<n>` is a 1-based index unique across the **whole branch directory, its `answered/` archive included**, and never reused: take the next index above the highest `question_<n>.md` present in **either** location, never merely the next free name at the top level, and never overwrite an existing `question_<n>.md`. The prompt-injection screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) is a further writing site, and its park may span **one screen park plus one re-ask per original question file whose answer was flagged**, each its own `question_<n>.md` at its own index and each keeping its own origin; a launch with nothing but flagged answers writes only the re-asks. Each file is **self-contained**: it must carry enough context for the user to answer cold, with no access to the live session. It opens with which agent/phase raised the park (e.g. `task-plan-writer`, or `Phase A1.5 business-parity-reviewer`) and the latest findings path where one applies, then carries one `## Q<k> — <decision needed>` section per question, `<k>` counting from 1, each self-contained and stating at minimum:
