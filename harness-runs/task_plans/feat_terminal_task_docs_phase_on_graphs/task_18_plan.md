@@ -22,3 +22,8 @@
 - Every command an operator types stands in a fenced block, one command per line.
 - Each path and symbol the new section names exists, and no older decision's text is rewritten.
 - The cases `docs/cli.md` lists for the phase are those the docstring of `host/docs_phase_changes.py` lists as not to be told apart, with the hand-set tick of `Dd` and the headless takeover added.
+
+**Deviations from plan:**
+
+- The plan lists a push that failed among what the phase asks about. Only a held push is asked about: `host/entry_ticks.py` → `report_push` narrates any other push that did not land and goes on. `docs/cli.md` says so, under **What does not stop the documentation phase.**
+- `docs/cli.md` names one more loss, outside the list of cases that cannot be told apart: a file made under the documentation root while a writer is out, which is put back or deleted when the writer's answer names it. The docstring of `host/docs_phase_changes.py` does not list it, because no function node meets it; `test_terminal_docs_phase_users_changes.py` holds it.
