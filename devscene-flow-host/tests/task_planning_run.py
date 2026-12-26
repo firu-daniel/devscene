@@ -109,10 +109,10 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - `script` gives the agents their answers from here on, which every later `drive` goes on taking in
   order. The screen's reviewer answers `SAFE` each time.
 - `started` is every session in launch order; a stand-in that plays the agents adds its own.
-- `outcome_of` is what a run did and left, in values two runs planted at different places share: the
-  run copy's path reads `<copy>` and the main checkout's `<main>`. A full id of a commit of the
-  branch reads `<commit n>`, its place among the commits that hold no improvement observations; one
-  that holds them has the place of the commit before it.
+- `outcome_of` is what a run did and left, a `RecordedRun` planted elsewhere included, in values two
+  runs planted at different places share: the run copy's path reads `<copy>` and the main checkout's
+  `<main>`. A full id of a commit of the branch reads `<commit n>`, its place among the commits that
+  hold no improvement observations; one that holds them has the place of the commit before it.
   - The target list, the needs-review register and the documents' reviews are in `files`, and so are
     the documents.
   - Agents of one round of the plan go out together, so `prompts` holds one group per set, each
@@ -126,7 +126,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   commit by its whole tree, the target list in it by its text. `with_qa_skipped` is a terminal run's
   outcome with the ledger a headless run has when the QA phase is on: `E` at `[-]` and
   `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once the tests passed, and
-  says `none`. It fails when either line is not there once.
+  says `none`. It fails when either line is not there once. A user-review round's `entry` is `R4`.
 - `set_aside_copies` is what a session kept of the interrupted tasks it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
@@ -152,7 +152,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
-from typing import Final, TypeAlias
+from typing import Final, Protocol, TypeAlias
 
 import pytest
 
@@ -271,7 +271,7 @@ _COMMIT_ID: Final = re.compile(r"\b[0-9a-f]{40}\b")
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _BRANCH: Final = "feat_x"
 _CONFIG: Final = "devscene.config.json"
-_IGNORED: Final = (
+IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
     "state/PAUSE*\nstate/STOP\nstate/test_run_logs/\nstate/autonomous_logs/\n"
 )
@@ -520,7 +520,7 @@ _RESTORER: Final = (
 )
 # Appends the session's argv as one JSON line, then becomes the fake session. A round's sessions
 # start at the same time, so each line is written under a lock.
-_RECORDER: Final = (
+SESSION_RECORDER: Final = (
     "import fcntl, json, os, sys\n"
     "with open(sys.argv[1], 'a', encoding='utf-8') as handle:\n"
     "    fcntl.flock(handle, fcntl.LOCK_EX)\n"
@@ -624,7 +624,7 @@ def _open_list(word: str, entries: Sequence[PlannedTask]) -> str:
     )
 
 
-def _index_and_findings(
+def index_and_findings(
     index: str, title: str, findings: Sequence[Finding], draft: int, consumed: Sequence[str]
 ) -> dict[str, str]:
     """`consumed` is what the index names as the answers it used."""
@@ -724,7 +724,7 @@ def reviews(
     name in the index the answers they `used`, without which one is handed out again."""
     index = review_index(reviewer)
     consumed = [f"{PAIRS}/answer_{n}.md" for n in used]
-    writes = _index_and_findings(index, "Review", findings, draft, consumed)
+    writes = index_and_findings(index, "Review", findings, draft, consumed)
     document: dict[str, object]
     if reviewer == BRANCH_REVIEWER:
         document = {
@@ -776,7 +776,7 @@ def writes_fix_plan(
     """`FIX_PLAN_WRITER`'s plan for gate round `j`. With no `findings` nothing is the branch's to
     fix. A plan written again with an answer names those it `used`."""
     consumed = [f"{PAIRS}/question_{n}.md + {PAIRS}/answer_{n}.md" for n in used]
-    writes = _index_and_findings(fix_plan(j), "Test fixes", findings, draft, consumed)
+    writes = index_and_findings(fix_plan(j), "Test fixes", findings, draft, consumed)
     document = {
         "outcome": "returned",
         "fix_plan_file": fix_plan(j),
@@ -900,6 +900,18 @@ class Outcome:
     observations: tuple[tuple[str, ...], ...]
 
 
+class RecordedRun(Protocol):
+    copy: Path
+    main_repo: Path
+    started: list[Session]
+
+    def read(self, relative: str) -> str: ...
+
+    def exists(self, relative: str) -> bool: ...
+
+    def assert_no_refused_commit(self) -> None: ...
+
+
 class TaskPlanningRun:
     def __init__(
         self,
@@ -1001,7 +1013,7 @@ class TaskPlanningRun:
         exclude.write_text(_IGNORED_GATE_SCRIPT, encoding="utf-8")
         self.gates()
         committed = main_config if main_checkout else config
-        texts = {_CONFIG: committed, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
+        texts = {_CONFIG: committed, ".gitignore": IGNORED, PROMPT: "# Task\n"}
         if docs:
             texts |= {**BASE_DOCUMENTS, **({INDEX: BASE_INDEX} if index else {})}
         for relative, text in texts.items():
@@ -1266,7 +1278,7 @@ class TaskPlanningRun:
     def _recorded(self, command: Sequence[str]) -> str:
         """`command` behind the recorder, which logs what follows its three words."""
         assert len(command) == 3
-        return shlex.join((sys.executable, "-c", _RECORDER, str(self._sessions), *command))
+        return shlex.join((sys.executable, "-c", SESSION_RECORDER, str(self._sessions), *command))
 
     def _plant_cut(self, cut: HeadlessCut) -> None:
         folder = self._folder()
@@ -1307,7 +1319,7 @@ class TaskPlanningRun:
 
     def _take_sessions(self) -> None:
         self.assert_no_refused_commit()
-        launched = _sessions(self._sessions)[self._sessions_read :]
+        launched = recorded_sessions(self._sessions)[self._sessions_read :]
         self._sessions_read += len(launched)
         self.started.extend(launched)
         self._launched.update(each.agent for each in launched if each.agent != SCREEN_REVIEWER)
@@ -1328,7 +1340,7 @@ class TaskPlanningRun:
         ]
 
 
-def outcome_of(run: TaskPlanningRun) -> Outcome:
+def outcome_of(run: RecordedRun) -> Outcome:
     run.assert_no_refused_commit()
     observations: list[tuple[str, ...]] = []
     landed: list[tuple[str, tuple[str, ...]]] = []
@@ -1367,7 +1379,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
 
 
 def _landed(
-    run: TaskPlanningRun, sha: str, files: tuple[str, ...], clean: Callable[[str], str]
+    run: RecordedRun, sha: str, files: tuple[str, ...], clean: Callable[[str], str]
 ) -> LandedCommit:
     entries = [line.split("\t", 1) for line in git(run.copy, "ls-tree", "-r", sha).splitlines()]
     held = {path for _, path in entries}
@@ -1394,17 +1406,17 @@ def marked(ledger: str, mark: str) -> tuple[str, ...]:
     return tuple(re.findall(rf"^- \[{mark}\] (\S+)\.\s", ledger, re.MULTILINE))
 
 
-def with_qa_skipped(outcome: Outcome) -> Outcome:
+def with_qa_skipped(outcome: Outcome, entry: str = "E") -> Outcome:
     commits = tuple(
-        each if each.ledger is None else replace(each, ledger=_as_headless(each.ledger))
+        each if each.ledger is None else replace(each, ledger=_as_headless(each.ledger, entry))
         for each in outcome.commits
     )
-    return replace(outcome, commits=commits, ledger=_as_headless(outcome.ledger))
+    return replace(outcome, commits=commits, ledger=_as_headless(outcome.ledger, entry))
 
 
-def _as_headless(ledger: str) -> str:
+def _as_headless(ledger: str, entry: str) -> str:
     for terminal, headless in (
-        (r"^- \[[ x]\] E\. ", "- [-] E. "),
+        (rf"^- \[[ x]\] {entry}\. ", f"- [-] {entry}. "),
         ("^- remote-skipped: none ", "- remote-skipped: qa "),
     ):
         ledger, replaced = re.subn(terminal, headless, ledger, flags=re.MULTILINE)
@@ -1448,7 +1460,7 @@ def _sets(started: Sequence[Session]) -> list[list[Session]]:
     return groups
 
 
-def _placeless(run: TaskPlanningRun, text: str) -> str:
+def _placeless(run: RecordedRun, text: str) -> str:
     return text.replace(str(run.copy), "<copy>").replace(str(run.main_repo), "<main>")
 
 
@@ -1457,7 +1469,7 @@ def _script(path: Path, body: str) -> None:
     path.chmod(0o755)
 
 
-def _sessions(log: Path) -> list[Session]:
+def recorded_sessions(log: Path) -> list[Session]:
     if not log.exists():
         return []
     started = []

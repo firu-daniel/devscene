@@ -22,3 +22,9 @@
 
 - Prompts are compared by their whole text, and the agents of one set as a set.
 - Each case states its ending, its commit subjects and its ledger marks as literals too, so two equal wrong runs do not pass.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` is edited although it is no target, so that its helpers can be imported: `index_and_findings`, `recorded_sessions`, `IGNORED` and `SESSION_RECORDER` lost their leading underscore, `outcome_of` takes any `RecordedRun`, and `with_qa_skipped` takes the ledger entry. Its suites, and those over `terminal_docs_run.py`, were typechecked here but not run: *deferred to the Run gates phase*.
+- The commit wrapper of `fix_plan_drive_run.py` is taken over by subclassing `FixPlanRun`, which plants it, not by importing its text.
+- **Assumption:** `drive_session` gained `before_reply`, what the user does before he answers a question, because a missing review file is answered by putting it there. Reversible: one optional argument.
