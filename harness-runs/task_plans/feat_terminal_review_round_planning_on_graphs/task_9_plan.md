@@ -35,3 +35,9 @@
 - The same suite, for what is asked and what stops: a missing review file and a modified source file are asked and go on once answered; an unsafe review file and an unsafe task prompt are each `stopped` naming that file; both unsafe in one park, `stopped` naming both; a park with no `Screened file:` line, `stopped` naming the review file; a graph change answered `stop`; STOP, PAUSE and the kill switch name their file; three overloaded returns are `undelivered`.
 - An answered question of the fixes phase, left by a headless run, is still at the top level after the call.
 - Without an agent CLI on `PATH` every case still passes: the command starts no session.
+
+**Deviations from plan:**
+
+- The last **Verification:** bullet is shown the other way round: every case puts a `claude` that leaves a mark first on `PATH` and asserts at its end that the mark is absent. Taking the CLI off `PATH` could also take away tools the scripts need from the same directory.
+- **Assumption:** `read_screened_files` does not check that the question is a screen park, which `pis_park_pairs` does by its `Raised by: ` line: its one caller passes only what `unsafe_parks` returns, which is chosen by that line. Reversible: one condition in the reader.
+- **Assumption:** when the last review file disappears during the call, a park that names no file names round 1's review file. Reversible: one expression in `terminal_run.py`.

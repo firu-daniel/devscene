@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `parse` reads a command line as `flow-walker.sh` →
 `# --- Arguments` reads it — the four verbs, each verb's flags plus the added `--flows`, the value
 checks in bash's order — and refuses with bash's exact text, without the `flow-walker: ` prefix.
-`run` and `returned`, which bash never had, take the `docs` and the `task` engine, and all their
-flags are required.
+`run` and `returned`, which bash never had, take the `docs`, the `task` and the `user_review`
+engine, and all their flags are required.
 
 Every expected text is a literal, written for the four verbs from
 `cli/templates/scripts/flow-walker.sh`'s argument section and header `USAGE`, for the other two from
@@ -150,14 +150,7 @@ def test_each_flag_of_a_terminal_verb_is_required(verb: str, value: str | None, 
         (_terminal("run", branch="a$b"), "the value of --branch carries a '$'"),
         (_terminal("returned", plugin_dir="/$p"), "the value of --plugin-dir carries a '$'"),
         (_terminal("run", engine="other"), "unknown engine 'other'"),
-        (
-            _terminal("run", engine="user_review"),
-            "the 'user_review' engine is not yet run with 'run': only 'docs' and 'task' are",
-        ),
-        (
-            _terminal("returned", engine="user_review"),
-            "the 'user_review' engine is not yet run with 'returned': only 'docs' and 'task' are",
-        ),
+        (_terminal("returned", engine="other"), "unknown engine 'other'"),
     ],
 )
 def test_each_refusal_of_a_terminal_verb(argv: list[str], message: str) -> None:
@@ -168,7 +161,7 @@ def test_a_dollar_sign_is_kept_in_a_step_verbs_branch() -> None:
     assert parse(["current", *_WALK, "--branch", "a$b"]).branch == "a$b"
 
 
-@pytest.mark.parametrize("engine", ["docs", "task"])
+@pytest.mark.parametrize("engine", ["docs", "task", "user_review"])
 def test_the_terminal_verbs_parse(engine: str) -> None:
     assert parse(_terminal("run", engine=engine)) == Invocation(
         command="run",

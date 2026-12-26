@@ -1,5 +1,6 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run or a task run to its end.
+in a terminal drives a docs catalog run or a task run to its end, or a user-review round up to its
+committed fix plan.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
 
@@ -18,16 +19,19 @@ The rule:
     row. The call that ends that row goes on to the four closing rows: the statistics, whose writer
     is their one agent, the observations, the clarification digest and the run-complete row. A tick
     set by hand at `Ds` to `D` counts as that step being done.
-- A `task` drive's observations are bound with `users_checkout`. Their record is the one a headless
-  run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the log
-  `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other left. A
-  `run` starts a drive of them and a `returned` goes on with it.
-- However `run_engine` ended on `task`, a fault included, `host/terminal_observations.py` →
-  `end_call` is awaited once, after `TerminalDrive.note_started` when agents are needed. Then, in
-  the headless order:
+  - On `user_review` it runs the round's start and its fix planning, and hands off at the ledger's
+    first open entry, `R3` after a fresh plan. `end_drive` never follows it, also when no entry is
+    open: the rest of the round, its end included, is the session's.
+- A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
+  the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
+  log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
+  left. A `run` starts a drive of them and a `returned` goes on with it.
+- However `run_engine` ended on `task` or `user_review`, a fault included,
+  `host/terminal_observations.py` → `end_call` is awaited once, after `TerminalDrive.note_started`
+  when agents are needed. Then, in the headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
-  - only after a hand-off with no entry open, `end_drive` with `users_checkout` and `own_changes`,
-    whose consumed pairs are archived too.
+  - on `task` alone, and only after a hand-off with no entry open, `end_drive` with
+    `users_checkout` and `own_changes`, whose consumed pairs are archived too.
 - A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
   time counts from the call's start, since a call may commit and push before its round.
   `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
@@ -35,25 +39,28 @@ The rule:
 - A drive archives its answers whatever it ended in, agents needed and a wait included. A fault
   archives nothing.
   - On `docs`, the pairs that were answered when the drive began.
-  - On `task`, exactly `TerminalDrive.consumed()`: the session reads a pair another phase raised
-    later, and a writer has used its pair only once it returned.
+  - On `task` and `user_review`, exactly `TerminalDrive.consumed()`: the session reads a pair
+    another phase raised later, and a writer has used its pair only once it returned.
 - The text is one `note: <line>` per narrated line, then one action, each a `key: value` line:
   - `action: dispatch`; per agent `node:`, `agent: <plugin>:<agent>`, `heartbeat:` with its dispatch
     number, `return_file:` and `prompt: <<` followed by a token, the prompt's lines, and the token
     alone on a line; then `then:`, the `returned` command. The token is random per call, so no
     prompt can end its own block. One newline is added after each prompt. The heartbeat is
-    `PendingAgent.heartbeat` where the row set one; else, on `task`, the graph node's with
-    `PendingAgent.iteration`.
+    `PendingAgent.heartbeat` where the row set one; else, on `task` and `user_review`, the graph
+    node's with `PendingAgent.iteration`.
   - `action: wait`; `waiting_for:` with `WaitNeeded`'s line; then `then:`, the `returned` command
     with the new step's token. No agent is out.
   - `action: ask`; per open question `question:` and `answer_file:`; then `then:`, the `run`
     command.
   - `action: stopped`; `reason:`; `go_on:`, one sentence naming the file to delete or edit, if any,
     and the command to type; for `unsafe`, its `question:` lines, the file being the checklist on
-    `docs` and the task prompt on `task`. An answer `stop` to changed graphs is `graph-change` on
-    `task`, its last `note:` the outcome's detail; on `docs` it is a fault.
-  - `action: done`; on `task`, `next:` with the entry handed over, `E`; with none handed over, on
-    either engine, `summary:` when `HEAD` holds the run's section.
+    `docs` and the task prompt on `task`. On `user_review` it is every file the parks name, each
+    once, and the round's review file for a park that names none. An answer `stop` to changed graphs
+    is `graph-change` on `task` and `user_review`, its last `note:` the outcome's detail; on `docs`
+    it is a fault.
+  - `action: done`; on `task` and `user_review`, `next:` with the entry handed over; with none
+    handed over, on every engine, `summary:` when `HEAD` holds the section of the run, or of the
+    active round.
   Every path is absolute.
 - A `run` whose outcome has `already_finished` has `ALREADY_FINISHED` as its last `note:`.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
@@ -135,14 +142,20 @@ from devscene_flow_host.host.terminal_record import (
 )
 from devscene_flow_host.host.time_budget import DEADLINE_ENV
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
-from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.clarifications import (
+    OpenQuestion,
+    read_answered_pairs,
+    read_screened_files,
+)
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
-from devscene_flow_host.records.ledger import DOCS_ENGINE, TASK_ENGINE
+from devscene_flow_host.records.ledger import DOCS_ENGINE, TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
+from devscene_flow_host.records.review_rounds import active_review_round, round_review_path
 from devscene_flow_host.records.run_reports import (
     DOCS_CATALOG_HEADING,
+    REVIEW_ROUND_HEADING,
     TASK_RUN_HEADING,
     holds_section,
     run_summary_path,
@@ -161,15 +174,16 @@ GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
 ALREADY_FINISHED: Final = "the run was already finished"
-# The file each engine's screen reads.
+# The one file an engine's screen reads. A user-review round's reads several: its parks name them.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
     TASK_ENGINE: TASK_PROMPT,
 }
-# The heading of each engine's section in the run summary.
+# The heading of each engine's section in the run summary, a round's before its number is filled in.
 _SUMMARY_HEADINGS: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CATALOG_HEADING,
     TASK_ENGINE: TASK_RUN_HEADING,
+    USER_REVIEW_ENGINE: REVIEW_ROUND_HEADING,
 }
 CALL_SECONDS: Final = 300.0
 CALL_SECONDS_ENV: Final = "PD_TERMINAL_CALL_SECS"
@@ -257,7 +271,7 @@ class _Call:
             ended = needed
         finally:
             remove_scratch(scratch)
-        archive_answered(*run, terminal.consumed() if self.engine == TASK_ENGINE else answered)
+        archive_answered(*run, answered if self.engine == DOCS_ENGINE else terminal.consumed())
         if isinstance(ended, AgentsNeeded):
             action = self._dispatch(terminal.pending(), graphs)
         elif isinstance(ended, WaitNeeded):
@@ -279,7 +293,7 @@ class _Call:
         setup, table = SETUP_TABLES[self.engine], PHASE_TABLES[self.engine]
         environ = {name: value for name, value in os.environ.items() if name != DEADLINE_ENV}
         observations = Observations()
-        if self.engine == TASK_ENGINE:
+        if self.engine != DOCS_ENGINE:
             observations.bind(self._observations_target(terminal, environ))
         request = EngineRequest(
             branch=self.branch,
@@ -316,11 +330,12 @@ class _Call:
             terminal=terminal,
             call_ends=lambda: time.monotonic() >= self.ends_at,
         )
-        if self.engine == TASK_ENGINE:
-            return await self._task_driven(request, terminal)
-        return await self._checked(await run_engine(request), request, terminal)
+        if self.engine == DOCS_ENGINE:
+            return await self._checked(await run_engine(request), request, terminal)
+        return await self._observed(request, terminal)
 
-    async def _task_driven(self, request: EngineRequest, terminal: TerminalDrive) -> EngineOutcome:
+    async def _observed(self, request: EngineRequest, terminal: TerminalDrive) -> EngineOutcome:
+        """The drive of an engine that records observations: a task run's or a round's."""
         run = (self.repo_root, self.state_dir, self.branch)
         observations = request.observations
         try:
@@ -334,11 +349,13 @@ class _Call:
                 repo_root=self.repo_root,
                 state_dir=self.state_dir,
                 branch=self.branch,
+                engine=self.engine,
             )
         not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
         if not_committed is not None:
             terminal.narrate(not_committed)
-        if outcome.kind != "handed_off" or outcome.next_entry is not None:
+        ended_its_table = outcome.kind == "handed_off" and outcome.next_entry is None
+        if self.engine != TASK_ENGINE or not ended_its_table:
             return outcome
 
         def own_changes() -> tuple[str, ...]:
@@ -446,7 +463,7 @@ class _Call:
     def _heartbeat(self, agent: PendingAgent, node: DispatchNode) -> str:
         if agent.heartbeat:
             return agent.heartbeat
-        if self.engine == TASK_ENGINE:
+        if self.engine != DOCS_ENGINE:
             return node.heartbeat.replace("{iteration}", str(agent.iteration))
         progress = DocsProgressStore(self.repo_root, self.state_dir, self.branch)
         return agent_heartbeat(agent.node, node, progress)
@@ -458,15 +475,13 @@ class _Call:
             unsafe = unsafe_parks(self.repo_root, self.state_dir, self.branch)
             if not unsafe:
                 return self.ask()
-            screened = _SCREENED_FILES[self.engine].format(
-                state_dir=self.state_dir, branch=self.branch
-            )
+            files = ", ".join(str(self.repo_root / rel) for rel in self._unsafe_files(unsafe))
             return [
-                *self._stopped(UNSAFE_REASON, GO_ON_AFTER_EDITING, self.repo_root / screened),
+                *self._stopped(UNSAFE_REASON, GO_ON_AFTER_EDITING, files),
                 *(f"question: {self.repo_root / park.question}" for park in unsafe),
             ]
         if outcome.kind == "graph_stop":
-            if self.engine == TASK_ENGINE:
+            if self.engine != DOCS_ENGINE:
                 return self._stopped(GRAPH_CHANGE_REASON, GO_ON)
             raise ValueError(outcome.detail or "the run's graphs have changed")
         reason = STOP_WORDS[outcome.kind]
@@ -480,7 +495,20 @@ class _Call:
             return self._stopped(reason, GO_ON_AFTER_DELETING, state / PAUSE_FILE)
         return self._stopped(reason, GO_ON)
 
-    def _stopped(self, reason: str, go_on: str, path: Path | None = None) -> list[str]:
+    def _unsafe_files(self, parks: Sequence[OpenQuestion]) -> list[str]:
+        """The repo-relative files to edit, each once."""
+        if self.engine != USER_REVIEW_ENGINE:
+            screened = _SCREENED_FILES[self.engine]
+            return [screened.format(state_dir=self.state_dir, branch=self.branch)]
+        # Only a review file removed during the call leaves no active round.
+        review = round_review_path(self.state_dir, self.branch, self._active_round() or 1)
+        named = [read_screened_files(self.repo_root, park.question) or (review,) for park in parks]
+        return list(dict.fromkeys(rel for rels in named for rel in rels))
+
+    def _active_round(self) -> int | None:
+        return active_review_round(self.repo_root, self.state_dir, self.branch)
+
+    def _stopped(self, reason: str, go_on: str, path: Path | str | None = None) -> list[str]:
         sentence = go_on.format(path=path, command=self.reentry_command)
         return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
 
@@ -489,7 +517,10 @@ class _Call:
             return ["action: done", NEXT_LINE.format(entry=next_entry)]
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
-        if text is None or not holds_section(text, _SUMMARY_HEADINGS[self.engine]):
+        heading = _SUMMARY_HEADINGS[self.engine]
+        if self.engine == USER_REVIEW_ENGINE:
+            heading = heading.format(number=self._active_round())
+        if text is None or not holds_section(text, heading):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]
 
