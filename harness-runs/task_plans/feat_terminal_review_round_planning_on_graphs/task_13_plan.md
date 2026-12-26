@@ -21,3 +21,11 @@
 
 - Every case ends with the same fix plan, ledger marks and commit subjects as the uninterrupted round. A commit a pause or an overload adds, a lessons commit split in two and a reviewer that went out again are each asserted as literals where they occur.
 - No `chore: Fix plan <n> round <k> for feat_x` and no `chore: Add user-review fix plan for feat_x` lands twice in any case, and an answer goes into the plan once.
+
+**Deviations from plan:**
+
+- One subject differs beyond those the plan allows. A kill before the commit of the screen's mark leaves the mark on disk, and `setup_run.py` → `AFTER_SCREEN_NODES` starts the setup graph again, whose `commit_ledger` takes it as `chore: Add flow-progress ledger for feat_x` instead of `chore: Flow progress R0 for feat_x`. The ledger ends the same. The case asserts the subject as a literal.
+- A PAUSE placed while the last gate is out does not stop the round: `fix_plan_run.py` → `FixPlanBoundary` lets a pause fall only before an agent goes out, and none does after the round that passes. The call ends in `done` with the plan committed and the `PAUSE` file still there, which its own case asserts.
+- A headless drive that takes over once the plan has landed goes on to `R3`, so that case ends at the first implementer's blocker, as Task 12's do.
+- The parity case is taken up by the command typed again alone, as the plan says; the pause and overload cases with two gates go both ways.
+- `tests/test_terminal_round_agreement.py` and `tests/test_terminal_round_starts.py`, which import the edited `round_planning_run.py`, were typechecked here but not run: *deferred to the Run gates phase*.

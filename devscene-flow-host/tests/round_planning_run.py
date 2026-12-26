@@ -29,6 +29,12 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   `typed` it is what a session leaves: a round has no walk after fix planning, and with `qa` the
   tests are ticked and not skipped. Either returns the texts it committed by path.
 - `walks` is every saved walk of the branch by its flow.
+- `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind, counted from then on,
+  end the process that made it with `SIGKILL`, once: before anything is staged, or right after the
+  commit landed.
+- `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
+  commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
+  reviewer included. That session is in `started`, and no `STOP` file is written.
 
 Deliberately not covered:
 - The rows after fix planning, and what each route prints or logs on the way.
@@ -37,8 +43,11 @@ Deliberately not covered:
 
 import hashlib
 import json
+import os
 import re
 import shlex
+import signal
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -99,15 +108,30 @@ _CONFIG: Final = "devscene.config.json"
 _STOP: Final = "state/STOP"
 _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
-# Put in front of the planted wrapper, which stays the process the driver started.
-_AFTER_THE_COMMIT: Final = (
-    'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"\n'
+_DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
+_KILLED_WITHIN_SECONDS: Final = 60.0
+_KILL_BEFORE: Final = "before"
+_KILL_AFTER: Final = "after"
+# Put in front of the planted wrapper, which stays the process the driver started. The file `kills`
+# holds when to kill, the kind, and how many calls of that kind are left up to the one meant.
+_AROUND_THE_COMMIT: Final = (
+    'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"; killed=""\n'
+    'if [ -e "$kills" ]; then\n'
+    '  read -r when named left <"$kills"\n'
+    '  if [ "$named" = "$made" ] && [ "$left" -gt 1 ]; then\n'
+    '    echo "$when $named $((left - 1))" >"$kills"\n'
+    '  elif [ "$named" = "$made" ]; then\n'
+    '    rm "$kills"; killed="$when"\n'
+    "  fi\n"
+    "fi\n"
+    f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
     "ended() {\n"
     '  local status="$1"\n'
     '  if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then echo "$called" >>"$refused"; fi\n'
     '  if [ "$status" -eq 0 ] && [ "$made" = fix-plan ] && [ -e "$stops" ]; then\n'
     '    : >"$stop_file"\n'
     "  fi\n"
+    f'  if [ "$status" -eq 0 ] && [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; fi\n'
     "}\n"
     "trap 'ended $?' EXIT\n"
 )
@@ -134,6 +158,10 @@ class RoundPlanningRun(FixPlanRun):
         self._launched_read = 0
         self._refused = root / "refused-commits.log"
         self._stops = root / "stop-after-planning"
+        self._kills = root / "kill-at-commit"
+        # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
+        self._scratch = root / "driver-scratch"
+        self._scratch.mkdir()
         self._log = self._main / "state/autonomous_logs/feat_x.log"
         self._log.parent.mkdir(parents=True)
         for checkout in (self.copy, self._main):
@@ -151,10 +179,14 @@ class RoundPlanningRun(FixPlanRun):
         assert planted.startswith(_SHEBANG)
         settings = "".join(
             f"{name}={shlex.quote(str(path))}\n"
-            for name, path in (("refused", self._refused), ("stops", self._stops))
+            for name, path in (
+                ("refused", self._refused),
+                ("stops", self._stops),
+                ("kills", self._kills),
+            )
         )
         wrapper.write_text(
-            _SHEBANG + settings + _AFTER_THE_COMMIT + planted.removeprefix(_SHEBANG),
+            _SHEBANG + settings + _AROUND_THE_COMMIT + planted.removeprefix(_SHEBANG),
             encoding="utf-8",
         )
 
@@ -242,6 +274,28 @@ class RoundPlanningRun(FixPlanRun):
         self._archive(drive.answer[1])
         return drive.answer
 
+    def kill_at_commit(self, kind: str, nth: int = 1, *, landed: bool) -> None:
+        when = _KILL_AFTER if landed else _KILL_BEFORE
+        self._kills.write_text(f"{when} {kind} {nth}\n", encoding="utf-8")
+
+    def drive_until_killed(self, cut: Cut | None = None) -> None:
+        argv, _ = self._planted(
+            self._entries(ROUND_WRITER),
+            self._entries(ARCHITECTURE_REVIEWER),
+            self._entries(PARITY_REVIEWER),
+            cut,
+        )
+        ended = subprocess.run(
+            [*_DRIVER, *argv],
+            env={**os.environ, "TMPDIR": str(self._scratch)},
+            capture_output=True,
+            text=True,
+            timeout=_KILLED_WITHIN_SECONDS,
+            check=False,
+        )
+        assert (ended.returncode, ended.stdout, ended.stderr) == (-signal.SIGKILL, "", "")
+        self._take_sessions()
+
     def _entries(self, agent: str) -> list[dict[str, object]]:
         return [each.for_a_session() for each in self._left.get(agent, [])]
 
@@ -285,7 +339,13 @@ class RoundPlanningRun(FixPlanRun):
     ) -> Path:
         assert set(returns) == {WRITER, ARCHITECTURE, PARITY}
         implementer = {IMPLEMENTER.partition(":")[2]: self._entries(IMPLEMENTER)}
-        cli = super()._plant_cli(folder, calls_log, {**returns, **implementer}, cut)
+        cli = super()._plant_cli(folder, calls_log, {**returns, **implementer}, None)
+        if cut is not None:
+            # In front of the whole CLI: the one planted above answers the screen before any cut.
+            ends = f'{self._cut(folder, cut)}exec {shlex.quote(str(cli))} "$@"\n'
+            cli = folder / "cut-cli"
+            cli.write_text(_SHEBANG + ends, encoding="utf-8")
+            cli.chmod(0o755)
         # The recorder logs what follows the three words of the command it becomes.
         command = ("/usr/bin/env", "bash", str(cli))
         recorder = (sys.executable, "-c", SESSION_RECORDER, str(self._launched), *command)
