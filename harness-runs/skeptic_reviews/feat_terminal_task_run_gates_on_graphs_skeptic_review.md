@@ -6,7 +6,7 @@ Branch `feat_terminal_task_run_gates_on_graphs`, reviewed 2026-12-26 against `or
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Delete the second statement of the `G` resume rule from the orchestration fork _(layer: plugin)_
+1. [x] **Finding 1** — Delete the second statement of the `G` resume rule from the orchestration fork _(layer: plugin)_
 
 ## Must Fix
 
