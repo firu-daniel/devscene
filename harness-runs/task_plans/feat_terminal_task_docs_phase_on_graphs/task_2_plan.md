@@ -28,3 +28,8 @@
 
 - `test_docs_list_changes.py` builds each accepted text with the real edit functions: a first survey with no list at `HEAD`; one after another run's section, with targets taken over; an empty survey; a tick with its record; a skipped target; two skipped targets and a tick; a missed document `head` lacks with a path, open, skipped, and ticked with its record, and one with no path; the added index, open, skipped, ticked with its record, and ticked with its record at `refused`; a list with `\r\n` line endings.
 - Each refused text differs from an accepted one by one edit: a word in an entry's reason after `HEAD` holds it, a line in another run's section, a tick with no record, a listed target ticked with its record at `open`, the added index ticked with no record, the added index ticked with its record at `open`, a tick whose record names another target, an entry added by hand, an entry removed, a text that is no list.
+
+**Deviations from plan:**
+
+- **Assumption:** where `HEAD`'s section of `run` is an empty survey, a case the Work leaves open, the answer is `True` only when `disk` equals `head`: the run writes nothing more to such a list. It is one line in `_replayed`, so it is reversible.
+- The docstring names one more case that cannot be told apart: an entry added by hand exactly as the run adds the index or a missed document. The replay rule accepts it, since nothing in the text or the record shows who added it.
