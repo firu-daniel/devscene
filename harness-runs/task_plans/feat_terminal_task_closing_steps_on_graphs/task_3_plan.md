@@ -28,3 +28,9 @@
 - `test_session_notes.py`: a full note, one with a hypothesis, one with a missing field, a value over two lines, text before the first heading, an empty file, bytes that are not UTF-8.
 - `test_observations_step.py`: the notes follow the closing entries; a note whose heading the file or the drive already has is not repeated; a second run of the step adds nothing; a refused commit keeps the notes in the record; machine paths in a note are rewritten; a round reads no notes.
 - Without the file, the text the step writes is byte for byte what it was.
+
+**Deviations from plan:**
+
+- **Assumption:** a line between a note's heading and its first field joins the evidence, since no field comes before it; reversible, one default in `session_notes.py` → `_note`.
+- **Assumption:** a heading with no problem text reads `not given`, because `Observations` refuses an empty problem and one such note would keep every note out; reversible, one expression in the same function.
+- **Assumption:** text that is not UTF-8 counts as an unreadable file (`RecordError`, `NOT_WRITTEN_LINE`), and the notes file stays; reversible, one `except` clause.
