@@ -134,11 +134,7 @@ from devscene_flow_host.host.terminal_record import (
     return_file,
 )
 from devscene_flow_host.host.time_budget import DEADLINE_ENV
-from devscene_flow_host.records.branch_artifacts import (
-    DOCS_CHECKLIST,
-    RUN_LOGS_DIRECTORY,
-    TASK_PROMPT,
-)
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST, TASK_PROMPT
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
@@ -154,6 +150,9 @@ from devscene_flow_host.records.run_reports import (
 from devscene_flow_host.records.text import encodable_line
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
+# The directory under the main checkout's state directory where
+# `cli/templates/scripts/autonomous-watcher.sh` → `LOGS_DIR` puts a headless run's log.
+RUN_LOGS_DIRECTORY: Final = "autonomous_logs"
 NOTE_LINE: Final = "note: {line}"
 UNSAFE_REASON: Final = "unsafe"
 GRAPH_CHANGE_REASON: Final = "graph-change"

@@ -1,5 +1,5 @@
-"""Reads what the session of a task run typed in a terminal noted during the interactive tests,
-`records/branch_artifacts.py` → `SESSION_OBSERVATIONS`, into its notes.
+"""Reads what the session of a task run typed in a terminal noted during the interactive tests
+into its notes. That session writes the file, at `SESSION_OBSERVATIONS`.
 
 The rule: no bash reader of this file exists; its shape is the one the session is told to append.
 - A note is a `## <problem>` line and its fields `- **category:**`, `- **evidence:**`,
@@ -24,10 +24,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.records.branch_artifacts import SESSION_OBSERVATIONS
+from devscene_flow_host.records.branch_artifacts import SCRATCH_DIRECTORY
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.text import one_line
 
+SESSION_OBSERVATIONS: Final = (
+    "{state_dir}/" + SCRATCH_DIRECTORY + "/session_observations/{branch}.md"
+)
 NOT_GIVEN: Final = "not given"
 PREAMBLE_PROBLEM: Final = "The session's notes of the interactive tests"
 

@@ -6,7 +6,7 @@ Branch `feat_terminal_task_closing_steps_on_graphs`, reviewed 2026-12-26 against
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Two names that one module alone uses are in the shared `branch_artifacts.py` _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Two names that one module alone uses are in the shared `branch_artifacts.py` _(layer: devscene-flow-host, general)_
 
 ## Should Fix
 
