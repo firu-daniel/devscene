@@ -21,3 +21,9 @@
 - `git grep -nE "fix-plan fork|Override 2|re-seed" -- plugin/instructions/autonomous_pause_and_ledger.md` shows no step of a session. The templates' own line on a round stays.
 - `git diff` shows no change inside the fenced templates or §1.8.
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md` and `plugin/instructions/user_review_fixes_instructions_autonomous.md` cite only sections that still exist.
+
+**Deviations from plan:**
+
+- §1.3's prose outside the two templates also changed, and one phrase each in §1.6 (the landed-commit rule) and §3: they told a session how to write a new ledger, its `[-]` markers, its `## Run mode` lines and its screening record, or named its creation, which no session does any more.
+- `claude plugin validate --strict plugin` was refused by the permission layer and did not run. That the manifest still validates rests on reading: this task changes one instruction file and no manifest or frontmatter.
+- `user_review_fix_plan_writing_instructions_autonomous.md` still cites the removed **The screen entry.**, **Planning artifacts only**, **A round's set.** and the creation call until Task 25 removes those sections.

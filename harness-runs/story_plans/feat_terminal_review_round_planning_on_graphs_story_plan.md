@@ -51,7 +51,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 19. [x] **Task 19** — Let the plugin corpus checks admit the cut round instructions _(layer: cli)_ _(points: 15)_
 20. [x] **Task 20** — Bring the other shipped texts in line _(layer: cli)_ _(points: 10)_
 21. [x] **Task 21** — Document the typed round in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-22. [ ] **Task 22** — Take a round's start and planning out of the ledger and pause module _(layer: plugin)_ _(points: 15)_
+22. [x] **Task 22** — Take a round's start and planning out of the ledger and pause module _(layer: plugin)_ _(points: 15)_
 23. [ ] **Task 23** — Give the fixes half what it needs after the flow host's planning _(layer: plugin)_ _(points: 20)_
 24. [ ] **Task 24** — Take the autonomous planning out of the fix-plan core and the shared lists _(layer: plugin)_ _(points: 15)_
 25. [ ] **Task 25** — Cut the round's command and fix-plan file to the session's part _(layer: plugin)_ _(points: 20)_
