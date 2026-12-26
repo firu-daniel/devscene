@@ -336,7 +336,7 @@ from devscene_flow_host.host.run_exits import (
     StopKind,
     act_on_exit,
 )
-from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
+from devscene_flow_host.host.run_gates_run import RunGatesRequest, never_ends, run_gates_row
 from devscene_flow_host.host.run_records import write_pause
 from devscene_flow_host.host.run_reports import (
     commit_row_reports,
@@ -425,10 +425,6 @@ EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
 _Ran = TypeVar("_Ran")
 
 
-def _never_ends() -> bool:
-    return False
-
-
 @dataclass(frozen=True)
 class EngineRequest:
     """`PlanningRequest`'s fields but `graph` and `narrate`; `graphs` is keyed by flow and holds
@@ -467,7 +463,7 @@ class EngineRequest:
     fixes_planned: bool = False
     row_ran: bool = False
     terminal: TerminalDrive | None = None
-    call_ends: Callable[[], bool] = _never_ends
+    call_ends: Callable[[], bool] = never_ends
     screened_checklist: str | None = None
 
 

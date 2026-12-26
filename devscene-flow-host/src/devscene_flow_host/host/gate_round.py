@@ -88,9 +88,8 @@ the next start. Neither script is called to end a round.
 `GATES_HEARTBEAT` and `GATES_VERDICT` are G.1 steps 1 and 4 of
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run the gates`.
 
-`gate_poll_seconds` reads `PD_GATE_POLL_SECS` as `run_control.backoff_seconds` reads
-`PD_BACKOFF_SECS`: unset, empty or not a run of decimal digits is `GATE_POLL_SECONDS`, a larger
-value is capped to it, and `0` is no sleep. It is a test-only override; a real run never sets it.
+`gate_poll_seconds` reads `PD_GATE_POLL_SECS` through `host/run_control.py` → `capped_seconds`,
+capped at `GATE_POLL_SECONDS`; `0` is no sleep.
 
 Deliberately not covered:
 - Deciding the round and its arm: `host/gate_rounds.py`.
@@ -116,6 +115,7 @@ from devscene_flow_host.host.run_control import (
     PAUSE_FILE,
     STOP_FILE,
     FileRunSignals,
+    capped_seconds,
     kill_switch_present,
 )
 from devscene_flow_host.host.started_round import recorded_start, verdict_stands
@@ -156,7 +156,6 @@ REFUSED_EXIT: Final = 2
 PENDING_EXIT: Final = 3
 IN_SESSION_EXIT: Final = 4
 
-_DECIMAL: Final = re.compile("[0-9]+")
 _PROCESS_LINE: Final = re.compile(r"\s*(\d+)\s+(\d+)\s+(.*?)\s*")
 
 GateRoundKind = Literal["pass", "fail", "interrupted"]
@@ -235,10 +234,7 @@ def suite_path(main_repo: Path, worktree: Path) -> Path:
 
 
 def gate_poll_seconds(environ: Mapping[str, str]) -> float:
-    raw = environ.get(GATE_POLL_ENV, "")
-    if _DECIMAL.fullmatch(raw) is None:
-        return GATE_POLL_SECONDS
-    return min(float(int(raw, 10)), GATE_POLL_SECONDS)
+    return capped_seconds(environ, GATE_POLL_ENV, GATE_POLL_SECONDS)
 
 
 async def run_gate_round(

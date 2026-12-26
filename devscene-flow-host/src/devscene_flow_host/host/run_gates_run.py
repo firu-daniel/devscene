@@ -283,7 +283,7 @@ ALREADY_PARKED_NARRATION: Final = (
 )
 
 
-def _never_ends() -> bool:
+def never_ends() -> bool:
     return False
 
 
@@ -314,7 +314,7 @@ class RunGatesRequest:
     scratch: Path = field(default_factory=Path)
     run_reports: RunReportsTarget | None = None
     terminal: TerminalDrive | None = None
-    call_ends: Callable[[], bool] = _never_ends
+    call_ends: Callable[[], bool] = never_ends
 
 
 @dataclass(frozen=True)

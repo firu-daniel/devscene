@@ -21,9 +21,8 @@ The rule:
     needed, a wait and a fault. `end_drive` never runs, since the session goes on with the run.
 - A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
   time counts from the call's start, since a call may commit and push before its round.
-  `call_seconds` reads `CALL_SECONDS_ENV` as `host/gate_round.py` → `gate_poll_seconds` reads its
-  own: unset, empty or not a run of decimal digits is `CALL_SECONDS`, and a larger value is capped
-  to it. It is a test-only override; a real run never sets it.
+  `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
+  at `CALL_SECONDS`.
 - A drive archives its answers whatever it ended in, agents needed and a wait included. A fault
   archives nothing.
   - On `docs`, the pairs that were answered when the drive began.
@@ -60,7 +59,6 @@ Deliberately not covered:
 
 import asyncio
 import os
-import re
 import secrets
 import shlex
 import sys
@@ -106,6 +104,7 @@ from devscene_flow_host.host.run_control import (
     STOP_FILE,
     FileDispatchCounter,
     FileRunSignals,
+    capped_seconds,
     kill_switch_present,
 )
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
@@ -172,7 +171,6 @@ _SCREENED_FILES: Final[Mapping[str, str]] = {
 CALL_SECONDS: Final = 300.0
 CALL_SECONDS_ENV: Final = "PD_TERMINAL_CALL_SECS"
 _TOKEN_BYTES: Final = 8
-_DECIMAL: Final = re.compile("[0-9]+")
 
 
 class TerminalRefusal(Exception):
@@ -180,10 +178,7 @@ class TerminalRefusal(Exception):
 
 
 def call_seconds(environ: Mapping[str, str]) -> float:
-    raw = environ.get(CALL_SECONDS_ENV, "")
-    if _DECIMAL.fullmatch(raw) is None:
-        return CALL_SECONDS
-    return min(float(int(raw, 10)), CALL_SECONDS)
+    return capped_seconds(environ, CALL_SECONDS_ENV, CALL_SECONDS)
 
 
 def terminal_call(invocation: Invocation, repo_root: Path) -> str:
