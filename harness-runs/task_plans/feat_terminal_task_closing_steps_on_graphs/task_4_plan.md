@@ -33,3 +33,10 @@
 - A walk at `write` whose file the record knows with another digest is the user's change.
 - The run reports record, untracked and as a change to a committed one: named by `runs_closing_changes` with its digest noted; named by neither function with no digest, or once a byte of it has changed.
 - An edit of any other file is named by neither function.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/test_run_reports.py`, not a listed target, also asserts the literal of `TASK_RUN_HEADING`, beside `DOCS_CATALOG_HEADING`'s.
+- **Assumption:** a closing file that is deleted, or is no regular file, is the user's in every case, also the statistics while the walk stands at `write` or `commit`. The run never leaves one so. Reversible: one condition in `_told_apart`.
+- **Assumption:** a summary whose section `HEAD` already holds is the user's when it is changed, because the run writes that section once. Reversible: one condition in `_is_task_run_summary`.
+- The docstring also lists a case the plan does not: a digest a headless drive left counts as the user's once a question file it quotes was edited, answered or moved to the archive, because the writer would then make other bytes.

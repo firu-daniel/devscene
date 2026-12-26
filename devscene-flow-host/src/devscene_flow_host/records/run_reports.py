@@ -15,8 +15,10 @@ unknown agent key, an agent that is not an object, a `returns` that is not an in
 a `corpus_staleness` that is not an array, a non-string entry. It returns values and decides nothing
 with them. `DOCS_CATALOG_HEADING` is the one spelling in Python of the heading of a docs catalog
 run's section in the run summary; its shell mirror is `cli/templates/scripts/lib/harness-run-lib.sh`
-→ `HR_DOCS_SUMMARY_HEADING`. `holds_section` is the one test of whether a summary's text holds a
-section: a line equal to the heading, never one that only starts with it.
+→ `HR_DOCS_SUMMARY_HEADING`. `TASK_RUN_HEADING` is the heading of a task run's section there; its
+shell mirror is the literal in `cli/templates/scripts/remote-run.sh`. `holds_section` is the one
+test of whether a summary's text holds a section: a line equal to the heading, never one that only
+starts with it.
 
 Deliberately not checked:
 - A key inside an agent's object other than `returns` and `corpus_staleness`: it is ignored.
@@ -50,6 +52,7 @@ RETURNS_KEY: Final = "returns"
 CORPUS_STALENESS_KEY: Final = "corpus_staleness"
 OUTCOME_KEY: Final = "outcome"
 DOCS_CATALOG_HEADING: Final = "## Docs catalog run"
+TASK_RUN_HEADING: Final = "## Task run"
 
 
 def run_reports_path(repo_root: Path, state_dir: str, branch: str) -> Path:
