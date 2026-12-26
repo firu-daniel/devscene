@@ -6,9 +6,9 @@
  * **The rule this suite enforces: the hand-off refuses an unprovisioned checkout with the
  * provisioning remedy and runs nothing; what it executes is chosen by its own directory alone, never
  * by an environment variable (`<state_dir>/lessons.md` → `## Trust checks`); it passes `--flows`
- * only to the verbs that take it; it hands `run` and `returned` the main checkout its own location
- * gives, never one the caller names; it removes a leftover bash state file so the walk starts fresh;
- * and it writes no bytecode beside the shipped sources.**
+ * only to the verbs that take it; it hands `run`, `returned` and `observations` the main checkout its
+ * own location gives, never one the caller names; it removes a leftover bash state file so the walk
+ * starts fresh; and it writes no bytecode beside the shipped sources.**
  *
  * Not covered here, deliberately: the command's own routing, which the other `flow-walker*` suites
  * and `devscene-flow-host/tests/` cover; and `--no-cache` inside a real sandbox, which no suite can
@@ -192,7 +192,9 @@ test('a symbolic link at the flat state path is not removed', { skip: SKIP }, as
 });
 
 /** The engines `run` and `returned` take. */
-const TERMINAL_ENGINES = ['docs', 'task'];
+const TERMINAL_ENGINES = ['docs', 'task', 'user_review'];
+
+const observationsArgs = ['observations', '--branch', BRANCH];
 
 function engineArgs(engine, verb, ...more) {
   return [verb, '--engine', engine, '--branch', BRANCH, '--plugin-dir', join(WORKSPACE_ROOT, 'plugin'), ...more];
@@ -246,6 +248,14 @@ test('run without an environment names the provisioning script beside the walker
   }
 });
 
+test('observations without an environment is refused with the provisioning remedy, and nothing runs', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  const config = JSON.parse(readFileSync(join(dir, 'devscene.config.json'), 'utf8'));
+  rmSync(join(dir, flowHostEnvDir(config)));
+
+  assertRefused(dir, await walkFrom(dir, dir, observationsArgs));
+});
+
 test('run reaches the command, whose own cause names the absent checklist', { skip: SKIP }, async (t) => {
   const dir = await fixture(t);
   await runGit(dir, ['checkout', '--quiet', '-b', BRANCH]);
@@ -276,6 +286,18 @@ test('run and returned called from a run copy are handed the main checkout, what
   }
 });
 
+test('observations called from a run copy is handed the main checkout and no --flows', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  await runGit(dir, ['commit', '--quiet', '--allow-empty', '-m', 'seed']);
+  const copy = join(await realpath(await tempDir(t, 'harness-run-copy-')), 'copy');
+  await runGit(dir, ['clone', '--quiet', dir, copy]);
+  const env = await echoingUv(t);
+
+  for (const args of [observationsArgs, [...observationsArgs, '--main-repo', copy]]) {
+    assert.deepEqual(handedArguments(await walkFrom(copy, dir, args, env)), [...args, '--main-repo', dir]);
+  }
+});
+
 test('the step verbs are handed --flows alone, and check-round-file nothing', { skip: SKIP }, async (t) => {
   const dir = await fixture(t);
   const env = await echoingUv(t);
@@ -300,6 +322,22 @@ test('run and returned remove a leftover flat state file', { skip: SKIP }, async
       assert.equal(existsSync(flat), false, `the flat state file survived \`${args[0]} --engine ${engine}\``);
     }
   }
+});
+
+test('observations removes a leftover flat state file', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  const flat = await flatStatePath(dir);
+  writeFileSync(flat, 'step=3\n', 'utf8');
+
+  handedArguments(await walkWith(dir, observationsArgs, await echoingUv(t)));
+  assert.equal(existsSync(flat), false, 'the flat state file survived `observations`');
+});
+
+test('observations with a main checkout that cannot be placed is refused, and nothing runs', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  writeFileSync(join(dir, '.git', 'commondir'), '.\n', 'utf8');
+
+  assertOneFault(await walkWith(dir, observationsArgs, await echoingUv(t)), /^flow-walker: cannot place the main checkout from /);
 });
 
 test('a main checkout that cannot be placed is refused, and nothing runs', { skip: SKIP }, async (t) => {

@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 15. [x] **Task 15** — Prove the planning's observations reach the round once _(layer: devscene-flow-host)_ _(points: 15)_
 16. [x] **Task 16** — Free the flow host from the screen steps the session loses _(layer: devscene-flow-host)_ _(points: 8)_
 17. [x] **Task 17** — Take the round's summary heading from the flow host's records _(layer: devscene-run-report)_ _(points: 5)_
-18. [ ] **Task 18** — Name the round and the new verb in the shipped walker script _(layer: cli)_ _(points: 15)_
+18. [x] **Task 18** — Name the round and the new verb in the shipped walker script _(layer: cli)_ _(points: 15)_
 19. [ ] **Task 19** — Let the plugin corpus checks admit the cut round instructions _(layer: cli)_ _(points: 15)_
 20. [ ] **Task 20** — Bring the other shipped texts in line _(layer: cli)_ _(points: 10)_
 21. [ ] **Task 21** — Document the typed round in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
