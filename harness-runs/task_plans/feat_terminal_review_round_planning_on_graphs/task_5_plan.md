@@ -2,7 +2,7 @@
 
 **Goal:** Give the fix-planning executor and entry what a later process needs: the writer's files are never put back over what it just wrote, a file of the user's is asked about before a restore would discard it, and a saved hand-out goes on with the answers its prompt carried.
 
-**Depends on:** Task 2: `writer_files(…)`, the files a writer's restore puts back, and the judgement over them.
+**Depends on:** Task 2, which edited `fix_plan_dispatch.py` before this task. `writer_files(graph, repo_root, state_dir, branch, review_round) -> tuple[str, ...]` in that module is the one list of the files a writer's restore puts back, and `restore_writer_files` already takes its paths from it. This task keeps that and computes no second list. The judgement over those files is in `host/fix_plan_files.py`, which imports `fix_plan_dispatch.py`; this task never imports it back, and takes the judgement as the callable `users_files()` below.
 
 **Where this task stops.** It builds the parts. Task 6 composes them into the row.
 
