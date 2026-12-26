@@ -23,3 +23,10 @@
 
 - `test_task_planning_run.py`: each new wrapper form against the real library's subject and paths; a kill before a document's commit and after it; a refusal that lets the third call through; two runs planted at different places, driven headless with the same answers, with equal outcomes; one changed byte in a document making them differ.
 - The module docstring states each new form, as it does for the older ones.
+
+**Deviations from plan:**
+
+- `terminal_docs_run.py` is unchanged: the stand-in session needed nothing new.
+- Two changes to the wrapper the Work does not list, which Task 8 needs. With `hold_pushes`, a docs commit or a ledger tick asked for with `--push` answers `pushed: held`, since the docs phase learns of a held push from that line alone. `stops_after` also ends at a skipped entry, since a headless run whose docs phase is answered as off leaves `Dd` at `[-]` and would go on past it.
+- **Assumption:** `TaskPlanningRun` also takes `changed`, the source files the branch changes, so that Task 8 can plant a branch that needs no survey. It is a test-support argument with a default, so it can be renamed or dropped.
+- **Assumption:** the target list's commit is numbered by how many such commits the branch already has, not by calls, so a refused commit asked for again keeps its number. Only test support reads it.

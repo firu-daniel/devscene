@@ -1,15 +1,19 @@
 """The rule this module exists to enforce: the suites that drive a task run's start, planning,
-implementation, reviews and gates end to end share one planted run, over the real graphs, the real
-`plugin/` and the real screen script, whose commits are real ones of the paths `unit-commit-lib.sh`
-gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a task's and a finding's,
-`ucl_index_kind` a review's. An agent launched more often than scripted, or a commit of anything
-else, fails its case.
+implementation, reviews, gates and documentation phase end to end share one planted run, over the
+real graphs, the real `plugin/` and the real screen script, whose commits are real ones of the paths
+`unit-commit-lib.sh` gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a task's and a
+finding's, `ucl_index_kind` a review's. An agent launched more often than scripted, or a commit of
+anything else, fails its case.
 
 `TaskPlanningRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` with
 the configuration, an ignore file for the run's own state and the task prompt committed; and the
 main checkout `main`, with the same configuration, the commit wrapper and the restore script below,
 a screen script that hands every call to the real one, and `drive_scripts.py`'s push fake. There is
 no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all `general`.
+- With `docs`, `phases.docs` is on and `docs.root` is `docs`. The first commit then holds
+  `docs_drive_run.py`'s `BASE_DOCUMENTS` too, and with `index` its `BASE_INDEX` at `INDEX`; `main`
+  stands at it, and the branch's next commit changes the files `changed` names. Without a name the
+  branch needs no survey.
 - `writes_plan` lists one task already `[x]`, so the run ticks `A` and no implementer goes out. With
   `tasks`, the list is those, open. `implements` is an implementer's answer.
 - `commit_plan` puts such a plan in the run copy as one commit, with the ledger of a run without the
@@ -18,8 +22,11 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   so the first agent out is a reviewer.
 - `commit_reviews` puts the same there with every review clean and every entry up to `C2f` ticked,
   so the first thing a drive starts is a gate round.
-- With `tests_open`, either plants the ledger's `E` open, as a run with the QA phase on has it. A
-  typed run hands over there; a headless one skips it. `tests_pass` ticks it and commits the ledger.
+- `commit_gates` puts the same there with `G` ticked too, so with `docs` the first agent out is the
+  survey's.
+- With `tests_open`, `commit_implementation` and `commit_reviews` plant the ledger's `E` open, as a
+  run with the QA phase on has it. A typed run hands over there; a headless one skips it.
+  `tests_pass` ticks it and commits the ledger.
 - `gates` gives the run copy's gate script the rounds it plays from here on, `ends`, `runs_on` or
   `refuse` of `fake_launcher.py`, and the main checkout's launcher the steps it plays before it
   answers `in-session`. Both are there from the start with nothing scripted, and a round nobody
@@ -27,6 +34,10 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   round started. Git ignores the gate script and its lane, so neither is in a commit or a status.
 - `writes_fix_plan` is the test fix plan writer's answer, with findings or with none to fix;
   `asks` its questions, `checks_fix_plan` its reviewer's, and `blocks` any agent's blocker.
+- `surveys_documents` and `surveys_nothing` are the survey's answer, `writes_document` a writer's
+  and a reviser's, and `reviews_document` a document's reviewer's: passed, or failed with its
+  findings, and with the documents it `missed`. `finds_docs_off` is any of them that reports the
+  phase off, and `blocks` serves them too.
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
 - `reviews` is the answer of one of the four reviewers of the implemented branch: clean or with
@@ -38,6 +49,9 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   file staged before the call out of the commit, and answers exit `3` with nothing staged.
   - For an artifact it skips a path that does not exist, and ticks the entry `--flip` names unless
     it is ticked.
+  - `docs-targets` takes records under the state directory as `--path`, and `docs-document` the
+    document and then such records. A document that is no regular file is refused, and its subject
+    is `ucl_document_subject`'s, `update` when `HEAD` has the document.
   - For `--unit task` and `--unit review_item` it commits every change but those `--leave-out`
     lists, the observations and the run reports, deletions included, with the body record the task's
     or the finding's file gives. With `--require-work` and no work file it answers exit `5`, with
@@ -52,14 +66,19 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
   before anything is ticked or staged, with `ticked` once a task's, a finding's or a review's tick
   is made and nothing staged, or right after the commit landed. A test fix plan's commit and its
-  fixes' are named by their gate round too.
+  fixes' are named by their gate round too, a document's by its path, and the target list's own by
+  its number: `1` until the branch has one.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
-  `hold_pushes` makes the push fake hold every push the same way.
+  `hold_pushes` makes the push fake hold every push the same way. A commit of the documentation
+  phase asked for with its push then answers `pushed: held`.
+- `refuse_next_commits` makes it refuse the next calls of one kind, as many as given, and lets the
+  one after them through.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
   that phase is on, as the watcher passes it. It stops once the ledger entry `until` is ticked: `A`,
-  where the implementation ends, `C2f`, where the reviews do, or `G`, where a typed run does.
+  where the implementation ends, `C2f`, where the reviews do, `G`, where the gates do, or, with
+  `docs`, `Dd`, where a typed run does.
 - Inside `stops_after`, the wrapper writes the `STOP` file once a commit landed with that entry
-  ticked, which is how `drive` stops and how a typed run is stopped before the gates.
+  ticked or skipped, which is how `drive` stops and how a typed run is stopped before the gates.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, at a round that `runs_on(kills_driver=True)`, or at `cut`. With a
   `cut` it is the first drive of its script.
@@ -67,17 +86,21 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   order. The screen's reviewer answers `SAFE` each time.
 - `started` is every session in launch order; a stand-in that plays the agents adds its own.
 - `outcome_of` is what a run did and left, in values two runs planted at different places share: the
-  run copy's path reads `<copy>` and the main checkout's `<main>`.
+  run copy's path reads `<copy>` and the main checkout's `<main>`. A full id of a commit of the
+  branch reads `<commit n>`, its place among the commits that hold no improvement observations; one
+  that holds them has the place of the commit before it.
+  - The target list, the needs-review register and the documents' reviews are in `files`, and so are
+    the documents.
   - Agents of one round of the plan go out together, so `prompts` holds one group per set, each
     sorted.
   - The improvement observations are apart from everything else, in `observations`.
   - A pair counts the same before and after it is archived, which the watcher does for a headless
     run.
 - `assert_same_outcome` compares two outcomes field by field, a prompt by its whole text and a
-  commit by its whole tree. `with_qa_skipped` is a terminal run's outcome with the ledger a headless
-  run has when the QA phase is on: `E` at `[-]` and `remote-skipped:` at `qa`, where the terminal
-  has `E` open, or ticked once the tests passed, and says `none`. It fails when either line is not
-  there once.
+  commit by its whole tree, the target list in it by its text. `with_qa_skipped` is a terminal run's
+  outcome with the ledger a headless run has when the QA phase is on: `E` at `[-]` and
+  `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once the tests passed, and
+  says `none`. It fails when either line is not there once.
 - `set_aside_copies` is what a session kept of the interrupted tasks it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
@@ -100,7 +123,7 @@ import signal
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Final, TypeAlias
@@ -120,9 +143,12 @@ from docs_catalog_drive_run import (
     Session,
     scripted_answers,
 )
+from docs_catalog_drive_run import reviews as _document_review
+from docs_drive_run import BASE_DOCUMENTS, BASE_INDEX, PRODUCT, surveys, writes
 from drive_scripts import (
     RESTORE_SCRIPT,
     plant_drive_scripts,
+    push_stdout_path,
     pushed,
     run_digest,
     set_push_stdout,
@@ -155,6 +181,8 @@ UI_TEST: Final = "state/ui_test_plans/feat_x/ui_test_1.md"
 REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 PAIRS: Final = "state/clarifications/feat_x"
+DOCS_LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
+INDEX: Final = "docs/INDEX.md"
 _SET_ASIDE: Final = "state/scratch/set-aside-feat_x"
 _REVIEW_FOLDERS: Final[Mapping[str, str]] = {
     PARITY_REVIEWER: "state/business_parity_reviews/feat_x",
@@ -204,6 +232,8 @@ _RUN_FLOWS: Final = (
     "task_clarification_digest",
     "task_run_complete",
 )
+_DOCS_KINDS: Final = ("docs-targets", "docs-document")
+_COMMIT_ID: Final = re.compile(r"\b[0-9a-f]{40}\b")
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _BRANCH: Final = "feat_x"
 _CONFIG: Final = "devscene.config.json"
@@ -230,7 +260,7 @@ _WRAPPER: Final = (
     '. "$lib"\n'
     'repo="$2"; form="$3"; kind="$4"; asked="${*:3}"; shift 4\n'
     'number=""; entry=""; flip=""; plan=""; leave_out=""; extra=""; require_work=no; pushed=no\n'
-    "given=()\n"
+    "given=(); records=()\n"
     'while [ "$#" -gt 0 ]; do\n'
     '  case "$form $1" in\n'
     '    "--artifact --round" | "--unit --id") number="$2"; shift ;;\n'
@@ -268,13 +298,32 @@ _WRAPPER: Final = (
     '  "--artifact ui-test-plan" | "--artifact task-plan" | "--artifact rescreened-input") ;;\n'
     '  "--artifact plan-round-partial" | "--artifact run-reports") ;;\n'
     '  "--artifact observations") ;;\n'
+    '  "--artifact docs-targets")\n'
+    f"    ucl_artifact docs-targets state {_BRANCH} || exit 2\n"
+    '    made="$(git -C "$repo" log --format=%s | grep -cxF -- "$UCL_SUBJECT")"\n'
+    '    named="docs-targets $((made + 1))"; records=("${given[@]}") ;;\n'
+    '  "--artifact docs-document")\n'
+    '    named="docs-document ${given[0]}"; records=("${given[@]:1}")\n'
+    '    if [ "${#given[@]}" -eq 0 ]; then kind=""; fi ;;\n'
     '  *) kind="" ;;\n'
     "esac\n"
+    'for record in "${records[@]}"; do\n'
+    '  case "$record" in state/*) ;; *) kind="" ;; esac\n'
+    "done\n"
     'if [ -z "$kind" ]; then\n'
     '  printf \'%s\\n\' "$asked" >>"$refused"; echo "error: unexpected call $asked"; exit 1\n'
     "fi\n"
     'killed=""\n'
     'if [ -e "$refuses" ]; then echo "error: this commit is refused"; exit 1; fi\n'
+    'refusals="$refuses_next.${named%% *}"\n'
+    'if [ -e "$refusals" ]; then\n'
+    '  left="$(cat "$refusals")"\n'
+    '  if [ "$left" -gt 1 ]; then echo "$((left - 1))" >"$refusals"; else rm "$refusals"; fi\n'
+    '  echo "error: this commit is refused"; exit 1\n'
+    "fi\n"
+    'case "$kind $pushed" in "docs-targets yes" | "docs-document yes" | "ledger-flip yes")\n'
+    '  if grep -q "holding the push" "$push_answer"; then pushed=held; fi ;;\n'
+    "esac\n"
     f"for at in {_KILL_BEFORE} {_KILL_TICKED} {_KILL_AFTER}; do\n"
     '  commit="$at $named${number:+ $number}${entry:+ $entry}"\n'
     '  if [ "$(cat "$kill_at" 2>/dev/null)" = "$commit" ]; then\n'
@@ -297,6 +346,14 @@ _WRAPPER: Final = (
     "}\n"
     "artifact() {\n"
     f'  ucl_artifact "$kind" state {_BRANCH} "$number" "" "$entry" || exit 2\n'
+    '  if [ "$kind" = docs-document ]; then\n'
+    '    local document="${given[0]}" word=new\n'
+    '    if [ ! -f "$document" ] || [ -L "$document" ]; then\n'
+    "      echo \"error: refusing to commit: --path '$document' is not a regular file\"; exit 1\n"
+    "    fi\n"
+    '    if g cat-file -e "HEAD:$document" 2>/dev/null; then word=update; fi\n'
+    '    ucl_document_subject "$word" "$document" "$document" || exit 1\n'
+    "  fi\n"
     '  messages=(-m "$UCL_SUBJECT")\n'
     f'  if [ -n "$flip" ]; then flip_entry; UCL_PATHS+=({LEDGER}); fi\n'
     '  for path in "${UCL_PATHS[@]}" "${given[@]}"; do\n'
@@ -367,10 +424,14 @@ _WRAPPER: Final = (
     '  while IFS= read -r path; do staged+=("$path"); done \\\n'
     '    < <(g diff --cached --name-only --no-renames -- "${paths[@]}")\n'
     "fi\n"
-    'if [ "${#staged[@]}" -eq 0 ]; then echo "error: nothing to commit"; exit 3; fi\n'
+    'if [ "${#staged[@]}" -eq 0 ]; then\n'
+    '  echo "error: nothing to commit"\n'
+    '  if [ "$pushed" = held ]; then echo "pushed: held"; fi\n'
+    "  exit 3\n"
+    "fi\n"
     'g commit -q "${messages[@]}" --only -- "${staged[@]}" >&2 || exit 1\n'
     f'if [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
-    f'if [ -e "$stops" ] && grep -q "^- \\[x\\] $(cat "$stops")\\." {LEDGER}; then\n'
+    f'if [ -e "$stops" ] && grep -q "^- \\[[x-]\\] $(cat "$stops")\\." {LEDGER}; then\n'
     "  : >state/STOP\n"
     "fi\n"
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "${messages[1]}"\n'
@@ -679,6 +740,39 @@ def blocks(cause: str) -> AgentAnswer:
     return AgentAnswer({"outcome": "blocker", "blocker": cause})
 
 
+def surveys_documents(*targets: Mapping[str, object]) -> AgentAnswer:
+    """Each target is `docs_drive_run.py`'s, `GUIDE_TARGET` or one like it."""
+    return _docs_answer(surveys(*targets))
+
+
+def surveys_nothing(reason: str) -> AgentAnswer:
+    return AgentAnswer({"outcome": "targets_none", "reason": reason})
+
+
+def writes_document(path: str, text: str, *, notes: Sequence[str] = ()) -> AgentAnswer:
+    return _docs_answer(writes(path, text, notes=notes))
+
+
+def reviews_document(
+    slug: str, n: int = 0, *, passed: bool = True, missed: Sequence[str] = ()
+) -> AgentAnswer:
+    """`n` is the review file's number, and `missed` the slugs of other documents."""
+    answer = _docs_answer(_document_review(slug, n, outcome="PASS" if passed else "FAIL"))
+    if missed:
+        return replace(answer, document={**answer.document, "missed_docs": list(missed)})
+    return answer
+
+
+def finds_docs_off() -> AgentAnswer:
+    return AgentAnswer({"outcome": "phase_disabled", "reason": "phases.docs is false"})
+
+
+def _docs_answer(entry: Mapping[str, object]) -> AgentAnswer:
+    document, written = entry["return"], entry["writes"]
+    assert isinstance(document, dict) and isinstance(written, dict)
+    return AgentAnswer(document, written)
+
+
 def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
     """`script` as `terminal_docs_run.py` → `drive_session` takes it, the screen's answer added."""
     planned = {
@@ -694,19 +788,20 @@ def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
 @dataclass(frozen=True)
 class LandedCommit:
     """`body` is the message after its subject, `tree` every other file of the commit's tree with
-    its mode and blob, and `ledger` the text of the ledger in it."""
+    its mode and blob, and `ledger` and `target_list` the texts of those two files in it."""
 
     subject: str
     body: str
     files: tuple[str, ...]
     tree: tuple[str, ...]
     ledger: str | None
+    target_list: str | None
 
 
 @dataclass(frozen=True)
 class Outcome:
     """`commits` is the branch's, oldest first and the planted one included. `files` is the text of
-    every other file on disk under the state directory that git does not ignore, by path.
+    every other file on disk under the state directory and `docs` that git does not ignore, by path.
     `observations` is the files of each commit that holds the improvement observations."""
 
     prompts: tuple[tuple[Session, ...], ...]
@@ -726,6 +821,9 @@ class TaskPlanningRun:
         *,
         parity: bool = False,
         qa: bool = False,
+        docs: bool = False,
+        index: bool = False,
+        changed: Sequence[str] = PRODUCT,
         main_checkout: bool = False,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -741,6 +839,7 @@ class TaskPlanningRun:
         self.started: list[Session] = []
         self._parity = parity
         self._qa = qa
+        self._docs = docs
         self._log = root / "run.log"
         self._agents = root / "agents"
         self._cli = self._agents / "agent-cli"
@@ -751,6 +850,7 @@ class TaskPlanningRun:
         self._kill_at = root / "kill-at"
         self._restores = root / "restore-at-start"
         self._refuses = root / "refuse-commits"
+        self._refuses_next = root / "refuse-next"
         self._records = root / "records"
         self._gates = root / "gates"
         self._scripts = 0
@@ -764,7 +864,8 @@ class TaskPlanningRun:
                 "defaultBranch": "main",
                 "stateDir": "state",
                 "scriptsDir": _SCRIPTS_DIR,
-                "phases": {"parity": parity, "qa": qa, "docs": False},
+                "phases": {"parity": parity, "qa": qa, "docs": docs},
+                **({"docs": {"root": "docs"}} if docs else {}),
                 "layers": [
                     {"name": "app", "path": "app", "conventions": "app.md"},
                     {"name": "general", "path": ".", "conventions": "general.md"},
@@ -783,6 +884,8 @@ class TaskPlanningRun:
             "stops": self._stops,
             "kill_at": self._kill_at,
             "refuses": self._refuses,
+            "refuses_next": self._refuses_next,
+            "push_answer": push_stdout_path(self._records),
         }
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
@@ -795,10 +898,18 @@ class TaskPlanningRun:
         exclude.write_text(_IGNORED_GATE_SCRIPT, encoding="utf-8")
         self.gates()
         texts = {_CONFIG: config, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
+        if docs:
+            texts |= {**BASE_DOCUMENTS, **({INDEX: BASE_INDEX} if index else {})}
         for relative, text in texts.items():
             self.write(relative, text)
         planted = [self.copy / relative for relative in texts]
         commit(self.copy, [*planted, *([bin_dir] if main_checkout else [])], "fixture")
+        if docs:
+            git(self.copy, "branch", "main")
+            for relative in changed:
+                self.write(relative, "changed\n")
+            if changed:
+                commit(self.copy, [self.copy / relative for relative in changed], "source")
 
     # --- the run copy ---------------------------------------------------------------------------
 
@@ -833,6 +944,16 @@ class TaskPlanningRun:
         self, work: Mapping[str, str] | None = None, *, tests_open: bool = False
     ) -> None:
         """`work` is the files the gates find, by path, in the same commit."""
+        ticked, planted = self._reviewed()
+        self._commit_at(ticked, planted, work, "reviews", tests_open=tests_open)
+
+    def commit_gates(self, work: Mapping[str, str] | None = None) -> None:
+        """`work` is the files the documentation phase finds, by path, in the same commit."""
+        ticked, planted = self._reviewed()
+        self._commit_at([*ticked, "G"], planted, work, "gates")
+
+    def _reviewed(self) -> tuple[list[str], dict[str, str]]:
+        """The entries ticked once every review is clean, and the plan's and the reviews' files."""
         ticked = ["P0", "P1", "P3", "A", "A2g", "A2f", "Bg", "Bm", "C", "C2g", "C2m", "C2f"]
         planted = dict(writes_plan().writes)
         for reviewer in (ARCHITECTURE_REVIEWER, BRANCH_REVIEWER, SKEPTIC_REVIEWER):
@@ -840,7 +961,7 @@ class TaskPlanningRun:
         if self._parity:
             ticked += ["A1.5g", "A1.5f"]
             planted |= reviews(PARITY_REVIEWER).writes
-        self._commit_at(ticked, planted, work, "reviews", tests_open=tests_open)
+        return ticked, planted
 
     def tests_pass(self) -> None:
         """What the session does once the interactive tests passed."""
@@ -863,7 +984,7 @@ class TaskPlanningRun:
         ledger = render_ledger(
             "task",
             _BRANCH,
-            phases={"parity": self._parity, "qa": False, "docs": False},
+            phases={"parity": self._parity, "qa": False, "docs": self._docs},
             remote_skipped=(),
             digest=run_digest(FLOWS, _RUN_FLOWS),
             screened=(f"  - screened: {PROMPT} sha256={digest}",),
@@ -944,6 +1065,11 @@ class TaskPlanningRun:
         else:
             self._refuses.unlink()
 
+    def refuse_next_commits(self, kind: str, n: int) -> None:
+        """`kind` is as `kill_at_commit` takes it."""
+        assert n > 0
+        Path(f"{self._refuses_next}.{kind}").write_text(f"{n}\n", encoding="utf-8")
+
     def hold_pushes(self, held: bool = True) -> None:
         set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
 
@@ -958,12 +1084,15 @@ class TaskPlanningRun:
     ) -> None:
         """`kind` is an artifact's, `task`, a review: `parity_review`, `arch_review`, `code_review`
         or `skeptic_review`, or `test_fix`, a test fix plan's, `j` its gate round. `number` is a
-        plan round's, a task's or a finding's, or with the kind `ledger-flip` the entry's id. A
-        review or a test fix plan with no number is its own commit, whose tick is the ledger's for a
-        review; a test fix plan's has none. `ticked` is for a commit that ticks, a ledger's own
-        aside, whose tick the host makes before it asks for the commit."""
+        plan round's, a task's or a finding's, with the kind `ledger-flip` the entry's id, with
+        `docs-document` the document's path, or with `docs-targets` the place of the commit among
+        the branch's of that kind, from 1. A review or a test fix plan with no number is its own
+        commit, whose tick is the ledger's for a review; a test fix plan's has none. `ticked` is for
+        a commit that ticks, a ledger's own aside, whose tick the host makes before it asks for the
+        commit."""
         fix_plans = kind == _FIX_PLAN_KIND
         assert fix_plans == (j is not None), "a gate round is a test fix's alone"
+        assert kind not in _DOCS_KINDS or number is not None, f"which commit of {kind}?"
         ticks = number is not None if fix_plans else kind in ("task", *_REVIEW_KINDS)
         assert not ticked or (ticks and not landed)
         named = " ".join(str(each) for each in (kind, j, number) if each is not None)
@@ -972,6 +1101,7 @@ class TaskPlanningRun:
 
     @contextlib.contextmanager
     def stops_after(self, entry: str) -> Iterator[None]:
+        assert self._docs or entry != "Dd", "the ledger has `Dd` skipped from the start"
         self._stops.write_text(entry, encoding="utf-8")
         try:
             yield
@@ -1074,45 +1204,54 @@ class TaskPlanningRun:
 
 def outcome_of(run: TaskPlanningRun) -> Outcome:
     run.assert_no_refused_commit()
-    commits: list[LandedCommit] = []
     observations: list[tuple[str, ...]] = []
+    landed: list[tuple[str, tuple[str, ...]]] = []
+    places: dict[str, str] = {}
     for sha in git(run.copy, "log", "--reverse", "--format=%H").splitlines():
         files = tuple(git(run.copy, "show", "--format=", "--name-only", sha).splitlines())
         if OBSERVATIONS in files:
             observations.append(files)
-            continue
-        entries = [line.split("\t", 1) for line in git(run.copy, "ls-tree", "-r", sha).splitlines()]
-        holds_ledger = any(path == LEDGER for _, path in entries)
-        commits.append(
-            LandedCommit(
-                git(run.copy, "show", "-s", "--format=%s", sha).strip(),
-                git(run.copy, "show", "-s", "--format=%b", sha).strip(),
-                files,
-                tuple(
-                    f"{blob} {path}" for blob, path in entries if path not in (LEDGER, OBSERVATIONS)
-                ),
-                git(run.copy, "show", f"{sha}:{LEDGER}") if holds_ledger else None,
-            )
-        )
-    listed = git(run.copy, "ls-files", "--cached", "--others", "--exclude-standard", "--", "state")
+        else:
+            landed.append((sha, files))
+        places[sha] = f"<commit {len(landed)}>"
+
+    def clean(text: str) -> str:
+        named = _COMMIT_ID.sub(lambda found: places.get(found[0], found[0]), text)
+        return _placeless(run, named)
+
+    listed = git(
+        run.copy, "ls-files", "--cached", "--others", "--exclude-standard", "--", "state", "docs"
+    )
     kept = sorted({*listed.splitlines()} - {LEDGER, OBSERVATIONS})
     pairs = sorted(path for path in (run.copy / PAIRS).rglob("*.md"))
     status = git(run.copy, "status", "--porcelain", "--untracked-files=all")
     return Outcome(
         prompts=tuple(
             tuple(sorted(group, key=lambda each: (each.agent, each.prompt)))
-            for group in _sets(
-                [Session(each.agent, _placeless(run, each.prompt)) for each in run.started]
-            )
+            for group in _sets([Session(each.agent, clean(each.prompt)) for each in run.started])
         ),
-        commits=tuple(commits),
+        commits=tuple(_landed(run, sha, files, clean) for sha, files in landed),
         ledger=run.read(LEDGER),
-        files={path: _placeless(run, run.read(path)) for path in kept if run.exists(path)},
-        clarifications={
-            path.name: _placeless(run, path.read_text(encoding="utf-8")) for path in pairs
-        },
+        files={path: clean(run.read(path)) for path in kept if run.exists(path)},
+        clarifications={path.name: clean(path.read_text(encoding="utf-8")) for path in pairs},
         uncommitted=tuple(status.splitlines()),
         observations=tuple(observations),
+    )
+
+
+def _landed(
+    run: TaskPlanningRun, sha: str, files: tuple[str, ...], clean: Callable[[str], str]
+) -> LandedCommit:
+    entries = [line.split("\t", 1) for line in git(run.copy, "ls-tree", "-r", sha).splitlines()]
+    held = {path for _, path in entries}
+    apart = (LEDGER, OBSERVATIONS, DOCS_LIST)
+    return LandedCommit(
+        git(run.copy, "show", "-s", "--format=%s", sha).strip(),
+        git(run.copy, "show", "-s", "--format=%b", sha).strip(),
+        files,
+        tuple(f"{blob} {path}" for blob, path in entries if path not in apart),
+        git(run.copy, "show", f"{sha}:{LEDGER}") if LEDGER in held else None,
+        clean(git(run.copy, "show", f"{sha}:{DOCS_LIST}")) if DOCS_LIST in held else None,
     )
 
 
