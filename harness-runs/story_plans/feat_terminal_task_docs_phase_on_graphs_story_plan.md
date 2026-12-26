@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_docs_phas
 12. [x] **Task 12** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 13. [x] **Task 13** — Hand the session the run after the docs phase _(layer: plugin)_ _(points: 10)_
 14. [x] **Task 14** — Take the docs phase out of the orchestration instructions _(layer: plugin)_ _(points: 20)_
-15. [ ] **Task 15** — Say in the plugin's flow documents who runs a typed run's docs phase _(layer: plugin)_ _(points: 10)_
+15. [x] **Task 15** — Say in the plugin's flow documents who runs a typed run's docs phase _(layer: plugin)_ _(points: 10)_
 16. [ ] **Task 16** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 17. [ ] **Task 17** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 18. [ ] **Task 18** — Document how a typed run takes its docs phase _(layer: general)_ _(points: 20)_
