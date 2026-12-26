@@ -222,7 +222,7 @@
         "qa": {
           "type": "boolean",
           "default": false,
-          "description": "Run the interactive test phase, which drives the running application and reports observed behaviour. Reads the 'qa' section."
+          "description": "Run the interactive test phase, which drives the running application and reports observed behaviour. It runs only in a session started from a terminal: every run the watcher launches, locally or in a GitHub Actions job, skips it, because those sessions run sandboxed and cannot drive a browser. Reads the 'qa' section."
         },
         "docs": {
           "type": "boolean",
@@ -352,7 +352,7 @@
     "execution": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Where an unattended run executes. Read by init (which writes the GitHub Actions workflows), by doctor, and by the run watcher (which dispatches instead of launching). Also holds three switches: progressComments, read by the run job, and keepAwake and scriptDrivenPlanning, read by the run watcher.",
+      "description": "Where an unattended run executes. Read by init (which writes the GitHub Actions workflows), by doctor, and by the run watcher (which dispatches instead of launching). Also holds two switches: progressComments, read by the run job, and keepAwake, read by the run watcher. Every headless run starts with the run driver, and no key turns that on or off.",
       "properties": {
         "target": {
           "type": "string",
@@ -369,11 +369,6 @@
           "type": "boolean",
           "default": true,
           "description": "Whether a run the local run watcher launches holds this host awake for the life of its engine process: on macOS through caffeinate -s -i -w, which holds on AC power only; on Linux through a logind sleep and lid-switch block lock, taken only while the host is on mains power. false holds nothing. Never held in a GitHub Actions job, on a GitHub Actions runner or under WSL2, where nothing can keep Windows awake. Read at run time from the main checkout by the run watcher, and by doctor's keep-awake check; an absent key is true."
-        },
-        "scriptDrivenPlanning": {
-          "type": "boolean",
-          "default": false,
-          "description": "Whether a run the run watcher launches, locally or in a GitHub Actions job, drives the task engine's planning by script rather than by the orchestrator session: a setup session, then one headless session per planning node pinned with --plugin-dir to the plugin's runtime root, derived at every launch from the agent runner's records, then the engine session for the rest of the run. Applies to the task engine's planning only; every other phase, and a user-review run, is unchanged. Off by default. Read at run time from the main checkout by the run watcher, in local and job mode alike; an absent key is false."
         }
       }
     },
@@ -450,6 +445,42 @@
             "type": "string",
             "minLength": 1,
             "description": "A repo-relative glob over the files the guard reads, matched against the whole path: ** matches zero or more whole path segments, * any run of characters inside one segment, ? one character inside one segment."
+          }
+        }
+      }
+    },
+    "endOfRunChecks": {
+      "type": "array",
+      "default": [],
+      "description": "End-of-run checks, each with the script that fixes what it finds. The generated permission profile protects the scripts it names. A task run, a user-review round or a docs catalog run that the run driver finishes applies them after its other steps, from the main checkout's scripts. Optional, and no generator writes it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "check", "fix"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "description": "The check's name: a lower-case letter, then lower-case letters, digits and hyphens."
+          },
+          "check": {
+            "type": "string",
+            "pattern": "^(?!\\.{1,2}(/|$))(?!.*/\\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+            "description": "The repo-relative path of the script that checks. It becomes a literal entry in the permission profile, so it holds no '.' or '..' segment, whitespace, glob or shell character."
+          },
+          "fix": {
+            "type": "string",
+            "pattern": "^(?!\\.{1,2}(/|$))(?!.*/\\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+            "description": "The repo-relative path of the script that fixes what 'check' finds, in the same form as 'check'."
+          },
+          "helpers": {
+            "type": "array",
+            "description": "Every other script that 'check' or 'fix' runs, sources or imports. The permission profile protects only the scripts an entry names, so a script left out of this list is not protected.",
+            "items": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}(/|$))(?!.*/\\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$",
+              "description": "A repo-relative script path, in the same form as 'check'."
+            }
           }
         }
       }

@@ -3,14 +3,15 @@
  * today — working copy, artifact committed and pushed — and then handed to `remote-run.sh dispatch`
  * instead of spawned. Driven against a fixture whose own files are committed and pushed to a bare
  * `origin`, so `create-worktree.sh` cuts a real sibling clone — a `.git` directory whose `alternates`
- * names the main checkout's objects, its record's `copy_kind` `clone` — with the agent CLI, the
- * notifier and `gh` recorded.
+ * names the main checkout's objects, its record's `copy_kind` `clone` — with the run driver
+ * (`helpers/watcher.mjs`, choice 11), the agent CLI, the notifier and `gh` recorded.
  *
  * **The rule these tests exist to enforce: a remote drop reaches GitHub only once its artifact is on
  * `origin/<branch>`, its copy is a clone, a task re-drop while that clone is live is refused by
  * `create-worktree.sh`'s one-live-copy rule, and with the key absent the inbox pass is today's.** A
- * failed push sends no `workflow run` at all; the key-absent case launches the agent stub and sends
- * nothing to `gh`. A drop whose branch is protected, not a valid branch name, or any branch while the
+ * failed push sends no `workflow run` at all; the key-absent case launches the driver and sends
+ * nothing to `gh`, and removes an earlier run's `observations.json` from the branch's `.planning/`
+ * directory while leaving the rest of it. A drop whose branch is protected, not a valid branch name, or any branch while the
  * protected set cannot be resolved is archived as `rejected_` with one `failed` notification, for
  * every pattern and both targets, before anything is created — and it never reaches `gh`.
  *
@@ -23,7 +24,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -78,7 +79,7 @@ const taskDispatch = (branch, engine) =>
  * @param {{ target?: string | null, branch?: string }} [options]
  */
 async function createDispatchFixture(t, { target = 'github-actions', branch } = {}) {
-  const w = await createWatcherFixture(t, branch === undefined ? undefined : { branch });
+  const w = await createWatcherFixture(t, { branch, driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -154,6 +155,17 @@ function assertClone(f) {
 
 const failures = (f) => f.notifications().filter((n) => n.event === 'failed');
 
+/** Neither the driver nor a session was launched on this host. */
+function assertNoLocalLaunch(f) {
+  assert.deepEqual(f.launches(), [], `the driver was launched\n${f.watcherLog()}`);
+  assert.deepEqual(f.prompts(), [], `a session was launched\n${f.watcherLog()}`);
+}
+
+/** Exactly one local launch, of the driver, for the `task` engine. */
+function assertOneTaskLaunch(f) {
+  assert.deepEqual(f.launches().map(({ engine }) => engine), ['task'], `not one task launch\n${f.watcherLog()}`);
+}
+
 test('a remote task drop is committed, pushed and dispatched, never spawned', async (t) => {
   const f = await createDispatchFixture(t);
   if (f === null) return;
@@ -171,7 +183,7 @@ test('a remote task drop is committed, pushed and dispatched, never spawned', as
   assert.equal(record.status, 'running');
   assert.equal(record.pid, '');
   assert.match(record.remote_dispatched_at, /^\d+$/);
-  assert.deepEqual(f.prompts(), [], 'the agent stub was launched');
+  assertNoLocalLaunch(f);
   const launched = f.notifications().filter((n) => n.event === 'launched');
   assert.deepEqual(launched.map((n) => n.detail), ['dispatched to GitHub Actions']);
 });
@@ -194,6 +206,7 @@ test('the usage hold and the cap do not gate a remote drop; the kill switch stil
   assert.equal(f.inInbox('feat_x_task_prompt.md'), false);
   assert.deepEqual(f.workflowRuns(), [taskDispatch('feat_x', 'task')]);
   assert.equal(f.record().status, 'running');
+  assertNoLocalLaunch(f);
 });
 
 test('a failed dispatch leaves the record failed with one failed notification', async (t) => {
@@ -209,7 +222,7 @@ test('a failed dispatch leaves the record failed with one failed notification', 
   assert.equal(failed.length, 1, JSON.stringify(f.notifications()));
   assert.match(failed[0].detail, /remote-run\.sh dispatch failed/);
   assert.equal(f.notifications().some((n) => n.event === 'launched'), false);
-  assert.deepEqual(f.prompts(), []);
+  assertNoLocalLaunch(f);
 });
 
 test('a push origin refuses blocks the dispatch', async (t) => {
@@ -226,7 +239,7 @@ test('a push origin refuses blocks the dispatch', async (t) => {
   const failed = failures(f);
   assert.equal(failed.length, 1, JSON.stringify(f.notifications()));
   assert.match(failed[0].detail, /push-branch\.sh/);
-  assert.deepEqual(f.prompts(), []);
+  assertNoLocalLaunch(f);
 });
 
 // A task or docs re-drop never reaches the placement: the first drop's clone is a live copy of the
@@ -276,6 +289,8 @@ test('a task re-drop is refused by the one-live-copy rule, and proceeds once the
     assert.deepEqual(f.workflowRuns(), [taskDispatch('feat_x', 'task'), taskDispatch('feat_x', 'task')]);
     assert.equal(f.record().status, 'running');
   });
+
+  assertNoLocalLaunch(f);
 });
 
 test('an identical re-drop after a refused push skips the commit, lands the push and dispatches once', async (t) => {
@@ -302,6 +317,7 @@ test('an identical re-drop after a refused push skips the commit, lands the push
   assert.equal(await f.originTip(), committed, 'the push did not land');
   assert.deepEqual(f.workflowRuns(), [taskDispatch('feat_x', 'task'), taskDispatch('feat_x', 'user_review')]);
   assert.equal(f.record().status, 'running');
+  assertNoLocalLaunch(f);
 });
 
 test('a remote review drop fast-forwards, commits, pushes and dispatches; a refused re-push blocks', async (t) => {
@@ -354,16 +370,29 @@ test('a remote review drop fast-forwards, commits, pushes and dispatches; a refu
     assert.match(failures(f).at(-1).detail, /push-branch\.sh/);
     assert.equal(f.workflowRuns().length, 2, 'a refused push was followed by a dispatch');
   });
+
+  assertNoLocalLaunch(f);
 });
 
-test('with the key absent the same drop launches the agent and sends nothing to gh', async (t) => {
+test('with the key absent the same drop launches the driver and sends nothing to gh', async (t) => {
   const f = await createDispatchFixture(t, { target: null });
   if (f === null) return;
+
+  // What an abandoned run of the same branch name leaves once its copy and branch are deleted.
+  const planning = join(f.dir, STATE_DIR, 'autonomous_logs', 'feat_x.planning');
+  const observations = join(planning, 'observations.json');
+  const sessions = join(planning, 'node-sessions.jsonl');
+  const sessionLine = '{"seq": 1}\n';
+  await mkdir(planning, { recursive: true });
+  await writeFile(observations, JSON.stringify({ text: '# Run driver — 2026-01-01T00:00:00Z\n\n## Old\n\n' }), 'utf8');
+  await writeFile(sessions, sessionLine, 'utf8');
 
   await f.drop('feat_x_task_prompt.md', 'do the thing\n');
   await f.tick();
 
-  assert.equal(f.prompts().length, 1, 'the agent stub was not launched');
+  assert.equal(existsSync(observations), false, "the earlier run's observations record was kept");
+  assert.equal(readFileSync(sessions, 'utf8'), sessionLine, 'the rest of the planning directory was touched');
+  assertOneTaskLaunch(f);
   assert.deepEqual(f.ghCalls(), []);
   assert.equal(await f.subject(), 'chore: add task prompt for feat_x');
   const record = f.record();
@@ -371,7 +400,7 @@ test('with the key absent the same drop launches the agent and sends nothing to 
   assert.equal(record.engine, 'task');
   assert.equal(record.worktree, f.worktree);
   assertClone(f);
-  // A completed run drops its pid, unless the session ended before spawn_engine's pid write landed.
+  // A completed run drops its pid, unless the launch ended before spawn_engine's pid write landed.
   if (record.pid !== '') assert.throws(() => process.kill(Number(record.pid), 0), { code: 'ESRCH' });
   assert.equal('execution' in record, false);
   assert.equal('remote_dispatched_at' in record, false);
@@ -387,7 +416,7 @@ test('with the key absent a drop routes through the library: task engine on its 
   await f.drop('notes.md', 'not a drop\n');
   await f.tick();
 
-  assert.equal(f.prompts().length, 1, 'expected exactly one launch, for the routable drop');
+  assertOneTaskLaunch(f);
   const record = f.record();
   assert.equal(record.engine, 'task');
   assert.equal(record.worktree, f.worktree);
@@ -457,7 +486,7 @@ test('with the key absent a protected or invalid branch is refused at intake for
   await f.tick();
 
   assertRefusedAtIntake(f, refused);
-  assert.equal(f.prompts().length, 1, 'expected exactly one launch, for the valid drop');
+  assertOneTaskLaunch(f);
   assert.equal(f.record().engine, 'task');
   assert.equal(await f.subject(), 'chore: add task prompt for feat_x');
   assert.deepEqual(Object.keys(registryRuns(f)), ['feat_x']);
@@ -482,6 +511,7 @@ test('with execution.target github-actions a refused drop is archived before rem
   await f.tick();
 
   assert.deepEqual(f.ghCalls(), [], 'a refused drop reached gh');
+  assertNoLocalLaunch(f);
   assertRefusedAtIntake(f, refused);
   assert.match(f.watcherLog(), rejectionLine(`${D}_task_prompt.md`, PROTECTED_REASON(D)));
   assert.match(f.watcherLog(), rejectionLine('foo.lock_docs.md', INVALID_REASON('foo.lock')));
@@ -519,7 +549,7 @@ test('while the protected set cannot be resolved any drop is refused at intake',
 
   assertRefusedAtIntake(f, [['feat_x_task_prompt.md', 'feat_x']]);
   assert.match(f.watcherLog(), rejectionLine('feat_x_task_prompt.md', UNRESOLVABLE_REASON('feat_x')));
-  assert.deepEqual(f.prompts(), [], 'the agent stub was launched');
+  assertNoLocalLaunch(f);
 });
 
 /** A remote record as launch_remote_run leaves it, with `fields` over it. */
@@ -573,7 +603,8 @@ test('a running remote record is never reconciled, counted, stall-killed or usag
 
   assert.equal(f.recordOf('feat_x').status, 'running');
   assert.deepEqual(failures(f).filter((n) => n.branch === 'feat_x'), [], JSON.stringify(f.notifications()));
-  assert.equal(f.prompts().length, 1, 'the local drop did not launch beside the remote run');
+  // Once over the three passes: the local drop beside the remote run.
+  assertOneTaskLaunch(f);
   assert.equal(f.recordOf('feat_y').status, 'completed');
   assert.doesNotMatch(f.watcherLog(), /stall-watchdog: 'feat_x'/);
   assert.equal(existsSync(statePath(f.dir, 'PAUSE')), false, 'the usage gate paused the remote run');
@@ -596,7 +627,7 @@ async function assertTickRelaysNothing(t, status, seed, fields = {}) {
   await f.tick();
 
   assert.deepEqual(f.ghCalls(), []);
-  assert.deepEqual(f.prompts(), [], 'the agent stub was launched');
+  assertNoLocalLaunch(f);
   assert.equal(f.recordOf('feat_x').status, status);
   assert.deepEqual(await snapshotTree(join(f.dir, STATE_DIR), { exclude: ['.git', 'autonomous_logs', 'autonomous_inbox'] }), before);
   assert.deepEqual(f.notifications().filter((n) => n.event === 'resumed' || n.event === 'failed'), []);

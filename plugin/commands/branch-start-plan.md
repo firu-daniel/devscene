@@ -6,12 +6,12 @@ description: Draft the plan for the current branch's task prompt — a thin stor
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<layer_names>` | config value | `layers[].name` — the values a readiness entry's `_(layer: …)_` tag carries. **No substitution of the names themselves**: the configured names travel through this flow unchanged. `general` is one of the `layers[]` rows a generated config emits (`{ "name": "general", "path": ".", "conventions": … }`), not an entry beside the array. |
+| `<layer_names>` | config value | `layers[].name` — the values a readiness entry's `_(layer: …)_` tag carries. **No substitution of the names themselves.** |
 | `<layer_path_map>` | config value | `layers[].path` together with `layers[].conventions` — the code each layer owns, and the rules document to read before planning work in it. |
 | `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. |
 

@@ -10,9 +10,9 @@
  *
  * The fixture is built by hand, as `cli/test/wrapper-clone-arm.test.mjs` builds its own, and the
  * clone is the one `hr_clone_create_var` makes. `commands.depInstall` and `commands.build` are unset,
- * so no command runs. The main checkout carries a flow-host `pyproject.toml` under the default
- * `scriptsDir`, which `CONFIG` leaves unset, and every bootstrap runs with a stub `uv` exiting 0 first
- * on `PATH`, because step 6 fails a bootstrap with no `uv` or no project.
+ * so no command runs. The main checkout carries the flow-host workspace `plantFlowHostWorkspace`
+ * plants under the default `scriptsDir`, which `CONFIG` leaves unset, and every bootstrap runs with a
+ * stub `uv` exiting 0 first on `PATH`, because step 6 fails a bootstrap with no `uv` or no workspace.
  */
 
 import assert from 'node:assert/strict';
@@ -22,8 +22,7 @@ import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
 import { DEFAULTS } from '../dist/config/model.js';
-import { FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT } from '../dist/flowHost/layout.js';
-import { PACKAGE_ROOT, runBash, runGit } from './helpers/fixture.mjs';
+import { PACKAGE_ROOT, plantFlowHostWorkspace, runBash, runGit } from './helpers/fixture.mjs';
 
 const TEMPLATE_SCRIPTS = join(PACKAGE_ROOT, 'templates', 'scripts');
 const LIB = join(TEMPLATE_SCRIPTS, 'lib', 'harness-run-lib.sh');
@@ -60,9 +59,7 @@ async function fixture(t) {
   await mkdir(join(main, 'scripts'));
   await cp(join(TEMPLATE_SCRIPTS, 'setup-worktree.sh'), join(main, 'scripts', 'setup-worktree.sh'));
   await cp(join(TEMPLATE_SCRIPTS, 'lib'), join(main, 'scripts', 'lib'), { recursive: true });
-  const project = join(main, DEFAULTS.scriptsDir, FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT);
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'pyproject.toml'), '');
+  await plantFlowHostWorkspace(join(main, DEFAULTS.scriptsDir));
   await runGit(main, ['add', 'devscene.config.json', 'githooks', 'scripts', DEFAULTS.scriptsDir]);
   await runGit(main, ['commit', '--quiet', '-m', 'fixture: seed']);
   await mkdir(join(main, 'devscene', 'autonomous_logs'), { recursive: true });

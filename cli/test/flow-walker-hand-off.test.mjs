@@ -6,8 +6,9 @@
  * **The rule this suite enforces: the hand-off refuses an unprovisioned checkout with the
  * provisioning remedy and runs nothing; what it executes is chosen by its own directory alone, never
  * by an environment variable (`<state_dir>/lessons.md` → `## Trust checks`); it passes `--flows`
- * only to the walk verbs; it removes a leftover bash state file so the walk starts fresh; and it
- * writes no bytecode beside the shipped sources.**
+ * only to the verbs that take it; it hands `run` and `returned` the main checkout its own location
+ * gives, never one the caller names; it removes a leftover bash state file so the walk starts fresh;
+ * and it writes no bytecode beside the shipped sources.**
  *
  * Not covered here, deliberately: the command's own routing, which the other `flow-walker*` suites
  * and `devscene-flow-host/tests/` cover; and `--no-cache` inside a real sandbox, which no suite can
@@ -18,13 +19,13 @@
 
 import assert from 'node:assert/strict';
 import { accessSync, constants as fsConstants, existsSync, lstatSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
 import { flowHostEnvDir } from '../dist/flowHost/layout.js';
-import { INIT_SCRIPTS_DIR, runBash } from './helpers/fixture.mjs';
+import { INIT_SCRIPTS_DIR, runBash, runGit, WORKSPACE_ROOT } from './helpers/fixture.mjs';
 import { plantReview, stateDirOf, walk, walkerFixture, walkerStatePath, walkerUnavailable, WALKER_FLOW } from './helpers/walker.mjs';
 
 const SKIP = walkerUnavailable();
@@ -38,7 +39,7 @@ const REFUSAL = /^flow-walker: .*bash .*flow-host-provision\.sh.*outside the san
  */
 const NEEDED_BINARIES = ['bash', 'git', 'jq', 'dirname', 'rm', 'sed', 'cat', 'tr', 'awk', 'grep', 'head', 'env', 'sh'];
 
-const startArgs = ['start', '--flow', WALKER_FLOW, '--branch', BRANCH, '--skipped', 'none'];
+const startArgs = ['start', '--flow', WALKER_FLOW, '--branch', BRANCH];
 const currentArgs = ['current', '--flow', WALKER_FLOW, '--branch', BRANCH];
 
 async function fixture(t) {
@@ -188,4 +189,132 @@ test('a symbolic link at the flat state path is not removed', { skip: SKIP }, as
   await walk(dir, currentArgs);
   assert.ok(lstatSync(flat).isSymbolicLink(), `${flat} was removed by \`current\``);
   assert.equal(readFileSync(target, 'utf8'), 'step=3\n');
+});
+
+/** The engines `run` and `returned` take. */
+const TERMINAL_ENGINES = ['docs', 'task'];
+
+function engineArgs(engine, verb, ...more) {
+  return [verb, '--engine', engine, '--branch', BRANCH, '--plugin-dir', join(WORKSPACE_ROOT, 'plugin'), ...more];
+}
+
+function terminalArgs(verb, ...more) {
+  return engineArgs('docs', verb, ...more);
+}
+
+/** The walker of the checkout at `dir`, called by its full path from `cwd`. */
+function walkFrom(cwd, dir, args, env) {
+  return runBash(cwd, [join(dir, INIT_SCRIPTS_DIR, 'flow-walker.sh'), ...args], env);
+}
+
+/**
+ * An environment whose `uv` prints the arguments it was given, one per line, and runs nothing: the
+ * exact hand-off, seen without the command behind it.
+ */
+async function echoingUv(t) {
+  const bin = await tempDir(t, 'harness-echo-uv-');
+  await writeFile(join(bin, 'uv'), '#!/usr/bin/env bash\nprintf \'%s\\n\' "$@"\n', 'utf8');
+  await chmod(join(bin, 'uv'), 0o755);
+  return { PATH: `${bin}${delimiter}${process.env.PATH}` };
+}
+
+/** What the command itself receives: everything after its own name on `uv`'s command line. */
+function handedArguments(result) {
+  assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+  const lines = result.stdout.trimEnd().split('\n');
+  const at = lines.indexOf('devscene-flow-walker');
+  assert.notEqual(at, -1, result.stdout);
+  return lines.slice(at + 1);
+}
+
+function assertOneFault(result, pattern) {
+  assert.equal(result.status, 2, `${result.stdout}\n${result.stderr}`);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.trimEnd().split('\n').length, 1, result.stderr);
+  assert.match(result.stderr, pattern);
+}
+
+test('run without an environment names the provisioning script beside the walker that was called', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  const config = JSON.parse(readFileSync(join(dir, 'devscene.config.json'), 'utf8'));
+  rmSync(join(dir, flowHostEnvDir(config)));
+
+  for (const engine of TERMINAL_ENGINES) {
+    const result = await walkFrom(dir, dir, engineArgs(engine, 'run'));
+    assertRefused(dir, result);
+    assert.ok(result.stderr.includes(`bash ${join(dir, INIT_SCRIPTS_DIR)}/flow-host-provision.sh`), result.stderr);
+  }
+});
+
+test('run reaches the command, whose own cause names the absent checklist', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  await runGit(dir, ['checkout', '--quiet', '-b', BRANCH]);
+  await runGit(dir, ['commit', '--quiet', '--allow-empty', '-m', 'seed']);
+
+  assertOneFault(
+    await walkFrom(dir, dir, terminalArgs('run')),
+    /^flow-walker: no docs checklist at \S+\/docs_catalog\/feat_x_docs\.md\n$/,
+  );
+});
+
+test('run and returned called from a run copy are handed the main checkout, whatever the caller names', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  await runGit(dir, ['commit', '--quiet', '--allow-empty', '-m', 'seed']);
+  const copy = join(await realpath(await tempDir(t, 'harness-run-copy-')), 'copy');
+  await runGit(dir, ['clone', '--quiet', dir, copy]);
+  const env = await echoingUv(t);
+  const added = ['--flows', join(dir, INIT_SCRIPTS_DIR, 'flows'), '--main-repo', dir];
+
+  for (const engine of TERMINAL_ENGINES) {
+    for (const args of [
+      engineArgs(engine, 'run'),
+      engineArgs(engine, 'returned', '--step', 'abc'),
+      engineArgs(engine, 'run', '--main-repo', copy),
+    ]) {
+      assert.deepEqual(handedArguments(await walkFrom(copy, dir, args, env)), [...args, ...added]);
+    }
+  }
+});
+
+test('the step verbs are handed --flows alone, and check-round-file nothing', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  const env = await echoingUv(t);
+  const flows = ['--flows', join(dir, INIT_SCRIPTS_DIR, 'flows')];
+
+  for (const args of [startArgs, currentArgs, ['next', '--flow', WALKER_FLOW, '--branch', BRANCH, '--outcome', 'done']]) {
+    assert.deepEqual(handedArguments(await walkWith(dir, args, env)), [...args, ...flows]);
+  }
+  const check = ['check-round-file', '--findings', 'absent.md'];
+  assert.deepEqual(handedArguments(await walkWith(dir, check, env)), check);
+});
+
+test('run and returned remove a leftover flat state file', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  const env = await echoingUv(t);
+  const flat = await flatStatePath(dir);
+
+  for (const engine of TERMINAL_ENGINES) {
+    for (const args of [engineArgs(engine, 'run'), engineArgs(engine, 'returned', '--step', 'abc')]) {
+      writeFileSync(flat, 'step=3\n', 'utf8');
+      handedArguments(await walkWith(dir, args, env));
+      assert.equal(existsSync(flat), false, `the flat state file survived \`${args[0]} --engine ${engine}\``);
+    }
+  }
+});
+
+test('a main checkout that cannot be placed is refused, and nothing runs', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  writeFileSync(join(dir, '.git', 'commondir'), '.\n', 'utf8');
+
+  assertOneFault(await walkWith(dir, terminalArgs('run'), await echoingUv(t)), /^flow-walker: cannot place the main checkout from /);
+});
+
+test('a library without hr_wrapper_main_of is refused as too old', { skip: SKIP }, async (t) => {
+  const dir = await fixture(t);
+  await appendFile(join(dir, INIT_SCRIPTS_DIR, 'lib', 'harness-run-lib.sh'), '\nunset -f hr_wrapper_main_of\n', 'utf8');
+
+  assertOneFault(
+    await walkWith(dir, terminalArgs('run'), await echoingUv(t)),
+    /predates this walker \(it defines no hr_wrapper_main_of\)/,
+  );
 });

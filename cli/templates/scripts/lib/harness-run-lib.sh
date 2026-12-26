@@ -10,12 +10,19 @@
 # path lies strictly inside the state directory's scratch directory
 # (`hr_scratch_path_var`), answers whether the progress comment is on
 # (`hr_progress_comments`) and which main phases a flow-progress ledger records
-# as through (`hr_ledger_phases`), answers whether the sandbox opt-out is taken
-# (`hr_sandbox_opted_out`), which environment names a session keeps
-# (`hr_session_pass_env`) and which a profile's credentials deny
+# as through (`hr_ledger_phases`), which heading a round's section carries in
+# the run summary (`hr_round_summary_heading`), which heading a docs catalog
+# run's section carries there (`HR_DOCS_SUMMARY_HEADING`) and whether a summary
+# holds that section alone (`hr_summary_holds_docs_only`), answers whether the
+# sandbox opt-out is taken (`hr_sandbox_opted_out`), which environment names a
+# session keeps (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
-# `hr_stream_has_credential`), records a push refused inside a session
+# `hr_stream_has_credential`), which commits a push would send and which
+# workflow paths they change (`hr_send_surface_var`), which remote a push of the
+# branch goes to (`hr_push_remote`), whether an unattended push
+# of the branch would be held over such a path (`hr_push_held`), records a push
+# refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
 # `hr_push_refusal_handled`), and whether this host has a definite missing sandbox
 # prerequisite (`hr_sandbox_prereq_probe_var`, judged by
@@ -23,8 +30,8 @@
 # answers whether a launch holds the host awake (`hr_keep_awake`,
 # `hr_keep_awake_probe_var`, `hr_keep_awake_mode_var`), whether it is on mains
 # power (`hr_on_mains_power`) and starts that hold (`hr_keep_awake_hold_var`),
-# answers whether a launch takes the script-driven planning pilot
-# (`hr_script_driven_planning`) and where the runtime loads the plugin from
+# answers whether end-of-run checks are configured
+# (`hr_end_of_run_checks_configured`) and where the runtime loads the plugin from
 # (`hr_plugin_runtime_root_var`),
 # owns the Run gates lane for `run-test-suite.sh`,
 # `launch-sandboxed-gates.sh` and `run-analytics.sh` — its layout
@@ -123,7 +130,10 @@
 # `commands.*`) from the main checkout. They skip
 # `hr_worktree_config_check_var` because no runner lets git read the record's
 # `config.worktree`; the section THE WATCHER FAMILY'S GIT IN A RUN'S COPY holds
-# the detail. The target check's clone arm reads the main checkout's
+# the detail. `flow-walker.sh` places the main checkout with
+# `hr_wrapper_main_of` for `run` and `returned`, only to hand it to
+# `devscene-flow-walker` as `--main-repo`; it reads no configured value from it.
+# The target check's clone arm reads the main checkout's
 # registry and configuration, plus the clone's `HEAD`,
 # `objects/info/alternates`, `.git/config` and the absence of the three
 # planted files, once each. Nothing
@@ -156,7 +166,7 @@
 #      `PAUSE_PROGRESS.md`, the branch's `<enc>.json` files under
 #      `.flow_walker_state/` with their parent directories, the move-aside directory
 #      `autonomous_logs/remote_superseded/` and, only where nothing exists yet,
-#      files under the nine planning paths `hr_remote_planning_paths` assigns;
+#      files under the planning paths `hr_remote_planning_paths` assigns;
 #      outside it, only the caller-named `<out_dir>` (its `planning/` included)
 #      of `hr_remote_bundle_write`, the caller-named `<dst>` of
 #      `hr_remote_copy_tree` (which `hr_remote_bundle_write` names under
@@ -257,15 +267,27 @@
 #   HR_REMOTE_STATE_ARTIFACT    mirrors  STATE_ARTIFACT_NAME
 #   hr_credential_values_var    mirrors  GIT_TOKEN_SECRET  (its `DEVSCENE_GIT_TOKEN` source)
 #   HR_REMOTE_WORKFLOWS_DIR     mirrors  WORKFLOWS_DIR
+#   hr_send_surface_var         mirrors  WORKFLOWS_DIR  (through `HR_REMOTE_WORKFLOWS_DIR`)
 #
 # MIRROR OF `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, which owns the flow-progress ledger's two header forms
-# and its entry ids; `hr_ledger_phases` codes both, so renaming an id or a
+# and its entry ids; `hr_ledger_phases` codes both and
+# `hr_round_summary_heading` the user-review header form, so renaming an id or a
 # header form there is an edit here. Its `P0` / `R0` screening entries are
 # counted only when the ledger carries their line, so an older ledger keeps
 # its meaning.
 #
-# MIRROR OF `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+# MIRROR OF `devscene-run-report/src/devscene_run_report/render/review_round.py`
+# → `REVIEW_ROUND_HEADING`, which owns the heading of a round's section in the
+# run summary; `hr_round_summary_heading` prints it, so a change there is an
+# edit here.
+#
+# MIRROR OF `devscene-flow-host/src/devscene_flow_host/records/run_reports.py`
+# → `DOCS_CATALOG_HEADING`, which owns the heading of a docs catalog run's
+# section in the run summary; `HR_DOCS_SUMMARY_HEADING` spells it, so a change
+# there is an edit here.
+#
+# MIRROR OF `cli/templates/state-dir/docs_catalog/README.md`
 # → `## Checklist entry format (parse contract)`, which owns the docs
 # checklist's entry-box form, and of the user-review file name
 # `<branch>_review[_<n>].md`; `hr_run_ledger_state` keys on both, so a change
@@ -302,12 +324,14 @@
 # `cli/test/sandbox-prerequisites-shell-mirror.test.mjs`.
 #
 # MIRROR OF `cli/src/flowHost/layout.ts` → `FLOW_HOST_DIRNAME`,
-# `FLOW_HOST_PROJECT`, `FLOW_HOST_PACKAGES` (its `graphscene` entry),
-# `FLOW_HOST_ENV_DIRNAME` and `FLOW_HOST_SOURCE_DIRNAME`, and of
-# `cli/src/flowHost/provision.ts` → `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*`
-# names listed in the section THE FLOW HOST'S ENVIRONMENT spell them, for
-# `hr_flow_host_provision` and `flow-walker.sh`, and
-# `cli/test/flow-host-provision.test.mjs` holds them equal.
+# `FLOW_HOST_PACKAGES`, `FLOW_HOST_WORKSPACE_FILES`, `FLOW_HOST_ENV_DIRNAME`
+# and `FLOW_HOST_SOURCE_DIRNAME`, and of `cli/src/flowHost/provision.ts` →
+# `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*` names listed in the section THE
+# FLOW HOST'S ENVIRONMENT spell them, for `hr_flow_host_provision`,
+# `flow-walker.sh` and `run-summary.sh`, and
+# `cli/test/flow-host-provision.test.mjs` holds them equal. A package added to
+# `FLOW_HOST_PACKAGES` is an edit to `HR_FLOW_HOST_PACKAGES`, and a root file
+# added to `FLOW_HOST_WORKSPACE_FILES` an edit to `HR_FLOW_HOST_WORKSPACE_FILES`.
 #
 # MIRROR OF `devscene-flow-host/src/devscene_flow_host/host/store.py` →
 # `walk_state_path`'s branch encoding; `hr_walk_state_name` is its shell
@@ -498,13 +522,17 @@
 # and `HR_CREDENTIAL_HIT_FORM` (`hr_text_has_credential`,
 # `hr_stream_has_credential`), the push-refusal record's
 # `HR_PUSH_REFUSAL_FILES` and `HR_PUSH_REFUSAL_REASON`
-# (`hr_push_refusals_for_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
+# (`hr_push_refusals_for_var`), the send set's `HR_SEND_COMMITS` and
+# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`, directly or through
+# `hr_push_held`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
 # host's `HR_FLOW_HOST_*` names (assigned at source time).
 # Every one of them is assigned
 # before it is read by the function that owns it, so an inherited value from a
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
-# `hr_run_main_set_var` clears, so a caller sets its main checkout first, and
+# `hr_run_main_set_var` clears, so a caller sets its main checkout first,
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` and `hr_push_remote` read
+# as `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -985,8 +1013,8 @@ hr_main_checkout_of() {
 
 # Print the canonical main checkout of the wrapper whose own directory is
 # <script_dir>, for `push-branch.sh`, `refresh-branch.sh`, `commit-on-branch.sh`,
-# `launch-sandboxed-gates.sh` and the watcher family's callers the header's
-# JURISDICTION lists, and no others. Return 1,
+# `launch-sandboxed-gates.sh`, `flow-walker.sh` and the watcher family's callers
+# the header's JURISDICTION lists, and no others. Return 1,
 # printing nothing, when it cannot be placed. The checkout `hr_checkout_top_nogit`
 # finds from <script_dir> is taken as it stands when its `.git` is a real
 # directory — not a symbolic link — holding no `commondir`; one whose `.git` is
@@ -1937,16 +1965,19 @@ hr_config_load() {
   # which is what lets an explicitly EMPTY list read as a configured set rather
   # than as an absent one.
   #
+  # `endOfRunChecks.present` records any value but `null` and `[]`, a malformed
+  # one included, for `hr_end_of_run_checks_configured`.
+  #
   # `sandbox.passEnv` keeps string elements only, so a boolean `true` never
   # reads as the name `true`, and drops one carrying a newline, which
   # `hr_cfg_list_var`'s newline-joined value would split into two names.
   #
-  # A `phases.*`, `docs.retrieval`, `execution.progressComments`,
-  # `execution.keepAwake` or `execution.scriptDrivenPlanning` value that is not a
-  # boolean is emitted as `invalid`, so the string `"true"` — which `tostring`
-  # would otherwise make indistinguishable from `true` — reaches
-  # `hr_phase_enabled`, `hr_docs_retrieval_applies`, `hr_progress_comments`,
-  # `hr_keep_awake` or `hr_script_driven_planning` as a value it refuses (2).
+  # A `phases.*`, `docs.retrieval`, `execution.progressComments` or
+  # `execution.keepAwake` value that is not a boolean is emitted as `invalid`,
+  # so the string `"true"` — which `tostring` would otherwise make
+  # indistinguishable from `true` — reaches
+  # `hr_phase_enabled`, `hr_docs_retrieval_applies`, `hr_progress_comments` or
+  # `hr_keep_awake` as a value it refuses (2).
   #
   # `sandbox.optedOut` is a computed flag rather than the raw `reason`, because
   # `s()` drops `"null"` and `""` and the string `"null"` is a taken opt-out. Its
@@ -1990,8 +2021,6 @@ hr_config_load() {
         try (.execution.progressComments | if type == "boolean" or . == null then . else "invalid" end) catch null),
       s("execution.keepAwake";
         try (.execution.keepAwake | if type == "boolean" or . == null then . else "invalid" end) catch null),
-      s("execution.scriptDrivenPlanning";
-        try (.execution.scriptDrivenPlanning | if type == "boolean" or . == null then . else "invalid" end) catch null),
       s("docs.retrievalBackend"; try .docs.retrievalBackend catch null),
       s("docs.retrieval";        try (.docs.retrieval | if type == "boolean" or . == null then . else "invalid" end) catch null),
       s("forge";                 try .forge                catch null),
@@ -2002,6 +2031,8 @@ hr_config_load() {
       s("protectedBranches.present";
         try (if (.protectedBranches | type) == "array" then "1" else null end) catch null),
       l("protectedBranches";     try .protectedBranches    catch null),
+      s("endOfRunChecks.present";
+        if .endOfRunChecks == null or .endOfRunChecks == [] then null else "1" end),
       l("sandbox.passEnv"; try (.sandbox.passEnv | if type == "array" then map(strings | select(contains("\n") | not)) else null end) catch null)
   ' "$HR_CFG_FILE" 2>/dev/null) || return 2
 
@@ -2322,23 +2353,17 @@ hr_keep_awake() {
   return 2
 }
 
-# `execution.scriptDrivenPlanning` — whether a launch of the task engine takes
-# the script-driven planning pilot, in local and job mode alike. THE ONE READER
-# OF THE KEY IN THIS FAMILY, and the shell mirror of `cli/src/config/model.ts`
-# → `scriptDrivenPlanningEnabled`. PRINTS NOTHING: 0 = `true`; 1 = `false` or
-# absent (the schema default); 2 = the configuration is unresolvable or the
-# value is not a boolean. The watcher passes the MAIN checkout — in a job, the
-# job's own checkout — never a run copy, whose `devscene.config.json` a session
-# can rewrite.
-hr_script_driven_planning() {
+# `endOfRunChecks` — whether the run driver owes end-of-run checks before a run
+# is finished. PRINTS NOTHING: 0 = the key holds anything but nothing, a
+# malformed value included, so the driver parks on it instead of the run
+# finishing unchecked; 1 = absent, `null` or `[]`; 2 = the configuration is
+# unresolvable. Callers pass the MAIN checkout, never a run copy, whose
+# `devscene.config.json` a session can rewrite.
+hr_end_of_run_checks_configured() {
   local root="${1-}"
   hr_config_load "$root" || return 2
-  hr_cfg_scalar_var "execution.scriptDrivenPlanning" || return 1
-  case "$HR_CFG_VALUE" in
-    true) return 0 ;;
-    false) return 1 ;;
-  esac
-  return 2
+  hr_cfg_scalar_var "endOfRunChecks.present" || return 1
+  return 0
 }
 
 # ---------------------------------------------------------------------------
@@ -2681,6 +2706,27 @@ hr_placeholder_host_probe_var() {
   return 0
 }
 
+# Answer which sandbox the gate launcher builds on this host: `HR_GATE_SANDBOX`
+# is `bwrap` on `linux` and `wsl2`, `seatbelt` on `macos`, and `none` on `wsl1`,
+# `unsupported` and when `uname -s` or `uname -r` fails. `none` is the answer on
+# which the gate launcher refuses, so a host this cannot place never gets a
+# sandbox name. Not `hr_placeholder_host_probe_var`: that one answers whether a
+# killed session can leave `denyWrite` placeholders, and Seatbelt plants none,
+# so on `macos` it stays `0` while this answers `seatbelt`. Always 0. THE SEAM
+# TESTS OVERRIDE, as they override `hr_placeholder_host_probe_var`.
+hr_gate_sandbox_probe_var() {
+  local uname_s uname_r
+  HR_GATE_SANDBOX="none"
+  uname_s=$(uname -s 2>/dev/null) || return 0
+  uname_r=$(uname -r 2>/dev/null) || return 0
+  hr_host_kind_var "$uname_s" "$uname_r"
+  case "$HR_HOST_KIND" in
+    linux | wsl2) HR_GATE_SANDBOX="bwrap" ;;
+    macos) HR_GATE_SANDBOX="seatbelt" ;;
+  esac
+  return 0
+}
+
 # Decide which hold a launch takes: <repo_root> (the MAIN checkout) and
 # <job_mode> (`1` inside a GitHub Actions job). Sets `HR_KEEP_AWAKE_MODE`
 # (`caffeinate`, `logind` or `off`), `HR_KEEP_AWAKE_REASON` (empty when
@@ -2866,7 +2912,10 @@ hr_ledger_all_settled() {
 # A phase is `done` when every id of its set is `[x]` or `[-]` (skipped before
 # the run began). An id absent from the file is NOT settled, so a malformed
 # ledger reads as `pending`, never as `done`. Phase 3 groups every end-of-branch
-# review with its fixes, QA and the run gates.
+# review with its fixes, QA and the run gates, and a user-review round's UI-test
+# plan update. Phase 4 groups each engine's closing entries; a user-review
+# ledger written before a closing entry existed has no fallback and reads as
+# `pending`.
 #
 # The one exception is the screening entry, `P0` (task) or `R0` (user review):
 # it is tested only when the file carries an entry line for it, in any box. A
@@ -2916,13 +2965,13 @@ hr_ledger_phases() {
     p1="P1 P2 P3"
     p2="A"
     p3="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f E G"
-    p4="D"
+    p4="Dd Ds Do Dc D"
   else
     optional="R0"
     p1="R1 R2"
     p2="R3"
-    p3="R4 RG"
-    p4="R5"
+    p3="RU R4 RG"
+    p4="R5d R5s R5o R5c R5"
   fi
   case "$seen" in
     *" $optional "*) p1="$optional $p1" ;;
@@ -2933,6 +2982,51 @@ hr_ledger_phases() {
   if hr_ledger_all_settled "$settled" $p3; then s3="done"; else s3="pending"; fi
   if hr_ledger_all_settled "$settled" $p4; then s4="done"; else s4="pending"; fi
   printf '%s %s %s %s %s %s\n' "$engine" "$round" "$s1" "$s2" "$s3" "$s4"
+  return 0
+}
+
+# hr_round_summary_heading <ledger_text>
+#
+# Print the heading of the round's section in the run summary,
+# `## User-review round <n>`, for a flow-progress ledger given as text, and
+# return 0. Return 1, printing nothing, when the text's first line is not a
+# user-review-engine header with an all-digit round.
+hr_round_summary_heading() {
+  local line="${1-}" round
+  line=${line%%$'\n'*}
+  case "$line" in
+    *"(engine: user_review, round "*")"*) ;;
+    *) return 1 ;;
+  esac
+  round=${line#*"(engine: user_review, round "}
+  round=${round%%")"*}
+  case "$round" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  # Base 10 forced, so a zero-padded round is not read as octal.
+  printf '## User-review round %s\n' "$((10#$round))"
+}
+
+# The heading of a docs catalog run's section; a mirror, see the header.
+HR_DOCS_SUMMARY_HEADING='## Docs catalog run'
+
+# hr_summary_holds_docs_only <summary_text>
+#
+# Return 0 when a line of the run summary given as text is exactly
+# `HR_DOCS_SUMMARY_HEADING` and no other line starts with `## `, else 1. Prints
+# nothing.
+hr_summary_holds_docs_only() {
+  local nl=$'\n' text before after
+  text="$nl${1-}$nl"
+  case "$text" in
+    *"$nl$HR_DOCS_SUMMARY_HEADING$nl"*) ;;
+    *) return 1 ;;
+  esac
+  before=${text%%"$nl$HR_DOCS_SUMMARY_HEADING$nl"*}
+  after=$nl${text#*"$nl$HR_DOCS_SUMMARY_HEADING$nl"}
+  case "$before$after" in
+    *"$nl## "*) return 1 ;;
+  esac
   return 0
 }
 
@@ -5859,9 +5953,11 @@ EOF
   return 0
 }
 
-# hr_push_landed <push_wrapper> <worktree> <branch> — run <push_wrapper>, then
-# answer from refs in the main checkout alone (`hr_wrapper_main_of` the
-# wrapper's own directory), because `push-branch.sh` exits 0 on every path:
+# hr_push_landed <push_wrapper> <worktree> <branch> [<push flag>] — run
+# <push_wrapper> on <worktree>, a non-empty <push flag> before it
+# (`--hold-workflows` is read only as the first argument), then answer from refs
+# in the main checkout alone (`hr_wrapper_main_of` the wrapper's own directory),
+# because `push-branch.sh` exits 0 on every path:
 #   0  landed: `refs/heads/<branch>` and `refs/remotes/origin/<branch>` resolve
 #      and are equal, before or after that fetch;
 #   2  the remote moved: after the failed landing, a fetch of
@@ -5873,11 +5969,11 @@ EOF
 #      failed, or a ref did not resolve.
 # It never retries and never rebases; the retry is `push-branch.sh`'s.
 hr_push_landed() {
-  local wrapper="${1-}" worktree="${2-}" branch="${3-}" main head upstream
+  local wrapper="${1-}" worktree="${2-}" branch="${3-}" push_flag="${4-}" main head upstream
   HR_PUSH_REMOTE_TIP=""
   [ -n "$wrapper" ] && [ -n "$worktree" ] && [ -n "$branch" ] || return 1
   main=$(hr_wrapper_main_of "$(dirname "$wrapper")") || return 1
-  "$wrapper" "$worktree"
+  "$wrapper" ${push_flag:+"$push_flag"} "$worktree"
   head=$(git -C "$main" -c core.hooksPath=/dev/null -c submodule.recurse=false \
     rev-parse --verify --quiet "refs/heads/$branch^{commit}") || return 1
   [ -n "$head" ] || return 1
@@ -6209,8 +6305,108 @@ hr_push_refusal_handled() {
 }
 
 # Mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`; read by
-# `push-branch.sh`'s workflow-file check.
+# `hr_send_surface_var`.
 HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
+
+# hr_send_workflow_paths_filter — read NUL-separated paths on stdin, drain it,
+# and print each distinct one under `HR_REMOTE_WORKFLOWS_DIR` at the root,
+# `%q`-quoted, one per line, in first-seen order. A function because bash 3.2
+# cannot parse a `case` inside `$(…)`.
+hr_send_workflow_paths_filter() {
+  local p q seen="
+" nl='
+'
+  while IFS= read -r -d '' p || [ -n "$p" ]; do
+    case "$p" in
+      "$HR_REMOTE_WORKFLOWS_DIR"/*)
+        printf -v q '%q' "$p"
+        case "$seen" in *"$nl$q$nl"*) continue ;; esac
+        seen="$seen$q$nl"
+        printf '%s\n' "$q"
+        ;;
+    esac
+  done
+  return 0
+}
+
+# hr_send_surface_var <main_top> <branch> <remote> — the commits a push of
+# <branch> to <remote> would send, and the workflow paths they change: the one
+# definition `push-branch.sh`'s credential scan, its workflow refusal and its
+# `--hold-workflows` hold all read, so they cannot drift apart. Every git call
+# runs in <main_top> with `-c core.hooksPath=$HR_PINNED_HOOKS_PATH`, so a caller
+# calls `hr_pinned_hooks_path` first; an empty pin is the commits not listed.
+# The pipeline's `pipefail` is set inside its own command substitution, so the
+# sourcing shell's options are untouched.
+#   `HR_SEND_COMMITS`         `rev-list refs/heads/<branch> --not
+#                             refs/remotes/<remote>/<branch>`, or `--not
+#                             --remotes=<remote>` when that ref does not resolve
+#   `HR_SEND_WORKFLOW_PATHS`  every distinct path those commits change under
+#                             `HR_REMOTE_WORKFLOWS_DIR` at the root, `%q`-quoted,
+#                             one per line, first-seen order, from one `git log
+#                             --name-only --no-renames -m --first-parent -z`:
+#                             both sides of a rename, and a merge against its
+#                             first parent (`--diff-merges` needs git 2.31)
+# 0 when both are known, either possibly empty; 1, both empty, when the commits
+# could not be listed; 2, `HR_SEND_WORKFLOW_PATHS` empty, when the paths could
+# not be listed.
+hr_send_surface_var() {
+  local main_top="${1-}" branch="${2-}" remote="${3-}" pin exclusion
+  HR_SEND_COMMITS=""
+  HR_SEND_WORKFLOW_PATHS=""
+  pin="${HR_PINNED_HOOKS_PATH-}"
+  [ -n "$main_top" ] && [ -n "$branch" ] && [ -n "$remote" ] && [ -n "$pin" ] || return 1
+  if git -C "$main_top" -c core.hooksPath="$pin" rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    exclusion="refs/remotes/$remote/$branch"
+  else
+    exclusion="--remotes=$remote"
+  fi
+  if ! HR_SEND_COMMITS="$(git -C "$main_top" -c core.hooksPath="$pin" rev-list "refs/heads/$branch" --not "$exclusion" 2>/dev/null)"; then
+    HR_SEND_COMMITS=""
+    return 1
+  fi
+  # `log --stdin` with no revision would log HEAD.
+  [ -n "$HR_SEND_COMMITS" ] || return 0
+  if ! HR_SEND_WORKFLOW_PATHS="$(
+    set -o pipefail
+    git -C "$main_top" -c core.hooksPath="$pin" log --no-walk=unsorted --format= --name-only --no-renames -m --first-parent -z --stdin <<<"$HR_SEND_COMMITS" 2>/dev/null |
+      hr_send_workflow_paths_filter
+  )"; then
+    HR_SEND_WORKFLOW_PATHS=""
+    return 2
+  fi
+  return 0
+}
+
+# hr_push_remote <main_top> <branch> — print the remote a push of <branch>
+# goes to: `branch.<branch>.remote`, else `origin`. The caller refuses a name
+# starting `-`. Reads `HR_PINNED_HOOKS_PATH`, so a caller calls
+# `hr_pinned_hooks_path` first.
+hr_push_remote() {
+  local main_top="${1-}" branch="${2-}" remote
+  remote=$(git -C "$main_top" -c core.hooksPath="${HR_PINNED_HOOKS_PATH-}" config --get "branch.$branch.remote" 2>/dev/null) || remote=""
+  printf '%s\n' "${remote:-origin}"
+}
+
+# hr_push_held <main_top> <branch> — 0 when the commits a push of <branch>
+# would send change a workflow file, by the last known remote-tracking refs, so
+# `push-branch.sh` holds or refuses it; 1 otherwise, and 1 when that cannot be
+# judged. The remote is `hr_push_remote`'s. A <main_top>
+# with no ref at all under `refs/remotes/<remote>/` is 1: a repository that
+# never reached its remote owes it nothing. Reads only: it fetches nothing, so
+# a hand push made elsewhere still reads as held until a push refreshes the ref.
+# Sets `HR_PINNED_HOOKS_PATH` and `hr_send_surface_var`'s variables.
+hr_push_held() {
+  local main_top="${1-}" branch="${2-}" remote known
+  [ -n "$main_top" ] && [ -n "$branch" ] || return 1
+  hr_pinned_hooks_path "$main_top" || return 1
+  remote=$(hr_push_remote "$main_top" "$branch")
+  case "$remote" in -*) return 1 ;; esac
+  known=$(git -C "$main_top" -c core.hooksPath="$HR_PINNED_HOOKS_PATH" \
+    for-each-ref --count=1 --format='%(refname)' "refs/remotes/$remote/" 2>/dev/null) || return 1
+  [ -n "$known" ] || return 1
+  hr_send_surface_var "$main_top" "$branch" "$remote" || return 1
+  [ -n "$HR_SEND_WORKFLOW_PATHS" ]
+}
 
 # ---------------------------------------------------------------------------
 # THE REMOTE STATE BUNDLE.
@@ -6242,6 +6438,8 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 #                                          architecture_reviews/<branch>
 #                                          plan_revisions/<branch>
 #                                          ui_test_plan_reviews/<branch>
+#                                          user_review_fix_plan_point_reviews/<branch>_fix_plan
+#                                          test_fix_point_reviews/<branch>_review_<n>_round_<j>
 #
 # The walker state loses its dot because `actions/upload-artifact` skips hidden
 # files by default. Its set is the branch's walk and the branch's records the
@@ -6254,18 +6452,19 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 # pushed at each round's end and on a planning pause, so the bundle's copy of
 # them matters only before the first round commit, and a job restore withholds
 # it once the story index is tracked (`hr_remote_bundle_restore`). The UI-test-plan
-# loop's files stay untracked until its convergence; for them the bundle is
-# still the only carrier.
+# loop's files stay untracked until its convergence, and a user-review fix's
+# or a round test fix's review files until that fix's own commit; for them the bundle is still the
+# only carrier.
 #
 # THE PLANNING PATHS ARE A MIRROR of the contracts that write and stage them:
-# `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
-# `## Override 3` and `## Override 4` staging lists and
-# `## Override 6 — commit each plan-review round`'s per-round staging list, and
-# `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`. A path
-# added there is an edit to `hr_remote_planning_paths`. Only planning is
-# carried because the walker's one graph is `task_plan_writing.graph.json`;
-# implementation-phase per-unit review folders never span a pause, which waits
-# for a clean tracked tree. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
+# `<scripts_dir>/lib/unit-commit-lib.sh` → `ucl_artifact`, the kinds
+# `plan-round`, `ui-test-plan` and `task-plan`, and
+# `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`, and
+# the folder a user-review fix's reviews go to. A path added there is an edit
+# to `hr_remote_planning_paths`. The user-review fix folder and a round's
+# test-fix review folders (`hr_remote_round_review_dir`) are the per-unit
+# review folders carried: the fix driver counts an unfinished fix's failed
+# reviews from their files. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
 # is additive, an older reader ignores it, and a newer reader of an older
 # bundle finds none.
 #
@@ -6278,7 +6477,8 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 # a regular file, is placed nowhere, and the walk starts fresh. `planning/`: the next job only, never a mirror — an untracked draft left
 # in the mirror would make its later fast-forward to `origin/<branch>` refuse,
 # because a commit on the branch adds the same path — the per-round commit of
-# the task-plan files, or the UI-test plan's convergence commit. `run.log`: the
+# the task-plan files, the UI-test plan's convergence commit, or a user-review
+# fix's own commit. `run.log`: the
 # user only — `sync` copies it to the main checkout's logs directory itself,
 # and no restore places it.
 #
@@ -6286,7 +6486,10 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 #   schema                  a reader that does not recognise it treats the bundle as absent
 #   branch, engine          the run's branch; `task` | `user_review` | `docs`
 #   status                  `running` | `parked` | `park_loop` | `paused` | `completed` | `failed`
-#   pause_reason            `usage` | `budget` | `user` | `overload` | `unfinished` | empty.
+#   pause_reason            `usage` | `budget` | `deadline` | `user` | `overload` |
+#                           `unfinished` | empty.
+#                           `deadline` — the run driver's stop before a set or unit
+#                           that did not fit the job's remaining time.
 #                           `unfinished` — a session that exited 0 before its ledger
 #                           finished. The registry's
 #                           registry-only `killed` and `expired` are never written
@@ -6362,9 +6565,29 @@ hr_github_resume_route() {
     "$HR_REMOTE_WORKFLOW_RUN_FILE" "$branch" "$branch" "$eng"
 }
 
+# hr_remote_round_review_dir <branch> <name> — 0 when <name>, relative to `test_fix_point_reviews/`
+# (a `/` in it when <branch> holds one), is `<branch>_review_<n>_round_<j>`, <n> and <j> digits; else 1.
+hr_remote_round_review_dir() {
+  local branch="${1-}" name="${2-}" rest n j
+  [ -n "$branch" ] && [ -n "$name" ] || return 1
+  rest=${name#"${branch}_review_"}
+  [ "$rest" != "$name" ] || return 1
+  case "$rest" in
+    *_round_*) ;;
+    *) return 1 ;;
+  esac
+  n=${rest%%_round_*}
+  j=${rest#*_round_}
+  [ -n "$n" ] && [ -n "$j" ] || return 1
+  case "$n$j" in
+    *[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+
 # hr_remote_planning_paths <branch>
 #
-# Assigns `HR_REMOTE_PLANNING_PATHS`: the nine planning paths of the format
+# Assigns `HR_REMOTE_PLANNING_PATHS`: the planning paths of the format
 # above, relative to <state_dir>, newline-separated, no trailing slash. 1 with
 # an empty value for an empty <branch>.
 hr_remote_planning_paths() {
@@ -6379,7 +6602,8 @@ task_plan_reviews/$branch
 business_parity_reviews/$branch
 architecture_reviews/$branch
 plan_revisions/$branch
-ui_test_plan_reviews/$branch"
+ui_test_plan_reviews/$branch
+user_review_fix_plan_point_reviews/${branch}_fix_plan"
   return 0
 }
 
@@ -6444,7 +6668,7 @@ hr_remote_status_write() {
   engine=$(hr_registry_get "$registry" "$branch" engine)
   reason=$(hr_registry_get "$registry" "$branch" pause_reason)
   case "$reason" in
-    usage|budget|user|overload|unfinished) ;;
+    usage|budget|deadline|user|overload|unfinished) ;;
     *) reason="" ;;
   esac
   chain="${HARNESS_INPUT_CHAIN-}"
@@ -6704,7 +6928,7 @@ hr_remote_copy_tree() {
 # is published.
 hr_remote_bundle_write() {
   local root="${1-}" branch="${2-}" registry="${3-}" out="${4-}" state base rel dst rc=0
-  local enc wsrc entry
+  local enc wsrc entry dir name
   [ -n "$root" ] && [ -n "$branch" ] && [ -n "$registry" ] && [ -n "$out" ] || return 1
   hr_remote_state_dir_var "$root" || rc=$?
   case "$rc" in
@@ -6776,6 +7000,18 @@ hr_remote_bundle_write() {
   done <<EOF
 $HR_REMOTE_PLANNING_PATHS
 EOF
+  # The branch stays quoted, so its characters are literal and a `/` in it
+  # names the nested directory.
+  for dir in "$base/test_fix_point_reviews/${branch}_review_"*; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    name=${dir#"$base/test_fix_point_reviews/"}
+    hr_remote_round_review_dir "$branch" "$name" || continue
+    rel="test_fix_point_reviews/$name"
+    hr_remote_bundle_source_ok "$root" "$state/$rel" || continue
+    dst="$out/$HR_REMOTE_PLANNING_DIR/$rel"
+    mkdir -p "${dst%/*}" 2>/dev/null || return 1
+    hr_remote_copy_tree "$base/$rel" "$dst" || return 1
+  done
   return 0
 }
 
@@ -6843,7 +7079,8 @@ hr_remote_move_aside() {
 # bundle — or a link is not restored, and the walk starts fresh.
 #
 # A PLANNING DRAFT NEVER OVERWRITES. A regular file under `planning/` whose
-# path lies in `HR_REMOTE_PLANNING_PATHS` and has no `..` segment is placed only
+# path lies in `HR_REMOTE_PLANNING_PATHS` or in a round folder
+# `hr_remote_round_review_dir` accepts and has no `..` segment is placed only
 # where nothing exists, counted in `HR_REMOTE_PLANNING_PLACED`; one whose target
 # exists is left byte-identical — the checkout's copy is the branch's committed
 # record — and counted in `HR_REMOTE_PLANNING_KEPT`. A symlink, a non-regular
@@ -6860,9 +7097,11 @@ hr_remote_move_aside() {
 # bundle carries a walker-state directory and any withheld file is missing from <root> or
 # differs from its copy there (`cmp -s`), the walker state is not placed and
 # `HR_REMOTE_WALKER_WITHHELD` is `1`, so the next session's `start` decides from
-# the committed round. The UI-test-plan paths keep the never-overwrites rule in
-# both cases: they stay untracked until their convergence. All four counters
-# are `0` at entry and stay `0` in `mirror` mode.
+# the committed round. The UI-test-plan paths, the user-review fix folder and a
+# round's test-fix review folders keep the never-overwrites rule in both cases:
+# the first stay untracked until their convergence, and an unfinished fix's
+# review files until the fix's own commit.
+# All four counters are `0` at entry and stay `0` in `mirror` mode.
 #
 # THE CLARIFICATION DIRECTORY IS REPLACED WHOLESALE, AND NOTHING IS DELETED. An
 # existing target is moved aside by `hr_remote_move_aside` before the bundle's
@@ -6876,7 +7115,7 @@ hr_remote_move_aside() {
 # `branch` other than <branch>) or <root>'s configuration is unresolvable.
 hr_remote_bundle_restore() {
   local bundle="${1-}" root="${2-}" branch="${3-}" mode="${4-}"
-  local state base named target tmp pdir file rel p inset tracked differs wdir enc
+  local state base named target tmp pdir file rel p inset tracked differs wdir enc name
   HR_REMOTE_PLANNING_PLACED=0
   HR_REMOTE_PLANNING_KEPT=0
   HR_REMOTE_PLANNING_WITHHELD=0
@@ -6933,6 +7172,17 @@ hr_remote_bundle_restore() {
       done <<EOF
 $HR_REMOTE_PLANNING_PATHS
 EOF
+      # The branch prefix is stripped before the first `/` is looked for, so a
+      # `/` inside the branch name never ends the round folder.
+      if [ "$inset" = 0 ]; then
+        case "$rel" in
+          "test_fix_point_reviews/${branch}_review_"*/*)
+            name=${rel#"test_fix_point_reviews/${branch}_review_"}
+            name="${branch}_review_${name%%/*}"
+            hr_remote_round_review_dir "$branch" "$name" && inset=1
+            ;;
+        esac
+      fi
       [ "$inset" = 1 ] || continue
       if [ "$tracked" = 1 ]; then
         case "$rel" in
@@ -7000,64 +7250,96 @@ EOF
 # library is sourced and read by the functions in this section and by
 # `flow-walker.sh`, which spell none of them. A rename at an owner is an edit
 # here, byte for byte. `cli/test/flow-host-provision.test.mjs` holds each
-# layout name equal to its owner; `devscene-flow-host`'s own suite holds
-# `HR_FLOW_HOST_DRIVER`:
+# layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
+# holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
-#   HR_FLOW_HOST_PROJECT         'devscene-flow-host'        mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PROJECT
-#   HR_FLOW_HOST_GRAPHSCENE      'graphscene'                mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, its entry other than FLOW_HOST_PROJECT
+#   HR_FLOW_HOST_PACKAGES        'graphscene devscene-flow-host devscene-run-report'  mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, space-separated in order
+#   HR_FLOW_HOST_WORKSPACE_FILES 'pyproject.toml uv.lock'    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_WORKSPACE_FILES, space-separated in order
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
 #   HR_FLOW_HOST_ENV_MARKER      'pyvenv.cfg'                mirrors  cli/src/flowHost/provision.ts → ENV_MARKER_FILE
-#   HR_FLOW_HOST_DRIVER          'devscene-planning-driver'  mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the planning driver's entry
+#   HR_FLOW_HOST_DRIVER          'devscene-run-driver'       mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the run driver's entry
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
-HR_FLOW_HOST_PROJECT='devscene-flow-host'
-HR_FLOW_HOST_GRAPHSCENE='graphscene'
+HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host devscene-run-report'
+HR_FLOW_HOST_WORKSPACE_FILES='pyproject.toml uv.lock'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
 HR_FLOW_HOST_ENV_MARKER='pyvenv.cfg'
-HR_FLOW_HOST_DRIVER='devscene-planning-driver'
+HR_FLOW_HOST_DRIVER='devscene-run-driver'
 
-# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — sync the
-# project `<source_scripts_dir>/python/devscene-flow-host` into the environment
+# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — check the
+# workspace `<ws>` = `<source_scripts_dir>/python`'s lock against its members,
+# then sync every member into the environment `<env>` =
 # `<env_scripts_dir>/python/.venv`. Both arguments are absolute `scriptsDir`
 # paths; they differ only when a run copy's environment is built from the main
 # checkout's packages.
 #
 # `UV_PROJECT_ENVIRONMENT` is set on the `uv` command alone, never assigned
-# here. `uv`'s own stdout goes to stderr, so stdout carries only the success line.
+# here. `uv`'s own output goes to stderr, so stdout carries only the success
+# line. `--offline` keeps the lock check from reaching the network for a lock
+# that is current; `--all-packages` lands every member, a future one included,
+# in the one environment. Checked in this order, the first failure answering
+# with return 1:
 #
-#   no `uv` on PATH   stderr `flow-host: provision: failed — uv is not on PATH;
-#                     install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
-#                     outside the sandbox`, return 1
-#   no pyproject      stderr `flow-host: provision: failed — no flow host at
-#                     <project>; run npx devscene init --upgrade`, return 1
-#   synced            stdout `flow-host: provisioned <environment>`, return 0
-#   `uv` failed       stderr `flow-host: provision: failed (exit <n>)`, return 1
-#   an empty argument stderr `flow-host: provision: failed — needs two scripts
-#                     directories`, return 1
+#   an empty argument   stderr `flow-host: provision: failed — needs two scripts
+#                       directories`
+#   no `uv` on PATH     stderr `flow-host: provision: failed — uv is not on PATH;
+#                       install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
+#                       outside the sandbox`
+#   <ws>/<file> absent, for each <file> of HR_FLOW_HOST_WORKSPACE_FILES in order
+#                       stderr `flow-host: provision: failed — no flow host
+#                       workspace at <ws> (no <file>); run npx devscene init
+#                       --upgrade`
+#   <ws>/<pkg>/pyproject.toml absent, for each <pkg> of HR_FLOW_HOST_PACKAGES
+#                       stderr `flow-host: provision: failed — no flow host
+#                       package <pkg> at <ws>/<pkg>; run npx devscene init --upgrade`
+#   `uv lock --check --offline --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed — the lock
+#                       <ws>/uv.lock does not match its members' pyproject.toml
+#                       (uv lock --check exit <n>); re-lock it with uv lock
+#                       --project <ws> outside the sandbox, or restore the
+#                       shipped files with npx devscene init --upgrade`
+#   `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev
+#   --no-editable --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed (exit <n>)`
+#   synced              stdout `flow-host: provisioned <env>`, return 0
 hr_flow_host_provision() {
   local src="${1-}" env_root="${2-}"
-  local project environment status
+  local ws environment status file pkg
   if [ -z "$src" ] || [ -z "$env_root" ]; then
     printf '%s\n' 'flow-host: provision: failed — needs two scripts directories' >&2
     return 1
   fi
   while [ "$src" != / ] && [ "${src%/}" != "$src" ]; do src=${src%/}; done
   while [ "$env_root" != / ] && [ "${env_root%/}" != "$env_root" ]; do env_root=${env_root%/}; done
-  project="$src/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_PROJECT"
+  ws="$src/$HR_FLOW_HOST_DIRNAME"
   environment="$env_root/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
   if ! command -v uv >/dev/null 2>&1; then
     printf 'flow-host: provision: failed — uv is not on PATH; install uv, then run bash %s/flow-host-provision.sh outside the sandbox\n' "$env_root" >&2
     return 1
   fi
-  if [ ! -f "$project/pyproject.toml" ]; then
-    printf 'flow-host: provision: failed — no flow host at %s; run npx devscene init --upgrade\n' "$project" >&2
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$ws/$file" ]; then
+      printf 'flow-host: provision: failed — no flow host workspace at %s (no %s); run npx devscene init --upgrade\n' "$ws" "$file" >&2
+      return 1
+    fi
+  done
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    if [ ! -f "$ws/$pkg/pyproject.toml" ]; then
+      printf 'flow-host: provision: failed — no flow host package %s at %s; run npx devscene init --upgrade\n' "$pkg" "$ws/$pkg" >&2
+      return 1
+    fi
+  done
+  status=0
+  uv lock --check --offline --project "$ws" >&2 || status=$?
+  if [ "$status" -ne 0 ]; then
+    printf "flow-host: provision: failed — the lock %s/uv.lock does not match its members' pyproject.toml (uv lock --check exit %s); re-lock it with uv lock --project %s outside the sandbox, or restore the shipped files with npx devscene init --upgrade\n" "$ws" "$status" "$ws" >&2
     return 1
   fi
   status=0
-  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --no-dev --no-editable --project "$project" >&2 || status=$?
+  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --all-packages --no-dev --no-editable --project "$ws" >&2 || status=$?
   if [ "$status" -ne 0 ]; then
     printf 'flow-host: provision: failed (exit %s)\n' "$status" >&2
     return 1
@@ -7071,19 +7353,33 @@ hr_flow_host_provision() {
 # Checked in this order, the first failure answering:
 #
 #   no `uv` on PATH          stdout `uv is not on PATH`, return 1
+#   the first <file> of      stdout `no flow host workspace at
+#   HR_FLOW_HOST_WORKSPACE_FILES  <scripts_dir_abs>/python (no <file>)`, return 2
+#   absent from <scripts_dir_abs>/python
 #   no environment marker    stdout `no environment at <env>`, return 1
 #   `bin/<console_script>`   stdout `<env> has no <console_script>`, return 1
 #   not executable
 #   runnable                 prints nothing, return 0
 #
-# The cause is the caller's to wrap in its own refusal line.
+# The cause is the caller's to wrap in its own refusal line, and carries no
+# remedy. Return 2 means a shipped file is missing and the caller's remedy is
+# `npx devscene init --upgrade`; return 1 means the environment, and the remedy
+# is `flow-host-provision.sh`. A caller chooses its remedy by the status, never
+# by the text.
 hr_flow_host_missing() {
   local scripts_dir="${1-}" script="${2-}"
   local environment="$scripts_dir/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
+  local file
   if ! command -v uv >/dev/null 2>&1; then
     printf '%s\n' 'uv is not on PATH'
     return 1
   fi
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$scripts_dir/$HR_FLOW_HOST_DIRNAME/$file" ]; then
+      printf 'no flow host workspace at %s (no %s)\n' "$scripts_dir/$HR_FLOW_HOST_DIRNAME" "$file"
+      return 2
+    fi
+  done
   if [ ! -f "$environment/$HR_FLOW_HOST_ENV_MARKER" ]; then
     printf 'no environment at %s\n' "$environment"
     return 1
@@ -7099,9 +7395,9 @@ hr_flow_host_missing() {
 # `VIRTUAL_ENV`, then, with <py> = <scripts_dir_abs>/python:
 #
 #   UV_PROJECT_ENVIRONMENT=<py>/.venv \
-#   PYTHONPATH=<py>/devscene-flow-host/src:<py>/graphscene/src \
+#   PYTHONPATH=<py>/<pkg>/src:… for each pkg of HR_FLOW_HOST_PACKAGES \
 #   PYTHONDONTWRITEBYTECODE=1 \
-#   exec uv run --frozen --no-sync --no-cache --project <py>/devscene-flow-host \
+#   exec uv run --frozen --no-sync --no-cache --project <py> \
 #     <console_script> <arg>…
 #
 # It never returns: the console script's stdout, stderr and exit status are the
@@ -7131,12 +7427,15 @@ hr_flow_host_exec() {
   local scripts_dir="${1-}" script="${2-}"
   shift 2
   local py="$scripts_dir/$HR_FLOW_HOST_DIRNAME"
-  local project="$py/$HR_FLOW_HOST_PROJECT"
+  local pythonpath='' pkg
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    pythonpath="${pythonpath:+$pythonpath:}$py/$pkg/$HR_FLOW_HOST_SOURCE_DIRNAME"
+  done
   unset VIRTUAL_ENV
   UV_PROJECT_ENVIRONMENT="$py/$HR_FLOW_HOST_ENV_DIRNAME" \
-    PYTHONPATH="$project/$HR_FLOW_HOST_SOURCE_DIRNAME:$py/$HR_FLOW_HOST_GRAPHSCENE/$HR_FLOW_HOST_SOURCE_DIRNAME" \
+    PYTHONPATH="$pythonpath" \
     PYTHONDONTWRITEBYTECODE=1 \
-    exec uv run --frozen --no-sync --no-cache --project "$project" "$script" "$@"
+    exec uv run --frozen --no-sync --no-cache --project "$py" "$script" "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -7468,7 +7767,8 @@ EOF
 # shapes. 0, printing nothing, when `envVars` is absent; 1, printing nothing,
 # when <profile> is empty, not a regular readable file, not parsable, or
 # `envVars` is not a list. Its callers: `launch-sandboxed-gates.sh` →
-# `lsg_bwrap_args_var` and `autonomous-watcher.sh` → `spawn_engine`.
+# `lsg_bwrap_args_var` and `lsg_seatbelt_env_args_var`, and
+# `autonomous-watcher.sh` → `spawn_engine`.
 hr_profile_env_var_names() {
   local profile="${1-}" list
   [ -n "$profile" ] && [ -f "$profile" ] && [ -r "$profile" ] || return 1
@@ -7485,7 +7785,7 @@ hr_profile_env_var_names() {
 # fails. Read by `jq`, never sourced. THE ONE HOME of the test, so a profile one
 # caller accepts the other cannot refuse. Its callers:
 # `autonomous-watcher.sh` → `run_profile_render` and `run_profile_check`, and
-# `launch-sandboxed-gates.sh` checks 5 and 8.
+# `launch-sandboxed-gates.sh` checks 4 and 8.
 hr_json_single_object() {
   [ "$(jq -s 'length == 1 and (.[0] | type) == "object"' "${1-}" 2>/dev/null)" = "true" ]
 }
@@ -7633,6 +7933,9 @@ hr_lane_mtime() {
 # THE RUN GATES LANE:
 # `<state_dir>/test_run_logs/<sanitized branch>/<label>.{running,verdict,commit,log}`,
 # the labels it accepts, and the age past which a `.running` heartbeat is stale.
+# Beside them, `replaced/<label>.<n>.{log,verdict,commit}` keeps each finished
+# run a later run of its label replaced: only `run-test-suite.sh` writes there,
+# and no reader lists it.
 # Its three callers take what they use from here: `run-test-suite.sh` and
 # `launch-sandboxed-gates.sh` take all four and must agree on them: a drift
 # makes the launcher's `pending` answer and its "did not start" refusal read the

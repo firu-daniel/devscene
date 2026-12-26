@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `graphscene.adapters.walk_json` turns a `WalkState` into
-its version-2 JSON document and back with no loss, and refuses a malformed document with a
+its version-3 JSON document and back with no loss, and refuses a malformed document with a
 `ValueError` naming the dotted path and the reason; its step document of an action is that
 action's `pending` encoding in the state document and of a `Refused` is
 `{"kind": "refused", "reason": …}`; and it reads a round-resume document into a `RoundResume`,
-refusing a malformed one in the state codec's words.
+refusing a malformed one in the state codec's words. A version-2 document, written before a `Call`
+could be pending, is refused, never migrated.
 
 The round-trip states are hand-built, one per pending-action variant; together they carry every
 passage kind, an `OpenRound` with records and every optional field both set and `None`. The
@@ -24,6 +25,7 @@ from graphscene.adapters.walk_json import (
 )
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -143,6 +145,21 @@ _ACTIONS: tuple[tuple[Awaiting, Action], ...] = (
     ),
     ("done", End("done", "finish", (("plan", "written"), ("parity", "skipped")), _PASSED)),
     ("done", End("done", "finish", (), ())),
+    (
+        "call",
+        Call(
+            node="publish",
+            function="publish_article",
+            args=MappingProxyType({"channel": "web", "article": "articles/plan.md"}),
+            counters=MappingProxyType({"rounds": 3}),
+            closed_round=(_SET_RECORD, _NULL_RECORD),
+            passed=_PASSED,
+        ),
+    ),
+    (
+        "call",
+        Call("publish", "publish_article", MappingProxyType({}), MappingProxyType({}), (), ()),
+    ),
 )
 
 
@@ -177,7 +194,7 @@ def test_every_state_round_trips_with_no_loss(
 def test_the_document_is_indented_json_with_a_trailing_newline() -> None:
     text = state_to_json(_state("done", End("done", "finish", (("plan", "written"),), ()), None))
     assert text.endswith("}\n")
-    assert text.startswith('{\n "version": 2,\n "flow": "plan",\n')
+    assert text.startswith('{\n "version": 3,\n "flow": "plan",\n')
     assert '"reports": [\n   [\n    "plan",\n    "written"\n   ]\n  ]' in text
 
 
@@ -198,7 +215,7 @@ def test_the_decoded_state_is_immutable() -> None:
 
 
 _DOCUMENT = """{
- "version": 2,
+ "version": 3,
  "flow": "plan",
  "node": "review_round",
  "awaiting": "set",
@@ -309,9 +326,10 @@ _REFUSALS: tuple[tuple[str, str, str], ...] = (
     ("root-not-object", "[]", "(root): expected object"),
     ("version-missing", _planted(version=...), "version: missing key"),
     ("version-1", _planted(version=1), "version: unsupported version 1"),
-    ("version-3", _planted(version=3), "version: unsupported version 3"),
+    ("version-2", _planted(version=2), "version: unsupported version 2"),
+    ("version-4", _planted(version=4), "version: unsupported version 4"),
     ("version-true", _planted(version=True), "version: unsupported version true"),
-    ("version-float", _planted(version=2.0), "version: unsupported version 2.0"),
+    ("version-float", _planted(version=3.0), "version: unsupported version 3.0"),
     ("missing-key", _planted(skipped=...), "skipped: missing key"),
     ("extra-key", _planted(history=[]), "history: unexpected key"),
     (
@@ -378,7 +396,7 @@ _REFUSALS: tuple[tuple[str, str, str], ...] = (
     (
         "awaiting-outside-literal",
         _planted(awaiting="paused"),
-        "awaiting: expected one of 'dispatch', 'set', 'interrupt', 'done'",
+        "awaiting: expected one of 'dispatch', 'set', 'interrupt', 'call', 'done'",
     ),
     (
         "verdict-outside-literal",
@@ -411,6 +429,41 @@ def test_the_step_document_of_an_action_is_its_pending_encoding(
 ) -> None:
     document = json.loads(state_to_json(_state(awaiting, pending, None)))
     assert step_document(pending) == document["pending"]
+
+
+def test_a_call_encodes_its_fields_in_order_with_args_and_counters_in_key_order() -> None:
+    call = Call(
+        node="publish",
+        function="publish_article",
+        args=MappingProxyType({"channel": "web", "article": "a.md"}),
+        counters=MappingProxyType({"rounds": 1, "drafts": 0}),
+        closed_round=(GateRecord("review", "fail", "f/review_1.md"),),
+        passed=(SkipPassage("parity", "no_parity"),),
+    )
+    document = step_document(call)
+    assert document == {
+        "kind": "call",
+        "node": "publish",
+        "function": "publish_article",
+        "args": {"channel": "web", "article": "a.md"},
+        "counters": {"rounds": 1, "drafts": 0},
+        "closed_round": [{"gate": "review", "outcome": "fail", "detail": "f/review_1.md"}],
+        "passed": [{"kind": "skip", "node": "parity", "status": "no_parity"}],
+    }
+    assert list(document) == [
+        "kind",
+        "node",
+        "function",
+        "args",
+        "counters",
+        "closed_round",
+        "passed",
+    ]
+    args = document["args"]
+    counters = document["counters"]
+    assert isinstance(args, dict) and isinstance(counters, dict)
+    assert list(args) == ["channel", "article"]
+    assert list(counters) == ["rounds", "drafts"]
 
 
 def test_the_step_document_of_a_refusal_carries_its_kind_first() -> None:

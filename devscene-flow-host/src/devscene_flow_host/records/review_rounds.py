@@ -1,0 +1,53 @@
+"""Reads which user-review round of a branch is the active one.
+
+The rule: `active_review_round` reads `<state_dir>/user_reviews/` as `hr_run_ledger_state` does
+(`cli/templates/scripts/lib/harness-run-lib.sh`): `<branch>_review.md` is round 1, and
+`<branch>_review_<n>.md` with an all-digit `<n>`, read base 10, is round `n`. It returns the
+highest, `None` when no file names a round of 1 or more, a missing directory included.
+`review_path` is the repo-relative path of round 1's file, and `round_review_path` that of round
+`n`'s. `round_suffix` is the suffix a round's
+file names carry, as `ucl_artifact` derives it (`cli/templates/scripts/lib/unit-commit-lib.sh`):
+empty for round 1, `_<n>` for round `n` above it; a number below 1 is a `ValueError`. The module
+returns values and decides nothing with them.
+
+Deliberately not covered:
+- A review file's content.
+- An `OSError` other than a missing directory, which propagates unchanged.
+"""
+
+import re
+from pathlib import Path
+from typing import Final
+
+REVIEWS_DIRECTORY: Final = "user_reviews"
+_ROUND_SUFFIX: Final = re.compile(r"_([0-9]+)\.md")
+
+
+def review_path(state_dir: str, branch: str) -> str:
+    return f"{state_dir}/{REVIEWS_DIRECTORY}/{branch}_review.md"
+
+
+def round_review_path(state_dir: str, branch: str, number: int) -> str:
+    return f"{state_dir}/{REVIEWS_DIRECTORY}/{branch}_review{round_suffix(number)}.md"
+
+
+def round_suffix(number: int) -> str:
+    if number < 1:
+        raise ValueError(f"a user-review round is 1 or more, not {number}")
+    return "" if number == 1 else f"_{number}"
+
+
+def active_review_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
+    first = repo_root / review_path(state_dir, branch)
+    active = 1 if first.exists() else 0
+    try:
+        files = list(first.parent.iterdir())
+    except FileNotFoundError:
+        return None
+    for file in files:
+        if not file.name.startswith(first.stem):
+            continue
+        match = _ROUND_SUFFIX.fullmatch(file.name.removeprefix(first.stem))
+        if match and file.exists():
+            active = max(active, int(match.group(1)))
+    return active or None

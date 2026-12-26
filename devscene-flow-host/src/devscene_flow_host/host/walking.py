@@ -1,8 +1,9 @@
 """Composes the host's parts into GraphScene's `Walker` for one branch.
 
 The rule: the walker `open_walker` returns reads and writes the branch's own store under the
-configured `stateDir`, and asks a `HarnessPredicateHost` that re-reads the records on every
-arrival. The configuration is read once, for `stateDir`; a `RecordError` from it propagates.
+configured `stateDir`, chosen by the graph's declared `flow`, and asks a `HarnessPredicateHost`
+that re-reads the configuration and the ledger's planning marks on every arrival. The
+configuration is read once here, for `stateDir`; a `RecordError` from it propagates.
 
 Deliberately not covered:
 - Locating and loading the graph file, and rendering a `Step`: the `commands` layer's.
@@ -17,12 +18,10 @@ from devscene_flow_host.host.store import walk_store
 from devscene_flow_host.records.config import read_config
 
 
-def open_walker(
-    repo_root: Path, branch: str, graph: FlowGraph, *, skipped: str | None = None
-) -> Walker:
+def open_walker(repo_root: Path, branch: str, graph: FlowGraph) -> Walker:
     config = read_config(repo_root)
     return Walker(
         graph,
-        walk_store(repo_root, config.state_dir, branch),
-        HarnessPredicateHost(repo_root, branch, skipped=skipped),
+        walk_store(repo_root, config.state_dir, branch, graph.flow),
+        HarnessPredicateHost(repo_root, branch),
     )

@@ -8,7 +8,9 @@
  *
  * One script launches the session without `wait`, then runs each later `tick` alone when the case
  * asks for it (`watcher-stall-reset-payloads.test.mjs` → `localStall`); it defines the sandbox and
- * keep-awake probe overrides itself, so no case starts a real holder. The stub writes its pid to
+ * keep-awake probe overrides itself, so no case starts a real holder. The launch is the stand-in
+ * driver's (`helpers/watcher.mjs`, choice 11): the record's pid is the launch subshell's, and the
+ * stub is the session the driver runs under it. The stub writes its own pid to
  * `hung` and sleeps until the `end` control file appears: alive and silent. A case back-dates both
  * liveness files with `touch -t`, as the watcher header's `a stall` REPRO row does, and writes the
  * `.host_last_tick` / `.host_woke_at` epochs itself. `STALL_MAX_RESTARTS=0` turns a kill into a
@@ -17,7 +19,8 @@
  *
  * Cases (a) and (c) are each other's perturbation: the same back-date, thresholds and hung stub,
  * differing only in the last-pass epoch — 4000 s ago in (a), 5 s ago in (c) — and (a) is not killed
- * while (c) is.
+ * while (c) is. (c) also asserts that the kill writes the `stop` of the launch it tears down to the
+ * work-intervals file, which the killed subshell cannot write itself.
  *
  * Every ceiling here is scaled by `HARNESS_TEST_TIME_SCALE` (`helpers/timing.mjs`), and `session()`
  * waits for each pass under `TICK_TIMEOUT_MS`.
@@ -91,7 +94,7 @@ function touchStamp(secs) {
  * @param {import('node:test').TestContext} t
  */
 async function sleepFixture(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -153,6 +156,12 @@ async function sleepFixture(t) {
         .split('\n')
         .filter((line) => line.includes(FROM_WAKE) && line.includes(FROM_WAKE_TAIL)).length,
     stubPid: () => readFileSync(hungPath, 'utf8').trim(),
+    /** The events of the run's work-intervals file, in order. */
+    workEvents: () =>
+      readFileSync(join(logs, `${w.branch}.work-intervals.jsonl`), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).event),
     readState: (name) => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8') : null),
     writeState: (name, value) => writeFile(join(logs, name), `${value}\n`, 'utf8'),
     removeState: (name) => rm(join(logs, name), { force: true }),
@@ -230,13 +239,14 @@ async function sleepFixture(t) {
           await writeFile(join(control, 'finish'), '', 'utf8');
           const result = await running;
           assert.equal(result.status, 0, `the session script exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+          assert.deepEqual(w.launches().map(({ engine }) => engine), ['task'], `not one task launch\n${w.watcherLog()}`);
         },
       };
     },
   };
 }
 
-/** The kill decision on one pass: the `is hung` line, the record given up, the session gone. */
+/** The kill decision on one pass: the `is hung` line, the record given up, the launch subshell gone. */
 async function assertKilled(f, pid) {
   assert.equal(f.count(IS_HUNG), 1, f.watcherLog());
   assert.match(f.watcherLog(), GAVE_UP);
@@ -300,11 +310,13 @@ test('(c) a genuinely hung run with no host sleep is killed on the pass, as befo
 
   await f.backDate();
   await f.writeState('.host_last_tick', epoch() - 5);
+  assert.deepEqual(f.workEvents(), ['start']);
   await session.next();
 
   assert.equal(f.count(HOST_WAKE), 0, f.watcherLog());
   assert.equal(f.wakeNotes(), 0, f.watcherLog());
   await assertKilled(f, pid);
+  assert.deepEqual(f.workEvents(), ['start', 'stop'], f.watcherLog());
 
   await session.end();
   await assertStubGone(f, stub);

@@ -18,14 +18,33 @@
 # `(#<total_dispatches>)` for the orchestrator to fill. A binding is printed by
 # NAME and never resolved; no dispatch prompt is composed — only the values the
 # core's dispatch block lacks (`arg.iteration`, `arg.review_mode`,
-# `arg.findings_file`) and the prompt variant.
+# `arg.findings_file`) and the prompt variant. This holds for the step verbs
+# (`start`, `next`, `current`). `run` and `returned` check STOP, PAUSE and the
+# kill switch and count each agent themselves, and print each whole prompt:
+# their caller does none of it again.
 #
 # USAGE — each call one literal command from the repository root:
 #
-#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>] [--skipped <ids|none>]
-#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>] [--skipped <ids|none>]
+#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>]
+#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>]
 #   bash <scripts_dir>/flow-walker.sh current --flow <flow> --branch <branch>
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings <path>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh run      --engine <docs|task> --branch <branch> --plugin-dir <dir>
+#   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
+#
+#   `run` and `returned` are called by the session of a run typed in a terminal —
+#   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
+#   end-of-run checks included — and by nothing else: the main checkout's copy
+#   of this script, from the root of the checkout the run is in. A task run is
+#   driven through its last ledger entry, `D`, and handed to the session once at
+#   most: at `E`, when that entry is open after the reviews, for the interactive
+#   tests, after which the session ticks `E` and issues `run` again. `run`
+#   starts the run, or goes on from the files on disk. `returned` goes on once
+#   every agent of the last `action: dispatch` has answered and each answer is
+#   in its `return_file:`, or at once after an `action: wait`, for which no
+#   return file is owed; its <token> is the one in that action's `then:`. <dir>
+#   is the plugin's root.
+#   Every flag is required, and no value may carry a `$`.
 #
 #   `check-round-file` runs the check a round gate's return must pass, for a
 #   flow routed by prose. It is read-only, takes no lock, reads no configuration
@@ -52,10 +71,8 @@
 #   --findings the reviewer's findings_file; it may not carry a tab. A round
 #              gate's `PASS` or `FAIL` reads it, absolute as given and relative
 #              under the repository root (ROUNDS, on a refused file).
-#   --skipped  the run mode's skipped ids; read only when no flow-progress
-#              ledger exists, and re-read on every arrival at a gated node.
 #   The graph is `<this script's dir>/flows/<flow>.graph.json`, formatVersion
-#   5; the root is a bare `git rev-parse --show-toplevel` in the working
+#   6; the root is a bare `git rev-parse --show-toplevel` in the working
 #   directory. Each branch keeps its own walk, so a call naming another branch
 #   is not refused; one naming another flow than the branch's saved walk is.
 #
@@ -86,7 +103,7 @@
 # refusal of one gate in a round holds it as `error`. A refusal moves neither
 # the round number nor the counter, and never reaches the writer.
 #
-# OUTPUT — stdout, `key: value` lines, in this order:
+# OUTPUT — stdout, `key: value` lines, in this order, for the step verbs:
 #
 #   dispatch  action: dispatch / node: / agent: / prompt: (writer nodes) /
 #             arg.iteration: (a round's writer, either variant: the round
@@ -127,6 +144,31 @@
 #             <terminal_handoff>  report: <key> <value> per recorded key
 #             then its skip: / round: / ledger: lines.
 #
+#   `run` and `returned` print one `note: <line>` per line the run narrated, then
+#   one of these five actions; every path is absolute:
+#
+#   dispatch  action: dispatch / per agent, back to back: node: /
+#             agent: <plugin>:<agent> / heartbeat: <text>  (#<its dispatch
+#             number>) / return_file: <path> / prompt: << and a random token,
+#             the prompt's lines, that token alone on a line / after the last
+#             agent, then: <the `returned` command>
+#   wait      `task` only, while a gate round runs on past the call:
+#             action: wait / waiting_for: <one line naming the round> /
+#             then: <the `returned` command>, run at once; no agent is out
+#   ask       action: ask / per open question question: <path> and
+#             answer_file: <path> / then: <the `run` command>
+#   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
+#             undelivered|stop|kill-switch|graph-change (`task` only: the user
+#             answered `stop` to changed graphs) / go_on: <one sentence: the
+#             file to delete or edit, if any, and the command to type> / for
+#             `unsafe`, question: <path> per question
+#   done      action: done / for `task`, next: E when the run is handed over
+#             there; otherwise the run has ended, and summary: <path> follows
+#             when `HEAD` holds the run's section
+#
+#   A `then:` command is run as printed: it names this script by its full path
+#   and leaves out the flags HAND-OFF appends.
+#
 # EXIT CODES — the command's, as `devscene-flow-host/README.md` → `## The
 # command line` gives them, plus this script's own refusals:
 #
@@ -134,14 +176,21 @@
 #      valid and nothing is printed
 #   1  refusal: a usage error; a step the walk refuses (an undeclared outcome,
 #      a gate not pending, a missing `--node`, a finished walk, an `--entry`
-#      outside the flow's entries, an unresolvable phase flag, no run-mode
-#      record); `next` or `current` with no saved walk (a re-entry's "no saved
-#      walk"); no `<this script's dir>/flows/<flow>.graph.json`
+#      outside the flow's entries, an unresolvable phase flag); `next` or
+#      `current` with no saved walk (a re-entry's "no saved walk"); no
+#      `<this script's dir>/flows/<flow>.graph.json`; for `run` and `returned`,
+#      an `--engine` other than `docs` or `task`, a value carrying a `$`, or
+#      another call for the branch still running; for `returned`, no agents
+#      handed out and no wait open, a <token> that is not the last one, another
+#      run that went on in between, or an absent return file
 #   2  a fault: not inside a git repository; a graph that does not load or
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's
-#      own: lib/harness-run-lib.sh predates this walker; the flow host's
-#      environment is not provisioned (HAND-OFF)
+#      own: lib/harness-run-lib.sh predates this walker; for `run` and
+#      `returned`, the main checkout cannot be placed; the flow host's
+#      workspace is incomplete, answered `npx devscene init --upgrade`; the
+#      flow host's environment is not provisioned, answered
+#      `flow-host-provision.sh` (HAND-OFF)
 #   3  check-round-file only: the named round file is invalid or absent. That
 #      command's usage refusals stay 1 and its faults 2
 #   Every non-zero exit prints one `flow-walker: <cause>` line on stderr and
@@ -154,34 +203,42 @@
 #      below comes from that library's declared mirror (THE FLOW HOST'S
 #      ENVIRONMENT, its six layout `HR_FLOW_HOST_*` names); this script spells
 #      none. A library that cannot be sourced, defines no `hr_repo_root`,
-#      `hr_state_dir`, `hr_flow_host_missing` or `hr_flow_host_exec`, or leaves
-#      one of the six names unset or empty predates this walker: exit 2, for
-#      every verb.
-#   2. For `start`, `next` and `current`: deletes
+#      `hr_state_dir`, `hr_wrapper_main_of`, `hr_flow_host_missing` or
+#      `hr_flow_host_exec`, or leaves one of the six names unset or empty
+#      predates this walker: exit 2, for every verb.
+#   2. For every verb but `check-round-file`: deletes
 #      `<root>/<stateDir>/.flow_walker_state` when it is a regular file and not
 #      a symbolic link — the bash walker's flat state, which would stand where
 #      the command keeps its per-branch directory — and prints nothing about
 #      it. When the root or `stateDir` does not resolve, deletes nothing and
 #      leaves the cause to the command.
-#   3. Refuses with exit 2, running nothing, when the library's
-#      `hr_flow_host_missing` names a cause — `uv` is not on PATH, the
-#      environment's marker file is absent, or its `bin/devscene-flow-walker`
-#      is not executable; the one stderr line names
+#   3. For `run` and `returned`: places the main checkout with the library's
+#      `hr_wrapper_main_of`, from this script's own directory and never from the
+#      caller. When it cannot be placed: exit 2, running nothing.
+#   4. Refuses with exit 2, running nothing, when the library's
+#      `hr_flow_host_missing` names a cause, choosing the remedy by its status.
+#      Status 2, a workspace root file under `<scripts_dir>/python/` is absent:
+#      the one stderr line names `npx devscene init --upgrade`, which is what
+#      provisioning and `doctor`'s `flow-host` check name in that state. Status
+#      1 — `uv` is not on PATH, the environment's marker file is absent, or its
+#      `bin/devscene-flow-walker` is not executable: the one stderr line names
 #      `bash <scripts_dir>/flow-host-provision.sh`, run outside the sandbox —
 #      the same remedy the provisioning line and `doctor`'s `flow-host` check
 #      print.
-#   4. Is the library's: `hr_flow_host_exec` execs, under `uv` from the
+#   5. Is the library's: `hr_flow_host_exec` execs, under `uv` from the
 #      environment beside this script,
 #
-#        devscene-flow-walker <arguments> [--flows <this script's dir>/flows]
+#        devscene-flow-walker <arguments> [--flows <this script's dir>/flows] [--main-repo <main checkout>]
 #
 #      Why no environment variable chooses what runs, and why `--no-cache` is
 #      always passed, is that function's header.
 #
-#      `--flows` is appended for `start`, `next` and `current` only, because
-#      `check-round-file` refuses a flag it does not take; every other argument
-#      passes through unchanged, and the command's stdout, stderr and exit
-#      status are the caller's answer.
+#      `--flows` is appended for every verb but `check-round-file`, and
+#      `--main-repo` for `run` and `returned` only, because the command refuses a
+#      flag its verb does not take. Both come last, and the command keeps a
+#      repeated flag's last value, so a caller overrides neither. Every other
+#      argument passes through unchanged, and the command's stdout, stderr and
+#      exit status are the caller's answer.
 #
 #   THE WALK'S STATE, LOCKS AND RECORDS ARE THE COMMAND'S, under
 #   `<state_dir>/.flow_walker_state/` (`devscene-flow-host/README.md` →
@@ -192,19 +249,21 @@
 #   d=$(mktemp -d); git -C "$d" init -q -b feat_x; cd "$d"
 #   npx devscene init     # writes <scripts_dir>/ and, with uv, builds <scripts_dir>/python/.venv
 #   printf 'verdict: PASS\n' > p0.md
-#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x --skipped none
+#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x
 #     -> exit 0, action: dispatch, node: plan_writer, prompt: initial, arg.iteration: 0
 #   mv <scripts_dir>/python/.venv <scripts_dir>/python/.venv.off
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
 #     -> exit 2, nothing on stdout, stderr flow-walker: the flow host is not
 #        provisioned (...): run bash <scripts_dir>/flow-host-provision.sh outside the sandbox
+#   bash "$d"/<scripts_dir>/flow-walker.sh run --engine docs --branch feat_x --plugin-dir "$d"
+#     -> exit 2, nothing on stdout, the same line naming "$d"/<scripts_dir>/flow-host-provision.sh
 #   mv <scripts_dir>/python/.venv.off <scripts_dir>/python/.venv
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings absent.md
 #     -> exit 3, stderr flow-walker: absent.md: no single verdict line (no `--flows` error)
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings p0.md   -> exit 0, no output
 #   rm -rf <state_dir>/.flow_walker_state; printf 'flow=x\n' > <state_dir>/.flow_walker_state
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
-#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/feat_x.json: ...;
+#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/task_plan_writing/feat_x.json: ...;
 #        the flat <state_dir>/.flow_walker_state is gone
 
 set -uo pipefail
@@ -220,18 +279,18 @@ fw_predates() {
 
 # shellcheck source=/dev/null
 { [ -r "$fw_lib" ] && . "$fw_lib"; } || fw_predates "it cannot be sourced"
-for fw_fn in hr_repo_root hr_state_dir hr_flow_host_missing hr_flow_host_exec; do
+for fw_fn in hr_repo_root hr_state_dir hr_wrapper_main_of hr_flow_host_missing hr_flow_host_exec; do
   declare -F "$fw_fn" >/dev/null || fw_predates "it defines no $fw_fn"
 done
-for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PROJECT HR_FLOW_HOST_GRAPHSCENE \
+for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_WORKSPACE_FILES \
   HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER; do
   [ -n "${!fw_name-}" ] || fw_predates "it sets no $fw_name"
 done
 
-fw_flows=()
+fw_added=()
 case "${1-}" in
-  start|next|current)
-    fw_flows=(--flows "$fw_dir/flows")
+  start|next|current|run|returned)
+    fw_added=(--flows "$fw_dir/flows")
     if fw_root="$(hr_repo_root)" && fw_state_dir="$(hr_state_dir "$fw_root")"; then
       fw_flat="$fw_root/$fw_state_dir/.flow_walker_state"
       if [ -f "$fw_flat" ] && [ ! -L "$fw_flat" ]; then
@@ -240,10 +299,24 @@ case "${1-}" in
     fi
     ;;
 esac
+case "${1-}" in
+  run|returned)
+    if ! fw_main="$(hr_wrapper_main_of "$fw_dir")"; then
+      printf 'flow-walker: cannot place the main checkout from %s\n' "$fw_dir" >&2
+      exit 2
+    fi
+    fw_added+=(--main-repo "$fw_main")
+    ;;
+esac
 
-if ! fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)"; then
+fw_status=0
+fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)" || fw_status=$?
+if [ "$fw_status" -eq 2 ]; then
+  printf 'flow-walker: the flow host workspace is incomplete (%s): run npx devscene init --upgrade\n' "$fw_missing" >&2
+  exit 2
+elif [ "$fw_status" -ne 0 ]; then
   printf 'flow-walker: the flow host is not provisioned (%s): run bash %s/flow-host-provision.sh outside the sandbox\n' "$fw_missing" "$fw_given" >&2
   exit 2
 fi
 
-hr_flow_host_exec "$fw_dir" devscene-flow-walker "$@" ${fw_flows[@]+"${fw_flows[@]}"}
+hr_flow_host_exec "$fw_dir" devscene-flow-walker "$@" ${fw_added[@]+"${fw_added[@]}"}

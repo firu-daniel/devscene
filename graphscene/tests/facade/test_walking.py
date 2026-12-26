@@ -6,7 +6,7 @@ only the state file and its lock; `current` re-reads the saved step through a ne
 store on the same path; and when a round's gates are recorded from concurrent threads, each with
 its own `Walker` and store, exactly one call returns the join and every other returns a `Wait`
 naming its own gate; and a round resumed through `RoundResume` dispatches only its unrecorded
-gates, saves a version-2 state, and joins on the rest.
+gates, saves a version-3 state, and joins on the rest.
 
 Every expected value is hand-written from reading `valid_generic.json` and
 `valid_plain_round.json`, never taken from the walker's output.
@@ -314,7 +314,7 @@ def test_a_round_resumed_with_recorded_gates_dispatches_the_rest_and_joins(
     )
 
     saved = json.loads(path.read_text(encoding="utf-8"))
-    assert saved["version"] == 2
+    assert saved["version"] == 3
     assert saved["open_round"]["number"] == 2
     assert saved["open_round"]["records"] == {
         "fact_check": {"gate": "fact_check", "outcome": "rejected", "detail": "f/review_2.md"},

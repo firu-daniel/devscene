@@ -84,7 +84,7 @@ export interface HarnessCommands {
 
 /** Which optional phases of the delivery flow run. Every phase defaults to off. */
 export interface HarnessPhases {
-  /** Run the interactive test phase, which drives the running application. Reads {@link HarnessQa}. */
+  /** Run the interactive test phase, which drives the running application; only a session started from a terminal runs it, and every run the watcher launches skips it. Reads {@link HarnessQa}. */
   qa?: boolean;
   /** Run the documentation phase, which updates the maintained reference documents. Reads {@link HarnessDocs}. */
   docs?: boolean;
@@ -148,8 +148,6 @@ export interface HarnessExecution {
   progressComments?: boolean;
   /** Whether a run the local watcher launches holds this host awake for its engine's life (macOS on AC power, Linux on mains power); read at run time by `hr_keep_awake_mode_var` in the run library and by `doctor`'s `keep-awake` check through {@link keepAwakeEnabled}. */
   keepAwake?: boolean;
-  /** Whether a run the watcher launches, locally or in a GitHub Actions job, drives the task engine's planning by script rather than by the orchestrator; off by default, read at run time by `hr_script_driven_planning` in the run library and through {@link scriptDrivenPlanningEnabled}. */
-  scriptDrivenPlanning?: boolean;
 }
 
 /** One domain an unattended run's sandboxed commands may reach, and why. */
@@ -182,6 +180,18 @@ export interface HarnessTreeGuard {
   readonly test: string;
   /** Repo-relative glob of the paths this test guards: `**` zero or more whole segments, `*` within one segment, `?` one character within one segment. */
   readonly covers: string;
+}
+
+/** One end-of-run check and the script that fixes what it finds. Read its paths through {@link endOfRunCheckScripts}. */
+export interface HarnessEndOfRunCheck {
+  /** The check's name, unique in the list; see {@link END_OF_RUN_CHECK_NAME_PATTERN}. */
+  readonly name: string;
+  /** Repo-relative path of the script that checks; see {@link SCRIPT_PATH_PATTERN}. */
+  readonly check: string;
+  /** Repo-relative path of the script that fixes what `check` finds, in the same form. */
+  readonly fix: string;
+  /** Every other script `check` or `fix` runs, sources or imports, in the same form; one left out is not protected. */
+  readonly helpers?: readonly string[];
 }
 
 /**
@@ -245,6 +255,8 @@ export interface HarnessConfig {
   sandbox?: HarnessSandbox;
   /** Test files a change touching a covered path must run; absent means none. */
   treeGuards?: readonly HarnessTreeGuard[];
+  /** End-of-run checks, each with its fix script; a run the run driver finishes applies them after its other steps, from the main checkout's scripts, which the generated permission profile protects; absent means none. */
+  endOfRunChecks?: readonly HarnessEndOfRunCheck[];
 }
 
 /**
@@ -265,9 +277,10 @@ export interface HarnessConfig {
  *
  * `execution` is the one section here that no generator seeds: `buildConfig` writes no `execution`
  * key, so a fresh `init` file is unchanged, and {@link remoteExecutionApplies} falls back to
- * `execution.target` below instead. `sandbox` and `treeGuards` are the same: no generator seeds
- * either, and {@link sandboxAllowedDomains} and {@link configuredTreeGuards} fall back to
- * `sandbox.allowedDomains` and `treeGuards` below.
+ * `execution.target` below instead. `sandbox`, `treeGuards` and `endOfRunChecks` are the same:
+ * no generator seeds any of them, and {@link sandboxAllowedDomains}, {@link configuredTreeGuards}
+ * and {@link endOfRunCheckScripts} fall back to `sandbox.allowedDomains`, `treeGuards` and
+ * `endOfRunChecks` below.
  *
  * `as const` makes these literals, so a caller copies rather than aliases them —
  * `[...DEFAULTS.protectedBranches]`, `{ ...DEFAULTS.phases }` — and no generator can mutate the
@@ -285,9 +298,10 @@ export const DEFAULTS = {
   clientEnvPrefix: null,
   phases: { qa: false, docs: false, parity: false },
   qa: { driver: 'web-playwright', portSeed: 3001 },
-  execution: { target: 'local', progressComments: true, keepAwake: true, scriptDrivenPlanning: false },
+  execution: { target: 'local', progressComments: true, keepAwake: true },
   sandbox: { allowedDomains: [] },
   treeGuards: [],
+  endOfRunChecks: [],
 } as const;
 
 /** The `scriptsDir` `init` writes into a configuration it generates — the schema default. */
@@ -681,17 +695,6 @@ export function keepAwakeEnabled(config: HarnessConfig): boolean {
 }
 
 /**
- * Does a run the watcher launches drive the task engine's planning by script?
- *
- * The one TypeScript reader of `execution.scriptDrivenPlanning`; its shell mirror is
- * `hr_script_driven_planning` in `cli/templates/scripts/lib/harness-run-lib.sh`, and both read an
- * absent key as `false`. Import it; do not re-spell it.
- */
-export function scriptDrivenPlanningEnabled(config: HarnessConfig): boolean {
-  return config.execution?.scriptDrivenPlanning === true;
-}
-
-/**
  * Is the whole forge coupling on — the trigger and control workflows, the lifecycle comments, the
  * run-state labels and the draft pull request?
  *
@@ -758,6 +761,41 @@ export const SANDBOX_PASS_ENV_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** The configured tree guards; an absent key is none. Import it; do not re-spell the fallback. */
 export function configuredTreeGuards(config: HarnessConfig): readonly HarnessTreeGuard[] {
   return config.treeGuards ?? DEFAULTS.treeGuards;
+}
+
+/** The schema's `endOfRunChecks[].name` `pattern`, mirrored verbatim. */
+export const END_OF_RUN_CHECK_NAME_PATTERN = /^[a-z][a-z0-9-]*$/;
+
+/**
+ * The schema's `pattern` on `endOfRunChecks[].check`, `.fix` and `.helpers[]`, mirrored verbatim: a
+ * repo-relative path with no `.` or `..` segment, whitespace, glob or shell character, because it
+ * becomes a literal entry in the permission profile.
+ */
+export const SCRIPT_PATH_PATTERN = /^(?!\.{1,2}(\/|$))(?!.*\/\.{1,2}(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+
+/**
+ * Every script the end-of-run checks name — each entry's `check`, `fix`, then `helpers`, entries in
+ * configuration order — each path once, with the name of the first entry that lists it.
+ *
+ * Total over a malformed value, because `config/io.ts` → `loadConfig` can hand a caller a config the
+ * check found errors in: a non-array value, a non-object entry and a path outside
+ * {@link SCRIPT_PATH_PATTERN} are skipped. A legal path under a non-string `name` is still returned,
+ * named by its entry's position, so a bad name never drops a script from the result.
+ */
+export function endOfRunCheckScripts(config: HarnessConfig): readonly { path: string; name: string }[] {
+  const entries: unknown = config.endOfRunChecks ?? DEFAULTS.endOfRunChecks;
+  if (!Array.isArray(entries)) return [];
+  const names = new Map<string, string>();
+  entries.forEach((entry: unknown, index) => {
+    if (typeof entry !== 'object' || entry === null) return;
+    const { name, check, fix, helpers } = entry as Record<string, unknown>;
+    const paths: unknown[] = [check, fix, ...(Array.isArray(helpers) ? helpers : [])];
+    for (const path of paths) {
+      if (typeof path !== 'string' || !SCRIPT_PATH_PATTERN.test(path) || names.has(path)) continue;
+      names.set(path, typeof name === 'string' ? name : `endOfRunChecks[${index}]`);
+    }
+  });
+  return [...names].map(([path, name]) => ({ path, name }));
 }
 
 /** The schema's `qa.portSeed` bounds, mirrored verbatim. */

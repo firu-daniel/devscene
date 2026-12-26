@@ -4,7 +4,8 @@
  * **The rule this suite enforces: anything that runs outside the sandbox must not be writable from
  * inside it.** The flow walker's environment is provisioned outside the sandbox from the main
  * checkout's `<scriptsDir>/python/`, which builds those packages, so the profile denies writes to
- * that directory on both sides and a remote job refuses a branch whose own commits changed it. A run
+ * that directory on both sides and a remote job refuses a branch whose own commits changed it; where a
+ * package or a workspace root file there is a link, its resolved target is protected too. A run
  * copy's directory is not protected: no unsandboxed step builds from it, so the directory stays off
  * the run-copy surface.
  *
@@ -19,8 +20,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
-import { flowHostDir, flowHostProjectDir } from '../dist/flowHost/layout.js';
-import { copySurfacePaths, fileToolDenyRules, protectedPaths } from '../dist/generators/writeProtection.js';
+import { flowHostDir } from '../dist/flowHost/layout.js';
+import { applyWriteProtection, copySurfacePaths, fileToolDenyRules, protectedPaths } from '../dist/generators/writeProtection.js';
 import { createFixture, readJson, runCli, runGit } from './helpers/fixture.mjs';
 
 const PROFILE_FILE = '.claude/settings.autonomous.json';
@@ -85,6 +86,29 @@ test('a package that is a symbolic link has the directory it resolves to protect
   );
 });
 
+test('a workspace root file that is a symbolic link has the file it resolves to protected', async (t) => {
+  const { dir, config } = await wiredFixture(t);
+  await writeFile(join(dir, 'pyproject.toml'), '[tool.uv.workspace]\n', 'utf8');
+  const link = join(dir, flowHostDir(config), 'pyproject.toml');
+  await rm(link, { force: true });
+  await symlink('../../pyproject.toml', link);
+
+  const paths = protectedPaths({ repoRoot: dir, workRoot: dirname(dir), config, additionalDirectories: [] });
+  const target = realpathSync(join(dir, 'pyproject.toml'));
+  assert.ok(
+    paths.some((entry) => entry.path === target && entry.kind === 'file'),
+    `no file entry names ${target}`,
+  );
+  const realLock = realpathSync(join(dir, flowHostDir(config), 'uv.lock'));
+  assert.ok(!paths.some((entry) => entry.path === realLock), `${realLock} is a real file and is named separately`);
+
+  const profile = readJson(join(dir, PROFILE_FILE));
+  applyWriteProtection(profile, { repoRoot: dir, workRoot: dirname(dir), config });
+  assert.ok(profile.sandbox.filesystem.denyWrite.includes(target), `${target} is not in the rendered denyWrite`);
+  const [rule] = fileToolDenyRules({ path: target, kind: 'file', reason: '' });
+  assert.ok(profile.permissions.deny.includes(rule), `no ${rule} in the rendered permissions.deny`);
+});
+
 /** Write `files` (relative path → text) under `dir`. */
 async function writeFiles(dir, files) {
   for (const [relative, text] of Object.entries(files)) {
@@ -111,7 +135,7 @@ test("doctor --job-surfaces fails a branch whose own commit changed the shipped 
     layers: [{ name: 'general', path: '.', conventions: '.claude/context/conventions.md' }],
     commands: { typecheck: 'true', test: 'true' },
   };
-  const changed = `${flowHostProjectDir(config)}/pyproject.toml`;
+  const changed = `${flowHostDir(config)}/devscene-flow-host/pyproject.toml`;
 
   const root = realpathSync(await mkdtemp(join(tmpdir(), 'flow-host-protection-')));
   t.after(() => rm(root, { recursive: true, force: true }));

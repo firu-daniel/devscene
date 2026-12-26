@@ -20,6 +20,7 @@
 | [`10-market-demand.md`](10-market-demand.md) | 3 | [FAIL](reviews/10-market-demand.md) (3 / 11 / 6) | All applied, plus R3.7 |
 | [`11-relicensing-and-past-decisions.md`](11-relicensing-and-past-decisions.md) | 3 | [FAIL](reviews/11-relicensing-and-past-decisions.md) (2 / 14 / 5) | Applied; length in part |
 | [`12-revenue-odds.md`](12-revenue-odds.md) | 3, last | [FAIL](reviews/12-revenue-odds.md) (3 / 12 / 7) | All applied |
+| [`13-n8n-precedent.md`](13-n8n-precedent.md) | Added 2026-12-03 | No review | Single supervised pass; read under the 2026-12-03 rulings |
 | Round 2 synthesis (this file's predecessor) | 2 | [FAIL](reviews/README.md) (3 / 7 / 6) | Its Must Fix points carry into this rewrite |
 | This synthesis, first draft | 3 | [FAIL](reviews/README-round-3.md) (3 / 9 / 5) | See `## Review response` |
 
@@ -30,6 +31,14 @@
 ## Maintainer rulings (2026-11-29)
 
 In full in `_brief.md` → `## Round 3 rulings`; they win over the earlier framing. **R3.1** the suite judged as built, the flow host as the bridge; **R3.2** DevScene as agent builder; **R3.3** PTL, Port and Walker reopened, hosting a risk, not a veto; **R3.4** relicensing possible; **R3.5** acquisition, paid setup, market demand; **R3.6** revenue first, with stop points; **R3.7** today's numbers reflect no promotion; **R3.8** judgemental odds per route. Still standing: any outcome is acceptable; Studio stays open source; Anthropic's terms bound paid features; released Apache-2.0 code stays free.
+
+## Maintainer rulings (2026-12-03)
+
+These win over every earlier ruling, decision and fork verdict that reads otherwise, in this folder, in `docs/paid-team-layer-research.md` and in `docs/ai-demand-research/`.
+
+- **R4.1 The licence is the suite's current form, not a constraint on revenue.** Apache-2.0 is what the suite ships under today, not a settled choice. Any revenue route may assume whatever licence it needs for the code it sells. §5's facts stand: copies already received keep their Apache grant, and removing the repositories or rewriting their history stops further distribution from the maintainer's account without revoking those copies. They are not treated as a transition cost. New versions soon make past code worth little, and in an extreme turn the repositories can be removed and re-created under the new licence, history included. Where a fork or this synthesis ranks a route down because "anyone may take the last Apache commit", read it as a cost of the current licence, not a block on the route.
+- **R4.2 Every decision is revisable, by one general rule.** When new evidence proves a revenue path, every prior decision that blocks it is dropped. This covers the 2026-11-24 decisions (PTL → `## Decision`) and the 2026-11-30 decision (`docs/ai-demand-research/README.md` → `### 8.4`). The 2026-11-30 closure of the governance key rested on one reason: under the current licence anyone can clone the repository, strip the key, repackage the product and resell it. If a governance or enterprise variant can still hold against that, the closure is reverted.
+- **R4.3 A thought, not a ruling: pricing per run fits poorly.** Run length varies from minutes to hours. The roadmap's Task researcher and Multi-plan programs (`ROADMAP.md`) split one large task into several branches automatically, so one request would be billed as several runs, which adopters would find confusing or frustrating.
 
 ---
 
@@ -172,7 +181,7 @@ Claude Code passed a $2.5 billion run-rate, more than half enterprise, and the l
 
 **Against.** Sidekiq Pro sold about 140 copies at $500, about $70,000, in its first year (`03 → §4.1`). Fork 12 puts several thresholds clearly above zero (`12 → §2`). "Cannot decide" stands until a real offer is made (`05 → §3.9`).
 
-**Under every route** today's Apache code stays free under any name but "DevScene" (`04 → §1`).
+**Under every route** today's Apache code stays free under any name but "DevScene" (`04 → §1`). Under R4.1 that is a cost of the current licence, not a block on any route.
 
 ---
 
@@ -180,6 +189,7 @@ Claude Code passed a $2.5 billion run-rate, more than half enterprise, and the l
 
 - **Cannot** take back any copy received: the forks, npm 0.7.x, npmmirror and unknown clones stay Apache. Rewriting history, going private, deleting or re-seeding achieve nothing legally, and no precedent did it (`11 → §2.3`, `§2.4`).
 - **Can** relicense every future version now, with no rewrite, because no outside code is merged (`11 → §1`, `§2.1`).
+- **What this means for revenue (R4.1):** neither point blocks a route. Copies already out lose value as new versions move on, and the maintainer may remove and re-create the repositories under a new licence in an extreme turn.
 - **Window:** a change for the Python packages' future versions is cheapest before the npm release that first ships them; later it is still possible, at more cost (`11 → §2.3`).
 - **AI authorship.** Much of the code is agent-written under the maintainer's identity (Inference). In the US, *Thaler v. Perlmutter* stands after certiorari was denied on 2026-03-02; AI-assisted work is undecided; Anthropic's terms settle who holds rights, not whether they exist (`11 → §2.2`). This weakens restrictive licences, not Apache: it weighs most on "the relicensing and EE routes" (`09 → §4`), and by extension on R8 (Inference), least on an acqui-hire.
 

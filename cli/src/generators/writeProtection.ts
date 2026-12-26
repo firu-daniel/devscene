@@ -17,10 +17,14 @@
  * {@link protectedPaths} and {@link fileToolDenyRules}, so they are the one statement of the set.
  *
  * The set: the main checkout's outer-loop scripts and their library, the main checkout's
- * `<scriptsDir>/python/` (its packages are built outside the sandbox when the flow walker's
+ * `<scriptsDir>/flows/` (the run driver walks and hashes its graphs from there, and a run must not
+ * change its graph and the ledger's recorded hash together; a run copy's is not, since the driver
+ * loads no graph from it), the main checkout's `<scriptsDir>/python/` (its packages are built outside the sandbox when the flow walker's
  * environment is provisioned; a run copy's is not, since no unsandboxed step builds from it) and,
- * where a package there is a symbolic link (the harness's own repository), the directory it resolves
- * to, the
+ * where a package or a workspace root file there is a symbolic link (the harness's own repository),
+ * the directory or file it resolves to, every script `endOfRunChecks` names (the main checkout's copy
+ * alone: a run copy's is never run outside the sandbox) and, where one is reached through a symbolic
+ * link, the file it resolves to, the
  * hooks directories, the MCP wiring, the profile, its local additions file (the main checkout's copy alone: a run loads no
  * other) and the settings files, the plugin roots, the main checkout's whole `.git`, its
  * configuration file and run registry, a `.git` at each scripts-directory level, and, under the
@@ -64,12 +68,12 @@
 import { realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-import { CONFIG_FILENAME, DEFAULTS, retrievalApplies, type HarnessConfig } from '../config/model.js';
+import { CONFIG_FILENAME, DEFAULTS, endOfRunCheckScripts, retrievalApplies, type HarnessConfig } from '../config/model.js';
 import { internal } from '../core/errors.js';
 import { appendUnique, listAt, type JsonObject, type JsonValue } from '../core/json.js';
 import { defaultProjectName, lstatOrUndefined, worktreeGlob } from '../core/paths.js';
 import { normalizeRepoDir } from '../core/repoPaths.js';
-import { FLOW_HOST_PACKAGES, flowHostDir } from '../flowHost/layout.js';
+import { FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES, flowHostDir } from '../flowHost/layout.js';
 import { resolveGithooksDir } from './githooks.js';
 import {
   DOCS_SEARCH_SERVER_SCRIPT_NAME,
@@ -251,10 +255,39 @@ function libraryDir(): string {
   return subdir;
 }
 
+/** The flows subdirectory, taken from the outer-loop row placed there: the graphs the run driver walks. */
+function flowsDir(): string {
+  const row = OUTER_LOOP_SCRIPTS.find((script) => script.subdir === 'flows');
+  if (row?.subdir === undefined) throw internal('the outer-loop script table places no file in a flows subdirectory, which the write protection names');
+  return row.subdir;
+}
+
+/** What `path` resolves to when it is a symbolic link; `undefined` when it is not one, is absent or dangles. */
+function linkTarget(path: string): string | undefined {
+  if (lstatOrUndefined(path, ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() !== true) return undefined;
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The file `script` resolves to in `repoRoot` when it, or a directory on its path, is a symbolic link; `undefined` when none is, or it does not resolve. */
+function resolvedElsewhere(repoRoot: string, script: string): string | undefined {
+  try {
+    const resolved = realpathSync(join(repoRoot, script));
+    return resolved === join(realpathSync(repoRoot), script) ? undefined : resolved;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The write-protected set, in a fixed order: the main checkout's copy of every top-level outer-loop
- * script (the unsandboxed wrappers first) and the wrappers' library, the shipped Python packages' directory, the hooks
- * directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
+ * script (the unsandboxed wrappers first) and the wrappers' library, the flows directory whose graphs
+ * the run driver walks and hashes, the shipped Python packages' directory, the main checkout's copy of
+ * every script the configured end-of-run checks name, with the file one reached through a symbolic link
+ * resolves to, the hooks directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
  * the main checkout's whole `.git`, the {@link COPY_GIT_PATHS} rows under the sibling-run-copy glob,
  * the main checkout's configuration file, the run registry by its exact path, and a `.git` at each
  * level of the scripts directory. The configuration file and the `.git` levels are protected because the wrappers place
@@ -309,27 +342,52 @@ export function protectedPaths({
     reason: 'the unsandboxed wrappers source their run library from it',
   });
   paths.push({
+    path: outerLoopScriptPath(repoRoot, config, flowsDir()),
+    kind: 'directory',
+    reason:
+      "the run driver walks and hashes the main checkout's graphs from it, and a run must not change its graph and the ledger's recorded hash together",
+  });
+  paths.push({
     path: join(repoRoot, flowHostDir(config)),
     kind: 'directory',
     reason: "the main checkout's Python packages are built outside the sandbox when the flow walker's environment is provisioned",
   });
-  // In the harness's own repository each package is a link to the tree at the root; the build
-  // reads the target, so the target is what must be unwritable. A real directory is already
-  // covered by the entry above, and an absent or dangling link has nothing to build.
-  for (const pkg of FLOW_HOST_PACKAGES) {
-    const link = join(repoRoot, flowHostDir(config), pkg);
-    if (lstatOrUndefined(link, ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() !== true) continue;
-    let target: string;
-    try {
-      target = realpathSync(link);
-    } catch {
-      continue;
+  // In the harness's own repository each workspace root file and each package is a link to its
+  // counterpart at the root; provisioning reads the target, so the target is what must be
+  // unwritable — a file for a root file, a directory for a package. A real file or directory is
+  // already covered by the entry above, and an absent or dangling link has nothing to read.
+  const workspaceFiles = new Set(FLOW_HOST_WORKSPACE_FILES);
+  for (const name of [...FLOW_HOST_WORKSPACE_FILES, ...FLOW_HOST_PACKAGES]) {
+    const target = linkTarget(join(repoRoot, flowHostDir(config), name));
+    if (target === undefined) continue;
+    paths.push(
+      workspaceFiles.has(name)
+        ? {
+            path: target,
+            kind: 'file',
+            reason: `the main checkout's ${name}, which ${flowHostDir(config)}/${name} links to, is read outside the sandbox when the flow walker's environment is provisioned`,
+          }
+        : {
+            path: target,
+            kind: 'directory',
+            reason: `the main checkout's ${name} package, which ${flowHostDir(config)}/${name} links to, is built outside the sandbox when the flow walker's environment is provisioned`,
+          },
+    );
+  }
+
+  const files = new Set(paths.filter(({ kind }) => kind === 'file').map(({ path }) => path));
+  const addFile = (path: string, reason: string): void => {
+    if (files.has(path)) return;
+    files.add(path);
+    paths.push({ path, kind: 'file', reason });
+  };
+  for (const { path: script, name } of endOfRunCheckScripts(config)) {
+    const path = join(repoRoot, script);
+    addFile(path, `the end-of-run check ${name} runs the main checkout's copy of it outside the sandbox`);
+    const target = resolvedElsewhere(repoRoot, script);
+    if (target !== undefined) {
+      addFile(target, `the end-of-run check ${name} runs it outside the sandbox through the main checkout's ${script}, which resolves to it`);
     }
-    paths.push({
-      path: target,
-      kind: 'directory',
-      reason: `the main checkout's ${pkg} package, which ${flowHostDir(config)}/${pkg} links to, is built outside the sandbox when the flow walker's environment is provisioned`,
-    });
   }
 
   paths.push(

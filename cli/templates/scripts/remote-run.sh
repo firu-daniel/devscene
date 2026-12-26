@@ -515,7 +515,26 @@
 # — the Actions setting and `DEVSCENE_GIT_TOKEN` on `PR_CREATE_FORBIDDEN`, else
 # gh's error — with the branch's compare URL; nowhere when neither is known.
 # Each names reviewing and requesting changes as the next action, and with
-# `phases.qa` true the local `branch-qa-test` still owed. Then
+# `phases.qa` true the `branch-qa-test` still owed from a terminal session.
+# Every `completed` comment of a run or a round carries, after its text and
+# before that sentence, a blank line, the outcome line of its own section of the
+# run summary — the first line beginning `**Outcome:** ` after the section's
+# heading and before the next `## ` line, its trailing CR stripped — and
+# `Run summary: <server>/<repo>/blob/<tip>/<path>`, the outcome line omitted
+# when there is none; no other text of the file is copied in. The heading is
+# `## Task run` for `engine` `task` or empty. For `user_review` it is the one
+# `hr_round_summary_heading` prints for the ledger
+# `<state_dir>/flow_progress/<branch>_progress.md`, whose header names the
+# round. For `docs` it is `HR_DOCS_SUMMARY_HEADING`. <path> is
+# `<state_dir>/run_summaries/<branch>.md`, and it, the ledger and <tip> are read
+# from `refs/remotes/origin/<branch>` after the fetch. For a task run with no
+# state directory, tip or file there, the comments are as without it and one
+# plain line says `<branch> has no run summary at <path> on origin`; a file whose
+# only section is a docs catalog run's (`hr_summary_holds_docs_only`) counts as
+# no file, and any other file with no `## Task run` heading is still linked. For
+# a docs run or a round with no file or no line of the file equal to its heading,
+# or a round with no user-review ledger, the comments are as without it and
+# nothing is printed. Then
 # `devscene: done` on the issue and the pull request, each when known. It
 # writes at most one pull request, one conversion back to a draft, one flip,
 # a round's thread replies and
@@ -537,8 +556,8 @@
 # no pull request, from --pr or else `forge_pr_var` (a failed lookup
 # included); the settledness read finding the
 # branch in flight — a newer run listed, or this run ending `parked`,
-# `park_loop` or `paused` (a budget chain's included), whose own end collects
-# next; `round_collect` finding no review requesting changes
+# `park_loop` or `paused` (a `budget` or `deadline` chain's included), whose
+# own end collects next; `round_collect` finding no review requesting changes
 # pending (inline comments alone start no round, as *Comment* starts none; they
 # ride along in the next), or failing, a `::warning::` line. Otherwise `review
 # <branch> --review-file <file> --allow-no-run --reviewers <logins> --source
@@ -1048,7 +1067,10 @@
 #   decision stop    nothing: job mode has already notified
 # A job killed by its step timeout re-dispatches, because job mode writes
 # `decision: continue` the moment it starts; `DEVSCENE_MAX_CHAIN` is what bounds
-# a job that is killed every time.
+# a job that is killed every time. A run the driver stopped before a unit that
+# did not fit the job's remaining time (`pause_reason: deadline`) also ends with
+# `decision: continue`, and is chained like the hosted self-pause, under the
+# same `DEVSCENE_MAX_CHAIN` bound.
 #
 # WHY RE-DISPATCH IS NOT LEFT TO `!cancelled()` ALONE. A user's `stop` cancels a
 # running job, so its `continue` step never runs — but a usage-paused run
@@ -1513,10 +1535,12 @@
 #
 #   restore and save run in the job's checkout; with that same "a bundle" stub
 #   (the bundle also carrying clarifications/feat_x/question_1.md and
-#   flow_walker_state/feat_x.json, the branch's walk) and GITHUB_RUN_ID set to another id:
+#   flow_walker_state/task_plan_writing/feat_x.json, the branch's planning walk) and
+#   GITHUB_RUN_ID set to another id:
 #   restore    bash scripts/remote-run.sh restore feat_x --resume none   -> 0; the
 #              checkout carries clarifications/feat_x/question_1.md,
-#              .flow_walker_state/feat_x.json and autonomous_logs/remote_status.json, and
+#              .flow_walker_state/task_plan_writing/feat_x.json and
+#              autonomous_logs/remote_status.json, and
 #              places the bundle's planning/ drafts where the checkout has none
 #   answer     HARNESS_INPUT_ANSWERS='{"1":"Use B.\n"}' ... --resume answer -> 0;
 #              clarifications/feat_x/answer_1.md holds exactly `Use B.` + newline
@@ -5650,14 +5674,16 @@ forge_open_pr() {
 }
 
 # deliver_comment <number> <tmp> <text> — one `completed` comment on <number>:
-# <text>, the `phases.qa` sentence when that phase is on, this run's URL when
-# GITHUB_RUN_ID is set, then the marker. A failure is one line.
+# <text>, verb_deliver's summary_block when non-empty, the `phases.qa` sentence
+# when that phase is on, this run's URL when GITHUB_RUN_ID is set, then the
+# marker. A failure is one line.
 deliver_comment() {
   local number="$1" tmp="$2" text="$3" file
+  text="$text${summary_block-}"
   if hr_phase_enabled "$root" qa; then
     text="$text
 
-The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` locally."
+The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` from a terminal session."
   fi
   if [ -z "$tmp" ] || ! file=$(mktemp "$tmp/harness-deliver-comment.XXXXXX"); then
     echo "remote-run.sh: deliver: cannot create the comment file for #$number; no comment posted" >&2
@@ -5882,6 +5908,52 @@ verb_deliver() {
   forge_repo_var || exit "$EXIT_OK"
 
   forge_fetch_branch "$branch"
+
+  # Read once; every deliver_comment of this invocation appends summary_block.
+  local summary_block="" state_rel summary_path tip summary ledger line heading="" in_section=0 outcome="" task_run=0
+  state_rel=$(hr_state_dir "$root" 2>/dev/null) || state_rel=""
+  state_rel="${state_rel%/}"
+  case "$engine" in
+    task|'') heading='## Task run'; task_run=1 ;;
+    docs) heading="$HR_DOCS_SUMMARY_HEADING" ;;
+    user_review)
+      if [ -n "$state_rel" ] \
+        && ledger=$(git -C "$root" show "refs/remotes/origin/$branch:$state_rel/flow_progress/${branch}_progress.md" 2>/dev/null); then
+        heading=$(hr_round_summary_heading "$ledger") || heading=""
+      fi ;;
+  esac
+  if [ -n "$heading" ]; then
+    if [ -n "$state_rel" ]; then
+      summary_path="$state_rel/run_summaries/$branch.md"
+    else
+      summary_path="<state_dir>/run_summaries/$branch.md"
+    fi
+    if [ -n "$state_rel" ] \
+      && tip=$(git -C "$root" rev-parse "refs/remotes/origin/$branch" 2>/dev/null) && [ -n "$tip" ] \
+      && summary=$(git -C "$root" show "refs/remotes/origin/$branch:$summary_path" 2>/dev/null) \
+      && ! { [ "$task_run" -eq 1 ] && hr_summary_holds_docs_only "${summary//$'\r'/}"; }; then
+      while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        if [ "$in_section" -eq 1 ]; then
+          case "$line" in
+            '**Outcome:** '*) outcome="$line"; break ;;
+            '## '*) break ;;
+          esac
+        elif [ "$line" = "$heading" ]; then
+          in_section=1
+        fi
+      done <<<"$summary"
+      # Only a task run links its file without its own heading in it.
+      if [ "$task_run" -eq 1 ] || [ "$in_section" -eq 1 ]; then
+        summary_block=$'\n'
+        [ -z "$outcome" ] || summary_block="$summary_block"$'\n'"$outcome"
+        summary_block="$summary_block"$'\n'"Run summary: $FORGE_SERVER/$FORGE_REPO/blob/$tip/$summary_path"
+      fi
+    elif [ "$task_run" -eq 1 ]; then
+      echo "remote-run.sh: deliver: $branch has no run summary at $summary_path on origin; the completed comment carries none"
+    fi
+  fi
+
   forge_issue_var "$branch" || FORGE_ISSUE=""
   forge_pr_var "$branch" || { FORGE_PR=""; FORGE_PR_DRAFT=""; lookup_failed=1; create_err="whether a pull request is already open could not be read ($GH_ERR)"; }
 

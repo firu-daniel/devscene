@@ -7,8 +7,9 @@
 # transcripts into final per-request and per-dispatch token figures, and turning
 # a branch's finished Run gates round records (mode `rounds`) into round records,
 # and its finished Run gates logs (mode `gate_logs`) into lists of possible network
-# attempts, deciding which of each are new. It reads no file of
-# its own, resolves no path, consults no host and merges nothing: the roll-up and
+# attempts, deciding which of each are new, and turning the watcher's work-interval
+# events into the finished intervals not yet recorded (mode `work_intervals`). It
+# reads no file of its own, resolves no path, consults no host and merges nothing: the roll-up and
 # the Markdown are lib/run-analytics-report.jq's; locating files, reading suspend
 # intervals, merging and writing are run-analytics.sh's, its only caller.
 #
@@ -20,12 +21,13 @@
 # $redact, $suspend, $suspend_source. jq resolves every $name the program
 # references at compile time, not when the branch holding it runs, so a call
 # omitting one aborts with `$<name> is not defined` whatever its mode — sessions,
-# overlay, transcripts, attach, rounds or gate_logs. Each mode ignores the ones it
-# does not use; pass those as the neutral values shown (`--argjson nodes '[]'`).
+# overlay, transcripts, attach, rounds, gate_logs or work_intervals. Each mode
+# ignores the ones it does not use; pass those as the neutral values shown (`--argjson nodes '[]'`).
 # A variable may be bound by --slurpfile as well as by --arg / --argjson: modes
 # `rounds` and `gate_logs` bind $known that way, as the recorded rounds or gate-log
-# array wrapped in a one-element array, not session ids, and mode `sessions` may
-# bind $nodes that way. Every other mode keeps --argjson known.
+# array wrapped in a one-element array, not session ids, mode `work_intervals`
+# binds it that way as the object its section states, and mode `sessions` may bind
+# $nodes that way. Every other mode keeps --argjson known.
 #
 # Mode `sessions`:
 #   jq -n -R -c -S -f run-analytics.jq --arg mode sessions
@@ -39,9 +41,10 @@
 #   - kind and node: a record whose session_id (a resume's `#<N>` stripped)
 #     is the session_id of a $nodes[0] entry is kind "planning_node", node that
 #     entry's node (`<seq>-<node>`, the first entry wins); every other record is
-#     kind "engine", node null. The entries are the planning driver's node-session
-#     manifest, as run-analytics.sh reads it; a session is never classed from its
-#     timing.
+#     kind "engine", node null: a session the watcher started itself, before
+#     2026-12-25, or any other the manifest does not name. The entries are the
+#     run driver's node-session manifest, as run-analytics.sh reads it; a session
+#     is never classed from its timing.
 #   - A session is the run of events from one system/init event to the next;
 #     events before the first init are dropped.
 #   - session_id is the init event's session_id; a resume reuses that id, so its
@@ -212,6 +215,29 @@
 #   log_id | split("#")[0] is the label. None: emitted as the label. Equal:
 #   emitted nowhere. Different: emitted as "<label>#<k + 1>", k the number of
 #   entries carrying that label. Order: as mode `rounds` orders labels.
+#
+# Mode `work_intervals` (the only mode that reads the watcher's work-interval file):
+#   jq -n -R -c -S -f run-analytics.jq --arg mode work_intervals
+#      --argjson idle_threshold_s 1 --slurpfile known <file holding
+#      {"work_intervals": [<recorded interval>, …], "sessions": [{"first_at",
+#      "last_at"}, …]}> --argjson nodes '[]' --argjson redact '[]'
+#      --argjson suspend '[]' --arg suspend_source none < <work-interval file>
+#   $known[0] is that object, sessions being the recorded and the new ones; any
+#   other shape stops the mode with an error.
+#   Input: raw lines, `inputs | fromjson?`, one launch event each:
+#   {"event": "start"|"stop", "at": "<ISO UTC>"}. A line that is not such an
+#   object, or whose `at` does not parse, is skipped.
+#   Output: the array of NEW intervals [{start_at, end_at}, …], in file order, both
+#   values verbatim from the file except a lost launch's end_at.
+#   - A stop closes the open start; a stop with none open is ignored (a killed
+#     launch may have two). A stop earlier than its start gives a zero-length
+#     interval, end_at = start_at.
+#   - A start while another is open: the earlier launch was lost without a stop (a
+#     host crash). It ends at the latest last_at among the sessions whose first_at
+#     is at or after its start and before the new start, and is left out when there
+#     is none.
+#   - A start still open at the end of the file is left for a later call.
+#   - An interval whose start_at is already recorded is emitted nowhere.
 #
 # Session record, of modes sessions, overlay and attach (top-level keys exactly these):
 #   session_id, complete, first_at, last_at  (ISO timestamps, verbatim)
@@ -957,6 +983,34 @@ def gate_logs:
     | {gate_logs: ([.[] | select(.entry != null)] | sort_by(.sort) | map(.entry))}
   end;
 
+def work_intervals:
+  if ($known | type) != "array" or ($known | length) != 1 or ($known[0] | type) != "object"
+     or ($known[0].work_intervals | type) != "array" or ($known[0].sessions | type) != "array" then
+    error("run-analytics.jq: mode work_intervals needs --slurpfile known naming a file that holds one {work_intervals, sessions} object of arrays")
+  else
+    (reduce ($known[0].work_intervals[] | objects | .start_at | strings) as $s ({}; .[$s] = true)) as $recorded
+    | [$known[0].sessions[] | objects | {a: (.first_at | ts_ms), z: (.last_at | ts_ms), last_at}
+       | select(.a != null and .z != null)] as $ss
+    | reduce (inputs | fromjson?
+              | select(type == "object" and (.event == "start" or .event == "stop"))
+              | {event, at, t: (.at | ts_ms)} | select(.t != null)) as $e
+        ({open: null, out: []};
+         .open as $o
+         | if $e.event == "start" then
+             (if $o == null then null
+              else [$ss[] | select(.a >= $o.t and .a < $e.t)]
+                | if length == 0 then null else (max_by(.z) | .last_at) end
+              end) as $lost_at
+             | (if $lost_at == null then . else .out += [{start_at: $o.at, end_at: $lost_at}] end)
+             | .open = $e
+           elif $o == null then .
+           else
+             .out += [{start_at: $o.at, end_at: (if $e.t < $o.t then $o.at else $e.at end)}]
+             | .open = null
+           end)
+    | [.out[] | select($recorded[.start_at] != true)]
+  end;
+
 if $mode == "sessions" then
   reduce (inputs | fromjson? | select(type == "object")) as $e
     ({out: [], emitted: {}, seen: {}, active: false,
@@ -978,6 +1032,8 @@ elif $mode == "rounds" then
   rounds
 elif $mode == "gate_logs" then
   gate_logs
+elif $mode == "work_intervals" then
+  work_intervals
 else
-  error("run-analytics.jq: unknown --arg mode \"\($mode)\"; expected sessions, overlay, transcripts, attach, rounds or gate_logs")
+  error("run-analytics.jq: unknown --arg mode \"\($mode)\"; expected sessions, overlay, transcripts, attach, rounds, gate_logs or work_intervals")
 end

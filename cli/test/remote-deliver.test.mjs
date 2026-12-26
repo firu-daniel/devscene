@@ -12,7 +12,13 @@
  * `HARNESS_PR_TOKEN` scoping the create and the flip alone, GitHub's Actions refusal (no retry, the setting named on the issue alone), any
  * other create failure (one retry without `--draft`, then the compare link on the issue alone), a bundle
  * that is not `completed` or is missing, the forge coupling off, and `phases.qa` naming the local
- * interactive-test step still owed.
+ * interactive-test step still owed. A task run's, a docs run's and a round's comments carry the outcome line of
+ * their own section of the run summary and the file's link at origin's tip, and no other text of the file, on
+ * every comment site, the create-failure arm's issue-only comment included; a section with no outcome line
+ * carries the link alone. The round is the one origin's ledger names. With no summary on origin, or one holding
+ * only a docs run's section, a task run's comments are as without one and one line says so; a docs run or a
+ * round with no summary or no section of its own there, and a round with no user-review ledger, has its
+ * comments as without one and prints no such line.
  *
  * The fixture is `remote-report.test.mjs`'s — `feat_x` on origin with its provenance line for issue 7 and
  * its ledger — plus a bundle directory whose `status.json` (schema `1`) the test writes. `gh` is a stub
@@ -36,6 +42,23 @@ const ISSUE_URL = `https://github.com/${REPOSITORY}/issues/7`;
 const FORBIDDEN = 'GitHub Actions is not permitted to create or approve pull requests';
 const JOB_TOKEN = 'job-token';
 const PR_TOKEN = 'pr-token';
+const SUMMARY_PATH = `${STATE_DIR}/run_summaries/feat_x.md`;
+const OUTCOME = '**Outcome:** ready for review — 3 commit(s) on feat_x ahead of origin/dev, 0 not on the remote';
+const SUMMARY = `# Run summary — feat_x\n\n## Task run\n\n${OUTCOME}\n\n### Phases\n`;
+const NO_OUTCOME_SUMMARY = '# Run summary — feat_x\n\n## Task run\n\n### Phases\n';
+const ROUND_1_OUTCOME = '**Outcome:** round 1 finished — 1 finding fixed';
+const ROUND_2_OUTCOME = '**Outcome:** round 2 finished — 4 findings fixed';
+const ROUND_1_SECTION = `\n## User-review round 1\n\n${ROUND_1_OUTCOME}\n\n### Phases\n`;
+const ROUND_2_SECTION = `\n## User-review round 2\n\n${ROUND_2_OUTCOME}\n\n### Phases\n`;
+const ROUND_2_LEDGER = '# Flow progress — feat_x   (engine: user_review, round 2)\n\n- [x] R5\n';
+const TASK_LEDGER = '# Flow progress — feat_x   (engine: task)\n\n- [x] D\n';
+const DOCS_OUTCOME = '**Outcome:** ready for review — 9 commit(s) on feat_x ahead of origin/dev, 3 not on the remote';
+const DOCS_OWED = 'setup — two sources disagree';
+const DOCS_REST = `### Results\n\n- **Documents:** 4 of 6 checklist entries written\n\n### Owed before branch merge\n\n- **Documents that need a person's review:**\n  - ${DOCS_OWED}\n`;
+const DOCS_SECTION = `\n## Docs catalog run\n\n${DOCS_OUTCOME}\n\n${DOCS_REST}`;
+const DOCS_ONLY_SUMMARY = `# Run summary — feat_x\n${DOCS_SECTION}`;
+const NO_SUMMARY_LINE =
+  'remote-run.sh: deliver: feat_x has no run summary at devscene/run_summaries/feat_x.md on origin; the completed comment carries none';
 
 const STUB = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -71,12 +94,15 @@ if (args[0] === 'pr' && args[1] === 'list') {
 
 /**
  * An adopted fixture on `origin` with `feat_x` pushed carrying its task prompt (with its provenance line
- * unless `issue` is false) and its ledger, and a bundle directory.
+ * unless `issue` is false) and its ledger (none when `ledger` is null), and a bundle directory.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ forge?: string | null, qa?: boolean, status?: string | null, engine?: string | null, issue?: boolean }} [options]
+ * @param {{ forge?: string | null, qa?: boolean, status?: string | null, engine?: string | null, issue?: boolean, summary?: string | null, ledger?: string | null }} [options]
  */
-async function deliverFixture(t, { forge = 'github', qa = false, status = 'completed', engine = 'task', issue = true } = {}) {
+async function deliverFixture(
+  t,
+  { forge = 'github', qa = false, status = 'completed', engine = 'task', issue = true, summary = null, ledger = '# Progress\n' } = {},
+) {
   const fixture = await createFixture({
     files: {
       'package.json': { name: 'fixture-project', private: true, version: '0.0.0', scripts: { test: 'echo test' } },
@@ -99,12 +125,21 @@ async function deliverFixture(t, { forge = 'github', qa = false, status = 'compl
   await runGit(dir, ['push', '--quiet', '--force', '--no-verify', 'origin', `HEAD:refs/heads/${config.defaultBranch}`]);
 
   await runGit(dir, ['checkout', '--quiet', '-b', 'feat_x']);
-  const files = [`${STATE_DIR}/task_prompts/feat_x_task_prompt.md`, `${STATE_DIR}/flow_progress/feat_x_progress.md`];
+  const files = [`${STATE_DIR}/task_prompts/feat_x_task_prompt.md`];
   mkdirSync(join(dir, STATE_DIR, 'task_prompts'), { recursive: true });
-  mkdirSync(join(dir, STATE_DIR, 'flow_progress'), { recursive: true });
   const provenance = issue ? `\n---\n\nStarted from ${ISSUE_URL} by @alice, who applied the label \`devscene\`.\n` : '';
   writeFileSync(join(dir, files[0]), `# Add comments\n\nDo it.\n${provenance}`);
-  writeFileSync(join(dir, files[1]), '# Progress\n');
+  if (ledger !== null) {
+    const ledgerPath = `${STATE_DIR}/flow_progress/feat_x_progress.md`;
+    files.push(ledgerPath);
+    mkdirSync(join(dir, STATE_DIR, 'flow_progress'), { recursive: true });
+    writeFileSync(join(dir, ledgerPath), ledger);
+  }
+  if (summary !== null) {
+    files.push(SUMMARY_PATH);
+    mkdirSync(join(dir, STATE_DIR, 'run_summaries'), { recursive: true });
+    writeFileSync(join(dir, SUMMARY_PATH), summary);
+  }
   await runGit(dir, ['add', '--force', ...files]);
   await runGit(dir, ['commit', '--quiet', '--no-verify', '-m', 'fixture: feat_x']);
   const push = await runGit(dir, ['push', '--quiet', '--no-verify', 'origin', 'HEAD:refs/heads/feat_x']);
@@ -125,8 +160,11 @@ async function deliverFixture(t, { forge = 'github', qa = false, status = 'compl
   writeFileSync(stub, STUB, { mode: 0o755 });
   const log = join(stubDir, 'gh.log');
 
+  const tip = (await runGit(dir, ['rev-parse', 'refs/remotes/origin/feat_x'])).stdout.trim();
+
   return {
     defaultBranch: config.defaultBranch,
+    tip,
     /** @param {Record<string, string>} [env] */
     deliver: (env = {}) =>
       runBash(dir, [SCRIPT, 'deliver', 'feat_x', bundle], {
@@ -427,3 +465,254 @@ test('with phases.qa true each comment names the local branch-qa-test still owed
   assert.match(commentsOn(calls, 7)[0].body, /\/devscene:branch-qa-test feat_x/);
   assert.match(commentsOn(calls, 12)[0].body, /\/devscene:branch-qa-test feat_x/);
 });
+
+const summaryLink = (tip) => `Run summary: https://github.com/octo/fixture/blob/${tip}/devscene/run_summaries/feat_x.md`;
+
+test('a task run\'s comments carry the summary\'s outcome line and its link before the marker', async (t) => {
+  const f = await deliverFixture(t, { summary: SUMMARY });
+  assert.match(f.tip, /^[0-9a-f]{40}$/);
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes(NO_SUMMARY_LINE), result.stdout);
+  const calls = f.calls();
+  const bodies = [commentsOn(calls, 12)[0].body, commentsOn(calls, 7)[0].body];
+  for (const body of bodies) {
+    assert.ok(body.includes(`\n\n${OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(body.indexOf(summaryLink(f.tip)) < body.indexOf(MARKER), body);
+    assert.ok(body.endsWith(MARKER), body);
+    assert.doesNotMatch(body, /### Phases/);
+  }
+});
+
+test('a task run with no summary on origin posts no link and prints the no-summary line', async (t) => {
+  const f = await deliverFixture(t);
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.split('\n').includes(NO_SUMMARY_LINE), result.stdout);
+  assert.deepEqual(warningsOf(result), []);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) assert.ok(!call.body.includes('Run summary:'), call.body);
+});
+
+test('a round\'s comments carry no summary when the file holds no round\'s section and the ledger names no round, and print no no-summary line', async (t) => {
+  const f = await deliverFixture(t, { engine: 'user_review', summary: SUMMARY });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('has no run summary'), result.stdout);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) assert.ok(!call.body.includes('Run summary:'), call.body);
+});
+
+test('a summary with no outcome line gives the comments the link alone', async (t) => {
+  const f = await deliverFixture(t, { summary: NO_OUTCOME_SUMMARY });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) {
+    assert.ok(call.body.includes(`requests changes starts another round.\n\n${summaryLink(f.tip)}\n`), call.body);
+    assert.ok(!call.body.includes('**Outcome:**'), call.body);
+  }
+});
+
+test('with no pull request opened, the issue-only comment carries the summary block', async (t) => {
+  const f = await deliverFixture(t, { summary: SUMMARY });
+  const result = await f.deliver({ STUB_FAIL_ON: 'pr create', STUB_FAIL_TIMES: '5', STUB_FAIL_MESSAGE: 'boom' });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 1);
+  const [posted] = commentsOn(calls, 7);
+  assert.match(posted.body, /boom/);
+  assert.ok(posted.body.includes(`\n\n${OUTCOME}\n${summaryLink(f.tip)}\n`), posted.body);
+  assert.ok(posted.body.endsWith(MARKER), posted.body);
+});
+
+test('a round\'s comments carry its own section\'s outcome line and the link, and nothing else of the file', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'user_review',
+    ledger: ROUND_2_LEDGER,
+    summary: `${SUMMARY}${ROUND_1_SECTION}${ROUND_2_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('has no run summary'), result.stdout);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of [commentsOn(calls, 12)[0], commentsOn(calls, 7)[0]]) {
+    assert.ok(body.includes(`\n\n${ROUND_2_OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.equal(body.split('**Outcome:**').length, 2, body);
+    assert.doesNotMatch(body, /### Phases|## User-review round|## Task run/);
+    assert.ok(body.endsWith(MARKER), body);
+  }
+});
+
+test('with no pull request opened, a round\'s issue-only comment carries its outcome line and the link', async (t) => {
+  const f = await deliverFixture(t, { engine: 'user_review', ledger: ROUND_2_LEDGER, summary: `${SUMMARY}${ROUND_2_SECTION}` });
+  const result = await f.deliver({ STUB_FAIL_ON: 'pr create', STUB_FAIL_TIMES: '5', STUB_FAIL_MESSAGE: 'boom' });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 1);
+  const [posted] = commentsOn(calls, 7);
+  assert.match(posted.body, /boom/);
+  assert.ok(posted.body.includes(`\n\n${ROUND_2_OUTCOME}\n${summaryLink(f.tip)}\n`), posted.body);
+  assert.ok(posted.body.endsWith(MARKER), posted.body);
+});
+
+for (const [label, ledger, summary] of [
+  ['the file holds only the task run\'s section', ROUND_2_LEDGER, SUMMARY],
+  ['its heading is only the start of a longer line', ROUND_2_LEDGER, `${SUMMARY}\n## User-review round 21\n\n${ROUND_1_OUTCOME}\n`],
+  ['no summary is on origin', ROUND_2_LEDGER, null],
+  ['there is no ledger', null, `${SUMMARY}${ROUND_2_SECTION}`],
+  ['the ledger is a task run\'s', TASK_LEDGER, `${SUMMARY}${ROUND_2_SECTION}`],
+]) {
+  test(`a round's comments carry no summary and nothing is printed when ${label}`, async (t) => {
+    const f = await deliverFixture(t, { engine: 'user_review', ledger, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /run summary/);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) assert.doesNotMatch(body, /Run summary:|\*\*Outcome:\*\*/);
+  });
+}
+
+test('a round\'s section with no outcome line gives the comments the link alone', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'user_review',
+    ledger: ROUND_2_LEDGER,
+    summary: `${SUMMARY}\n## User-review round 2\n\n### Phases\n${ROUND_1_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of allComments(calls)) {
+    assert.ok(body.includes(`requests changes starts another round.\n\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(!body.includes('**Outcome:**'), body);
+  }
+});
+
+test('a task run\'s comments quote its own section when the file also holds a round\'s', async (t) => {
+  const f = await deliverFixture(t, { ledger: TASK_LEDGER, summary: `${SUMMARY}${ROUND_1_SECTION}` });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of allComments(calls)) {
+    assert.ok(body.includes(`\n\n${OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(!body.includes(ROUND_1_OUTCOME), body);
+  }
+});
+
+/** @param {string} body */
+function assertNoHeadingOrOwedItem(body) {
+  assert.doesNotMatch(body, /^#{1,6} /m);
+  assert.ok(!body.includes(DOCS_OWED), body);
+}
+
+test('a docs run\'s comments carry its own section\'s outcome line and the link, and nothing else of the file', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'docs',
+    ledger: null,
+    summary: `${SUMMARY}${DOCS_SECTION}${ROUND_1_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('has no run summary'), result.stdout);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of [commentsOn(calls, 12)[0], commentsOn(calls, 7)[0]]) {
+    assert.ok(body.includes(`\n\n${DOCS_OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.equal(body.split('**Outcome:**').length, 2, body);
+    assertNoHeadingOrOwedItem(body);
+    assert.ok(body.endsWith(MARKER), body);
+  }
+});
+
+test('with no pull request opened, a docs run\'s issue-only comment carries its outcome line and the link', async (t) => {
+  const f = await deliverFixture(t, { engine: 'docs', ledger: null, summary: DOCS_ONLY_SUMMARY });
+  const result = await f.deliver({ STUB_FAIL_ON: 'pr create', STUB_FAIL_TIMES: '5', STUB_FAIL_MESSAGE: 'boom' });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 1);
+  const [posted] = commentsOn(calls, 7);
+  assert.match(posted.body, /boom/);
+  assert.ok(posted.body.includes(`\n\n${DOCS_OUTCOME}\n${summaryLink(f.tip)}\n`), posted.body);
+  assertNoHeadingOrOwedItem(posted.body);
+  assert.ok(posted.body.endsWith(MARKER), posted.body);
+});
+
+test('a docs run\'s section with no outcome line gives the comments the link alone', async (t) => {
+  const f = await deliverFixture(t, {
+    engine: 'docs',
+    ledger: null,
+    summary: `${SUMMARY}\n## Docs catalog run\n\n${DOCS_REST}${ROUND_1_SECTION}`,
+  });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const { body } of allComments(calls)) {
+    assert.ok(body.includes(`requests changes starts another round.\n\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(!body.includes('**Outcome:**'), body);
+    assertNoHeadingOrOwedItem(body);
+  }
+});
+
+for (const [label, summary] of [
+  ['the file holds no docs section', `${SUMMARY}${ROUND_1_SECTION}`],
+  ['its heading is only the start of a longer line', `${SUMMARY}\n## Docs catalog run 2\n\n${DOCS_OUTCOME}\n`],
+  ['no summary is on origin', null],
+]) {
+  test(`a docs run's comments carry no summary and nothing is printed when ${label}`, async (t) => {
+    const f = await deliverFixture(t, { engine: 'docs', ledger: null, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(`${result.stdout}\n${result.stderr}`, /run summary/);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.ok(body.endsWith(`requests changes starts another round.\n\n${MARKER}`), body);
+    }
+  });
+}
+
+for (const [label, summary] of [
+  ['only a docs run\'s section', DOCS_ONLY_SUMMARY],
+  ['only a docs run\'s section, with CRLF line ends', DOCS_ONLY_SUMMARY.replaceAll('\n', '\r\n')],
+]) {
+  test(`a task run posts no link and prints the no-summary line when the file holds ${label}`, async (t) => {
+    const f = await deliverFixture(t, { ledger: TASK_LEDGER, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(result.stdout.split('\n').includes(NO_SUMMARY_LINE), result.stdout);
+    assert.deepEqual(warningsOf(result), []);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.doesNotMatch(body, /Run summary:|\*\*Outcome:\*\*/);
+      assertNoHeadingOrOwedItem(body);
+    }
+  });
+}
+
+for (const [label, engine, ledger, outcome] of [
+  ['a task run', 'task', TASK_LEDGER, OUTCOME],
+  ['a round', 'user_review', ROUND_2_LEDGER, ROUND_2_OUTCOME],
+]) {
+  test(`${label}'s comments quote its own section when the file also holds a docs run's`, async (t) => {
+    const summary = `${DOCS_ONLY_SUMMARY}\n## Task run\n\n${OUTCOME}\n${ROUND_2_SECTION}`;
+    const f = await deliverFixture(t, { engine, ledger, summary });
+    const result = await f.deliver({ STUB_PRS: openDraft });
+    assert.equal(result.status, 0, result.stderr);
+    const calls = f.calls();
+    assert.equal(allComments(calls).length, 2);
+    for (const { body } of allComments(calls)) {
+      assert.ok(body.includes(`\n\n${outcome}\n${summaryLink(f.tip)}\n`), body);
+      assert.equal(body.split('**Outcome:**').length, 2, body);
+      assertNoHeadingOrOwedItem(body);
+    }
+  });
+}

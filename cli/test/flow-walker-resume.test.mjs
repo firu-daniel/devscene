@@ -12,20 +12,17 @@
  * here, citing the rule by heading and quoted substring, never read out of the graph.**
  *
  * Not covered here, deliberately: the choice between continuing and falling back. It reads the
- * flow-progress ledger and whether a plan artifact exists, which the walker cannot observe; it is the
- * orchestrator's prose (`plugin/instructions/task_plan_writing_instructions_core.md`,
- * `plugin/instructions/task_plan_writing_instructions_autonomous.md`). This suite pins each half the
- * walker owns. The re-entry reset and the cap budget after an answered cap park are
- * `cli/test/flow-walker-ui-and-reentry.test.mjs`'s.
+ * flow-progress ledger and whether a plan artifact exists, which the walker cannot observe;
+ * `decide_planning_entry` in `devscene-flow-host/src/devscene_flow_host/host/planning_entry.py` makes
+ * it. This suite pins each half the walker owns. The re-entry reset and the cap budget after an
+ * answered cap park are `cli/test/flow-walker-ui-and-reentry.test.mjs`'s.
  *
- * Citations abbreviated below: *core* is `plugin/instructions/task_plan_writing_instructions_core.md`
- * → `## The walker — routing is its, judgement is yours` → **Continuing a saved walk.**; *setup* is
- * that file's `## Setup (once per session)` step 5; *Override 2* and *Override 5* are
- * `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
- * and `## Override 5 — pause/resume + flow-progress ledger (planning half)`; *§1.6* is
+ * Citations abbreviated below: *README resume* is `devscene-flow-host/README.md` → `## What it reads,
+ * answers and keeps` → **Resuming a round.**; *§1.6* is
  * `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.6 How to flip / create — direct
- * `commit-on-branch.sh`, never a bare `git commit``; *walker STATE*, *walker ROUNDS* and *walker
- * OUTPUT* are those paragraphs of the header of `cli/templates/scripts/flow-walker.sh`.
+ * `commit-on-branch.sh`, never a bare `git commit``; *walker USAGE*, *walker ROUNDS*, *walker OUTPUT*
+ * and *walker EXIT CODES* are those paragraphs of the header of
+ * `cli/templates/scripts/flow-walker.sh`.
  *
  * Every fixture repository is built under the system temp directory and torn down in process.
  */
@@ -125,7 +122,7 @@ function set(n, i, { withParity = false } = {}) {
     : [...architecture(n, i, { passed: PARITY_SKIPPED }), ...planReview(n, i)];
 }
 
-/** walker OUTPUT, `wait`: "action: wait / node: <round> / recorded: <gate> <outcome> / pending: <gate> per gate still out, in `gates` order". */
+/** walker OUTPUT, `wait`: "action: wait / node: <round> / recorded: <gate> <outcome>", then "pending: <gate> per gate still out, in `gates` order". */
 function wait(recorded, pending) {
   return [
     ['action', 'wait'],
@@ -255,14 +252,15 @@ test('(1) a set in flight is re-printed with only its unrecorded gates, and the 
   assert.deepEqual(actions.at(-2), set(1, 1));
   assert.deepEqual(actions.at(-1), wait('architecture_review PASS', ['plan_review']));
 
-  // walker STATE: `current` re-prints "while a set is pending, the blocks of the gates with no
-  // recorded outcome, the first carrying the fan-out's passed-through lines".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed" — here the
+  // one gate still out, carrying the set's passed-through lines, which walker OUTPUT, `set`, puts "in
+  // the first block only".
   await assertCurrentUnchanged(dir, planReview(1, 1, { passed: PARITY_SKIPPED }));
 
   const resumed = await run(dir, [{ node: 'plan_review', outcome: 'FAIL', review: ['task_plan_reviews', 1] }, RETURNED]);
-  // core: "Issue no `start`" — the counter carries on (iter 2, not 0), and round 1 closes with the
-  // architecture file recorded before the boundary beside the plan-review file fed after it, in
-  // `gates` order.
+  // walker USAGE: `current` "is how a planning (re-)entry finds a saved walk to continue" — the
+  // counter carries on (iter 2, not 0), and round 1 closes with the architecture file recorded before
+  // the boundary beside the plan-review file fed after it, in `gates` order.
   assert.deepEqual(resumed, [writer(2, roundFiles(1), { passed: [closed(1, 'FAIL')] }), set(2, 2)]);
 });
 
@@ -270,7 +268,7 @@ test('(2) a revision a FAIL round queued is re-printed with every file of the ro
   const dir = await fixture(t, { parity: false, qa: true });
   await run(dir, [{ start: true }, RETURNED, ...gates(0, { plan: 'FAIL' })]);
 
-  // core: "`action: dispatch` — a dispatch was pending when the last session ended".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed".
   const expected = writer(1, roundFiles(0), { passed: [closed(0, 'FAIL')] });
   const result = await assertCurrentUnchanged(dir, expected);
   assert.ok(has([result.action], 'prompt', 'revision'));
@@ -283,7 +281,8 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
   const actions = await run(dir, TO_UI_LOOP);
   assert.deepEqual(actions.at(-1), atUiLoop);
 
-  // Override 5: "A `ledger:` line the walker prints again is re-applied".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed", its
+  // `ledger:` line included.
   const first = await assertCurrentUnchanged(dir, atUiLoop);
   const second = await assertCurrentUnchanged(dir, atUiLoop);
   assert.equal(second.stdout, first.stdout);
@@ -291,7 +290,7 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
     assert.equal(action.filter(([k, v]) => k === 'ledger' && v === 'P1').length, 1);
   }
 
-  // §1.6: "**Idempotency:** re-flipping an already-`[x]`" — the second commit finds nothing staged.
+  // §1.6 → **Idempotency**: the second commit finds nothing staged.
   await runGit(dir, ['checkout', '-q', '-b', BRANCH]);
   const ledger = `${stateDirOf(dir)}/flow_progress/${BRANCH}_progress.md`;
   await writeRelative(dir, ledger, '- [x] P1.\n');
@@ -314,7 +313,7 @@ test('(4) a UI reviewer in flight is re-dispatched, and the UI plan is not rewri
     RETURNED,
   ]);
 
-  // core: "`action: dispatch` — a dispatch was pending when the last session ended".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed".
   await assertCurrentUnchanged(dir, uiReview(1, 1));
 
   const resumed = await run(dir, [{ outcome: 'PASS' }]);
@@ -353,7 +352,7 @@ test('(5) a parked <ask> resumes at the writer that parked, on its stored revisi
   ];
   assert.deepEqual(actions.at(-1), ask);
 
-  // core: "`binding: <ask>` — a writer's `## Questions` parked the walk".
+  // walker USAGE: "`binding: <ask>` is `answer`".
   await assertCurrentUnchanged(dir, ask);
 
   const resumed = await run(dir, [{ outcome: 'answered' }]);
@@ -366,13 +365,13 @@ test('(6) a finished walk is recognised as finished and replaced by the ledger f
   for (let n = 0; n < 5; n += 1) steps.push(RETURNED, ...gates(n, { plan: 'FAIL' }));
   await run(dir, steps);
 
-  // core: "any other `binding:` — the walk finished".
+  // walker USAGE: "a finished walk, re-printed but continued by nothing".
   const current = await walk(dir, ['current', ...flags()]);
   assert.equal(current.status, 0, current.stderr);
   assert.deepEqual(current.action[1], ['binding', '<escalate>']);
 
   const before = readFileSync(walkerStatePath(dir, BRANCH));
-  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS', '--skipped', 'none')]);
+  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS')]);
   assert.equal(refused.status, 1);
   assert.deepEqual(readFileSync(walkerStatePath(dir, BRANCH)), before);
 
@@ -402,13 +401,12 @@ test('(7) with no saved walk, a draft on disk — committed or not — is review
       await commit(dir, [storyIndex(dir)], 'fixture: story index');
     }
 
-    // core: "exit 1 — no walk of this flow is saved for this branch".
+    // walker EXIT CODES, `1`: "`current` with no saved walk".
     await assertNoSavedWalk(dir);
     assert.ok(!existsSync(walkerStatePath(dir, BRANCH)), `${label}: current wrote the walker state`);
 
-    // Override 2: "send the draft back through review — never rewrite it, never skip it"; setup:
-    // "**review** (send the existing draft back through its loop's gates, neither rewritten nor
-    // skipped)"; walker STATE: "no round file opens round 0's whole set".
+    // README resume: "a round with no file has none either" — with no resume, a start at the round
+    // node opens round 0's whole set over the draft.
     const actions = await run(dir, [REVIEW_ENTRY, ...gates(0, { architecture: 'FAIL' })]);
     assert.deepEqual(
       actions,
@@ -418,7 +416,7 @@ test('(7) with no saved walk, a draft on disk — committed or not — is review
     assert.ok(!has(actions.slice(0, 1), 'node', 'plan_writer'), `${label}: the fallback rewrote the draft`);
     assert.ok(!has(actions, 'node', 'ui_writer'), `${label}: the fallback skipped past the task-plan loop`);
     assert.ok(!has(actions, 'prompt', 'initial'), `${label}: the draft was rewritten from the initial prompt`);
-    // Override 2(b): "a story index that exists and looks complete is never enough".
+    // walker ROUNDS: "convergence is never inferred from files".
     assert.ok(!has(actions, 'ledger', 'P1'), `${label}: a draft on disk was treated as converged`);
   }
 
@@ -441,10 +439,9 @@ test('(8) with the saved walk deleted and two of three round files committed, st
   rmSync(walkerStatePath(dir, BRANCH));
   await assertNoSavedWalk(dir);
 
-  // walker STATE: "a round with files missing whose evidence is consistent — no present gate reads
-  // `unreadable`, and `plan:` is `not-newer` — records the present gates' verdicts and files and
-  // opens the set with only the gates whose file is `missing`" — and "every `start` sets every
-  // counter to 0".
+  // README resume: "a round with files missing whose evidence is consistent records the present gates
+  // and opens only the missing ones" — and "every start through it begins the review loop's counter
+  // at 0".
   const resumed = await run(dir, [REVIEW_ENTRY]);
   assert.deepEqual(resumed, [planReview(3, 0)]);
 
@@ -463,7 +460,7 @@ test('(9) inconsistent round evidence dispatches the whole set, and each gate re
   await commit(planNewer, [storyIndex(planNewer)], 'fixture: story index revised');
 
   for (const [label, dir] of [['no verdict line', noVerdict], ['plan newer', planNewer]]) {
-    // walker STATE: "any other incomplete round opens the whole set at that round".
+    // README resume: "any other incomplete round opens the whole set at that round".
     assert.deepEqual(await run(dir, [REVIEW_ENTRY]), [set(3, 0)], label);
 
     // Each gate writes its own round-3 file over whatever stood there, and the round closes on the
@@ -479,8 +476,8 @@ test('(9) inconsistent round evidence dispatches the whole set, and each gate re
 });
 
 test('(10) convergence is never read from round files: a complete round is reviewed or moved past', { skip: SKIP }, async (t) => {
-  // walker STATE: "A complete all-PASS round is reviewed again: convergence is never inferred from
-  // files" — only the ledger's P1 records it.
+  // README resume: "a complete round that is unreadable or has no `FAIL` is reviewed again" and
+  // "Convergence is never inferred from files" — only the ledger's P1 records it.
   const allPass = await fixture(t, { parity: false, qa: true });
   await plantReview(allPass, `architecture_reviews/${BRANCH}`, 3, 'PASS');
   await plantReview(allPass, `task_plan_reviews/${BRANCH}`, 3, 'PASS');
@@ -489,7 +486,7 @@ test('(10) convergence is never read from round files: a complete round is revie
   assert.ok(!has(reviewed, 'ledger', 'P1'), 'a round of PASS files was treated as converged');
   assert.ok(!has(reviewed, 'node', 'ui_writer'), 'a round of PASS files skipped the task-plan loop');
 
-  // walker STATE: "a FAIL with the next revision note on disk opens the next round's whole set".
+  // README resume: "a `FAIL` with the next revision note on disk opens the next round".
   const noted = await fixture(t, { parity: false, qa: true });
   await plantReview(noted, `architecture_reviews/${BRANCH}`, 3, 'FAIL');
   await plantReview(noted, `task_plan_reviews/${BRANCH}`, 3, 'PASS');
@@ -513,8 +510,8 @@ test('(11) a partial return: one gate\'s error escalates after the set, and a st
     wait('architecture_review error', ['business_parity_review', 'plan_review']),
     wait('business_parity_review PASS', ['plan_review']),
     // walker OUTPUT, `binding`: "at a join with a held outcome, node: and agent: are the first held
-    // gate's in `gates` order, reason: its outcome, then held: <gate> <outcome> per held gate, and
-    // no round: line".
+    // gate's in `gates` order, reason: its outcome, then held: <gate> <outcome> per held gate" —
+    // "and no round: line".
     [
       ['action', 'binding'],
       ['binding', '<escalate>'],
@@ -529,8 +526,8 @@ test('(11) a partial return: one gate\'s error escalates after the set, and a st
   // finished, so the re-entry is the ledger's fallback.
   await commit(dir, [roundFile(dir, 'business_parity_reviews', 0), roundFile(dir, 'task_plan_reviews', 0)], 'fixture: round 0, two verdicts');
 
-  // walker STATE: the consistent part-recorded round "opens the set with only the gates whose file
-  // is `missing`" — the gate that errored, at that round.
+  // README resume: a part-recorded round whose evidence is consistent "opens only the missing ones" —
+  // the gate that errored, at that round.
   assert.deepEqual(await run(dir, [REVIEW_ENTRY]), [architecture(0, 0)]);
 });
 
@@ -542,7 +539,7 @@ test('(12) a pause honoured at the join resumes at the writer revision on a FAIL
   const failRound = await run(failed, [...toRound1, ...gates(1, { architecture: 'FAIL' })]);
   const revision = writer(2, roundFiles(1), { passed: [closed(1, 'FAIL')] });
   assert.deepEqual(failRound.at(-1), revision);
-  // core: "`action: dispatch` — a dispatch was pending when the last session ended".
+  // walker USAGE: `current` "re-renders the saved pending step in the form it was printed".
   await assertCurrentUnchanged(failed, revision);
   assert.deepEqual(await run(failed, [RETURNED]), [set(2, 2)]);
 

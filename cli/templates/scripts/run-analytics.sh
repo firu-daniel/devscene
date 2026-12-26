@@ -9,15 +9,17 @@
 # finds the round records, hands them over and appends what comes back. The
 # record also lists each session's refused network calls (decided in
 # `lib/run-analytics.jq` mode `sessions`) and each finished round log's possible
-# network attempts (mode `gate_logs`).
+# network attempts (mode `gate_logs`), and the run's finished work intervals
+# (mode `work_intervals`).
 #
 # THREE FILES, ONE DRIVER. `lib/run-analytics.jq` computes the session records
 # (`sessions` mode), re-classes idle gaps against suspend intervals
 # (`overlay`), sums sub-agent transcripts per agent id (`transcripts`),
 # attaches those sums to the new records (`attach`), parses and validates
-# the round records and decides which rounds are new (`rounds`), and lists a
+# the round records and decides which rounds are new (`rounds`), lists a
 # finished round log's possible network attempts and decides which are new
-# (`gate_logs`); `lib/run-analytics-report.jq`
+# (`gate_logs`), and pairs the watcher's launch events into the work intervals
+# not yet recorded (`work_intervals`); `lib/run-analytics-report.jq`
 # recomputes `.run` (`rollup`) and renders the Markdown (`markdown`). Both
 # headers state their calls; this script makes them as stated and resolves both
 # beside itself under `lib/`.
@@ -30,9 +32,9 @@
 # is located by `session_id` (a resume's `#<N>` stripped) and `agentId` only; the
 # project slug is the glob's `*`, never derived. A token outside `A-Za-z0-9_-`
 # is skipped. A run without them — a later job on a fresh runner, or removed
-# transcripts — records `null` tokens rather than stream figures. The engine
-# launch in the watcher's `spawn_engine` carries no `--no-session-persistence`;
-# only `remote-run.sh`'s mention session sets it.
+# transcripts — records `null` tokens rather than stream figures. The sessions
+# the run driver starts carry no `--no-session-persistence`; only
+# `remote-run.sh`'s mention session sets it.
 #
 # GATE ROUNDS. The lane is `<state_dir>/test_run_logs/<sanitized branch>/`,
 # resolved by the library's one owner of that path, `hr_test_run_lane_dir
@@ -63,40 +65,61 @@
 # entries reach the mode through a file (`--slurpfile known`), as the rounds do.
 # A failure on this path is one stderr line and never stops the sessions.
 #
-# NODE SESSIONS. The planning driver appends each planning node session's
-# stream to the run's stream file, so that file holds engine and node sessions
-# alike. Which is which comes only from the driver's manifest,
+# NODE SESSIONS. The run driver starts every agent session of a headless run and
+# appends each one's stream to the run's stream file. An engine session is one
+# the watcher started itself, before 2026-12-25, and an older stream file may
+# hold some. Which is which comes only from the driver's manifest,
 # `${stream%.stream.jsonl}.planning/node-sessions.jsonl` — one
 # `{"session_id", "seq", "node"}` line per reaped node session, written by
-# the planning driver `devscene-planning-driver` in the shipped
+# the run driver `devscene-run-driver` in the shipped
 # `devscene-flow-host` package, which the watcher launches — read when it is a
 # regular, non-symlink file and the stream's name ends `.stream.jsonl`. A line that is
 # not such an object is skipped. Its entries reach mode `sessions` as
-# `--slurpfile nodes`, each node as `<seq>-<node>`; without the file every new
-# session is an engine session. A manifest jq cannot read is an exit 1.
+# `--slurpfile nodes`, each node as `<seq>-<node>`. A session no manifest names
+# is still counted as an engine session; without the file every new one is.
+# A manifest jq cannot read is an exit 1.
+#
+# WORK INTERVALS. The watcher appends one line per launch event to
+# `${stream%.stream.jsonl}.work-intervals.jsonl`: `{"event":"start","at":"<UTC>"}`
+# when a launch of the run begins and `"stop"` when it ends. It is read when it is
+# a regular, non-symlink file and the stream's name ends `.stream.jsonl`. Mode
+# `work_intervals` states how events pair, how a launch lost without a stop ends
+# and which intervals are new; it runs once the new session records are final,
+# because a lost launch ends at its last session. The recorded intervals and
+# every session's span reach it through a file (`--slurpfile known`). A failure on
+# this path is one stderr line and never stops the sessions.
+# A launch may finish without a session, so without a stream file: when nothing
+# exists at the stream's path (a dangling symlink is something) and the intervals
+# file is there to read, the stream is read as empty and not created. In a job the
+# intervals file goes with the runner, so this call is the only one to see it.
 #
 # WHERE IT STOPS. It writes those two files in the named checkout and nothing
 # else: it commits nothing, pushes nothing, notifies nothing and never touches
 # the stream. It reads the agent runner's sub-agent transcripts, never writes
-# there. The watcher commits the result after each session, and outside a job
-# pushes it.
+# there. The watcher commits the result after each launch of the run driver ends,
+# and outside a job pushes it.
 #
 # THE MERGE. A recorded session or round is never rewritten, reordered or
 # re-derived: new records are appended in stream order, new rounds in the order
 # mode `rounds` returns them — a changed record under a recorded label as
 # `<label>#<N>`. A recorded gate-log entry is never rewritten either: new
-# entries are appended in the order mode `gate_logs` returns them. Then `.run`
+# entries are appended in the order mode `gate_logs` returns them, and new work
+# intervals in the order mode `work_intervals` does, a recorded one never
+# rewritten. Then `.run`
 # and the Markdown are regenerated from the whole document every time, so a
 # hand-deleted `.md` comes back. Every document written is schema 4: a
 # `rounds` and a `gate_logs` array, each possibly empty, beside `sessions`,
-# whose new records carry `kind` and `node`. An existing schema-1, schema-2 or
+# whose new records carry `kind` and `node`, and a `work_intervals` array of
+# `{start_at, end_at}`, possibly empty. An existing schema-1, schema-2 or
 # schema-3 document is read and extended to schema 4; its records keep their
 # bytes, carry no `kind`, and count as engine sessions. An existing
 # `run-analytics.json` that does not parse as one schema-1 document with
 # neither `rounds` nor `gate_logs`, one schema-2 document without `gate_logs`
 # whose `rounds` is an array of objects with a string `round_id`, or one
 # schema-3 or schema-4 document whose `rounds` is such an array and whose
-# `gate_logs` is an array of objects with a string `log_id`, is refused and
+# `gate_logs` is an array of objects with a string `log_id`, or that carries a
+# `work_intervals` which is not an array of objects with string `start_at` and
+# `end_at`, is refused and
 # left byte-for-byte as it is — it is the only copy of
 # the sessions it holds. A file is replaced only when its bytes differ, and
 # nothing written carries a wall-clock value, so a re-run over the same stream
@@ -138,15 +161,18 @@
 #
 # Exit map, each with exactly one line:
 #   0  stdout: `recorded <n> session(s) for <branch>` (n is 0 when only
-#      regenerated bytes or new gate-log entries changed the record, which
-#      this line does not count), `recorded <n> session(s) and <m> round(s)
+#      regenerated bytes, new gate-log entries or new work intervals changed
+#      the record, which this line does not count), `recorded <n> session(s) and <m> round(s)
 #      for <branch>` when m new rounds were recorded, `unchanged: no new
 #      session for <branch>`, or `no session in <stream_file>` (no session, no
-#      new round, no new gate-log entry and no record: nothing written). stderr
+#      new round, no new gate-log entry, no new work interval and no record:
+#      nothing written). stderr
 #      may also carry `run-analytics: round record skipped: <label>.<record> —
 #      <reason>` lines, one `run-analytics: round records not read: <reason>`
-#      line and one `run-analytics: gate logs not read: <reason>` line.
-#   1  stderr: `run-analytics: <reason>` — nothing was replaced
+#      line, one `run-analytics: gate logs not read: <reason>` line and one
+#      `run-analytics: work intervals not read: <reason>` line.
+#   1  stderr: `run-analytics: <reason>` — nothing was replaced. A missing
+#      stream file is one only when there is no work-interval file to read.
 #   2  stderr: `run-analytics: <reason>; usage: …` — bad usage
 #
 # REPRO — against a throwaway fixture:
@@ -187,6 +213,11 @@
 #              printf '%s\n' '{"session_id":"s1","seq":"1","node":"plan_review"}' > "$d/s.planning/node-sessions.jsonl"
 #              mv "$d/s.jsonl" "$d/s.stream.jsonl"; the call over s.stream.jsonl
 #                -> session s1 is kind `planning_node`, node `1-plan_review`
+#   interval   no record and no t.stream.jsonl;
+#              printf '%s\n' '{"event":"start","at":"2026-01-01T00:00:00Z"}' \
+#                '{"event":"stop","at":"2026-01-01T00:01:00Z"}' > "$d/t.work-intervals.jsonl"
+#              the call over t.stream.jsonl
+#                -> `recorded 0 session(s) for feat_x`, one work interval, no stream file
 
 # Deliberately no `-e`: every failure below is an explicit exit with its line.
 set -uo pipefail
@@ -334,7 +365,17 @@ redact=$(jq -n -c --arg top "$top" --arg topl "$top_logical" --arg main "$main" 
   + (if $home == "" then [] else [[$home, "~"]] end)') || die "cannot build the redaction pairs"
 
 # --- Inputs, all read and checked before anything is written.
-[ -f "$stream" ] && [ -r "$stream" ] || die "'$stream' is not a readable file"
+# The work-interval file (WORK INTERVALS above); empty when there is none to read.
+intervals_file="${stream%.stream.jsonl}.work-intervals.jsonl"
+if [ "$intervals_file" = "$stream.work-intervals.jsonl" ] || [ ! -f "$intervals_file" ] || [ -L "$intervals_file" ]; then
+  intervals_file=""
+fi
+stream_in="$stream"
+if [ -n "$intervals_file" ] && [ ! -e "$stream" ] && [ ! -L "$stream" ]; then
+  stream_in=/dev/null
+else
+  [ -f "$stream" ] && [ -r "$stream" ] || die "'$stream' is not a readable file"
+fi
 for f in "$json_out" "$md_out"; do
   if [ -e "$f" ] && [ ! -f "$f" ]; then die "'$f' exists and is not a regular file"; fi
 done
@@ -351,6 +392,10 @@ if [ -e "$json_out" ]; then
                  or (.schema == 2 and (has("gate_logs") | not) and rounds_ok)
                  or ((.schema == 3 or .schema == 4) and rounds_ok and (.gate_logs | type) == "array"
                      and all(.gate_logs[]; type == "object" and (.log_id | type) == "string")))
+            and ((has("work_intervals") | not)
+                 or ((.work_intervals | type) == "array"
+                     and all(.work_intervals[]; type == "object" and (.start_at | type) == "string"
+                                                and (.end_at | type) == "string")))
             and (.sessions | type) == "array"
             and all(.sessions[]; type == "object" and (.session_id | type) == "string"))' \
     "$json_out" >/dev/null 2>&1 \
@@ -375,7 +420,7 @@ fi
 
 if ! jq -n -R -c -S -f "$sessions_jq" --arg mode sessions --argjson idle_threshold_s "$idle" \
      --argjson known "$known" --slurpfile nodes "$work/nodes.json" --argjson redact "$redact" \
-     --argjson suspend '[]' --arg suspend_source none < "$stream" > "$work/new.json" 2> "$work/err"; then
+     --argjson suspend '[]' --arg suspend_source none < "$stream_in" > "$work/new.json" 2> "$work/err"; then
   IFS= read -r why < "$work/err" || why=""
   die "lib/run-analytics.jq failed over '$stream': ${why:-no message}"
 fi
@@ -466,11 +511,6 @@ if [ -n "$gate_logs_err" ]; then
   gate_logs_file=/dev/null
 fi
 case "$g" in '' | *[!0-9]*) g=0; gate_logs_file=/dev/null ;; esac
-
-if [ "$n" -eq 0 ] && [ "$m" -eq 0 ] && [ "$g" -eq 0 ] && [ "$have_record" -eq 0 ]; then
-  printf 'no session in %s\n' "$stream"
-  exit 0
-fi
 
 # --- Sub-agent transcripts, located by session_id + agent_id; absent ones are skipped.
 claude_home="${CLAUDE_CONFIG_DIR-}"
@@ -608,15 +648,50 @@ if [ "$src" != "none" ]; then
   mv "$work/overlaid.json" "$work/new.json" || die "cannot replace the working copy"
 fi
 
+# --- Work intervals (WORK INTERVALS above): nothing on this path reaches `die`.
+# `2>` precedes `<` so that a file that cannot be opened is reported into `err`.
+w=0
+new_intervals=/dev/null
+if [ -n "$intervals_file" ]; then
+  intervals_err=""
+  if ! jq -n -c --slurpfile old "$work/old.json" --slurpfile new "$work/new.json" \
+       '{work_intervals: ($old[0].work_intervals // []),
+         sessions: [($old[0].sessions + $new[0])[] | {first_at, last_at}]}' \
+       > "$work/known_intervals.json" 2> "$work/err"; then
+    IFS= read -r why < "$work/err" || why=""
+    intervals_err="${why:-cannot write the recorded work intervals}"
+  elif ! jq -n -R -c -S -f "$sessions_jq" --arg mode work_intervals --slurpfile known "$work/known_intervals.json" \
+       --argjson idle_threshold_s 1 --argjson nodes '[]' --argjson redact '[]' --argjson suspend '[]' \
+       --arg suspend_source none 2> "$work/err" < "$intervals_file" > "$work/intervals_out.json"; then
+    IFS= read -r why < "$work/err" || why=""
+    intervals_err="${why:-lib/run-analytics.jq work_intervals failed}"
+  elif ! w=$(jq 'length' "$work/intervals_out.json" 2>/dev/null); then
+    intervals_err="lib/run-analytics.jq work_intervals wrote no array"
+  else
+    new_intervals="$work/intervals_out.json"
+  fi
+  if [ -n "$intervals_err" ]; then
+    printf 'run-analytics: work intervals not read: %s\n' "$intervals_err" >&2
+    w=0
+  fi
+fi
+case "$w" in '' | *[!0-9]*) w=0; new_intervals=/dev/null ;; esac
+
+if [ "$n" -eq 0 ] && [ "$m" -eq 0 ] && [ "$g" -eq 0 ] && [ "$w" -eq 0 ] && [ "$have_record" -eq 0 ]; then
+  printf 'no session in %s\n' "$stream"
+  exit 0
+fi
+
 # --- Merge, roll up, render.
-# `$rounds_file` and `$gate_logs_file` are `/dev/null` (slurped as `[]`) when their step
-# recorded nothing.
+# `$rounds_file`, `$gate_logs_file` and `$new_intervals` are `/dev/null` (slurped as `[]`)
+# when their step recorded nothing.
 jq -n -S --arg branch "$branch" --slurpfile old "$work/old.json" --slurpfile new "$work/new.json" \
-  --slurpfile r "$rounds_file" --slurpfile gl "$gate_logs_file" \
+  --slurpfile r "$rounds_file" --slurpfile gl "$gate_logs_file" --slurpfile wi "$new_intervals" \
   '(($old[0].rounds // []) + ($r[0].rounds // [])) as $rounds
    | (($old[0].gate_logs // []) + ($gl[0].gate_logs // [])) as $gate_logs
    | {schema: 4, branch: $branch, sessions: ($old[0].sessions + $new[0]), run: null,
-      rounds: $rounds, gate_logs: $gate_logs}' \
+      rounds: $rounds, gate_logs: $gate_logs,
+      work_intervals: (($old[0].work_intervals // []) + ($wi[0] // []))}' \
   > "$work/merged.json" 2> "$work/err" || die "cannot merge the new sessions"
 if ! jq -S -f "$report_jq" --arg mode rollup < "$work/merged.json" > "$work/doc.json" 2> "$work/err"; then
   IFS= read -r why < "$work/err" || why=""

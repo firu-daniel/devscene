@@ -1,0 +1,380 @@
+{
+  "formatVersion": 6,
+  "flow": "task_docs_survey",
+  "description": "Phase D's docs phase: the survey, then every document it lists, then the docs entry's tick. check decides whether the branch needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry Dd ticked in that commit when there is nothing to write. next chooses each step from the list, HEAD and the progress record on disk, and an open list enters the walk there. write has docs-writer write the target's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings; index has docs-writer fold the written documents into the documentation index, without a review. save commits the document with its tick in the list and its records; close puts a target's document back and commits the target as skipped with its cause; finish commits whatever the list and its records still hold; tick then ticks Dd, and is also where a failed survey goes. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while this phase must commit the document and go on. next_docs_target holds the limit of three revisions instead. A docs phase that check, survey or next finds off parks at switched_off, and the answer continues the walk: back to check when the phase is on again, or to the end with Dd skipped. A committed list that cannot be read goes to tick. No failure to survey, or to write, review or commit a document, parks: besides a docs phase found off, only a function that failed outright or a ledger commit that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "survey": {},
+      "written": {},
+      "open": {},
+      "write": {},
+      "review": {},
+      "revise": {},
+      "index": {},
+      "save": {},
+      "close": {},
+      "done": {},
+      "PASS": {},
+      "FAIL": {},
+      "refused": {},
+      "closed": {},
+      "stopped": {},
+      "finished": {},
+      "phase_off": {},
+      "phase_on": {},
+      "skipped": {},
+      "unreadable": {},
+      "nothing": {},
+      "not_surveyed": {},
+      "targets": {},
+      "targets_none": {},
+      "phase_disabled": {},
+      "blocker": {},
+      "committed": {},
+      "not_committed": {},
+      "recheck": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<survey_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "check_docs_survey": {},
+      "settle_docs_phase_off": {},
+      "commit_docs_targets": {},
+      "next_docs_target": {},
+      "commit_docs_document": {},
+      "close_docs_target": {},
+      "finish_docs_list": {},
+      "tick_docs_survey": {}
+    }
+  },
+  "start": "check",
+  "entries": [
+    "check"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "check": {
+      "kind": "function",
+      "function": "check_docs_survey",
+      "outcomes": {
+        "survey": {
+          "to": "survey"
+        },
+        "written": {
+          "to": "land"
+        },
+        "open": {
+          "to": "next"
+        },
+        "phase_off": {
+          "to": "switched_off"
+        },
+        "unreadable": {
+          "to": "tick"
+        },
+        "nothing": {
+          "to": "tick"
+        },
+        "not_surveyed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "check"
+        }
+      }
+    },
+    "survey": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs survey · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## What to survey → ### The survey dispatch",
+      "outcomes": {
+        "targets": {
+          "to": "commit"
+        },
+        "targets_none": {
+          "to": "commit"
+        },
+        "phase_disabled": {
+          "to": "switched_off"
+        },
+        "blocker": {
+          "to": "tick"
+        },
+        "error": {
+          "to": "tick"
+        }
+      }
+    },
+    "switched_off": {
+      "kind": "function",
+      "function": "settle_docs_phase_off",
+      "outcomes": {
+        "phase_off": {
+          "binding": "<ask>",
+          "resume": "switched_off"
+        },
+        "phase_on": {
+          "to": "check"
+        },
+        "skipped": {
+          "to": "survey_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "switched_off"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "switched_off"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_docs_targets",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "next"
+        },
+        "nothing": {
+          "to": "survey_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "recheck": {
+          "to": "check"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "land": {
+      "kind": "function",
+      "function": "commit_docs_targets",
+      "outcomes": {
+        "committed": {
+          "to": "next"
+        },
+        "nothing": {
+          "to": "survey_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "recheck": {
+          "to": "check"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "land"
+        }
+      }
+    },
+    "next": {
+      "kind": "function",
+      "function": "next_docs_target",
+      "outcomes": {
+        "write": {
+          "to": "write"
+        },
+        "review": {
+          "to": "review"
+        },
+        "revise": {
+          "to": "revise"
+        },
+        "index": {
+          "to": "index"
+        },
+        "save": {
+          "to": "save"
+        },
+        "close": {
+          "to": "close"
+        },
+        "done": {
+          "to": "finish"
+        },
+        "phase_off": {
+          "to": "switched_off"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "next"
+        }
+      }
+    },
+    "write": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs write · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The document dispatch",
+      "outcomes": {
+        "written": {
+          "to": "review"
+        },
+        "phase_disabled": {
+          "to": "close"
+        },
+        "blocker": {
+          "to": "close"
+        },
+        "error": {
+          "to": "close"
+        }
+      }
+    },
+    "review": {
+      "kind": "dispatch",
+      "agent": "docs-reviewer",
+      "heartbeat": "[D · docs review · iter {iteration}] → docs-reviewer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The review dispatch",
+      "outcomes": {
+        "PASS": {
+          "to": "save"
+        },
+        "FAIL": {
+          "to": "next"
+        },
+        "phase_disabled": {
+          "to": "save"
+        },
+        "blocker": {
+          "to": "save"
+        },
+        "error": {
+          "to": "save"
+        }
+      }
+    },
+    "revise": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs revise · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The revision dispatch",
+      "outcomes": {
+        "written": {
+          "to": "review"
+        },
+        "phase_disabled": {
+          "to": "save"
+        },
+        "blocker": {
+          "to": "save"
+        },
+        "error": {
+          "to": "save"
+        }
+      }
+    },
+    "index": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs index · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The INDEX dispatch",
+      "outcomes": {
+        "written": {
+          "to": "save"
+        },
+        "phase_disabled": {
+          "to": "close"
+        },
+        "blocker": {
+          "to": "close"
+        },
+        "error": {
+          "to": "close"
+        }
+      }
+    },
+    "save": {
+      "kind": "function",
+      "function": "commit_docs_document",
+      "outcomes": {
+        "committed": {
+          "to": "next"
+        },
+        "refused": {
+          "to": "close"
+        },
+        "recheck": {
+          "to": "next"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "save"
+        }
+      }
+    },
+    "close": {
+      "kind": "function",
+      "function": "close_docs_target",
+      "outcomes": {
+        "closed": {
+          "to": "next"
+        },
+        "stopped": {
+          "to": "finish"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close"
+        }
+      }
+    },
+    "finish": {
+      "kind": "function",
+      "function": "finish_docs_list",
+      "outcomes": {
+        "finished": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "finish"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_docs_survey",
+      "outcomes": {
+        "committed": {
+          "to": "survey_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "survey_end": {
+      "kind": "terminal",
+      "binding": "<survey_end>"
+    }
+  }
+}

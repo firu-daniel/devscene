@@ -2,8 +2,8 @@
  * The unit and artifact commit library, `cli/templates/scripts/lib/unit-commit-lib.sh`.
  *
  * **The rule this suite enforces: every unit and artifact commit subject is built from the
- * readiness index or the library's artifact table, never from a caller's text.** Each case
- * sources the template library in one `bash` process and drives one function against index,
+ * readiness index, the library's artifact table or the committed document's own file, never from
+ * a caller's text.** Each case sources the template library in one `bash` process and drives one function against index,
  * detail and listing files written under the system temp directory and removed in process; the
  * artifact rows are asserted byte-for-byte against the table the story plan fixes.
  */
@@ -121,6 +121,51 @@ test('ucl_subject cuts at a word boundary within 72 bytes and drops a title whos
   assert.equal(Buffer.byteLength(cut), 70);
   assert.equal(await subject('Short title'), 'fix: Code review finding 12 — Short title');
   assert.equal(await subject('x'.repeat(50)), 'fix: Code review finding 12');
+});
+
+test('ucl_document_subject takes the first heading, cut at a word, else the file name', async (t) => {
+  const dir = await scratch(t);
+  const file = join(dir, 'document');
+  const subject = async (content, { word = 'new', rel = 'docs/user-guide.md' } = {}) => {
+    await writeFile(file, content);
+    const r = await ucl(dir, 'ucl_document_subject "$W" "$F" "$R"; printf "%s\\n%s\\n" "$?" "$UCL_SUBJECT"', { W: word, F: file, R: rel });
+    const [status, text] = lines(r.stdout);
+    return { status, text, stderr: r.stderr };
+  };
+  const built = async (content, options) => {
+    const r = await subject(content, options);
+    assert.equal(r.status, '0', r.stderr);
+    assert.ok(Buffer.byteLength(r.text) <= 72, r.text);
+    return r.text;
+  };
+
+  assert.equal(await built('intro\n## Not this\n# The user guide\n\n# Second\n'), 'docs: new The user guide');
+  assert.equal(await built('# The user guide', { word: 'update' }), 'docs: update The user guide');
+  assert.equal(await built('# Run `x` with $HOME | pipes\r\n'), 'docs: new Run x with HOME pipes');
+  assert.equal(
+    await built('# alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima\n'),
+    'docs: new alpha bravo charlie delta echo foxtrot golf hotel india',
+  );
+  assert.equal(await built(`# ${'x'.repeat(62)}\n`), `docs: new ${'x'.repeat(62)}`);
+  assert.equal(await built(`# ${'x'.repeat(63)}\n`), 'docs: new user-guide');
+  assert.equal(await built('no heading\n## Only a second level\n'), 'docs: new user-guide');
+  assert.equal(await built('', { rel: `docs/${'n'.repeat(80)}.md` }), `docs: new ${'n'.repeat(62)}`);
+  // 62 bytes are left for the name, and the 31st two-byte character would end at byte 63.
+  assert.equal(await built('', { rel: `docs/n${'é'.repeat(40)}.md` }), `docs: new n${'é'.repeat(30)}`);
+
+  const catalog = { word: 'catalog' };
+  assert.equal(await built('intro\n# Run `x` | pipes\n', catalog), 'docs: Run x pipes');
+  assert.equal(
+    await built('# alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima\n', catalog),
+    'docs: alpha bravo charlie delta echo foxtrot golf hotel india juliett',
+  );
+  assert.equal(await built(`# ${'x'.repeat(66)}\n`, catalog), `docs: ${'x'.repeat(66)}`);
+  assert.equal(await built(`# ${'x'.repeat(67)}\n`, catalog), 'docs: user-guide');
+  assert.equal(await built('no heading\n', catalog), 'docs: user-guide');
+
+  const bad = await subject('# Title\n', { word: 'add' });
+  assert.deepEqual([bad.status, bad.text], ['2', '']);
+  assert.match(bad.stderr, /^unit-commit-lib: /);
 });
 
 test('ucl_unit_label labels every kind and keeps the body token', async (t) => {
@@ -296,6 +341,136 @@ test('ucl_stage_set stages a deletion at the repository top as itself', async (t
   assert.equal(r.work, 1);
 });
 
+test('ucl_stage_set leaves out a modified or untracked observations file, and only the named one', async (t) => {
+  const own = 'devscene/improvement_observations/feat_x.md';
+  const other = 'devscene/improvement_observations/feat_y.md';
+  const run = async (records, others, observations) => {
+    const dir = await scratch(t);
+    const file = join(dir, 'listing');
+    const out = join(dir, 'stage');
+    await writeFile(file, listing(records, others));
+    const r = await ucl(
+      dir,
+      'UCL_STAGE_FILE="$O"; ucl_stage_set "$L" "$P" "" "$D" "" "$OBS"; printf "%s\\n" "$?" "$UCL_WORK_COUNT" "$UCL_CHANGED_COUNT" "$UCL_INDEX_ONLY_SET"',
+      { O: out, L: file, P: PLAN, D: DETAIL, OBS: observations },
+    );
+    const [status, work, changed, set] = lines(r.stdout);
+    assert.equal(status, '0', r.stderr);
+    const staged = (await readFile(out, 'utf8')).split('\0').slice(0, -1);
+    return { work: Number(work), changed: Number(changed), set, staged };
+  };
+
+  const worked = { work: 1, changed: 2, set: PLAN, staged: [PLAN, 'src/b.ts'] };
+  assert.deepEqual(await run(['M', PLAN, 'M', 'src/b.ts'], [], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', own, 'M', 'src/b.ts'], [], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', 'src/b.ts'], [own], own), worked);
+
+  const nothing = { work: 0, changed: 0, set: PLAN, staged: [PLAN] };
+  assert.deepEqual(await run(['M', own], [], own), nothing);
+  assert.deepEqual(await run([], [own], own), nothing);
+
+  const another = { work: 1, changed: 1, set: PLAN, staged: [PLAN, other] };
+  assert.deepEqual(await run(['M', other], [], own), another);
+  assert.deepEqual(await run([], [other], own), another);
+  assert.deepEqual(await run(['M', own], [], ''), { work: 1, changed: 1, set: PLAN, staged: [PLAN, own] });
+});
+
+test('ucl_stage_set leaves out a modified or untracked run reports record, and only the named one', async (t) => {
+  const observations = 'devscene/improvement_observations/feat_x.md';
+  const own = 'devscene/run_summaries/feat_x_reports.json';
+  const other = 'devscene/run_summaries/feat_y_reports.json';
+  const run = async (records, others, reports) => {
+    const dir = await scratch(t);
+    const file = join(dir, 'listing');
+    const out = join(dir, 'stage');
+    await writeFile(file, listing(records, others));
+    const r = await ucl(
+      dir,
+      'UCL_STAGE_FILE="$O"; ucl_stage_set "$L" "$P" "" "$D" "" "$OBS" "$REP"; printf "%s\\n" "$?" "$UCL_WORK_COUNT" "$UCL_CHANGED_COUNT" "$UCL_INDEX_ONLY_SET"',
+      { O: out, L: file, P: PLAN, D: DETAIL, OBS: observations, REP: reports },
+    );
+    const [status, work, changed, set] = lines(r.stdout);
+    assert.equal(status, '0', r.stderr);
+    const staged = (await readFile(out, 'utf8')).split('\0').slice(0, -1);
+    return { work: Number(work), changed: Number(changed), set, staged };
+  };
+
+  const worked = { work: 1, changed: 2, set: PLAN, staged: [PLAN, 'src/b.ts'] };
+  assert.deepEqual(await run(['M', PLAN, 'M', own, 'M', 'src/b.ts'], [], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', 'src/b.ts'], [own], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', own, 'M', observations, 'M', 'src/b.ts'], [], own), worked);
+
+  const nothing = { work: 0, changed: 0, set: PLAN, staged: [PLAN] };
+  assert.deepEqual(await run(['M', own], [], own), nothing);
+  assert.deepEqual(await run([], [own], own), nothing);
+
+  const another = { work: 1, changed: 1, set: PLAN, staged: [PLAN, other] };
+  assert.deepEqual(await run(['M', other], [], own), another);
+  assert.deepEqual(await run([], [other], own), another);
+  assert.deepEqual(await run(['M', own], [], ''), { work: 1, changed: 1, set: PLAN, staged: [PLAN, own] });
+});
+
+test('ucl_stage_set leaves out the listed paths whole, never the plan', async (t) => {
+  const run = async (list, { pass = true } = {}) => {
+    const dir = await scratch(t);
+    const file = join(dir, 'listing');
+    const out = join(dir, 'stage');
+    const leave = join(dir, 'leave');
+    await writeFile(file, listing(['M', PLAN, 'M', 'src/a.txt', 'D', 'src/a b.txt'], ['src/a.txt.bak', 'src/new\nline.txt']));
+    if (list !== null) await writeFile(leave, list);
+    const r = await ucl(
+      dir,
+      `set -u; UCL_STAGE_FILE="$O"; ucl_stage_set "$L" "$P" "" "$D" "" "" ""${pass ? ' "$V"' : ''}; printf "%s\\n" "$?" "$UCL_WORK_COUNT" "$UCL_CHANGED_COUNT" "$UCL_INDEX_ONLY_SET"`,
+      { O: out, L: file, P: PLAN, D: DETAIL, V: leave },
+    );
+    const [status, work, changed, set] = lines(r.stdout);
+    const staged = status === '0' ? (await readFile(out, 'utf8')).split('\0').slice(0, -1) : [];
+    return { status, work: Number(work), changed: Number(changed), set, staged, stderr: r.stderr };
+  };
+  const everything = {
+    status: '0',
+    work: 4,
+    changed: 5,
+    set: PLAN,
+    staged: [PLAN, 'src/a.txt', 'src/a b.txt', 'src/a.txt.bak', 'src/new\nline.txt'],
+    stderr: '',
+  };
+
+  assert.deepEqual(await run(null, { pass: false }), everything);
+  assert.deepEqual(await run(''), everything);
+  assert.deepEqual(await run('src\0src/\0src/a\0'), everything);
+  const some = { ...everything, work: 1, changed: 2, staged: [PLAN, 'src/a.txt.bak'] };
+  assert.deepEqual(await run(`${PLAN}\0src/a.txt\0src/a b.txt\0src/new\nline.txt\0`), some);
+  assert.deepEqual(await run('src/a.txt\0src/a b.txt\0src/new\nline.txt'), some, 'no trailing NUL');
+
+  const unreadable = await run(null);
+  assert.equal(unreadable.status, '2');
+  assert.match(unreadable.stderr, /^unit-commit-lib: cannot read the leave-out list '.*'\n$/);
+});
+
+test('ucl_read_leave_out replaces the list with the paths of a NUL-separated file', async (t) => {
+  const dir = await scratch(t);
+  const list = join(dir, 'leave');
+  const read = (file) =>
+    ucl(dir, 'set -u; UCL_LEAVE_OUT=(stale); ucl_read_leave_out "$V"; printf "%s\\0" "$?" ${UCL_LEAVE_OUT[@]+"${UCL_LEAVE_OUT[@]}"}', { V: file });
+
+  for (const [content, expected] of [
+    ['', []],
+    ['a.txt\0\0b c.txt\0new\nline.txt\0', ['a.txt', 'b c.txt', 'new\nline.txt']],
+    ['a.txt\0no trailing NUL', ['a.txt', 'no trailing NUL']],
+  ]) {
+    await writeFile(list, content);
+    const r = await read(list);
+    assert.deepEqual(r.stdout.split('\0').slice(0, -1), ['0', ...expected], r.stderr);
+  }
+
+  for (const absent of [join(dir, 'absent'), '']) {
+    const r = await read(absent);
+    assert.equal(r.stdout, '2\0');
+    assert.equal(r.stderr, `unit-commit-lib: cannot read the leave-out list '${absent}'\n`);
+  }
+});
+
 const S = 'devscene';
 const B = 'feat_x';
 const PLAN_ROUND_PATHS = [
@@ -322,11 +497,17 @@ const ARTIFACT_ROWS = [
   ['ui-test-plan', '', '', '', `chore: Add UI-test plan for ${B}`, [`${S}/ui_test_plans/${B}_ui_test_plan.md`, `${S}/ui_test_plans/${B}/`]],
   ['ledger', '', '', '', `chore: Add flow-progress ledger for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
   ['ledger-flip', '', '', 'A1.5f', `chore: Flow progress A1.5f for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
+  ['graph-hash', '', '', '', `chore: Record graph hash for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
   ['statistics', '', '', '', `chore: Add branch statistics for ${B}`, [`${S}/branch_statistics/${B}/statistics.md`]],
   ['statistics-update', '', '', '', `chore: Update branch statistics for ${B}`, [`${S}/branch_statistics/${B}/statistics.md`]],
   ['observations', '', '', '', `chore: Log improvement observations for ${B}`, [`${S}/improvement_observations/${B}.md`]],
   ['dispatch-additions', '', '', '', `chore: Log dispatch additions for ${B}`, [`${S}/dispatch_additions/${B}.md`]],
   ['clarification-digest', '', '', '', `chore: Record clarification digest for ${B}`, [`${S}/clarification_digests/${B}.md`]],
+  ['docs-targets', '', '', '', `chore: Record docs targets for ${B}`, [`${S}/docs_catalog/${B}_doc_targets.md`]],
+  ['docs-document', '', '', '', '', [`${S}/docs_catalog/${B}_doc_targets.md`]],
+  ['docs-catalog-document', '', '', '', '', [`${S}/docs_catalog/${B}_docs.md`]],
+  ['run-reports','', '', '',`chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
+  ['run-summary', '', '', '', `chore: Add run summary for ${B}`, [`${S}/run_summaries/${B}.md`]],
   ['lessons', '', '', '', `chore: Record lessons for ${B}`, [`${S}/lessons.md`]],
   [
     'fix-plan',
@@ -361,6 +542,7 @@ const ARTIFACT_ROWS = [
   ['fix-plan-round', '2', '4', '', `chore: Fix plan 2 round 4 for ${B}`, fixPlanRoundPaths('2', '_2')],
   ['fix-plan-round-partial', '1', '3', '', `chore: Fix plan 1 round 3 partial for ${B}`, fixPlanRoundPaths('1', '')],
   ['rescreened-input', '', '', '', `chore: Commit re-screened input edit for ${B}`, []],
+  ['end-of-run-fixes', '', '', '', `chore: Apply end-of-run fixes for ${B}`, []],
 ];
 
 async function artifact(dir, kind, round, iteration, entry) {

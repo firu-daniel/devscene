@@ -118,6 +118,8 @@ export const STATE_DIR_ENTRIES: ReadonlyArray<StateDirEntry> = Object.freeze([
   Object.freeze({ dir: 'improvement_observations' }),
   Object.freeze({ dir: 'clarification_digests' }),
   Object.freeze({ dir: 'dispatch_additions' }),
+  // Both files in it — the run summary and its reports record — are committed.
+  Object.freeze({ dir: 'run_summaries' }),
   // The Run gates phase, which every flow runs, so none of the four is gated. The first is the fifth
   // runtime surface whose contents are machine-local; the other three are committed.
   Object.freeze({ dir: 'test_run_logs' }),

@@ -1145,6 +1145,121 @@ test('the remote state bundle carries the planning drafts, and a job restore pla
   assert.equal(intoHostile.stdout, '4 0\n', 'the hostile entries were counted');
 });
 
+test('the remote state bundle carries an unfinished user-review fix\'s review files into the next job, and into no mirror', async (t) => {
+  const source = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(source);
+  const registry = join(source, REMOTE.registry);
+  const set = await libCall(source, 'hr_registry_set "$@"', [registry, REMOTE_BRANCH, 'status', 'paused']);
+  assert.equal(set.status, 0, `hr_registry_set exited ${set.status}: ${set.stderr}`);
+
+  const folder = `user_review_fix_plan_point_reviews/${REMOTE_BRANCH}_fix_plan`;
+  const landed = `${folder}/item_1/review_0.md`;
+  const unfinished = `${folder}/item_2/review_0.md`;
+  plant(source, `${STATE_DIR}/${landed}`, 'bundled landed review\n');
+  plant(source, `${STATE_DIR}/${unfinished}`, 'unfinished review\n');
+  plant(source, `${STATE_DIR}/user_review_fix_plan_point_reviews/other_fix_plan/item_1/review_0.md`, 'another branch\n');
+
+  const bundle = join(source, 'bundle-out');
+  const written = await libCall(source, 'hr_remote_bundle_write "$@"', [source, REMOTE_BRANCH, registry, bundle]);
+  assert.equal(written.status, 0, `hr_remote_bundle_write exited ${written.status}: ${written.stderr}`);
+  const carried = Object.keys(await snapshotTree(bundle)).filter(
+    (key) => key.startsWith('planning/') && statSync(join(bundle, key)).isFile(),
+  );
+  assert.deepEqual(carried, [`planning/${landed}`, `planning/${unfinished}`], 'the bundle does not carry exactly the branch\'s review files');
+
+  const restore = (dir, mode) =>
+    libCall(
+      dir,
+      'hr_remote_bundle_restore "$@" || exit $?; printf "%s %s %s\\n" "$HR_REMOTE_PLANNING_PLACED" "$HR_REMOTE_PLANNING_KEPT" "$HR_REMOTE_PLANNING_WITHHELD"',
+      [bundle, dir, REMOTE_BRANCH, mode],
+    );
+
+  // The second checkout also tracks the story index, which withholds task-plan drafts but not these files.
+  const storyIndex = `story_plans/${REMOTE_BRANCH}_story_plan.md`;
+  for (const committed of [[landed], [landed, storyIndex]]) {
+    const job = await fixtureFor(t, { files: nodeProjectFiles() });
+    await initOk(job);
+    for (const path of committed) plant(job, `${STATE_DIR}/${path}`, 'committed\n');
+    await runGit(job, ['add', '--force', ...committed.map((path) => `${STATE_DIR}/${path}`)]);
+    await runGit(job, ['commit', '--quiet', '--no-verify', '-m', 'committed fix']);
+    const intoJob = await restore(job, 'job');
+    const label = `with ${committed.join(', ')} tracked`;
+    assert.equal(intoJob.status, 0, `the job restore ${label} exited ${intoJob.status}: ${intoJob.stderr}`);
+    assert.equal(intoJob.stdout, '1 1 0\n', `the job restore ${label} did not place one file, keep one and withhold none`);
+    assert.equal(text(job, `${STATE_DIR}/${unfinished}`), 'unfinished review\n');
+    assert.equal(text(job, `${STATE_DIR}/${landed}`), 'committed\n', `the job restore ${label} overwrote a committed review file`);
+  }
+
+  const mirror = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(mirror);
+  const intoMirror = await restore(mirror, 'mirror');
+  assert.equal(intoMirror.status, 0, `the mirror restore exited ${intoMirror.status}: ${intoMirror.stderr}`);
+  assert.equal(intoMirror.stdout, '0 0 0\n', 'the mirror restore counted a review file');
+  assert.ok(!existsSync(join(mirror, STATE_DIR, folder)), 'the mirror restore placed a review file');
+});
+
+test('the remote state bundle carries only the branch\'s round test-fix review folders into the next job, and into no mirror', async (t) => {
+  const source = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(source);
+  const registry = join(source, REMOTE.registry);
+  const set = await libCall(source, 'hr_registry_set "$@"', [registry, REMOTE_BRANCH, 'status', 'paused']);
+  assert.equal(set.status, 0, `hr_registry_set exited ${set.status}: ${set.stderr}`);
+
+  const review = `test_fix_point_reviews/${REMOTE_BRANCH}_review_1_round_2/item_1/review_0.md`;
+  plant(source, `${STATE_DIR}/${review}`, 'round review\n');
+  for (const other of [
+    `${REMOTE_BRANCH}_task_round_1`,
+    'other_review_1_round_1',
+    `${REMOTE_BRANCH}_review_x_round_1`,
+    'feat/y_review_1_round_1',
+  ]) {
+    plant(source, `${STATE_DIR}/test_fix_point_reviews/${other}/item_1/review_0.md`, 'not carried\n');
+  }
+
+  const bundle = join(source, 'bundle-out');
+  const written = await libCall(source, 'hr_remote_bundle_write "$@"', [source, REMOTE_BRANCH, registry, bundle]);
+  assert.equal(written.status, 0, `hr_remote_bundle_write exited ${written.status}: ${written.stderr}`);
+  const carried = Object.keys(await snapshotTree(bundle)).filter(
+    (key) => key.startsWith('planning/') && statSync(join(bundle, key)).isFile(),
+  );
+  assert.deepEqual(
+    carried,
+    ['planning/test_fix_point_reviews/feat/x_review_1_round_2/item_1/review_0.md'],
+    'the bundle does not carry exactly the branch\'s round review file',
+  );
+
+  const restore = (dir, mode) =>
+    libCall(
+      dir,
+      'hr_remote_bundle_restore "$@" || exit $?; printf "%s %s %s\\n" "$HR_REMOTE_PLANNING_PLACED" "$HR_REMOTE_PLANNING_KEPT" "$HR_REMOTE_PLANNING_WITHHELD"',
+      [bundle, dir, REMOTE_BRANCH, mode],
+    );
+
+  const fresh = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(fresh);
+  const intoFresh = await restore(fresh, 'job');
+  assert.equal(intoFresh.status, 0, `the fresh job restore exited ${intoFresh.status}: ${intoFresh.stderr}`);
+  assert.equal(intoFresh.stdout, '1 0 0\n', 'the fresh job restore did not place the round review file alone');
+  assert.equal(text(fresh, `${STATE_DIR}/${review}`), 'round review\n');
+
+  const committed = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(committed);
+  plant(committed, `${STATE_DIR}/${review}`, 'committed\n');
+  await runGit(committed, ['add', '--force', `${STATE_DIR}/${review}`]);
+  await runGit(committed, ['commit', '--quiet', '--no-verify', '-m', 'committed fix']);
+  const intoCommitted = await restore(committed, 'job');
+  assert.equal(intoCommitted.status, 0, `the committed job restore exited ${intoCommitted.status}: ${intoCommitted.stderr}`);
+  assert.equal(intoCommitted.stdout, '0 1 0\n', 'the committed job restore did not keep the committed review file');
+  assert.equal(text(committed, `${STATE_DIR}/${review}`), 'committed\n', 'the job restore overwrote a committed review file');
+
+  const mirror = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(mirror);
+  const intoMirror = await restore(mirror, 'mirror');
+  assert.equal(intoMirror.status, 0, `the mirror restore exited ${intoMirror.status}: ${intoMirror.stderr}`);
+  assert.equal(intoMirror.stdout, '0 0 0\n', 'the mirror restore counted a review file');
+  assert.ok(!existsSync(join(mirror, STATE_DIR, review)), 'the mirror restore placed a review file');
+});
+
 test('a bundle whose status.json carries an unrecognised schema restores nothing and exits 2', async (t) => {
   const bundle = await fixtureFor(t, {
     git: false,
@@ -1263,6 +1378,30 @@ test('the scratch runner is written directly in scriptsDir, executable, and a re
 const WALKER_FILES = [
   ['flow-walker.sh', 0o755],
   ['flows/task_plan_writing.graph.json', 0o644],
+  ['flows/task_setup.graph.json', 0o644],
+  ['flows/user_review_setup.graph.json', 0o644],
+  ['flows/docs_catalog_setup.graph.json', 0o644],
+  ['flows/docs_catalog_documents.graph.json', 0o644],
+  ['flows/user_review_fix_planning.graph.json', 0o644],
+  ['flows/user_review_fixes.graph.json', 0o644],
+  ['flows/user_review_ui_test_plan.graph.json', 0o644],
+  ['flows/user_review_run_gates.graph.json', 0o644],
+  ['flows/user_review_docs_survey.graph.json', 0o644],
+  ['flows/user_review_branch_statistics.graph.json', 0o644],
+  ['flows/user_review_improvement_observations.graph.json', 0o644],
+  ['flows/user_review_clarification_digest.graph.json', 0o644],
+  ['flows/user_review_run_complete.graph.json', 0o644],
+  ['flows/task_implementation.graph.json', 0o644],
+  ['flows/task_parity_review.graph.json', 0o644],
+  ['flows/task_architecture_review.graph.json', 0o644],
+  ['flows/task_branch_review.graph.json', 0o644],
+  ['flows/task_skeptic_review.graph.json', 0o644],
+  ['flows/task_run_gates.graph.json', 0o644],
+  ['flows/task_docs_survey.graph.json', 0o644],
+  ['flows/task_branch_statistics.graph.json', 0o644],
+  ['flows/task_improvement_observations.graph.json', 0o644],
+  ['flows/task_clarification_digest.graph.json', 0o644],
+  ['flows/task_run_complete.graph.json', 0o644],
 ];
 
 test('the flow walker and its graph land verbatim under scriptsDir, and a re-run keeps them', async (t) => {
@@ -1302,8 +1441,8 @@ test('the flow walker and its graph land verbatim under scriptsDir, and a re-run
 });
 
 /**
- * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The planning
- * driver is `devscene-planning-driver` in the flow host, so `init` ships none of them.
+ * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The run
+ * driver `devscene-run-driver` in the flow host replaced it, so `init` ships none of them.
  */
 const RETIRED_PLANNING_LIBRARIES = ['lib/planning-node-lib.sh', 'lib/planning-record-lib.sh', 'lib/planning-driver-lib.sh'];
 

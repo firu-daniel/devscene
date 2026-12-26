@@ -6,10 +6,8 @@
  * loop and re-entry: the walker reproduces the round routing
  * `plugin/instructions/task_plan_writing_instructions_core.md` → `## The walker — routing is its,
  * judgement is yours` hands it — and, for re-entry through `--entry`, that file's `## Setup (once per
- * session)` step 7 and `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
- * `## Override 2 — resumability` and `## Override 5` — and every expected action is a literal
- * written here, citing its sentence by heading and quoted substring, never read out of the walker's
- * graph.**
+ * session)` step 6 — and every expected action is a literal written here, citing its sentence by
+ * heading and quoted substring, never read out of the walker's graph.**
  *
  * **`start` resets the loop counter** and renders its entry with the `initial` prompt — a fresh
  * write, an **extend**, a **review** of a draft and a **skip** past a loop alike. The core opens
@@ -39,7 +37,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { INIT_SCRIPTS_DIR } from './helpers/fixture.mjs';
-import { blocksOf, run, walk, walkerFixture, walkerStatePath, walkerUnavailable, WALKER_FLOW } from './helpers/walker.mjs';
+import { blocksOf, plantLedger, run, walk, walkerFixture, walkerStatePath, walkerUnavailable, WALKER_FLOW } from './helpers/walker.mjs';
 
 const SKIP = walkerUnavailable();
 const BRANCH = 'feat_x';
@@ -163,8 +161,8 @@ function uiReview(index, i) {
   ];
 }
 
-// A round in which no gate recorded `FAIL` closes `PASS` and leaves the task-plan loop; Override 5
-// flips `P1` "when the core's `## Loop` converges".
+// A round in which no gate recorded `FAIL` closes `PASS` and leaves the task-plan loop, and
+// the walker prints `ledger: P1` for it.
 const TO_UI_LOOP = [{ start: true }, RETURNED, ...gates(0)];
 const LEFT_TASK_PLAN_LOOP = [closed(0, 'PASS'), ['ledger', 'P1']];
 
@@ -228,8 +226,8 @@ test('(1) a no_ui writer return skips the UI reviewer and flips P2', { skip: SKI
     wait('architecture_review PASS', ['plan_review']),
     uiWriter(0, undefined, LEFT_TASK_PLAN_LOOP),
     // `### 1`, "No-UI short-circuit": "**skip the `ui-tests-plan-reviewer` dispatch and the rest of
-    // this loop entirely** … fall through to `## Convergence`"; Override 5 flips `P2` when the loop
-    // "short-circuits on `no_ui: true`".
+    // this loop entirely** … fall through to `## Convergence`"; the walker prints `ledger: P2`
+    // for a loop that ends on `no_ui`.
     terminal('no_ui', [['ledger', 'P2']]),
   ]);
   assert.ok(!has(actions, 'node', 'ui_review'), 'a no_ui return dispatched the UI reviewer');
@@ -240,29 +238,25 @@ test('(2) with phases.qa false the UI loop never runs and P2 is never flipped', 
   const actions = await run(dir, TO_UI_LOOP);
 
   // `## UI-test-plan write loop`: "Skip this loop unless `phases.qa` is `true` … fall straight
-  // through to `## Convergence`, which reports the loop as not run". Override 5: "A `P2` seeded
-  // `[-]` at creation — **whether by a run mode carrying `qa` or by `phases.qa` being `false`** — is
-  // **already resolved and is never flipped**".
+  // through to `## Convergence`, which reports the loop as not run". The walker prints no
+  // `ledger: P2` for a loop it skips.
   assert.deepEqual(actions.at(-1), terminal('qa-phase-off', [...LEFT_TASK_PLAN_LOOP, ['skip', 'ui_writer skipped']]));
   assert.ok(!has(actions, 'ledger', 'P2'), 'a UI loop phases.qa switched off flipped P2');
   assert.ok(!has(actions, 'node', 'ui_writer'), 'a UI loop phases.qa switched off dispatched its writer');
 });
 
-test('(3) a run-mode qa skip with no ledger passes the UI loop by exclusion, never as no_ui', { skip: SKIP }, async (t) => {
+test("(3) a pre-branch ledger's `- skipped: qa` line no longer skips the UI-test loop", { skip: SKIP }, async (t) => {
   const dir = await fixture(t, { parity: false, qa: true });
-  // No ledger is planted, so `--skipped` is the only run-mode record the gate can read.
-  const actions = await run(dir, TO_UI_LOOP, { skipped: 'qa' });
+  await plantLedger(dir, BRANCH, { legacySkipped: 'qa' });
+  const actions = await run(dir, TO_UI_LOOP);
 
-  // `### 1`, the run-mode gate: "If `qa` is among the skipped ids, **do not dispatch
-  // `ui-tests-plan-writer`** and skip this whole loop … This is a **third** terminal state … Report
-  // it as such — never in the `no_ui` wording"; `## Convergence`: "keep the fourth distinct from the
-  // second".
-  assert.deepEqual(
-    actions.at(-1),
-    terminal('run-mode-skipped', [...LEFT_TASK_PLAN_LOOP, ['skip', 'ui_writer passed-by-exclusion']]),
+  // The UI-test loop is skipped only by `phases.qa` or a `P2` the ledger holds `[-]`; this ledger
+  // holds no `## Planning` entry, so the loop's writer is dispatched.
+  assert.deepEqual(actions.at(-1), uiWriter(0, undefined, LEFT_TASK_PLAN_LOOP));
+  assert.ok(
+    !actions.flat().some(([k, v]) => k === 'report' && v.includes('run-mode-skipped')),
+    'a pre-branch skipped line was reported as a run-mode skip',
   );
-  assert.ok(!has(actions, 'report', 'ui_test no_ui'), 'a run-mode qa skip was reported in the no_ui wording');
-  assert.ok(!has(actions, 'ledger', 'P2'), 'a run-mode qa skip flipped P2');
 });
 
 test('(4) UI reviewer FAILs until the cap escalate with no round counts', { skip: SKIP }, async (t) => {
@@ -354,7 +348,7 @@ test('(7) re-entry past a converged task-plan loop dispatches the UI-test writer
   const dir = await fixture(t, { parity: false, qa: true });
   const actions = await run(dir, [{ start: true, entry: 'ui_writer' }]);
 
-  // Override 5, resume-from-ledger: "on re-entry, if `P1` is `[x]` skip the task-plan loop".
+  // `## Setup (once per session)` step 6: "**skip** gives `ui_writer`".
   assert.deepEqual(actions, [uiWriter(0)]);
 });
 
@@ -362,8 +356,8 @@ test('(8) re-entry with planning resolved prints the hand-off immediately', { sk
   const dir = await fixture(t, { parity: false, qa: true });
   const actions = await run(dir, [{ start: true, entry: 'convergence' }]);
 
-  // Override 5: "if all three `## Planning` entries are **resolved** … fall straight through to
-  // implementation (`<terminal_handoff>`)". This walk recorded no gate, so it reports none.
+  // `## Setup (once per session)` step 6: "or `convergence` when the UI-test-plan loop is also done
+  // or does not run". This walk recorded no gate, so it reports none.
   assert.deepEqual(actions, [
     [
       ['action', 'binding'],
@@ -381,7 +375,7 @@ test('(9) an --entry outside the flow\'s entries is refused and changes no state
   // A `start` enters only at a loop's writer, a loop's review node or the hand-off; a draft sent back
   // for review enters at its loop's round node, `plan_round`, never at a gate, so
   // `architecture_review` is refused.
-  assertRefused(await walk(dir, ['start', ...flags('--entry', 'architecture_review', '--skipped', 'none')]));
+  assertRefused(await walk(dir, ['start', ...flags('--entry', 'architecture_review')]));
   assert.deepEqual(readFileSync(walkerStatePath(dir)), before);
 });
 
@@ -391,8 +385,8 @@ test('(10) current re-prints the pending set byte-identically and changes no sta
   assert.deepEqual(actions.at(-1), set(0, 0));
   const before = readFileSync(walkerStatePath(dir));
 
-  // `autonomous_pause_and_ledger.md` §2.5: a dispatch that died on an API overload is re-dispatched,
-  // and "does **not** advance any `>= 5` iteration cap".
+  // `autonomous_pause_and_ledger.md` §2.5 → **Trigger.**: a dispatch that died on an API overload is
+  // re-dispatched and advances no iteration cap.
   const first = await walk(dir, ['current', ...flags()]);
   const second = await walk(dir, ['current', ...flags()]);
 
@@ -408,7 +402,7 @@ test('(11) next for a branch with no walk of its own is refused, and the started
   await run(dir, [{ start: true }]);
   const before = readFileSync(walkerStatePath(dir));
 
-  const result = await walk(dir, ['next', '--flow', WALKER_FLOW, '--branch', 'feat_y', '--outcome', 'returned', '--skipped', 'none']);
+  const result = await walk(dir, ['next', '--flow', WALKER_FLOW, '--branch', 'feat_y', '--outcome', 'returned']);
 
   assert.equal(result.status, 1);
   assert.equal(result.stdout, '');
@@ -425,7 +419,7 @@ test('(12) a lib/harness-run-lib.sh with no hr_state_dir is refused at start, na
   assert.ok(source.includes('hr_state_dir() {'), 'the shipped library defines no hr_state_dir to remove');
   await writeFile(lib, source.replace('hr_state_dir() {', 'hr_state_dir_absent() {'));
 
-  const result = await walk(dir, ['start', ...flags('--skipped', 'none')]);
+  const result = await walk(dir, ['start', ...flags()]);
 
   assert.equal(result.status, 2);
   assert.equal(result.stdout, '');
@@ -444,7 +438,7 @@ test('(13) an answered cap park starts a fresh cap budget, and the round series 
   assert.deepEqual(firstWalk.at(-1), capEscalation(4, [0, 5], 'plan_review'));
 
   // A cap park is a finished walk, so answering it never continues the walk: `## Setup (once per
-  // session)` step 7, "**extend** gives `plan_writer`", through `start`.
+  // session)` step 6, "**extend** gives `plan_writer`", through `start`.
   const resumed = [{ start: true, entry: 'plan_writer' }, RETURNED];
   for (let n = 5; n < 10; n += 1) {
     resumed.push(...gates(n, { plan: 'FAIL' }));
@@ -477,6 +471,20 @@ test('(13) an answered cap park starts a fresh cap budget, and the round series 
   assert.deepEqual(actions.at(-1), capEscalation(9, [0, 10], 'plan_review'));
 });
 
+test("(14) a pre-branch ledger's seeded `- [-] P2.` skips the UI-test loop with no P2 flip", { skip: SKIP }, async (t) => {
+  const dir = await fixture(t, { parity: false, qa: true });
+  await plantLedger(dir, BRANCH, { legacySkipped: 'qa', seededP2: true });
+  const actions = await run(dir, TO_UI_LOOP);
+
+  // `autonomous_pause_and_ledger.md` §1.5: a `P2` seeded `[-]` is already resolved and never
+  // flipped, so the walk passes both P2 commit points and reaches `commit_task_plan`.
+  assert.deepEqual(actions.at(-1), terminal('seeded-skipped', [...LEFT_TASK_PLAN_LOOP, ['skip', 'ui_writer skipped']]));
+  assert.ok(!has(actions, 'ledger', 'P2'), 'a seeded P2 was flipped');
+  for (const node of ['ui_writer', 'ui_review', 'commit_ui_test_plan', 'flip_p2_no_ui']) {
+    assert.ok(!has(actions, 'node', node), `a seeded P2 walked through ${node}`);
+  }
+});
+
 /*
  * The task prompt's minimum scenario lists, and the case that covers each.
  * `flow-walker` is `cli/test/flow-walker.test.mjs`; `resume` is `cli/test/flow-walker-resume.test.mjs`;
@@ -486,11 +494,12 @@ test('(13) an answered cap park starts a fresh cap budget, and the round series 
  *   parity FAIL in a set, then PASS, the whole set re-runs ... flow-walker (2)
  *   architecture FAIL until the cap, with round counts ....... flow-walker (3)
  *   phases.parity: false ..................................... flow-walker (4)
- *   run-mode parity skip ..................................... flow-walker (5), (6)
+ *   a pre-branch ledger's skipped line skips no gate ......... flow-walker (5), (6)
  *   writer ## Questions, <ask>, writer re-dispatch ........... flow-walker (7)
  *   no_ui: true .............................................. this (1)
  *   phases.qa: false ......................................... this (2)
- *   run-mode qa skip ......................................... this (3)
+ *   a pre-branch ledger's skipped line runs the UI loop ...... this (3)
+ *   a pre-branch ledger's seeded P2 skips the UI loop ........ this (14)
  *   blocker: from a reviewer ................................. flow-walker (8)
  *   a gapped review_<n> series ............................... flow-walker (9)
  *   re-entry mid-loop through start .......................... this (6)

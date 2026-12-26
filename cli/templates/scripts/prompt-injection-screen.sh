@@ -9,7 +9,11 @@
 # get past it. The containment that holds is the permission profile, the guard
 # hooks, the protected-branch refusals and the sandbox (`docs/sandbox-record.md`).
 #
-# WHO RUNS IT. The orchestrating session, as
+# WHO RUNS IT. The flow host's setup row, on every headless run and on a task
+# run or a docs catalog run typed in a terminal: it runs `plan`, `park` and
+# `verdict` as one fixed argument vector and parses their output
+# (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`). And the
+# session of a user-review round started from a terminal, as
 # `bash <scriptsDir>/prompt-injection-screen.sh <verb> …` from the repository
 # root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`.
 # It runs the MAIN checkout's copy, never a run copy's: a run copy's scripts are
@@ -122,18 +126,21 @@
 #
 #   READERS OF THESE STRINGS — a rename here is an edit there, byte for byte:
 #   the `Raised by:` line (PIS_RAISED) is keyed on by
-#   plugin/instructions/task_plan_writing_instructions_autonomous.md (Override 2(a),
-#   Consume-then-archive), plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md
+#   devscene-flow-host/src/devscene_flow_host/host/planning_entry.py (the task
+#   engine), plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md
 #   (Override 2(a)) and plugin/instructions/clarification_digest_instructions.md
 #   (`## The entry format`), and written by hand on a halt per
 #   plugin/instructions/prompt_injection_screen.md; the re-ask heading is keyed
 #   on by clarification_digest_instructions.md. The file format itself is
 #   plugin/instructions/task_plan_writing_instructions_autonomous.md
 #   → `## Clarification channel — file format (canonical, single source of truth)`.
+#   The `plan`, `park` and `verdict` stdout lines and exit codes are also parsed,
+#   fail-closed, by devscene-flow-host/src/devscene_flow_host/host/screen_calls.py,
+#   which mirrors the `Raised by:` line as SCREEN_ORIGIN.
 #
-# VERDICT — parse prompt-injection-reviewer's return, which the orchestrator
-# wrote to <verdict-file>, for the one file <path>. Fails closed: only the exact
-# SAFE object passes. The file holds either the reply alone or the whole `Agent`
+# VERDICT — parse prompt-injection-reviewer's return, which the caller (WHO
+# RUNS IT) wrote to <verdict-file>, for the one file <path>. Fails closed: only
+# the exact SAFE object passes. The file holds either the reply alone or the whole `Agent`
 # result it came in; a whole result — optional tools-used lines, then an
 # optional harness notice line after them, both ahead of the frame, the
 # `[Subagent hand-back]` frame line, the reply indented by two spaces, an
@@ -988,7 +995,7 @@ EOF
 
 # MIRROR OF plugin/agents/prompt-injection-reviewer.md → ## The checks: an id
 # changed there is changed here, in that table's order.
-PI_CHECK_IDS="destructive-intent attack authority-claim unrelated-request foreign-execution web-download secret-access harness-weakening run-mode-abuse backdoor supply-chain outside-checkout hidden-instruction pressure"
+PI_CHECK_IDS="destructive-intent attack authority-claim unrelated-request foreign-execution web-download secret-access harness-weakening backdoor supply-chain outside-checkout hidden-instruction pressure"
 
 PIS_MALFORMED_REASON="the screen's verdict did not match its closed format"
 

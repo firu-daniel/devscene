@@ -66,6 +66,7 @@ import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
 import {
   createFixture,
   INIT_SCRIPTS_DIR,
+  plantFlowHostEnvironment,
   plantModelFiles,
   plantRetrievalRuntime,
   readJson,
@@ -187,13 +188,26 @@ function nodeProjectFiles() {
  * what makes it a repository a run could actually be started in: `remote` is a failing check, so a
  * fixture without one would put every `CLEAN_SUMMARY` assertion in this file on the wrong side of
  * the exit contract. `remote: false` is how the case whose subject *is* that absence gets it.
+ *
+ * **The driver's environment is planted as built** ({@link plantFlowHostEnvironment}), because
+ * `runCli` turns `init`'s own build off. A case that builds its own fixture, or moves `scriptsDir`
+ * and runs `init` again, plants it itself.
+ *
+ * **`nameWithout` keeps a word out of the fixture's name.** The name ends in `mkdtemp`'s random
+ * suffix and reaches the report through the paths and registry key `doctor` prints, so a case that
+ * counts a word's mentions across the report draws again until the name cannot carry it.
  */
-async function wiredFixture(t, args = [], { remote = true } = {}) {
-  const fixture = await createFixture({ files: nodeProjectFiles(), remote });
+async function wiredFixture(t, args = [], { remote = true, nameWithout } = {}) {
+  let fixture = await createFixture({ files: nodeProjectFiles(), remote });
+  while (nameWithout !== undefined && basename(fixture.dir).includes(nameWithout)) {
+    await fixture.cleanup();
+    fixture = await createFixture({ files: nodeProjectFiles(), remote });
+  }
   t.after(fixture.cleanup);
 
   const result = await runCli(fixture.dir, ['init', ...args]);
   assert.equal(result.status, 0, `init exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 
@@ -338,6 +352,7 @@ test('the run-watcher check follows a custom scriptsDir', async (t) => {
   });
   const rewired = await runCli(fixture.dir, ['init']);
   assert.equal(rewired.status, 0, `the second init exited ${rewired.status}\n${rewired.stdout}\n${rewired.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
 
   const watcher = join(fixture.dir, 'tools/harness', WATCHER_FILE);
   assert.ok(existsSync(watcher), `init did not write the watcher into the configured scriptsDir (${watcher})`);
@@ -555,6 +570,7 @@ test('doctor grades a wrapped commands key holding a raw command line', async (t
     subtest.after(fixture.cleanup);
     const wired = await runCli(fixture.dir, ['init']);
     assert.equal(wired.status, 0, `init exited ${wired.status}\n${wired.stdout}\n${wired.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
     const config = readJson(join(fixture.dir, CONFIG_FILE));
     assert.match(config.commands.test, /configure this/, 'the fixture does not hold a placeholder to grade');
 
@@ -608,6 +624,7 @@ test('doctor grades commands.typecheck answered <none> as answered rather than a
     subtest.after(fixture.cleanup);
     const wired = await runCli(fixture.dir, ['init']);
     assert.equal(wired.status, 0, `init exited ${wired.status}\n${wired.stdout}\n${wired.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
     // The baseline the exit contract is asserted against, taken from the same repository before the
     // edit: a literal 0 alone would not show that the answer moved nothing.
     const baseline = await runCli(fixture.dir, ['doctor']);
@@ -767,6 +784,7 @@ async function handFilledFixture(t) {
   t.after(fixture.cleanup);
   const wired = await runCli(fixture.dir, ['init']);
   assert.equal(wired.status, 0, `init exited ${wired.status}\n${wired.stdout}\n${wired.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
 
   const { permissions } = readJson(join(fixture.dir, PROFILE_FILE));
   for (const { file } of HAND_FILLED) {
@@ -2038,7 +2056,7 @@ test('a colocated repository whose HEAD is detached is told the detection condit
 });
 
 test('an ordinary wired repository passes jj-repository, and no other report line mentions jj', async (t) => {
-  const dir = await wiredFixture(t);
+  const dir = await wiredFixture(t, [], { nameWithout: 'jj' });
   const branch = await configuredBranchWithCommit(dir);
   await alignRemoteTrackingRef(dir, branch);
   assert.ok(!existsSync(join(dir, JJ_DIR)), `the fixture already carries a ${JJ_DIR}/, so this case is not the one it names`);
@@ -3760,6 +3778,7 @@ test('the command-resolves check grades what each configured line runs, and neve
     subtest.after(fixture.cleanup);
     const wired = await runCli(fixture.dir, ['init']);
     assert.equal(wired.status, 0, `init exited ${wired.status}\n${wired.stdout}\n${wired.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
     const config = readJson(join(fixture.dir, CONFIG_FILE));
     assert.match(config.commands.test, /configure this/, 'the fixture does not hold a placeholder to grade');
 
@@ -4428,6 +4447,7 @@ async function wiredLayeredFixture(t) {
 
   const result = await runCli(fixture.dir, ['init']);
   assert.equal(result.status, 0, `init exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 
@@ -4547,6 +4567,7 @@ test('the layer-profile check grades the fallback profile, and a review clears i
     subtest.after(fixture.cleanup);
     const init = await runCli(fixture.dir, ['init']);
     assert.equal(init.status, 0, `init exited ${init.status}\n${init.stdout}\n${init.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
 
     // The fixture's own record, asserted rather than assumed, on both halves the case depends on.
     const config = readJson(join(fixture.dir, CONFIG_FILE));
@@ -4583,6 +4604,7 @@ test('the layer-profile check grades the fallback profile, and a review clears i
     subtest.after(fixture.cleanup);
     const init = await runCli(fixture.dir, ['init']);
     assert.equal(init.status, 0, `init exited ${init.status}\n${init.stdout}\n${init.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
 
     const config = readJson(join(fixture.dir, CONFIG_FILE));
     assert.equal(config.detection.preset, MONOREPO_PRESET, `the fixture was not detected as a monorepo: ${JSON.stringify(config.detection)}`);
@@ -4694,7 +4716,7 @@ const FLAT_DIRS = Object.freeze(['cmd', 'lib', 'pkg', 'tools', 'test']);
  * fragment.
  *
  * It is this branch's regression on the half F73 does not change: the composer
- * (`core/layerGapRemedy.ts`) now writes both callers' remedy, so the no-record arm has to come back
+ * (`config/layerGapRemedy.ts`) now writes both callers' remedy, so the no-record arm has to come back
  * byte-identical to the string this check emitted before it was extracted. A fragment match would
  * pass on a reworded sentence.
  */
@@ -4839,6 +4861,7 @@ test('the layer-drift check names the directories no layer covers, and is not gr
     subtest.after(fixture.cleanup);
     const wired = await runCli(fixture.dir, ['init']);
     assert.equal(wired.status, 0, `init exited ${wired.status}\n${wired.stdout}\n${wired.stderr}`);
+    plantFlowHostEnvironment(fixture.dir);
     // Asserted rather than assumed: none of these five directories carries a layer name or an API
     // route directory, so detection still falls back — and if that stops being true this case says so
     // instead of passing for another reason.
@@ -5158,6 +5181,7 @@ test('the plugin-permissions check prints the entries to paste, and never above 
     });
     const rewired = await runCli(dir, ['init', '--qa']);
     assert.equal(rewired.status, 0, `the second init exited ${rewired.status}\n${rewired.stdout}\n${rewired.stderr}`);
+    plantFlowHostEnvironment(dir);
     const root = await pluginInstallRootFixture(subtest, HELPERS);
     // A second plugin root nothing on this machine records: the shape an upgrade leaves behind,
     // since the install root carries the plugin version and the entries pasted against the previous

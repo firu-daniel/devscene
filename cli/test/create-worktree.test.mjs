@@ -11,16 +11,17 @@
  * clone, the branch, the registry record, a registry directory the run made and, where the push had
  * landed, the remote branch; `--existing` writes no tree, and runs no hook, whose protected surface
  * differs from origin's default branch, and bootstraps with the main checkout's `setup-worktree.sh`
- * and configuration; and default mode cuts from the commit origin reports, read as stored, never from
- * a local ref.**
+ * and configuration; default mode cuts from the commit origin reports, read as stored, never from a
+ * local ref; and a new branch's cut removes the observations record an earlier run of the same branch
+ * name left, and nothing else beside it, while `--existing` leaves that record in place.**
  *
  * Each case builds the script header's REPRO fixture under the system temp directory: a bare
  * `origin`, a committed `devscene.config.json` whose `commands.depInstall` writes `deps.marker`, and
  * `create-worktree.sh`, `setup-worktree.sh` and `lib/` copied in from `cli/templates/scripts/` — the
  * shipped scripts carry no template token, so the copy is what `init` would write. The fixture also
- * commits a flow-host `pyproject.toml` under `scripts/python/devscene-flow-host`, and every
+ * commits the flow-host workspace `plantFlowHostWorkspace` plants under `scripts/python`, and every
  * `create-worktree.sh` call runs with a stub `uv` exiting 0 first on `PATH`, because
- * `setup-worktree.sh` step 6 fails a bootstrap with no `uv` or no project. The main
+ * `setup-worktree.sh` step 6 fails a bootstrap with no `uv` or no workspace. The main
  * `.git/config` sets the repo-relative `core.hooksPath` `githooks` that `init` writes, so an unpinned
  * checkout would resolve hooks inside the new copy. Each payload case pushes its own branch carrying
  * one payload, committed through `hash-object` / `update-index` / `commit-tree` without writing the
@@ -49,8 +50,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
-import { FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT } from '../dist/flowHost/layout.js';
-import { PACKAGE_ROOT, runBash, runGit } from './helpers/fixture.mjs';
+import { PACKAGE_ROOT, plantFlowHostWorkspace, runBash, runGit } from './helpers/fixture.mjs';
 
 const TEMPLATE_SCRIPTS = join(PACKAGE_ROOT, 'templates', 'scripts');
 
@@ -92,9 +92,7 @@ async function reproFixture(t) {
   for (const name of ['create-worktree.sh', 'setup-worktree.sh', 'lib/harness-run-lib.sh']) {
     await cp(join(TEMPLATE_SCRIPTS, name), join(d, 'scripts', name));
   }
-  const project = join(d, 'scripts', FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT);
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'pyproject.toml'), '');
+  await plantFlowHostWorkspace(join(d, 'scripts'));
   await runGit(d, ['add', '-A']);
   await runGit(d, ['commit', '--quiet', '-m', 'seed']);
   await runGit(d, ['push', '--quiet', '-u', 'origin', 'trunk']);
@@ -305,6 +303,43 @@ test('the default mode bootstraps the clone, then pushes from the main checkout 
   assert.ok(existsSync(join(copy, 'deps.marker')), 'the default mode did not run the dependency install');
   await assertClone(f, copy, 'feat/x');
   await assertPushedAndMirrored(f, copy, 'feat/x');
+});
+
+const EARLIER_OBSERVATIONS = '{"planted":"observations"}\n';
+const EARLIER_SESSIONS = '{"planted":"sessions"}\n';
+
+/** Plant what an earlier run of `branch` leaves beside the run logs; return both files' paths. */
+async function plantEarlierRun(f, branch) {
+  const dir = join(f.regdir, `${branch}.planning`);
+  await mkdir(dir, { recursive: true });
+  const observations = join(dir, 'observations.json');
+  const sessions = join(dir, 'node-sessions.jsonl');
+  await writeFile(observations, EARLIER_OBSERVATIONS, 'utf8');
+  await writeFile(sessions, EARLIER_SESSIONS, 'utf8');
+  return { observations, sessions };
+}
+
+test("a new branch's cut removes an earlier run's observations record and keeps its node sessions", async (t) => {
+  const f = await reproFixture(t);
+  const { observations, sessions } = await plantEarlierRun(f, 'feat/again');
+
+  const result = await f.create(['--no-bootstrap', 'feat/again']);
+
+  assert.equal(result.status, 0, output(result));
+  assert.equal(existsSync(observations), false, "the earlier run's observations record was left");
+  assert.equal(readFileSync(sessions, 'utf8'), EARLIER_SESSIONS);
+});
+
+test("--existing keeps the branch's observations record and its node sessions", async (t) => {
+  const f = await reproFixture(t);
+  await runGit(f.d, ['push', '--quiet', 'origin', 'trunk:refs/heads/feat/goes-on']);
+  const { observations, sessions } = await plantEarlierRun(f, 'feat/goes-on');
+
+  const result = await f.create(['--existing', '--no-bootstrap', 'feat/goes-on']);
+
+  assert.equal(result.status, 0, output(result));
+  assert.equal(readFileSync(observations, 'utf8'), EARLIER_OBSERVATIONS);
+  assert.equal(readFileSync(sessions, 'utf8'), EARLIER_SESSIONS);
 });
 
 test('a directory argument is refused with exit 1, and nothing is created', async (t) => {

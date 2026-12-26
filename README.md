@@ -86,9 +86,9 @@ flowchart TB
   ASK["an ordinary session: 'add a pin button'<br/>→ the offer → /devscene:branch-prompt"] --> D
   N -.->|"writes it by hand, or through /devscene:branch-prompt"| D
   W["autonomous-watcher.sh — route by filename,<br/>prepare a working copy with create-worktree.sh,<br/>place and commit the prompt, launch headless,<br/>classify the exit"]
-  W -->|"one -p session under the generated profile"| E
+  W -->|"the run driver, one -p session per agent,<br/>under the generated profile"| E
   P -.->|"supplies the command, agents and instructions the session runs"| E
-  E["one run: plan → implement → review gates →<br/>interactive tests → docs, statistics, observations"]
+  E["one run: plan → implement → review gates →<br/>docs, statistics, observations"]
   E -->|"commit-on-branch.sh + push-branch.sh after every unit"| B["branch pushed,<br/>ready for a human review"]
   E -->|"writes its artifacts"| ST
   W -->|"registry.json + one notification per lifecycle event"| N["the operator"]
@@ -111,9 +111,9 @@ The five commands are [`docs/cli.md`](docs/cli.md). The package's own recorded d
 
 **A drop becomes a pushed branch** with no queue server, webhook or scheduler in between. One file lands in `<state_dir>/autonomous_inbox/`, written by hand or by the conversational offer, and the next poll pass acts on it. With `execution.target` set to `github-actions`, the watcher dispatches that drop to a GitHub Actions job instead of launching it locally ([`docs/remote-execution.md`](docs/remote-execution.md)).
 
-The filename picks the engine command, the working-copy strategy and where the file lands. The watcher prepares the working copy, launches one headless `-p` session in it under the generated permission profile, records the exit in `registry.json` and sends one notification per lifecycle event.
+The filename picks the engine (`task`, `user_review` or `docs`), the working-copy strategy and where the file lands. The watcher prepares the working copy, starts the run driver in it, records the exit in `registry.json` and sends one notification per lifecycle event. The driver runs each agent as its own headless `-p` session under the generated permission profile. Where the driver cannot start, the launch fails with a notification that names the cause and the remedy, and a local run is started again with `/devscene:branch-resume` once that is fixed ([`docs/watcher.md`](docs/watcher.md) §2).
 
-Inside that session, single-purpose sub-agents plan, implement, review, test and report. The run commits and pushes after every unit, ends at a branch ready for review, and never touches a protected branch.
+Single-purpose agents plan, implement, review, test and report. The run commits and pushes after every unit, ends at a branch ready for review, and never touches a protected branch.
 
 The outer loop is [`docs/watcher.md`](docs/watcher.md). What the run does inside it is [`plugin/docs/AUTONOMOUS_FLOW.md`](plugin/docs/AUTONOMOUS_FLOW.md).
 
@@ -189,6 +189,8 @@ Two direct routes reach the same drop. The first is the command itself, typed in
 
 The second is a file named `<branch>_task_prompt.md` written into `<state_dir>/autonomous_inbox/` ([`docs/config.md`](docs/config.md) §3). The next poll pass acts on either, as [`docs/watcher.md`](docs/watcher.md) §1 describes.
 
+To write a prompt now and run it later, use `/devscene:write-task-prompt`: it drafts the prompt to the harness's rules, saves it where your project keeps its prompts, and starts nothing.
+
 **F. A teammate clones.** `git clone` → open the repository in Claude Code → **accept the workspace trust dialog** → the plugin resolves from the keys `init` committed into `.claude/settings.json`, with `/reload-plugins` for a session that was already open. Then generate this clone's permission profile — it carries one checkout's absolute paths, so it is ignored rather than committed and each clone makes its own:
 
 ```bash
@@ -255,13 +257,19 @@ What this harness does not do, in three groups: the shape of the system as desig
 
 ### The shape of the system
 
-- **Claude-bound today.** One engine: the process assets ship as a Claude Code plugin, and a run is one headless `claude -p` session. There is no second backend and no abstraction in front of the first, so changing engine means rewriting the outer loop's launch path. The engine/provider seam is designed and not built: [`ARCHITECTURE.md`](ARCHITECTURE.md) lists every site the engine is reached at, the contract an adapter would carry, and why a second engine stays unbuilt here.
+- **Claude-bound today.** One engine: the process assets ship as a Claude Code plugin, and every session of a run is a headless `claude -p` session. There is no second backend and no abstraction in front of the first, so changing engine means rewriting the outer loop's launch path. The engine/provider seam is designed and not built: [`ARCHITECTURE.md`](ARCHITECTURE.md) lists every site the engine is reached at, the contract an adapter would carry, and why a second engine stays unbuilt here.
 - **Local by default, one host for the daemons.** A run executes on the local host by default, or, opt-in, in a GitHub Actions job on a hosted or self-hosted runner ([`docs/remote-execution.md`](docs/remote-execution.md)); either way the daemons and the machine lane stay local, with a daemon per repository ([`docs/watcher.md`](docs/watcher.md) §3). The daemons agree through machine-local state: a published usage assessment, on by default, an opt-in advisory lock ([`docs/watcher.md`](docs/watcher.md) §5), and a record of which repositories have a daemon ([`docs/watcher.md`](docs/watcher.md) §7). Nothing spans two hosts, so two machines on one account each spend its rate-limit window as though alone. Nothing bounds burn rate either: the per-repository cap, the model and the effort level are the adopter's call and they multiply, so several concurrent high-effort runs will exhaust a rate-limit window that one would not ([`docs/watcher.md`](docs/watcher.md) §4).
 - **git only.** No SVN, no Mercurial. Outside a repository, `init` offers to create one, and refuses when it cannot ask. A `jj` repository adopts in both shapes. Why git is a hard gate is in [`docs/cli.md`](docs/cli.md) §2. What a `jj` adopter pays is in [`docs/cli.md`](docs/cli.md) §7, the `jj-repository` check.
 - **GitHub-coupled on request, and merging is always yours.** With `forge` set to `github` and runs on GitHub Actions, a labelled issue starts a run, comments and reviews steer it, and the run's draft pull request opens when it starts and is marked ready when it completes ([`docs/github-issue-trigger.md`](docs/github-issue-trigger.md), [`docs/github-run-control.md`](docs/github-run-control.md)). The flow never merges, and `push-branch.sh` still opens no pull request and consults no platform: the run workflow opens it ([`docs/watcher.md`](docs/watcher.md) §2). `gitlab` and `none` write nothing, and `doctor` reports the `forge` key ([`docs/config.md`](docs/config.md) §5). The configuration check speaks only when the key is present and holds none of those three.
 - **Design→code generation is out of scope.** Nothing in this release turns a design file into code. No phase reads a design file, so a design change reaches the code as text someone writes into a prompt. A `design.source` key (`figma`, `penpot` or `none`) is declared, but nothing reads it in this release ([`docs/config.md`](docs/config.md) §5). The configuration check speaks only when the key is present and holds none of those three. [`ARCHITECTURE.md`](ARCHITECTURE.md) `## 8. Declaring a seam before building it` states what that interface would be.
 - **A prompt-injection screen runs first, and it is a tripwire, not a boundary.** Every unattended launch screens the files a person added to the run (the task prompt, the user-review rounds, the clarification answers and the docs checklist), first with a deterministic pre-scan and then with a read-only agent, and parks the run on an `UNSAFE` verdict ([`plugin/instructions/prompt_injection_screen.md`](plugin/instructions/prompt_injection_screen.md)). An adaptive attacker can get past it. The containment is still the sandbox and the permission profile in the next bullet, and none of it is relaxed because the screen exists ([`docs/sandbox-record.md`](docs/sandbox-record.md)).
-- **An unattended run's Bash commands run in an OS sandbox; the file tools, hooks and MCP servers do not.** Every Bash command, and every process it starts, runs inside Claude Code's sandbox: Seatbelt on macOS, bubblewrap on Linux and WSL2. The file tools, hooks, local MCP servers and the rest run outside it with your full access, the file tools held by the profile's deny rules. Four scripts are excluded by design: the commit, push and refresh wrappers and the gate launcher. Results are recorded on macOS, a Linux container and a GitHub-hosted runner, none on WSL2, and the interactive-test phase is unmeasured under the sandbox. What it contains, what was measured and every residual are in [`docs/sandbox-record.md`](docs/sandbox-record.md).
+- **An unattended run's Bash commands run in an OS sandbox; the file tools, hooks and MCP servers do not.** Every Bash command, and every process it starts, runs inside Claude Code's sandbox: Seatbelt on macOS, bubblewrap on Linux and WSL2. The file tools, hooks, local MCP servers and the rest run outside it with your full access, the file tools held by the profile's deny rules. Four scripts are excluded by design: the commit, push and refresh wrappers and the gate launcher. Results are recorded on macOS, a Linux container and a GitHub-hosted runner, none on WSL2, and the interactive-test phase is unmeasured under the sandbox. A run the watcher launches therefore skips that phase: with `phases.qa` on, it still writes the UI-test plan, records the skip on its ledger and ends at "ready for review". Run the phase from a terminal session, which has no sandbox and a user present:
+
+  ```
+  /devscene:branch-qa-test <branch>
+  ```
+
+  What it contains, what was measured and every residual are in [`docs/sandbox-record.md`](docs/sandbox-record.md).
 
 ### What the shipped evidence covers, and what it does not
 

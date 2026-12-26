@@ -14,7 +14,7 @@
 
 **Reason.** A converging reviewer reads its own previous round file and the note for the round under review (`plugin/instructions/plan_review_rounds.md` → `## Converging mode`). Numbering the note by the round it feeds makes that lookup the reviewer's own dispatch index, with no arithmetic to get wrong. One folder for both loops keeps the run-artifact tree to one new directory, and the loop prefix in the file name keeps the two series apart inside it.
 
-**Cost.** A new run-artifact directory, with its generator row (`cli/src/generators/stateDir.ts`) and its contract README (`harness-runs/plan_revisions/README.md`), and one more path in every per-round and planning-pause commit path set (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 6 — commit each plan-review round`).
+**Cost.** A new run-artifact directory, with its generator row (`cli/src/generators/stateDir.ts`) and its contract README (`harness-runs/plan_revisions/README.md`), and one more path in every per-round and planning-pause commit path set (`cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`).
 
 ### The fix-plan loop's gate folders are per user-review round
 
@@ -40,6 +40,8 @@
 
 **Cost.** One gate's review at most, repeated when the interruption fell after that gate wrote its file, and no wall time beyond the round's slowest gate.
 
+**Changed 2026-12-20 (`feat_user_review_fix_plan_driver`).** The decision stands for an engine session that plans the fixes. With `execution.scriptDrivenPlanning` on, the run driver walks this loop on a graph of its own, and a round it resumes starts only the reviews that are missing, as the task-plan loop does (`docs/flow-graph-walker.md` → `### A user-review round's fix planning`; `devscene-flow-host/src/devscene_flow_host/host/resume.py` → `rebuild_resume`).
+
 ### The round counter is kept apart from the round files' numbering
 
 **Decision.** In both loops the counter that drives the cap and the review mode is a different number from the one that names the round files. The task-plan walker carries its counter only in a continued saved walk, and every `start` begins it at 0, while the round number continues from the round files on disk (`devscene-flow-host/README.md` → `## What it reads, answers and keeps` → **Resuming a round.**; `cli/templates/scripts/flow-walker.sh` → `ROUNDS`). The fix-plan loop's counter is `fix_round − cap_base`, and a resumed fix-plan session sets `cap_base` to the round it resumes at (`plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow`, **The round counters.**; `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`).
@@ -47,6 +49,8 @@
 **Reason.** An answered cap park, an **extend** and a fresh write each get a full five-round budget and two `full` rounds, while the round files never overwrite an earlier round's.
 
 **Cost.** A loop paused and resumed without a saved walk can run more than five rounds in total before a cap.
+
+**Changed 2026-12-20 (`feat_user_review_fix_plan_driver`).** The decision stands for an engine session that plans the fixes. Where the run driver plans them, the limit survives a lost walk: it is counted from the last line of the round's committed `fix_plan_<N>_answers.md`, or from round 0 with none, so only a person's applied answer starts it again (`docs/flow-graph-walker.md` → `### A user-review round's fix planning`).
 
 ### The walker's decisions
 
@@ -64,7 +68,7 @@ Committing unconverged plans every round, and what the remote bundle then carrie
 
 ## 2. Known tech debt
 
-The user-review fix-plan loop's routing is prose, restated by hand in `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow`. Moving it onto a walker graph is a separate task, tracked on its own, and is the precondition for giving that loop the walker's resume that dispatches only the gates without a round file. No row in `ROADMAP.md` or `docs/development.md` → `## 6. The roadmap this tree defers to` carries that task yet.
+In a supervised or semi-autonomous session, and in an autonomous flow typed in a terminal, the session that plans a user-review round's fixes follows the fix-plan loop's routing as prose, restated by hand in `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow`. On a headless round the run driver walks `cli/templates/scripts/flows/user_review_fix_planning.graph.json` instead, which no session walks. Moving the sessions onto a graph is a separate task, and is the precondition for giving them the resume that dispatches only the gates without a round file. No row in `ROADMAP.md` or `docs/development.md` → `## 6. The roadmap this tree defers to` carries that task yet.
 
 ---
 

@@ -1,16 +1,15 @@
 ---
-description: Resume a paused autonomous run from its committed flow-progress ledger — one RESUME marker in a local run's run copy for the watcher, or a resume dispatch sent straight to GitHub for a run that executes there.
+description: Resume a paused autonomous run from its committed flow-progress ledger, or a local run whose launch was refused because its driver could not start — one RESUME marker in a local run's run copy for the watcher, or a resume dispatch sent straight to GitHub for a run that executes there.
 argument-hint: "[<branch>]"
 ---
 
-# Scope: Resume a paused autonomous run
+# Scope: Resume a paused autonomous run, or a refused launch
 
 ## Resolved values
 
 The tokens below are not ordinary **path placeholders** (`<branch>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, `<engine>`, which this
 file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 4, `<branch_fold>` and `<scratch>` in step 2 and `<engine>` in step 6): they
-resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this
-table the body uses each one as an ordinary placeholder.
+resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
@@ -23,14 +22,11 @@ table the body uses each one as an ordinary placeholder.
 
 A run that honored a `<state_dir>/PAUSE` request yielded its session at a clean boundary and is registry
 `status: "paused"` (idle, zero dispatch cost). This command drops a **`<state_dir>/RESUME`** trigger into that
-run's **run copy**. On its next poll tick the watcher detects RESUME, clears the pause protocol files
-(`PAUSE` / `RESUME` / `PAUSE_ACK`) while keeping `PAUSE_PROGRESS.md`, flips the run back to `running`, and
-**re-launches the same engine in the same run copy** — resuming strictly from the committed flow-progress
-ledger (`<state_dir>/flow_progress/<branch>_progress.md`), skipping every phase already marked `[x]` or `[-]`. You do
-not re-launch. Wraps "Pause / resume a run" in `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`.
+run's **run copy**. Wraps "Pause / resume a run" in `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`.
 
-Only a **paused** run can be resumed this way (a `parked` run resumes via `/devscene:branch-answer`; a `failed` /
-`completed` run is re-triggered by a fresh inbox drop). For a local run this command writes ONE marker file
+Only a **paused** run or a **refused launch** can be resumed this way. A refused launch is a local record whose
+`status` is `failed` and `launch_refused` is not empty; that field holds the reason, with what to do about it.
+For a local run this command writes ONE marker file
 and reports; for a run that executes on GitHub it writes no marker and sends the resume dispatch itself. Its
 only other local write is the step 2 scratch directory under `<state_dir>/scratch/`, which it removes before
 it ends. The only scripts it invokes are `<scripts_dir>/remote-run.sh sync`, for a remote record,
@@ -46,9 +42,10 @@ it ends. The only scripts it invokes are `<scripts_dir>/remote-run.sh sync`, for
 1. Resolve `<MAIN_REPO>` as the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none; the registry is
    `<MAIN_REPO>/<state_dir>/autonomous_logs/registry.json` (shaped `{"runs": {"<branch>": {...}}}`).
 2. **Which-branch resolution.** If `$ARGUMENTS` starts with `<branch>:` (or is just a bare `<branch>`),
-   parse it. Otherwise read the registry: if **exactly one** run has `status: "paused"`, target it;
-   otherwise list the paused candidates and ask via `AskUserQuestion`. Never guess when ambiguous.
-   Enumerate with `jq -r '.runs | to_entries[] | select(.value.status=="paused") | .key'`.
+   parse it. Otherwise read the registry: if **exactly one** run is paused or a refused launch, target it;
+   otherwise list those candidates, saying which of the two each is, and ask via `AskUserQuestion`. Never guess
+   when ambiguous. Enumerate with
+   `jq -r '.runs | to_entries[] | select(.value.status=="paused" or (.value.status=="failed" and ((.value.launch_refused // "") | length > 0))) | .key'`.
    - **Remote records sync first.** Before building the candidate set — and before reading a prefix-named
      record — run `bash <scripts_dir>/remote-run.sh sync <branch>` for every record carrying
      `execution: github-actions` whose `status` is neither `completed` nor `failed`, then read the registry
@@ -78,16 +75,24 @@ it ends. The only scripts it invokes are `<scripts_dir>/remote-run.sh sync`, for
    - **The route.** A record carrying `execution: github-actions` takes the **GitHub route** (step 6) with its
      synced `status`, `pause_reason` and `engine`. A record without `execution` takes steps 3–5 below,
      unchanged.
-3. **State check.** Read the target's status with `jq -r '.runs["<branch>"].status'`. If it is not
-   `paused`, report the actual status and stop — RESUME only acts on a paused run (for a `parked` run use
-   `/devscene:branch-answer`; a `completed`/`failed` run needs a fresh inbox drop). If the **global kill switch**
+3. **State check.** Read the target's status with `jq -r '.runs["<branch>"].status'`, and its refusal
+   reason with `jq -r '.runs["<branch>"].launch_refused // ""'`.
+   - **Paused:** go on to step 4.
+   - **A refused launch:** print the reason, tell the user that the launch is refused again until that is fixed,
+     and go on to step 4 without asking.
+   - **Anything else:** report the actual status and stop (for a `parked` run use `/devscene:branch-answer`; a
+     `completed` run, or any other `failed` run, needs a fresh inbox drop).
+
+   Before step 4, if the **global kill switch**
    `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` is present, warn that the watcher defers all resumes until it is
    removed.
 4. From the registry record for `<branch>`, read the `worktree` field. Write an empty
    `<worktree>/<state_dir>/RESUME`.
 5. Report: the watcher will detect RESUME within a poll tick (its configured interval, and its parallel-run
-   cap permitting), clear the pause files, and re-launch the engine resuming from the flow-progress ledger —
-   no re-launch by the operator. Optionally point the user at
+   cap permitting), clear the pause files, and re-launch the engine — no re-launch by the operator. A paused run
+   resumes from the flow-progress ledger. A refused launch continues where the run stood, or from its beginning
+   when it had not started; while its cause is not fixed it is refused again with the same message, and can be
+   resumed again. Optionally point the user at
    `tail -F <MAIN_REPO>/<state_dir>/autonomous_logs/<branch>.log`.
 
 6. **GitHub route** — in place of steps 3–5. Never write `RESUME`. The local kill switch
