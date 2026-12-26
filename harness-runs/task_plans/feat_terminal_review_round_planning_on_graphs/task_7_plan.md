@@ -29,3 +29,9 @@
 - A killed headless fix with a changed source file: the tree check asks, and the file keeps its bytes.
 - A newer review file dropped while the older round's writer is out: the new round's ledger, screen and writer, in the same call as far as no agent is needed.
 - The headless cases of the file pass unchanged. The one that asserts the refusal of this engine is replaced.
+
+**Deviations from plan:**
+
+- `require_screened_round` is also asked after a resumed setup row, before the gate. With `R2` already ticked the fix-planning row does not run, so a newer review file dropped while the screen's reviewer was out would otherwise be passed over and the drive would hand off at the older round's `R3`.
+- **Assumption:** a fix-planning walk that is on disk but cannot be read is a saved walk, so its paths stay open to the row, as `host/run_files.py` → `read_start` treats it. Reversible: one condition in `_left_by_an_earlier_drive`.
+- **Assumption:** with a started fix or test fix, the reading goes on to the answers that stay, so an open `RG` still gives its gate round's paths, as it does for a round with no fix started. Reversible: one early return in the same function.
