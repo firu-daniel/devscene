@@ -29,3 +29,14 @@
 - Every heading of the file that another plugin file or a test under `cli/test/` cites is still there or no longer cited.
 - Followed literally, a session that halts in Phase E and a second one that finishes it leave each note once.
 - The tree guards this file selects pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- **Assumption:** the two entries read off the committed files have fixed headings, so a second session finds them, and those headings differ from the flow host's own closing entries (`ROUNDS_PROBLEM`, `NO_FIX_PROBLEM` in `closing_observations.py`), because the flow host drops a note whose heading is already recorded. Reversible: two headings in `## Override I`.
+- **Assumption:** a QA round counts towards the three when it failed, which is the module's rule for a round-suffixed folder. A round that passed leaves no merged index and is not counted. Reversible: one sentence in `## Override I`.
+- **Assumption:** a round count that changed after a halt is corrected inside the entry already there, so the note stays single and true. Reversible: one sentence.
+- **Assumption:** a blocked test's cause and an unverified dev-server liveness, which the core's Phase E keeps for its Done summary, are noted as problems, because this fork no longer writes a summary. Reversible: one sentence.
+- **Assumption:** the resume rule names Phase E's two detail indices, so a second session finishes the open findings of a committed QA round before it tests again. It follows `review_files.md` → `## Reading a saved review`, which `review-files-corpus.test.mjs` expects this fork to cite while `docs/instruction-files.md` lists it. Reversible: one sentence in `## Override G`.
+- This fork no longer cites `plan_review_rounds.md` or `untrusted_input.md`. `docs/instruction-files.md` still says it does, which Task 24 corrects.
+- `## Override I` keeps its heading text, which `docs/flow-graph-walker.md` cites.
+- `git grep` for `Override [DJL]` also finds this fork's own list of the user-review flow's commit points, which cites that fork's overrides.
