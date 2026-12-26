@@ -56,7 +56,9 @@
 #   ucl_stage_set "$r/l" s/story_plans/feat_x_story_plan.md '' d.md '' s/improvement_observations/feat_x.md \
 #     s/run_summaries/feat_x_reports.json
 #   echo "$UCL_WORK_COUNT $UCL_CHANGED_COUNT"                                  -> 0 1
-#   ucl_severity "$i" 2; echo "$?"                                             -> 1, no `### 2. ` pointer
+#   printf 'a.txt\0b c.txt\0' > "$r/left"
+#   ucl_read_leave_out "$r/left"; ucl_left_out 'b c.txt'; echo "$? ${#UCL_LEAVE_OUT[@]}"  -> 0 2
+#   ucl_severity "$i" 2; echo "$?"                                         -> 1, no `### 2. ` pointer
 #   ucl_artifact ledger-flip s feat_x '' '' P1; echo "$UCL_SUBJECT ${UCL_PATHS[*]}"
 #     -> chore: Flow progress P1 for feat_x s/flow_progress/feat_x_progress.md
 #   ucl_artifact docs-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
@@ -584,8 +586,20 @@ ucl_under() {
   return 1
 }
 
+# ucl_read_leave_out <leave_out_abs> — the NUL-separated, repo-relative paths of
+# that file into the array UCL_LEAVE_OUT, which `ucl_left_out` tests.
+ucl_read_leave_out() {
+  local file="${1-}" rec
+  UCL_LEAVE_OUT=()
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the leave-out list '$file'"; return 2; }
+  while IFS= read -r -d '' rec || [ -n "$rec" ]; do
+    [ -z "$rec" ] || UCL_LEAVE_OUT+=("$rec")
+  done <"$file"
+  return 0
+}
+
 # ucl_left_out <path> — 0 when <path> equals, whole, an entry of the list the
-# last `ucl_stage_set` read.
+# last `ucl_read_leave_out` or `ucl_stage_set` read.
 ucl_left_out() {
   local e
   for e in ${UCL_LEAVE_OUT[@]+"${UCL_LEAVE_OUT[@]}"}; do
@@ -599,7 +613,7 @@ ucl_left_out() {
 # UCL_WORK_COUNT, UCL_INDEX_ONLY_SET and UCL_CHANGED_COUNT, the number of
 # listed paths. A listed path equal to <observations_rel> or <reports_rel> is
 # left out of all four, and so is one, other than <plan_rel>, equal to a path in
-# the file <leave_out_abs> (NUL-separated, repo-relative); an empty or missing
+# the file <leave_out_abs> (`ucl_read_leave_out`); an empty or missing
 # value excludes nothing. <findings_rel> is staged as one folder, so the caller
 # drops a left-out path under it (`ucl_left_out`).
 ucl_stage_set() {
@@ -614,10 +628,7 @@ ucl_stage_set() {
   [ -n "$plan" ] || { ucl_fail "ucl_stage_set needs <plan_rel>"; return 2; }
   [ -f "$listing" ] && [ -r "$listing" ] || { ucl_fail "cannot read the listing '$listing'"; return 2; }
   if [ -n "$leave_out" ]; then
-    [ -f "$leave_out" ] && [ -r "$leave_out" ] || { ucl_fail "cannot read the leave-out list '$leave_out'"; return 2; }
-    while IFS= read -r -d '' rec || [ -n "$rec" ]; do
-      [ -z "$rec" ] || UCL_LEAVE_OUT+=("$rec")
-    done <"$leave_out"
+    ucl_read_leave_out "$leave_out" || return 2
   fi
   paths=("$plan")
   [ -z "$findings" ] || paths=("${paths[@]}" "$findings")

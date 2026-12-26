@@ -196,13 +196,25 @@ that commits the plan hands out the first task, a call that brings a task's retu
 that row, and the drive hands off at the first open entry after `A`. A task prompt edited while the
 implementer is out is screened once its task is committed, and the next task then goes out. Edited
 while the last one is out, it is screened before the hand-off. An `A` ticked on disk alone is opened
-again and lands as its own commit; a later entry ticked so stays ticked, and no `Flow progress`
-commit is made for it.
+again and lands as its own commit, and an `A2g` ticked so is open again; an `E` ticked so, an entry
+after the last review, stays ticked, and no `Flow progress` commit is made for it. With the four
+review rows in its table too, the drive goes from the last task to the first reviewer in one call,
+the parity reviewer with parity on and the architecture reviewer with it off, and from each review's
+end to the next one's reviewer, and hands off at the first open entry after `C2f`. A call that
+brings a reviewer's return goes straight to that row, and a STOP waits for the return. A task prompt
+edited while a reviewer is out is screened and committed alone, and that review starts over.
+
+A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
+finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
+are ticked again; each tick lands in its own commit, and no ledger-creation commit holds it. On both
+routes an uncommitted `[-]` at `A1.5g` and `A1.5f` and an uncommitted `[x]` at `G` stay. An index
+that differs from `HEAD` in more than ticks is left as it is.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
+`task_skeptic_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
 `task_run_complete.graph.json`, `user_review_setup.graph.json`,
@@ -276,6 +288,7 @@ from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
+    BRANCH_REVIEW_FLOW,
     IMPLEMENTATION_FLOW,
     LOOP_ROWS,
     PARITY_REVIEW_FLOW,
@@ -311,6 +324,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
 from devscene_flow_host.records.run_reports import run_reports_path
 from drive_scripts import (
+    CLEAN_REVIEW_INDEX,
     drive_record,
     plant_drive_scripts,
     plant_run_branch,
@@ -378,8 +392,10 @@ _WRAPPER: Final = (
     'plan=""\n'
     'id=""\n'
     'flip=""\n'
+    'extra=""\n'
     'previous=""\n'
     'for word in "$@"; do\n'
+    '  if [ "$previous" = --extra ]; then extra="$word"; fi\n'
     '  if [ "$previous" = --artifact ]; then kind="$word"; fi\n'
     '  if [ "$previous" = --entry ]; then entry="$word"; fi\n'
     '  if [ "$previous" = --unit ]; then unit="$word"; fi\n'
@@ -394,6 +410,7 @@ _WRAPPER: Final = (
     '  line="$(grep -m 1 "^- \\[x\\] $flip\\." "$repo/' + _LEDGER + '" || true)"\n'
     '  git -C "$repo" add -- "$plan" ' + _LEDGER + "\n"
     '  if [ -d "$repo/${plan%.md}" ]; then git -C "$repo" add -- "${plan%.md}"; fi\n'
+    '  if [ -n "$extra" ] && [ -d "$repo/$extra" ]; then git -C "$repo" add -- "$extra"; fi\n'
     '  subject="chore: add code review for feat_x"\n'
     '  git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false'
     ' commit -q -m "$subject"\n'
@@ -411,7 +428,10 @@ _WRAPPER: Final = (
     '  subject="feat: Task $id"\n'
     '  if [ "$unit" = review_item ]; then\n'
     '    label="Parity review finding"\n'
-    '    case "$plan" in *_arch_review.md) label="Architecture review finding" ;; esac\n'
+    '    case "$plan" in\n'
+    '      *_arch_review.md) label="Architecture review finding" ;;\n'
+    '      *_code_review.md) label="Code review finding" ;;\n'
+    "    esac\n"
     "    title=\"$(printf '%s' \"$line\" | sed 's/^.*\\*\\* — //; s/ _(layer:.*$//')\"\n"
     '    subject="fix: $label $id — $title"\n'
     "  fi\n"
@@ -1627,6 +1647,157 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
         "=== END UNTRUSTED DATA state/clarifications/feat_x/answer_1.md ==="
     )
     assert "context_notes:" not in str(reviewer_calls[0]["prompt"])
+
+
+# --- Ticks no commit holds ----------------------------------------------------------------------
+
+_SKEPTIC_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, ("C2g", "C2m", "C2f"), "[skeptic-drive] ")
+_SKEPTIC_INDEX: Final = "state/skeptic_reviews/feat_x_skeptic_review.md"
+_COMMITTED_STATE: Final = "fixture: the run's state"
+
+
+def _commit_state(root: Path, *rels: str) -> None:
+    commit(root, [root / rel for rel in (_LEDGER, *rels)], _COMMITTED_STATE)
+
+
+def _replace_on_disk(root: Path, rel: str, old: str, new: str) -> None:
+    text = (root / rel).read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    (root / rel).write_text(text.replace(old, new), encoding="utf-8")
+
+
+def _new_subjects(root: Path) -> list[str]:
+    """The commits after the planted state's, the last made first."""
+    subjects = _subjects(root)
+    return subjects[: subjects.index(_COMMITTED_STATE)]
+
+
+def test_a_tasks_tick_on_disk_alone_sends_its_implementer_out_again(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": " "})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _INDEX, "[ ] **Task 2**", "[x] **Task 2**")
+    command = _agent(tmp_path, [_IMPLEMENTED])
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    [call] = read_calls(tmp_path / "agent" / "calls.jsonl")
+    assert str(call["prompt"]).startswith("Implement Task 2 ")
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x", "feat: Task 2"]
+    assert "2. [x] **Task 2** " in git(root, "show", f"HEAD~1:{_INDEX}")
+
+
+def test_a_findings_tick_on_disk_alone_sends_its_implementer_out_again(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path, ag="x")
+    files = {
+        _ARCH_INDEX: _TWO_FINDINGS_INDEX.replace("[ ] **Finding 1**", "[x] **Finding 1**"),
+        **_finding_files(_ARCH_INDEX),
+    }
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _commit_state(root, _INDEX, *files)
+    _replace_on_disk(root, _ARCH_INDEX, "[ ] **Finding 2**", "[x] **Finding 2**")
+    command = _agent(tmp_path, [_IMPLEMENTED])
+
+    outcome = _run(_request(tmp_path, root, [], table=_REVIEW_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    [call] = read_calls(tmp_path / "agent" / "calls.jsonl")
+    assert str(call["prompt"]).startswith("Implement 2. f2 ")
+    assert _new_subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "fix: Architecture review finding 2 — f2",
+    ]
+
+
+def test_an_a_ticked_on_disk_alone_lands_as_its_own_commit_in_a_headless_drive(
+    tmp_path: Path,
+) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": "x"})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _LEDGER, "- [ ] A. ", "- [x] A. ")
+    ticked = (root / _LEDGER).read_text(encoding="utf-8")
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE))
+
+    assert outcome.kind == "handed_off"
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x"]
+    assert git(root, "show", f"HEAD:{_LEDGER}") == ticked
+
+
+def test_an_a2g_ticked_on_disk_alone_sends_the_reviewer_out_again(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path)
+    _commit_state(root, _INDEX)
+    (root / _ARCH_FINDING).parent.mkdir(parents=True)
+    (root / _ARCH_INDEX).write_text(_FAIL_INDEX, encoding="utf-8")
+    (root / _ARCH_FINDING).write_text("### Finding 1 — f1\n", encoding="utf-8")
+    _replace_on_disk(root, _LEDGER, "- [ ] A2g. ", "- [x] A2g. ")
+    command = _agents(tmp_path, {"architecture-reviewer": [_PASS]})
+
+    outcome = _run(_request(tmp_path, root, [], table=_REVIEW_TABLE, command=command))
+
+    assert outcome.kind == "handed_off"
+    assert _agents_called(tmp_path) == ["architecture-reviewer"]
+    assert _new_subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "chore: add code review for feat_x",
+    ]
+    _assert_review_commit(root, "HEAD~1", _ARCH_CASE)
+
+
+def test_a_c2f_ticked_on_disk_alone_lands_as_its_own_commit(tmp_path: Path) -> None:
+    root = _plant_reviews(tmp_path, ag="-", af="-")
+    digest = run_digest(_FLOWS, (*_RUN_FLOWS, IMPLEMENTATION_FLOW, SKEPTIC_REVIEW_FLOW))
+    _replace_on_disk(root, _LEDGER, run_digest(_FLOWS, _REVIEW_FLOWS), digest)
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [x] C2m. Skeptic meta-review PASS\n- [ ] C2f. Skeptic findings fixed\n")
+    index = root / _SKEPTIC_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(_FAIL_INDEX.replace("[ ]", "[x]"), encoding="utf-8")
+    _commit_state(root, _INDEX, _SKEPTIC_INDEX)
+    _replace_on_disk(root, _LEDGER, "- [ ] C2f. ", "- [x] C2f. ")
+    ticked = (root / _LEDGER).read_text(encoding="utf-8")
+    table = (PLANNING_PHASE, _IMPL_PHASE, _SKEPTIC_PHASE)
+
+    outcome = _run(_request(tmp_path, root, [], table=table))
+
+    assert outcome.kind == "handed_off"
+    assert _new_subjects(root) == ["chore: Flow progress C2f for feat_x"]
+    assert git(root, "show", f"HEAD:{_LEDGER}") == ticked
+
+
+@pytest.mark.parametrize("typed", [False, True], ids=["headless", "terminal"])
+def test_a_skip_mark_and_a_gates_tick_on_disk_alone_stay(tmp_path: Path, typed: bool) -> None:
+    # Parity is on, so an entry opened again would send the parity reviewer out.
+    root = _plant_reviews(tmp_path, parity=True, pg=" ", pf=" ", ag="-", af="-")
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write("- [ ] G. Run gates passed\n")
+    _commit_state(root, _INDEX)
+    for entry, mark in (("A1.5g", "-"), ("A1.5f", "-"), ("G", "x")):
+        _replace_on_disk(root, _LEDGER, f"- [ ] {entry}. ", f"- [{mark}] {entry}. ")
+    on_disk = (root / _LEDGER).read_text(encoding="utf-8")
+    request = _request(tmp_path, root, [], table=_REVIEW_TABLE)
+
+    outcome = _run(replace(request, terminal=_terminal(root)) if typed else request)
+
+    assert outcome == EngineOutcome("handed_off")
+    assert (root / _LEDGER).read_text(encoding="utf-8") == on_disk
+    assert _new_subjects(root) == ["chore: Add flow-progress ledger for feat_x"]
+
+
+def test_an_index_changed_in_more_than_its_ticks_is_left_as_it_is(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": " "})
+    _commit_state(root, _INDEX)
+    _replace_on_disk(root, _INDEX, "[ ] **Task 2**", "[x] **Task 2**")
+    _replace_on_disk(root, _INDEX, " — t1 ", " — t1, reworded ")
+    on_disk = (root / _INDEX).read_text(encoding="utf-8")
+
+    outcome = _run(_request(tmp_path, root, [], table=_LOOP_TABLE))
+
+    assert outcome.kind == "handed_off"
+    assert (root / _INDEX).read_text(encoding="utf-8") == on_disk
+    assert _new_subjects(root) == ["chore: Flow progress A for feat_x"]
 
 
 # --- The Run gates row --------------------------------------------------------------------------
@@ -5072,7 +5243,7 @@ _COMMIT_BY_KIND: Final = (
     'cd "$2" || exit 1\n'
     'if [ "$4" = run-reports ]; then\n'
     "  git add -- state/run_summaries\n"
-    "else\n"
+    'elif [ "$4" != rescreened-input ]; then\n'
     "  git add -- state ':!state/run_summaries' ':!state/task_prompts'\n"
     "fi\n"
     'if [ "$5" = --path ]; then git add -- "$6"; fi\n'
@@ -5081,11 +5252,12 @@ _COMMIT_BY_KIND: Final = (
 )
 
 
-# Ahead of the two above: a task's and the ledger's commits are `_WRAPPER`'s.
+# Ahead of the two above: a task's, a review's and the ledger's commits are `_WRAPPER`'s.
 _PLANTED_WRAPPER: Final = "commit-units-and-ledger.sh"
 _HAND_OVER: Final = (
     'case "$4" in\n'
-    f'  task | ledger | ledger-flip) exec bash "$(dirname "$0")/{_PLANTED_WRAPPER}" "$@" ;;\n'
+    "  task | review_item | review_plan_file | ledger | ledger-flip)\n"
+    f'    exec bash "$(dirname "$0")/{_PLANTED_WRAPPER}" "$@" ;;\n'
     "esac\n"
 )
 _TWO_TASKS: Final = (
@@ -5094,12 +5266,27 @@ _TWO_TASKS: Final = (
     "2. [ ] **Task 2** — t2 _(layer: general)_\n"
 )
 _FLIPPED_A: Final = "chore: Flow progress A for feat_x"
+_REVIEWED_TABLE: Final = (
+    *_REVIEW_TABLE,
+    Phase(BRANCH_REVIEW_FLOW, ("Bg", "Bm", "C"), "[review-drive] "),
+    _SKEPTIC_PHASE,
+)
+_ARCH_LABEL: Final = "the architecture review"
+_CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
+_CODE_META: Final = "state/review_plan_reviews/feat_x/"
+_CODE_RETURN: Final[dict[str, object]] = {
+    "outcome": "returned",
+    "index_path": _CODE_INDEX,
+    "findings_dir": "state/code_reviews/feat_x_code_review/",
+    "finding_count": 1,
+}
 
 
 class _TaskRun:
     """A task run typed in a terminal over the real graphs and screen script, with no ledger yet
     and `phases.qa` off. The test plays the session and its agents. Each call builds a new drive
-    over `table`, as a process would, and `steps` names what that call ran, in order."""
+    over `table`, as a process would, and `steps` names what that call ran, in order, a review row
+    by its review."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
@@ -5130,6 +5317,7 @@ class _TaskRun:
         self.log: list[str] = []
         self.steps: list[str] = []
         self.table: tuple[Phase, ...] = (PLANNING_PHASE,)
+        self.gates = dict(_TASK_GATES)
         for name, label in (
             ("held_push_paths", "held-push check"),
             ("run_setup", "setup"),
@@ -5144,7 +5332,9 @@ class _TaskRun:
         real: Callable[..., Awaitable[object]] = getattr(engine_run, name)
 
         def spy(*args: object, **kwargs: object) -> Awaitable[object]:
-            self.steps.append(label)
+            loop = args[0] if args else None
+            generator = loop.row.generator if isinstance(loop, LoopRequest) else None
+            self.steps.append(label if generator is None else generator.label)
             return real(*args, **kwargs)
 
         monkeypatch.setattr(engine_run, name, spy)
@@ -5208,7 +5398,7 @@ class _TaskRun:
         self.returns("plan_writer", document)
 
     def gate_returns(self, node: str, *, fails: bool = False) -> None:
-        rel = _TASK_GATES[node]
+        rel = self.gates[node]
         self.write(rel, FAIL_BODY if fails else PASS_BODY)
         document: dict[str, object] = {"outcome": "PASS", "findings_file": str(self.root / rel)}
         if fails:
@@ -5220,13 +5410,39 @@ class _TaskRun:
         self.is_screened()
         assert self.call() == ["plan_writer"]
         self.writer_returns()
-        assert self.call() == list(_TASK_GATES)
+        assert self.call() == list(self.gates)
 
-    def at_the_first_task(self) -> None:
-        """The drive over both rows, its plan committed and Task 1's implementer out."""
-        self.table = _LOOP_TABLE
+    def turns_parity_on(self) -> None:
+        """Before the first call, since the ledger is seeded from it."""
+        config = json.loads(self.read("devscene.config.json"))
+        config["phases"]["parity"] = True
+        self.write("devscene.config.json", json.dumps(config))
+        commit(self.root, [self.root / "devscene.config.json"], "fixture: parity on")
+        parity = "state/business_parity_reviews/feat_x/review_0.md"
+        self.gates = {"business_parity_review": parity, **_TASK_GATES}
+
+    def reviews(self, index: str, document: dict[str, object]) -> None:
+        """The reviewer writes `index`, clean on a `PASS` and else with one finding, and returns."""
+        clean = document["outcome"] == "PASS"
+        self.write(index, CLEAN_REVIEW_INDEX if clean else _FAIL_INDEX)
+        if not clean:
+            self.write(f"{index.removesuffix('.md')}/finding_1.md", "### 1. f1\n")
+        self.returns("generate", document)
+
+    def at_the_architecture_review(self) -> None:
+        """The drive over all six rows, both tasks committed and the architecture reviewer out."""
+        self.at_the_first_task(_REVIEWED_TABLE)
+        self.implemented()
+        assert self.call() == ["implement"]
+        self.implemented()
+        assert self.call() == ["generate"]
+        assert self.steps[-1] == _ARCH_LABEL
+
+    def at_the_first_task(self, table: tuple[Phase, ...] = _LOOP_TABLE) -> None:
+        """The drive over `table`, its plan committed and Task 1's implementer out."""
+        self.table = table
         self.at_the_gates()
-        for node in _TASK_GATES:
+        for node in self.gates:
             self.gate_returns(node)
         assert self.call() == ["implement"]
 
@@ -5358,6 +5574,127 @@ def test_a_terminal_drive_over_both_rows_hands_off_after_a(task_run: _TaskRun) -
     assert task_run.subjects()[before:] == ["feat: Task 1", "feat: Task 2", _FLIPPED_A]
 
 
+@pytest.mark.parametrize("parity", [True, False], ids=["parity", "no-parity"])
+def test_a_terminal_drive_over_all_six_rows_hands_off_after_c2f(
+    task_run: _TaskRun, parity: bool
+) -> None:
+    if parity:
+        task_run.turns_parity_on()
+    task_run.at_the_first_task(_REVIEWED_TABLE)
+    task_run.implemented()
+    assert task_run.call() == ["implement"]
+    task_run.implemented()
+    assert task_run.call() == ["generate"]
+    rows = ["the parity review"] if parity else []
+    ran = [*rows, "the architecture review"]
+    assert task_run.steps == ["implementation", "held-push check", ran[0]]
+    assert (_PARITY_RESOLVED in task_run.log) is not parity
+    before = len(task_run.subjects())
+
+    if parity:
+        task_run.reviews(_PARITY_INDEX, {"outcome": "PASS", "findings_file": _PARITY_INDEX})
+        assert task_run.call() == ["generate"]
+        assert task_run.steps == ["the parity review", "held-push check", "the architecture review"]
+    task_run.reviews(
+        _ARCH_INDEX, {"outcome": "FAIL", "findings_file": _ARCH_INDEX, "must_fix_count": 1}
+    )
+    assert task_run.call() == ["implement"]
+    assert task_run.steps == ["the architecture review"]
+    task_run.implemented()
+    assert task_run.call() == ["generate"]
+    assert task_run.steps == ["the architecture review", "held-push check", "the code review"]
+
+    task_run.reviews(_CODE_INDEX, _CODE_RETURN)
+    assert task_run.call() == ["meta"]
+    task_run.write(f"{_CODE_META}review_0.md", PASS_BODY)
+    task_run.returns("meta", {"outcome": "PASS", "findings_file": f"{_CODE_META}review_0.md"})
+    assert task_run.call() == ["implement"]
+    task_run.implemented()
+    assert task_run.call() == ["generate"]
+    assert task_run.steps == ["the code review", "held-push check", "the skeptic review"]
+
+    task_run.reviews(_SKEPTIC_INDEX, {"outcome": "PASS", "index_path": _SKEPTIC_INDEX})
+    # `phases.qa` is off, so `E` is skipped.
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="G")
+    assert task_run.steps == ["the skeptic review", "held-push check"]
+    assert task_run.log[-7:] == [
+        _PLANNING_RESOLVED,
+        _IMPL_RESOLVED,
+        _PARITY_RESOLVED,
+        _ARCH_RESOLVED,
+        "[run-drive] phase task_branch_review: resolved",
+        "[run-drive] phase task_skeptic_review: resolved",
+        "[run-drive] hand-off: next G",
+    ]
+    review = "chore: add code review for feat_x"
+    assert task_run.subjects()[before:] == [
+        *([review, "chore: Flow progress A1.5f for feat_x"] if parity else []),
+        review,
+        "fix: Architecture review finding 1 — f1",
+        "chore: Flow progress A2f for feat_x",
+        review,
+        "chore: Flow progress Bm for feat_x",
+        "fix: Code review finding 1 — f1",
+        "chore: Flow progress C for feat_x",
+        # A return of these two reviewers is counted in the run reports record.
+        "--artifact run-reports --push",
+        review,
+        "chore: Flow progress C2m for feat_x",
+        "chore: Flow progress C2f for feat_x",
+        "--artifact run-reports --push",
+    ]
+
+
+def test_a_stop_on_a_resumed_review_row_waits_for_the_return(task_run: _TaskRun) -> None:
+    task_run.at_the_architecture_review()
+    pushes = task_run.pushes()
+    task_run.reviews(
+        _ARCH_INDEX, {"outcome": "FAIL", "findings_file": _ARCH_INDEX, "must_fix_count": 1}
+    )
+    task_run.write("state/STOP", "")
+    assert task_run.call() == EngineOutcome("stop")
+    assert task_run.steps == ["the architecture review"]
+    assert task_run.pushes() == pushes
+    assert task_run.call() == EngineOutcome("stop")
+    assert task_run.steps == []
+
+    (task_run.root / "state" / "STOP").unlink()
+    assert task_run.call() == ["generate"]
+    assert task_run.steps == ["held-push check", "gate", "setup", "held-push check", _ARCH_LABEL]
+
+
+def test_a_prompt_edited_while_a_reviewer_is_out_is_screened_and_the_review_starts_over(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_architecture_review()
+    task_run.reviews(_ARCH_INDEX, {"outcome": "PASS", "findings_file": _ARCH_INDEX})
+    assert task_run.call() == ["generate"]
+    assert task_run.steps[-1] == "the code review"
+    reviewer = task_run.drive.pending()
+    before = len(task_run.subjects())
+
+    task_run.reviews(_CODE_INDEX, _CODE_RETURN)
+    task_run.write(_PROMPT, "# Task prompt, edited\n")
+    assert task_run.call() == ["screen_review"]
+    assert task_run.steps == ["the code review", "setup"]
+    assert _PROMPT_CHANGED in task_run.log
+
+    task_run.is_screened()
+    assert task_run.call() == ["generate"]
+    assert task_run.steps == ["setup", "held-push check", "gate", "the code review"]
+    assert task_run.drive.pending() == reviewer
+    assert not (task_run.root / _CODE_INDEX).exists()
+    assert task_run.subjects()[before:] == [
+        "chore: Flow progress P0 for feat_x",
+        f"--artifact rescreened-input --path {_PROMPT} --push",
+        # The code reviewer's return, counted before the edit was found.
+        "--artifact run-reports --push",
+    ]
+    names = git(task_run.root, "show", "--name-only", "--format=", "HEAD~1").splitlines()
+    assert names == [_PROMPT]
+    assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
+
+
 def test_a_prompt_edited_while_the_implementer_is_out_is_screened_before_the_next_task(
     task_run: _TaskRun,
 ) -> None:
@@ -5407,16 +5744,38 @@ def test_an_a_ticked_on_disk_alone_lands_as_its_own_commit(task_run: _TaskRun) -
     assert git(task_run.root, "show", f"HEAD:{_LEDGER}") == ticked
 
 
-def test_a_later_entry_ticked_on_disk_alone_stays_ticked(task_run: _TaskRun) -> None:
+def test_an_a2g_ticked_on_disk_alone_is_open_again(task_run: _TaskRun) -> None:
     task_run.at_the_first_task()
     for _ in range(2):
         task_run.implemented()
         outcome = task_run.call()
     assert outcome == EngineOutcome("handed_off", next_entry="A2g")
-    ticked = task_run.ticks_on_disk("A2g")
+    committed = task_run.read(_LEDGER)
+    task_run.ticks_on_disk("A2g")
     before = len(task_run.subjects())
 
-    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2f")
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
+    assert task_run.read(_LEDGER) == committed
+    assert task_run.subjects()[before:] == []
+
+
+def test_an_entry_after_the_last_review_ticked_on_disk_alone_stays_ticked(
+    task_run: _TaskRun,
+) -> None:
+    task_run.at_the_first_task()
+    for _ in range(2):
+        task_run.implemented()
+        outcome = task_run.call()
+    assert outcome == EngineOutcome("handed_off", next_entry="A2g")
+    # `phases.qa` is off, so the run seeded `E` as skipped.
+    ledger = task_run.read(_LEDGER)
+    assert "- [-] E. " in ledger
+    task_run.write(_LEDGER, ledger.replace("- [-] E. ", "- [ ] E. "))
+    commit(task_run.root, [task_run.root / _LEDGER], "fixture: E open")
+    ticked = task_run.ticks_on_disk("E")
+    before = len(task_run.subjects())
+
+    assert task_run.call() == EngineOutcome("handed_off", next_entry="A2g")
     assert task_run.read(_LEDGER) == ticked
     # The setup row's own ledger commit, which takes the file as it is on disk.
     assert task_run.subjects()[before:] == ["chore: Add flow-progress ledger for feat_x"]

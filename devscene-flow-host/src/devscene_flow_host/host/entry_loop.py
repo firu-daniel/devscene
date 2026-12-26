@@ -39,8 +39,7 @@ The rule:
   `Failed("agent", "check_review_limit at '<node>': row <row> has no review limit")`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
   `id`, the rendered findings folder when the row has one, and `require_work` from
-  `UnitNotes.require_work`. It asks the `leave_out` callable once, right before the call, and
-  passes its answer on: the commit's leave-out list, or `None`, the default, for none.
+  `UnitNotes.require_work`.
   On a row whose `severity_prefix` is `True` it first reads the entry's
   severity with `read_fix_severity`, and for `should` alone passes `prefix`: the detail file's
   `read_commit_type`, or `chore` when the file states none. Any other severity, or none, passes no
@@ -56,6 +55,10 @@ The rule:
   `UnitNotes.drain()` clause appended verbatim after `; `, in that order, then `commit type not
   stated: chore` when the prefix was that default. A `committed` outcome first calls the
   `on_committed` callback with the unit's `park_unit`, a no-op by default.
+- `commit_entry`, `commit_review` and `commit_questions` each ask the `leave_out` callable once,
+  right before the wrapper call, and pass its answer on: the commit's leave-out list, or `None`,
+  the default, for none. No other function asks it, and neither does a call that fails before the
+  wrapper runs.
 - `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
   `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
   ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
@@ -184,6 +187,8 @@ COMMIT_REVIEW: Final = "commit_review"
 COMMIT_QUESTIONS: Final = "commit_questions"
 QUESTIONS_PUSH_NODE: Final = "questions_push"
 FLIP_META_ENTRY: Final = "flip_meta_entry"
+GENERATOR_NODES: Final = frozenset({GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE})
+REVIEW_COMMITS: Final = frozenset({COMMIT_REVIEW, COMMIT_QUESTIONS})
 NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
@@ -288,6 +293,12 @@ def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str
 
 def review_findings_dir(index: str) -> str:
     return index.removesuffix(".md") + "/"
+
+
+def meta_folder(generator: ReviewGenerator, *, state_dir: str, branch: str) -> str | None:
+    if generator.meta is None:
+        return None
+    return loop_path(generator.meta.folder, state_dir=state_dir, branch=branch)
 
 
 def first_open_unit(entries: tuple[ReadinessEntry, ...]) -> ReadinessEntry | None:
@@ -590,7 +601,8 @@ class EntryLoopFunctions:
             self._repo_root,
             plan=index,
             flip=generator.review_entry,
-            extra=self._meta_folder(generator),
+            extra=meta_folder(generator, state_dir=self._state_dir, branch=self._branch),
+            leave_out=self._leave_out(),
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=generator.review_entry))
         if outcome.outcome == COMMITTED_OUTCOME:
@@ -617,7 +629,8 @@ class EntryLoopFunctions:
             self._repo_root,
             plan=index,
             flip=None,
-            extra=self._meta_folder(generator),
+            extra=meta_folder(generator, state_dir=self._state_dir, branch=self._branch),
+            leave_out=self._leave_out(),
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
         if outcome.outcome == COMMITTED_OUTCOME:
@@ -643,11 +656,6 @@ class EntryLoopFunctions:
         if marks.get(generator.review_entry) not in RESOLVED_VALUES:
             return Failed("agent", f"{prefix}: {generator.review_entry} is still [ ]")
         return await self._flip(generator.meta.entry)
-
-    def _meta_folder(self, generator: ReviewGenerator) -> str | None:
-        if generator.meta is None:
-            return None
-        return loop_path(generator.meta.folder, state_dir=self._state_dir, branch=self._branch)
 
     def _open_unit(self) -> ReadinessEntry | None:
         return open_unit(

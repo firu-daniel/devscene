@@ -448,6 +448,29 @@ test('ucl_stage_set leaves out the listed paths whole, never the plan', async (t
   assert.match(unreadable.stderr, /^unit-commit-lib: cannot read the leave-out list '.*'\n$/);
 });
 
+test('ucl_read_leave_out replaces the list with the paths of a NUL-separated file', async (t) => {
+  const dir = await scratch(t);
+  const list = join(dir, 'leave');
+  const read = (file) =>
+    ucl(dir, 'set -u; UCL_LEAVE_OUT=(stale); ucl_read_leave_out "$V"; printf "%s\\0" "$?" ${UCL_LEAVE_OUT[@]+"${UCL_LEAVE_OUT[@]}"}', { V: file });
+
+  for (const [content, expected] of [
+    ['', []],
+    ['a.txt\0\0b c.txt\0new\nline.txt\0', ['a.txt', 'b c.txt', 'new\nline.txt']],
+    ['a.txt\0no trailing NUL', ['a.txt', 'no trailing NUL']],
+  ]) {
+    await writeFile(list, content);
+    const r = await read(list);
+    assert.deepEqual(r.stdout.split('\0').slice(0, -1), ['0', ...expected], r.stderr);
+  }
+
+  for (const absent of [join(dir, 'absent'), '']) {
+    const r = await read(absent);
+    assert.equal(r.stdout, '2\0');
+    assert.equal(r.stderr, `unit-commit-lib: cannot read the leave-out list '${absent}'\n`);
+  }
+});
+
 const S = 'devscene';
 const B = 'feat_x';
 const PLAN_ROUND_PATHS = [

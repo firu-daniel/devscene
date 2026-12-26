@@ -10,9 +10,9 @@ The rule:
   `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
   `<findings_file>` the `FindingsMemory` entry for that layer, or with none
-  `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s two park
+  `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s three park
   bodies are `escalation_park.md`, with `review_limit.md` and a row's `park_note` file inside it,
-  and `refused_park.md`, and `host/loop_answers.py`'s notes are
+  `refused_park.md` and `users_files_park.md`, and `host/loop_answers.py`'s notes are
   `answered_escalation.md`, each rendered the same way. A fix iteration
   with neither findings file, a reviewer dispatch on a row with no findings folder, no open
   entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
@@ -47,8 +47,14 @@ The rule:
   `ValueError`. An `ANSWER_NODE` dispatch of the generator's agent is `review_answers.md` with
   `<park_pairs>` each `answer_pairs()` pair as `<question> + <answer>`, joined by `; `, then the
   `notes` for `generator.label` as `generate` takes them; no pair is a `ValueError`. `revise`
-  and `meta` take no notes. `ReviewMemory` is one drive long: the last meta `FAIL`'s findings
-  file and the last `branch-reviewer` return's questions.
+  and `meta` take no notes. `ReviewMemory` holds the last meta `FAIL`'s findings file and the last
+  `branch-reviewer` return's questions.
+- `ReviewMemory.state` is that findings file, or `None`, as a JSON value, and
+  `ReviewMemory.restored` the memory such a state was read from, in a new process. The questions
+  are not in it, since the call that records them also parks them. A value `state` does not write
+  is a `ValueError` naming the wrong part.
+- The heartbeat, the one `[…] → <agent>` line `EntryLoopExecutor` narrates before each dispatch,
+  goes to `heartbeat`, or to `narrate` when none is given. Every other line goes to `narrate`.
 - `EntryLoopExecutor.run` at `GENERATE_NODE` on a generator with no `meta` resolves no unit: it
   narrates `[<row> · <generator.step> · iter <iteration>] → <agent>` and delegates. A
   `Completed("PASS")` or `Completed("FAIL")` takes the saved-index checks with its `detail`, the
@@ -186,6 +192,7 @@ ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
 ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
 REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 REVIEW_LIMIT_TEMPLATE: Final = "review_limit.md"
+USERS_FILES_PARK_TEMPLATE: Final = "users_files_park.md"
 FIX_ITEM_NOTE_TEMPLATE: Final = "fix_item_note.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
@@ -245,6 +252,17 @@ class ReviewMemory:
     def __init__(self) -> None:
         self._findings: str | None = None
         self._questions: tuple[str, ...] = ()
+
+    @classmethod
+    def restored(cls, state: object) -> "ReviewMemory":
+        if state is not None and (not isinstance(state, str) or not state.strip()):
+            raise ValueError("the review memory's findings file is neither a path nor null")
+        memory = cls()
+        memory._findings = state
+        return memory
+
+    def state(self) -> str | None:
+        return self._findings
 
     def record_findings(self, path: str) -> None:
         self._findings = path
@@ -497,6 +515,7 @@ class EntryLoopExecutor:
         narrate: Callable[[str], None],
         review: ReviewMemory | None = None,
         reviews: LayerReviews | None = None,
+        heartbeat: Callable[[str], None] | None = None,
     ) -> None:
         self._inner = inner
         self._row = row
@@ -507,6 +526,7 @@ class EntryLoopExecutor:
         self._findings = findings
         self._documents = documents
         self._narrate = narrate
+        self._say_heartbeat = narrate if heartbeat is None else heartbeat
         self._review = review
         self._reviews = reviews
         self._clause_unit: tuple[str, str, int] | None = None
@@ -580,7 +600,7 @@ class EntryLoopExecutor:
             return Failed("agent", str(error))
         entry, layer = unit.entry, unit.layer
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
-        self._narrate(
+        self._say_heartbeat(
             f"[{self._row.row} · {unit_label(self._row, entry)} · {layer.name} · iter "
             f"{iteration}] → {dispatch.agent}"
         )
@@ -633,7 +653,9 @@ class EntryLoopExecutor:
 
     async def _generate(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
-        self._narrate(f"[{self._row.row} · {generator.step} · iter {iteration}] → {dispatch.agent}")
+        self._say_heartbeat(
+            f"[{self._row.row} · {generator.step} · iter {iteration}] → {dispatch.agent}"
+        )
         result = await self._inner.run(dispatch)
         if not isinstance(result, Completed) or result.outcome not in VERDICT_OUTCOMES:
             return result
@@ -678,7 +700,7 @@ class EntryLoopExecutor:
         phase = generator.phase or self._row.row
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
         answers = " · answers" if dispatch.node == ANSWER_NODE else ""
-        self._narrate(f"[{phase} · {step}{answers} · iter {iteration}] → {dispatch.agent}")
+        self._say_heartbeat(f"[{phase} · {step}{answers} · iter {iteration}] → {dispatch.agent}")
 
     async def _writer(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:
         self._heartbeat(generator, generator.step, dispatch)

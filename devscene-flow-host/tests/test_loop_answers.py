@@ -4,6 +4,9 @@ or review it rules on.
   after their delivery. `review_committed` before `deliver` consumes nothing; after it, the right
   label consumes every pair in the order given, once; another label consumes nothing. `deliver`
   returns the same tuple on every call.
+- A `ReviewAnswers` restored from another's `state()` through JSON consumes, at the review's
+  commit, the pairs that state names and no other; any other state is a `ValueError` naming the
+  wrong part.
 - `UnitAnswers` keeps an escalation raised at a function node only with `function_parks=True`, and
   a failed call's park never. `kept(units=…)` is only the named units' indexes. Two pairs whose
   units differ only in their gate round each render for, and are consumed by, their own name.
@@ -18,8 +21,10 @@ Deliberately not covered:
   `tests/test_loop_exits.py`.
 """
 
+import json
 from pathlib import Path
 
+import pytest
 from graphscene import Failed, FunctionNode
 
 from devscene_flow_host.host.call_failures import function_failure_park
@@ -75,6 +80,62 @@ def test_deliver_returns_the_same_tuple_twice() -> None:
     first = answers.deliver()
     assert first == (_pair(3), _pair(5))
     assert answers.deliver() == first
+
+
+def test_the_answers_state_is_the_delivered_indices_ascending() -> None:
+    answers = ReviewAnswers([_pair(5), _pair(3)], _LABEL)
+    assert answers.state() == []
+    answers.deliver()
+    assert answers.state() == [3, 5]
+
+
+def _delivered_state(*indices: int) -> object:
+    answers = ReviewAnswers([_pair(index) for index in indices], _LABEL)
+    answers.deliver()
+    return json.loads(json.dumps(answers.state()))
+
+
+def test_a_restored_delivered_pair_is_consumed_at_the_reviews_commit() -> None:
+    answers = ReviewAnswers.restored([_pair(3)], _LABEL, _delivered_state(3))
+    answers.review_committed("architecture-review")
+    assert answers.consumed() == ()
+    answers.review_committed(_LABEL)
+    assert answers.consumed() == (3,)
+
+
+def test_a_pair_answered_in_between_is_consumed_only_after_its_own_delivery() -> None:
+    answers = ReviewAnswers.restored([_pair(3), _pair(5)], _LABEL, _delivered_state(3))
+    assert answers.state() == [3]
+    answers.review_committed(_LABEL)
+    assert answers.consumed() == (3,)
+    assert answers.deliver() == (_pair(3), _pair(5))
+    answers.review_committed(_LABEL)
+    assert answers.consumed() == (3, 5)
+
+
+def test_a_delivered_pair_no_longer_pending_is_dropped() -> None:
+    answers = ReviewAnswers.restored([_pair(5)], _LABEL, _delivered_state(3, 5))
+    assert answers.state() == [5]
+    answers.review_committed(_LABEL)
+    assert answers.consumed() == (5,)
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, "the review answers' delivered pairs are not a list"),
+        ({"3": True}, "the review answers' delivered pairs are not a list"),
+        (["3"], "the review answers' delivered pairs carry a value that is no index"),
+        ([True], "the review answers' delivered pairs carry a value that is no index"),
+        ([-1], "the review answers' delivered pairs carry a value that is no index"),
+        ([5, 3], "the review answers' delivered pairs are not ascending"),
+        ([3, 3], "the review answers' delivered pairs are not ascending"),
+    ],
+)
+def test_an_answers_state_of_another_shape_is_a_value_error(state: object, message: str) -> None:
+    with pytest.raises(ValueError) as caught:
+        ReviewAnswers.restored([_pair(3)], _LABEL, state)
+    assert str(caught.value) == message
 
 
 # --- UnitAnswers -------------------------------------------------------------------------------

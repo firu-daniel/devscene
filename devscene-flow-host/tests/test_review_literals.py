@@ -9,7 +9,8 @@ Per row:
    `plugin/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every
    one parks`.
 2. `records/review_park.py` → `REVIEW_PARK_PREFIX` + `<index path>` occurs in the core's same
-   section, the string its lookup is run for, on a line naming the row's own index placeholder.
+   section, the string `records/review_park.py` looks for, on a line naming the row's own index
+   placeholder.
 3. `host/loop_templates/review_revision.md`, rendered with the row's values, occurs in the row's
    meta-review heading of the core.
 4. `host/loop_templates/review_answers.md`, rendered the same way, equals the fenced line under

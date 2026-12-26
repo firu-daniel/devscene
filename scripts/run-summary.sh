@@ -29,9 +29,9 @@
 #   terminal.
 #   `put-back`, called only by the session of a user-review round typed in a
 #   terminal, when the summary could not be committed, prints one
-#   `put back: <path>` or `unchanged: <path>` line. `report`, called by the
-#   session of a flow typed in a terminal, prints one `recorded: <agent> <n>`
-#   line.
+#   `put back: <path>` or `unchanged: <path>` line. `report` prints one
+#   `recorded: <agent> <n>` line. No flow's session calls it: the flow host
+#   records the agents' reports itself.
 #
 # EXIT CODES — the command's, plus this script's own faults:
 #

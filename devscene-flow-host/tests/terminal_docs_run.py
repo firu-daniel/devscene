@@ -19,6 +19,8 @@ process with `run`, then with each `then:` command, adding the `--main-repo` and
   is out, once it wrote its files and before its return is there. A `SessionCut` ends the session at
   an agent and returns its `dispatch`, the agents printed before it having returned; `hand_back`
   types that action's `then:` command later.
+- `drive_session` with `until` ends the session where that node is handed out and returns its
+  `dispatch`: no agent of that action starts, so none is in the run's `started`.
 - `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
   own, one of which must die of `SIGKILL`, at a commit a `kill_at_…` of the run names.
 - `work_in_main_checkout` makes the run copy the main checkout too: one checkout, with the scripts
@@ -149,10 +151,12 @@ def drive_session(
     replies: Sequence[str] = (),
     while_out: Mapping[int, Callable[[], None]] | None = None,
     cut: SessionCut | None = None,
+    until: str | None = None,
 ) -> Action:
-    """The action the run ended in, or the one the session was cut at. `answers` holds each agent's
-    by its `agent:` value; an answer given is taken out of it."""
-    session = _Session(run, engine, answers, list(replies), while_out or {}, cut)
+    """The action the run ended in, the one the session was cut at, or the one that hands the node
+    `until` out. `answers` holds each agent's by its `agent:` value; an answer given is taken out of
+    it."""
+    session = _Session(run, engine, answers, list(replies), while_out or {}, cut, until)
     action = session.drive(lambda argv: _call(run, argv))
     assert action is not None
     assert cut is None or session.was_cut, "the session ended before its cut"
@@ -206,6 +210,7 @@ class _Session:
     replies: list[str] = field(default_factory=list)
     while_out: Mapping[int, Callable[[], None]] = field(default_factory=dict)
     cut: SessionCut | None = None
+    until: str | None = None
     handed_out: int = 0
     was_cut: bool = False
 
@@ -218,6 +223,8 @@ class _Session:
             if action is None:
                 return None
             if action.kind == "dispatch":
+                if self.until in [each.node for each in action.agents]:
+                    return action
                 self._plays(action.agents)
                 if self.was_cut:
                     return action

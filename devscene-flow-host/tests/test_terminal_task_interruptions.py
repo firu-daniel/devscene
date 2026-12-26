@@ -3,6 +3,8 @@ when it is started again, whichever way it ran before and runs next, and ends as
 one does: the same plan and review files, ledger marks and commits, each round and plan committed
 once, and every commit made before the cut still there.
 
+A session's run ends here where the parity reviewer is handed out, right after the tick of `A`.
+
 The run has a round that fails, a revision whose round passes, and a UI-test plan. The points it is
 cut at, each taken up by the command typed again and by a headless drive when a session was cut, and
 by a session when a headless drive was:
@@ -59,6 +61,7 @@ from task_planning_run import (
     PLAN_WRITER,
     PROMPT,
     REPORTS,
+    REVIEW_NODE,
     REVISION_NOTE,
     STORY,
     TASK,
@@ -226,8 +229,9 @@ def _assert_started(sessions: Sequence[Session], sets: Sequence[Sequence[_Step]]
 
 
 def _typed_again(run: TaskPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
-    action = drive_session(run, "task", answers_in_a_terminal(_script(left)), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "A1.5g"), action
+    answers = answers_in_a_terminal(_script(left))
+    action = drive_session(run, "task", answers, replies=replies, until=REVIEW_NODE)
+    assert [each.agent for each in action.agents] == [PARITY_REVIEWER], action
 
 
 def _headless(run: TaskPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:

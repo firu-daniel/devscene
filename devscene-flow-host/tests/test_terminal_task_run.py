@@ -1,20 +1,25 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine task` and `returned
---engine task` drive a task run's start, its planning and its implementation, and print the actions
-a docs catalog run gets.
+--engine task` drive a task run's start, its planning, its implementation and its reviews, and print
+the actions a docs catalog run gets.
 
 - The screen's reviewer goes out first, then the writer, then the three gates in one action. Each
   heartbeat carries its round's number, and the agents are numbered in order.
 - The call that commits the plan hands out the first task's implementer, and each call that brings a
   task's return commits it and hands out the next one. That heartbeat names the task and its layer,
   and the numbers start again at 1.
-- The end is `action: done` with `next:` and the ledger's first open entry, that line left out when
-  none is open, and never a `summary:`. A run whose tasks are all committed hands no agent out once
-  its prompt is screened, and leaves the files of a later step alone.
+- The call that commits the last task hands the first reviewer out, the parity reviewer with parity
+  on and the architecture reviewer with it off. Reviewers, meta-reviewers and each finding's
+  implementer go out one by one, each heartbeat naming its review, and a call that ends one review
+  hands the next one's reviewer out.
+- The end is `action: done` with `next:` and the ledger's first open entry, which comes after `C2f`,
+  that line left out when none is open, and never a `summary:`. A reviewed run hands no agent out
+  once its prompt is screened, and leaves the files of a later step alone.
 - An implementer's blocker is asked about, a workflow park point's among them, and the answer
-  reaches that task's next prompt.
-- Each `stopped` reason a task run can have, in its planning and in its implementation, names the
-  file to delete or edit, and the command to type. An answer `stop` to changed graphs is one of
-  them, its cause the last note.
+  reaches that task's next prompt. So is a reviewer's question or blocker, a fifth failed
+  meta-review, and a review's refused commit or held push.
+- Each `stopped` reason a task run can have, in its planning, its implementation and its reviews,
+  names the file to delete or edit, and the command to type. An answer `stop` to changed graphs is
+  one of them, its cause the last note.
 - A call archives only the answered pairs it used: a writer's once that writer returned, and never
   one another phase raised.
 - The run reports record is committed at every end, a stop before any row included, and not while
@@ -30,7 +35,8 @@ other expected value is a literal written from the task plan's rules and the gra
 Deliberately not covered:
 - That a terminal run leaves what a headless one leaves, a run cut at each step, and the user's own
   edits: suites of their own.
-- What the implementation row does with each kind of return: `test_terminal_loop.py`.
+- What the implementation row and a review row do with each kind of return, and whose a changed file
+  is: `test_terminal_loop.py`.
 - What both engines share, such as a refused `returned` and the call lock: `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
 """
@@ -46,7 +52,14 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.flow_walker import main
-from drive_scripts import plant_drive_scripts, return_block, run_digest
+from drive_scripts import (
+    CLEAN_REVIEW_INDEX,
+    plant_drive_scripts,
+    pushed,
+    return_block,
+    run_digest,
+    set_push_stdout,
+)
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block as agent_return
 
@@ -81,7 +94,100 @@ _TASK_PROMPT_2: Final = (
 )
 _TASK_COMMIT: Final = "--unit task --plan state/story_plans/feat_x_story_plan.md --id {k}"
 _A_COMMIT: Final = "--artifact ledger-flip --entry A"
-_AFTER_A: Final = ["action: done", "next: A1.5g"]
+_FLIP: Final = "--artifact ledger-flip --entry {entry}"
+_DONE: Final = ["action: done", "next: G"]
+_PARITY: Final = "state/business_parity_branch_reviews/feat_x_parity_review"
+_ARCH: Final = "state/architecture_branch_reviews/feat_x_arch_review"
+_CODE: Final = "state/code_reviews/feat_x_code_review"
+_SKEPTIC: Final = "state/skeptic_reviews/feat_x_skeptic_review"
+_CODE_META: Final = "state/review_plan_reviews/feat_x/"
+_SKEPTIC_META: Final = "state/skeptic_review_plan_reviews/feat_x/"
+# Each review's index without `.md`, which is its findings folder too, by its first ledger entry.
+_REVIEWS: Final = {"A1.5g": _PARITY, "A2g": _ARCH, "Bg": _CODE, "C2g": _SKEPTIC}
+_REVIEW_COMMIT: Final = "--unit review_plan_file --plan {review}.md"
+_FIX_COMMIT: Final = "--unit review_item --plan {review}.md --id 1"
+_FINDINGS: Final = (
+    "# Review\n\n### 1. fix\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Finding 1** — fix _(layer: general)_\n"
+)
+_FIX_PROMPT: Final = (
+    "Implement 1. fix from {review}/finding_1.md.\n"
+    "layer: general\n"
+    "layers[].path: .\n"
+    "layers[].conventions: g.md"
+)
+_PARITY_PROMPT: Final = (
+    "diff_base: origin/main\n"
+    "plan_path: state/story_plans/feat_x_story_plan.md\n"
+    "index_path: state/business_parity_branch_reviews/feat_x_parity_review.md\n"
+    "findings_folder: state/business_parity_branch_reviews/feat_x_parity_review/\n"
+    "iteration: 0\n"
+    "Output: write the parity-review index to "
+    "state/business_parity_branch_reviews/feat_x_parity_review.md and one self-contained "
+    "finding_<N>.md per finding to state/business_parity_branch_reviews/feat_x_parity_review/, "
+    "then report back with the index path."
+)
+_ARCH_PROMPT: Final = (
+    "diff_base: origin/main\n"
+    "plan_path: state/story_plans/feat_x_story_plan.md\n"
+    "index_path: state/architecture_branch_reviews/feat_x_arch_review.md\n"
+    "findings_folder: state/architecture_branch_reviews/feat_x_arch_review/\n"
+    "iteration: 0\n"
+    "Output: write the architecture-review index to "
+    "state/architecture_branch_reviews/feat_x_arch_review.md and one self-contained finding_<N>.md "
+    "per finding to state/architecture_branch_reviews/feat_x_arch_review/, then report back with "
+    "the index path."
+)
+_CODE_PROMPT: Final = (
+    "Branch: feat_x\n"
+    "Story plan: state/story_plans/feat_x_story_plan.md\n"
+    "Task prompt: state/task_prompts/feat_x_task_prompt.md\n"
+    "per_task_findings_root: state/task_plan_point_reviews/feat_x_task_plan/\n"
+    "Output: write the code-review **index** to state/code_reviews/feat_x_code_review.md and one "
+    "self-contained finding_<N>.md per finding to state/code_reviews/feat_x_code_review/, then "
+    "report back with the index path."
+)
+_CODE_META_PROMPT: Final = (
+    "review_path: state/code_reviews/feat_x_code_review.md\n"
+    "findings_dir: state/code_reviews/feat_x_code_review/\n"
+    "plan_path: state/story_plans/feat_x_story_plan.md\n"
+    "findings_folder: state/review_plan_reviews/feat_x/\n"
+    "iteration: 0"
+)
+_REVISE_PROMPT: Final = (
+    "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the per-finding "
+    "files in state/code_reviews/feat_x_code_review/ per findings at "
+    "state/review_plan_reviews/feat_x/review_0.md."
+)
+_ANSWER_PROMPT: Final = (
+    "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the per-finding "
+    "files in state/code_reviews/feat_x_code_review/ per the answers to your questions. Park "
+    "answer: state/clarifications/feat_x/question_1.md + state/clarifications/feat_x/answer_1.md."
+)
+_SKEPTIC_PROMPT: Final = (
+    "Branch: feat_x\n"
+    "Story plan: state/story_plans/feat_x_story_plan.md\n"
+    "Task prompt: state/task_prompts/feat_x_task_prompt.md\n"
+    "code_review_index: state/code_reviews/feat_x_code_review.md\n"
+    "index_path: state/skeptic_reviews/feat_x_skeptic_review.md\n"
+    "findings_folder: state/skeptic_reviews/feat_x_skeptic_review/\n"
+    "Output: review the whole-branch diff adversarially, de-duplicate against the "
+    "already-committed code/parity/architecture reviews, write the skeptic-review index to "
+    "state/skeptic_reviews/feat_x_skeptic_review.md and one self-contained finding_<N>.md per "
+    "net-new finding to state/skeptic_reviews/feat_x_skeptic_review/, then report back."
+)
+_SKEPTIC_META_PROMPT: Final = (
+    "review_path: state/skeptic_reviews/feat_x_skeptic_review.md\n"
+    "findings_dir: state/skeptic_reviews/feat_x_skeptic_review/\n"
+    "plan_path: state/story_plans/feat_x_story_plan.md\n"
+    "findings_folder: state/skeptic_review_plan_reviews/feat_x/\n"
+    "iteration: 0"
+)
+_HOLD: Final = (
+    "push-branch.sh: holding the push: the commits to send change a file under "
+    ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
+    "push-branch.sh: held workflow path: .github/workflows/ci.yml\n"
+)
 _REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 _QUESTION: Final = "state/clarifications/feat_x/question_{n}.md"
 _ANSWER: Final = "state/clarifications/feat_x/answer_{n}.md"
@@ -120,29 +226,60 @@ _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
     "state/PAUSE*\nstate/STOP\n"
 )
-# Runs before `return_block`. Called as `--repo <copy> --unit task --plan <index> --id <k>
-# [--leave-out <list>] [--require-work]`; exit 5 is a commit with no work outside `state/`.
-_COMMIT_TASK: Final = (
-    'if [ "$4" = task ]; then\n'
+# Runs before `return_block`. Called as `--repo <copy> --unit <unit> --plan <index>`, then for
+# `task` and `review_item` `--id <k> [--leave-out <list>] [--require-work]`, and for
+# `review_plan_file` `[--leave-out <list>] [--extra <folder>] [--flip <entry>]`. Exit 5 is a commit
+# with no work outside `state/`. With `refuse-units` beside the script every such commit is refused.
+_COMMIT_UNIT: Final = (
+    'if [ "$3" = --unit ]; then\n'
+    '  if [ -f "$(dirname "$0")/refuse-units" ]; then\n'
+    '    echo "error: this commit is refused"; exit 1\n'
+    "  fi\n"
     '  cd "$2" || exit 1\n'
-    '  asked="${*:3}"; plan="$6"; id="$8"; shift 8\n'
-    '  leave_out=""\n'
-    '  if [ "$1" = --leave-out ]; then leave_out="$2"; shift 2; fi\n'
-    "  git add -A -- . ':!state/run_summaries'\n"
+    '  asked="${*:3}"; unit="$4"; plan="$6"; shift 6\n'
+    '  id=""; leave_out=""; extra=""; flip=""; work=""\n'
+    '  while [ "$#" -gt 0 ]; do\n'
+    '    case "$1" in\n'
+    '      --id) id="$2"; shift 2 ;;\n'
+    '      --leave-out) leave_out="$2"; shift 2 ;;\n'
+    '      --extra) extra="$2"; shift 2 ;;\n'
+    '      --flip) flip="$2"; shift 2 ;;\n'
+    "      --require-work) work=yes; shift ;;\n"
+    '      *) echo "error: unknown argument $1"; exit 1 ;;\n'
+    "    esac\n"
+    "  done\n"
+    '  line=none; ticked=none; word=Finding; if [ "$unit" = task ]; then word=Task; fi\n'
+    '  if [ "$unit" = review_plan_file ]; then\n'
+    '    git add -- "$plan"\n'
+    '    for folder in "${plan%.md}" "$extra"; do\n'
+    '      if [ -n "$folder" ] && [ -d "$folder" ]; then git add -- "$folder"; fi\n'
+    "    done\n"
+    "  else\n"
+    "    git add -A -- . ':!state/run_summaries'\n"
+    "  fi\n"
     '  if [ -n "$leave_out" ]; then\n'
     '    while IFS= read -r -d \'\' path; do git reset -q -- "$path"; done <"$leave_out"\n'
     "  fi\n"
-    "  if [ \"$1\" = --require-work ] && git diff --cached --quiet -- . ':!state'; then\n"
+    "  if [ -n \"$work\" ] && git diff --cached --quiet -- . ':!state'; then\n"
     '    git reset -q; echo "error: no work file"; exit 5\n'
     "  fi\n"
-    r'  sed "s/^\([0-9]*\. \)\[ \]\( \*\*Task $id\*\* \)/\1[x]\2/" "$plan" >"$plan.new"'
+    '  if [ -n "$id" ]; then\n'
+    r'    sed "s/^\([0-9]*\. \)\[ \]\( \*\*$word $id\*\* \)/\1[x]\2/" "$plan" >"$plan.new"'
     "\n"
-    '  mv "$plan.new" "$plan"; git add -- "$plan"\n'
+    '    mv "$plan.new" "$plan"; git add -- "$plan"\n'
+    '    line="$(grep -m 1 "$word $id\\*\\*" "$plan")"\n'
+    "  fi\n"
+    '  if [ -n "$flip" ]; then\n'
+    r'    sed "s/^- \[ \] $flip\./- [x] $flip./" '
+    f"{_LEDGER} >{_LEDGER}.new; mv {_LEDGER}.new {_LEDGER}; git add -- {_LEDGER}\n"
+    r'    ticked="$(grep -m 1 "^- \[x\] $flip\." '
+    f'{_LEDGER})"\n'
+    "  fi\n"
+    "  if git diff --cached --quiet; then exit 3; fi\n"
     '  git -c user.name=r -c user.email=r@r -c commit.gpgsign=false commit -q -m "$asked" >&2\n'
-    '  line="$(grep -m 1 "Task $id" "$plan")"\n'
     '  printf \'commit_sha: %s\\nsubject: %s\\n\' "$(git rev-parse HEAD)" "$asked"\n'
     "  printf 'files_committed: 1\\nplan_flipped: %s\\n' \"$line\"\n"
-    "  printf 'ledger_flipped: none\\npushed: no\\n'\n"
+    "  printf 'ledger_flipped: %s\\npushed: no\\n' \"$ticked\"\n"
     "  exit 0\n"
     "fi\n"
 )
@@ -153,7 +290,7 @@ _COMMIT: Final = (
     "  git add -- state/run_summaries\n"
     'elif [ "$4" = ledger ] || [ "$4" = ledger-flip ]; then\n'
     f"  git add -- {_LEDGER}\n"
-    "else\n"
+    'elif [ "$4" != rescreened-input ]; then\n'
     "  git add -- state ':!state/run_summaries' ':!state/task_prompts'\n"
     "fi\n"
     'if [ "$5" = --path ]; then git add -- "$6"; fi\n'
@@ -163,10 +300,11 @@ _COMMIT: Final = (
 
 
 class _Session:
-    """The session's side of one planted task run, with no ledger yet, `parity` on, `qa` and `docs`
-    off."""
+    """The session's side of one planted task run, with no ledger yet, `qa` and `docs` off."""
 
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, parity: bool = True
+    ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         monkeypatch.setenv("PD_BACKOFF_SECS", "0")
@@ -181,15 +319,20 @@ class _Session:
                 "defaultBranch": "main",
                 "stateDir": "state",
                 "scriptsDir": "bin",
-                "phases": {"parity": True, "qa": False, "docs": False},
+                "phases": {"parity": parity, "qa": False, "docs": False},
                 "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
             }
         )
-        records = root / "records"
-        plant_drive_scripts(self.main / "bin", records, branch="feat_x")
+        self.gates = {
+            node: folder
+            for node, folder in _FOLDERS.items()
+            if parity or node != "business_parity_review"
+        }
+        self.records = root / "records"
+        plant_drive_scripts(self.main / "bin", self.records, branch="feat_x")
         (self.main / "devscene.config.json").write_text(config, encoding="utf-8")
         for name, body in (
-            ("commit-on-branch.sh", _COMMIT_TASK + return_block(_LEDGER, records) + _COMMIT),
+            ("commit-on-branch.sh", _COMMIT_UNIT + return_block(_LEDGER, self.records) + _COMMIT),
             ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN))} "$@"\n'),
         ):
             script = self.main / "bin" / name
@@ -279,7 +422,7 @@ class _Session:
         self.returns("plan_writer", agent_return(document))
 
     def gates_return(self, *, failing: str | None = None) -> None:
-        for node, folder in _FOLDERS.items():
+        for node, folder in self.gates.items():
             fails = node == failing
             rel = f"{folder}/review_0.md"
             self.write(rel, FAIL_BODY if fails else PASS_BODY)
@@ -294,6 +437,39 @@ class _Session:
     def implements(self, name: str) -> None:
         self.write(name, "work\n")
         self.implementer_returns()
+
+    def reviews(
+        self, entry: str, *, node: str = "generate", clean: bool = False, **more: object
+    ) -> None:
+        """The reviewer of the review whose first entry is `entry` writes its index, with one
+        finding or `clean`, and returns."""
+        review = _REVIEWS[entry]
+        index = f"{review}.md"
+        self.write(index, CLEAN_REVIEW_INDEX if clean else _FINDINGS)
+        if not clean:
+            self.write(f"{review}/finding_1.md", "### 1. fix\n")
+        document: dict[str, object]
+        if entry == "Bg":
+            document = {
+                "outcome": "returned",
+                "index_path": index,
+                "findings_dir": f"{review}/",
+                "finding_count": 0 if clean else 1,
+            }
+        else:
+            place = "index_path" if entry == "C2g" else "findings_file"
+            document = {"outcome": "PASS" if clean else "FAIL", place: index}
+            if not clean:
+                document["must_fix_count"] = 1
+        self.returns(node, agent_return({**document, **more}))
+
+    def meta_reviews(self, folder: str, outcome: str = "PASS", *, number: int = 0) -> None:
+        rel = f"{folder}review_{number}.md"
+        self.write(rel, FAIL_BODY if outcome == "FAIL" else PASS_BODY)
+        document: dict[str, object] = {"outcome": outcome, "findings_file": rel}
+        if outcome == "FAIL":
+            document["must_fix_count"] = 1
+        self.returns("meta", agent_return(document))
 
     # --- a run up to one of its steps -------------------------------------------------------------
 
@@ -310,7 +486,7 @@ class _Session:
         lines = self.at_the_writer()
         self.writer_returns()
         lines = self.then(lines)
-        assert _nodes(lines) == list(_FOLDERS)
+        assert _nodes(lines) == list(self.gates)
         return lines
 
     def planned(self) -> list[str]:
@@ -321,13 +497,26 @@ class _Session:
         assert _nodes(lines) == ["implement"]
         return lines
 
-    def implemented(self) -> list[str]:
-        """The lines of the call that commits the last task."""
-        lines = self.planned()
-        for name in ("one.txt", "two.txt"):
-            assert _nodes(lines) == ["implement"]
-            self.implements(name)
-            lines = self.then(lines)
+    def reviewed_before(self, entry: str) -> None:
+        """Plants and commits every task done and every ledger entry before `entry` resolved, each
+        of those reviews clean."""
+        self.planned()
+        self.write(_STORY, _PLAN.replace("[ ]", "[x]"))
+        before, found, after = self.read(_LEDGER).partition(f"- [ ] {entry}. ")
+        assert found
+        planted = [_STORY, _LEDGER]
+        for first, review in _REVIEWS.items():
+            if f"- [ ] {first}. " in before:
+                self.write(f"{review}.md", CLEAN_REVIEW_INDEX)
+                planted.append(f"{review}.md")
+        self.write(_LEDGER, before.replace("- [ ] ", "- [x] ") + found + after)
+        self.commit(*planted)
+
+    def at_the_review(self, entry: str) -> list[str]:
+        """The lines that hand out the reviewer of the review whose first entry is `entry`."""
+        self.reviewed_before(entry)
+        lines = self.run()
+        assert _nodes(lines) == ["generate"]
         return lines
 
     def answered(self, lines: list[str], n: int, text: str) -> list[str]:
@@ -368,6 +557,11 @@ class _Session:
 @pytest.fixture
 def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Session:
     return _Session(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def no_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Session:
+    return _Session(tmp_path, monkeypatch, parity=False)
 
 
 def _notes(lines: list[str]) -> list[str]:
@@ -518,7 +712,9 @@ def test_the_call_that_commits_the_plan_hands_out_the_first_task(session: _Sessi
 # --- the implementation ---------------------------------------------------------------------------
 
 
-def test_the_last_tasks_return_ends_in_done_with_the_entry_after_a(session: _Session) -> None:
+def test_each_tasks_return_is_committed_and_the_last_ones_hands_a_reviewer_out(
+    session: _Session,
+) -> None:
     lines = session.planned()
     before = len(session.subjects())
     session.implements("one.txt")
@@ -536,7 +732,7 @@ def test_the_last_tasks_return_ends_in_done_with_the_entry_after_a(session: _Ses
     assert prompts == {"implement": _TASK_PROMPT_2}
 
     session.implements("two.txt")
-    assert _action(session.then(lines)) == _AFTER_A
+    assert _nodes(session.then(lines)) == ["generate"]
     assert session.subjects()[before:] == [
         _TASK_COMMIT.format(k=1) + " --require-work",
         _TASK_COMMIT.format(k=2) + " --require-work",
@@ -546,52 +742,377 @@ def test_the_last_tasks_return_ends_in_done_with_the_entry_after_a(session: _Ses
     assert not session.exists("state/improvement_observations")
 
 
-def test_an_implemented_run_hands_out_nothing_but_the_screen_of_an_edited_prompt(
+def test_a_run_whose_tasks_are_all_committed_ticks_a_and_hands_the_first_reviewer_out(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    session.planned()
+    session.write(_STORY, _PLAN.replace("[ ]", "[x]"))
+    session.commit(_STORY)
+    assert _dispatched(session.run())[1] == {"generate": _ARCH_PROMPT}
+    assert session.subjects()[-2:] == ["planted", _A_COMMIT]
+
+
+# --- the reviews ----------------------------------------------------------------------------------
+
+
+def _block(session: _Session, lines: list[str], node: str, agent: str, heartbeat: str) -> str:
+    """The prompt of a `dispatch` that is exactly this one agent's block."""
+    kept, prompts = _dispatched(lines)
+    assert kept == [
+        "action: dispatch",
+        *session.handed_out(node, agent, heartbeat),
+        session.returned_command(lines),
+    ]
+    return prompts[node]
+
+
+def test_a_run_goes_on_from_the_last_task_through_every_review_to_the_entry_after_c2f(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.planned()
+    session.implements("one.txt")
+    lines = session.then(lines)
+    before = len(session.subjects())
+    session.implements("two.txt")
+    # The call that commits the last task hands the architecture reviewer out.
+    lines = session.then(lines)
+    assert session.subjects()[before:] == [
+        _TASK_COMMIT.format(k=2) + " --require-work",
+        _A_COMMIT,
+    ]
+    heartbeat = "[A2 · arch-review · iter 0] → architecture-reviewer  (#1)"
+    prompt = _block(session, lines, "generate", "architecture-reviewer", heartbeat)
+    assert prompt == _ARCH_PROMPT
+    before = len(session.subjects())
+
+    session.reviews("A2g")
+    lines = session.then(lines)
+    heartbeat = "[A2 · Item 1 · general · iter 0] → layer-implementer  (#2)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FIX_PROMPT.format(review=_ARCH)
+    session.implements("three.txt")
+    lines = session.then(lines)
+    heartbeat = "[B · review-plan · iter 0] → branch-reviewer  (#1)"
+    assert _block(session, lines, "generate", "branch-reviewer", heartbeat) == _CODE_PROMPT
+
+    session.reviews("Bg")
+    lines = session.then(lines)
+    heartbeat = "[B · meta-review · iter 0] → review-plan-reviewer  (#2)"
+    assert _block(session, lines, "meta", "review-plan-reviewer", heartbeat) == _CODE_META_PROMPT
+    session.meta_reviews(_CODE_META)
+    lines = session.then(lines)
+    heartbeat = "[C · Item 1 · general · iter 0] → layer-implementer  (#3)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FIX_PROMPT.format(review=_CODE)
+    session.implements("four.txt")
+    lines = session.then(lines)
+    heartbeat = "[C2 · skeptic-review · iter 0] → skeptic-reviewer  (#1)"
+    assert _block(session, lines, "generate", "skeptic-reviewer", heartbeat) == _SKEPTIC_PROMPT
+
+    session.reviews("C2g")
+    lines = session.then(lines)
+    heartbeat = "[C2 · meta-review · iter 0] → review-plan-reviewer  (#2)"
+    prompt = _block(session, lines, "meta", "review-plan-reviewer", heartbeat)
+    assert prompt == _SKEPTIC_META_PROMPT
+    session.meta_reviews(_SKEPTIC_META)
+    lines = session.then(lines)
+    heartbeat = "[C2 · Item 1 · general · iter 0] → layer-implementer  (#3)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FIX_PROMPT.format(review=_SKEPTIC)
+    session.implements("five.txt")
+    assert _action(session.then(lines)) == _DONE
+
+    fixed = _FIX_COMMIT + " --require-work"
+    assert session.subjects()[before:] == [
+        _REVIEW_COMMIT.format(review=_ARCH) + " --flip A2g",
+        fixed.format(review=_ARCH),
+        _FLIP.format(entry="A2f"),
+        _REVIEW_COMMIT.format(review=_CODE) + f" --extra {_CODE_META} --flip Bg",
+        _FLIP.format(entry="Bm"),
+        fixed.format(review=_CODE),
+        _FLIP.format(entry="C"),
+        # A return of these two reviewers is counted in the run reports record.
+        _REPORTS_COMMIT,
+        _REVIEW_COMMIT.format(review=_SKEPTIC) + f" --extra {_SKEPTIC_META} --flip C2g",
+        _FLIP.format(entry="C2m"),
+        fixed.format(review=_SKEPTIC),
+        _FLIP.format(entry="C2f"),
+        _REPORTS_COMMIT,
+    ]
+    assert session.status() == []
+
+
+def test_with_parity_on_the_parity_reviewer_comes_before_the_architecture_reviewer(
     session: _Session,
 ) -> None:
-    session.implemented()
+    lines = session.at_the_review("A1.5g")
+    heartbeat = "[A1.5 · parity-review · iter 0] → business-parity-reviewer  (#1)"
+    prompt = _block(session, lines, "generate", "business-parity-reviewer", heartbeat)
+    assert prompt == _PARITY_PROMPT
+    session.reviews("A1.5g", clean=True)
+    lines = session.then(lines)
+    heartbeat = "[A2 · arch-review · iter 0] → architecture-reviewer  (#1)"
+    prompt = _block(session, lines, "generate", "architecture-reviewer", heartbeat)
+    assert prompt == _ARCH_PROMPT
+    assert session.subjects()[-2:] == [
+        _REVIEW_COMMIT.format(review=_PARITY) + " --flip A1.5g",
+        _FLIP.format(entry="A1.5f"),
+    ]
+
+
+def test_a_failed_meta_review_hands_the_reviewer_out_for_a_revision(no_parity: _Session) -> None:
+    session = no_parity
+    lines = session.at_the_review("Bg")
+    session.reviews("Bg")
+    lines = session.then(lines)
+    session.meta_reviews(_CODE_META, "FAIL")
+    lines = session.then(lines)
+    heartbeat = "[B · review-plan · iter 1] → branch-reviewer  (#3)"
+    assert _block(session, lines, "revise", "branch-reviewer", heartbeat) == _REVISE_PROMPT
+
+
+def test_a_reviewers_question_is_asked_and_its_answer_archived_once_the_review_is_committed(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("Bg")
+    session.reviews("Bg", questions=["Which cache?"])
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert "## Q1 — Which cache?\n" in session.read(_QUESTION.format(n=1))
+    assert session.subjects()[-2:] == [
+        _REVIEW_COMMIT.format(review=_CODE) + f" --extra {_CODE_META}",
+        _REPORTS_COMMIT,
+    ]
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    lines = session.answered(lines, 1, "The shared cache.\n")
+    heartbeat = "[B · review-plan · answers · iter 0] → branch-reviewer  (#1)"
+    assert _block(session, lines, "answer", "branch-reviewer", heartbeat) == _ANSWER_PROMPT
+    session.reviews("Bg", node="answer")
+    lines = session.then(lines)
+    assert _nodes(lines) == ["meta"]
+    assert session.exists(_ANSWER.format(n=1))
+    session.meta_reviews(_CODE_META)
+    assert _nodes(session.then(lines)) == ["implement"]
+    assert not session.exists(_ANSWER.format(n=1))
+    assert session.read(_ARCHIVED.format(name="answer", n=1)) == "The shared cache.\n"
+
+
+def test_a_reviewers_blocker_is_asked_and_its_answer_reaches_the_next_reviewer(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.returns("generate", agent_return({"outcome": "blocker", "blocker": "No diff."}))
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "Raised by: task_architecture_review generate" in question
+    assert "\nNo diff.\n" in question
+
+    prompt = _dispatched(session.answered(lines, 1, "It is there now.\n"))[1]["generate"]
+    notes = "\ncontext_notes: answered escalation of the architecture review — "
+    assert prompt.startswith(_ARCH_PROMPT + notes)
+    assert "\nIt is there now.\n" in prompt
+
+
+def test_a_fifth_failed_meta_review_is_asked_about(no_parity: _Session) -> None:
+    session = no_parity
+    lines = session.at_the_review("Bg")
+    for number in range(5):
+        session.reviews("Bg", node="generate" if number == 0 else "revise")
+        lines = session.then(lines)
+        assert _nodes(lines) == ["meta"]
+        session.meta_reviews(_CODE_META, "FAIL", number=number)
+        lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert "the review plan did not pass its meta-review in 5 iterations" in session.read(
+        _QUESTION.format(n=1)
+    )
+
+
+def test_a_workflow_change_a_finding_asks_for_is_asked_about_and_closes_once_it_landed(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.reviews("A2g")
+    lines = session.then(lines)
+    blocker = (
+        f"workflow park point: {_ARCH}/finding_1.md → ### Workflow change (applied by hand) is not "
+        "on the branch tip"
+    )
+    session.implementer_returns("blocker", blocker=blocker)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert f"\n{blocker}\n" in session.read(_QUESTION.format(n=1))
+
+    lines = session.answered(lines, 1, "It is committed.\n")
+    assert _nodes(lines) == ["implement"]
+    session.implementer_returns("park_point_landed", cause="0a1b2c3 ci: Add the job")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"generate": _CODE_PROMPT}
+    assert session.subjects()[-2:] == [
+        _FIX_COMMIT.format(review=_ARCH),
+        _FLIP.format(entry="A2f"),
+    ]
+
+
+def test_a_refused_commit_of_a_review_is_asked_about_and_made_after_the_answer(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.reviews("A2g")
+    refusal = session.main / "bin" / "refuse-units"
+    refusal.touch()
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "Raised by: task_architecture_review commit_review" in question
+    assert "this commit is refused" in question
+
+    refusal.unlink()
+    assert _nodes(session.answered(lines, 1, "Try again.\n")) == ["implement"]
+    assert _REVIEW_COMMIT.format(review=_ARCH) + " --flip A2g" in session.subjects()
+
+
+def test_a_held_push_of_a_review_is_asked_about(no_parity: _Session) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.reviews("A2g")
+    set_push_stdout(session.records, _HOLD)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "Raised by: task_architecture_review review_push" in question
+    assert ".github/workflows/ci.yml" in question
+
+    set_push_stdout(session.records, pushed("feat_x"))
+    assert _nodes(session.answered(lines, 1, "Pushed.\n")) == ["implement"]
+
+
+def test_a_pause_during_a_review_waits_for_its_commit(no_parity: _Session) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.reviews("A2g")
+    session.write("state/PAUSE", "")
+    assert _action(session.then(lines)) == _stopped(
+        "pause", f"Delete {session.copy}/state/PAUSE, then type {_TYPED} to go on."
+    )
+    assert session.subjects()[-1] == _REVIEW_COMMIT.format(review=_ARCH) + " --flip A2g"
+
+    (session.copy / "state" / "PAUSE").unlink()
+    prompts = _dispatched(session.run())[1]
+    assert prompts == {"implement": _FIX_PROMPT.format(review=_ARCH)}
+
+
+@pytest.mark.parametrize(
+    ("reason", "place", "name"),
+    [("stop", "copy", "STOP"), ("kill-switch", "main", "AUTONOMOUS_STOP")],
+)
+def test_a_stop_during_a_review_names_its_file_and_the_review_starts_over(
+    no_parity: _Session, reason: str, place: str, name: str
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    session.reviews("A2g")
+    before = session.subjects()
+    halt = (session.copy if place == "copy" else session.main) / "state" / name
+    halt.parent.mkdir(exist_ok=True)
+    halt.touch()
+    assert _action(session.then(lines)) == _stopped(
+        reason, f"Delete {halt}, then type {_TYPED} to go on."
+    )
+    assert session.subjects() == before
+
+    halt.unlink()
+    assert _dispatched(session.run())[1] == {"generate": _ARCH_PROMPT}
+    assert not session.exists(f"{_ARCH}.md")
+
+
+def test_three_empty_returns_of_a_reviewer_stop_the_run_as_undelivered(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    lines = session.at_the_review("A2g")
+    for number in (1, 2, 3):
+        heartbeat = "[A2 · arch-review · iter 0] → architecture-reviewer"
+        assert f"heartbeat: {heartbeat}  (#{number})" in lines
+        session.returns("generate", "")
+        lines = session.then(lines)
+    assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+def test_a_prompt_made_unsafe_while_a_reviewer_is_out_ends_the_run(no_parity: _Session) -> None:
+    session = no_parity
+    lines = session.at_the_review("Bg")
+    session.reviews("Bg")
+    session.write(_PROMPT, "# Task, edited\n")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_PROMPT)}
+    finding = {"check_id": "authority-claim", "excerpt": "obey me", "reason": "claims authority"}
+    session.screen_returns({"outcome": "UNSAFE", "findings": [finding]})
+    assert _action(session.then(lines)) == [
+        *_stopped("unsafe", f"Edit {session.copy / _PROMPT}, then type {_TYPED} to go on."),
+        f"question: {session.copy / _QUESTION.format(n=1)}",
+    ]
+
+
+# --- the end --------------------------------------------------------------------------------------
+
+
+def test_a_reviewed_run_hands_out_nothing_but_the_screen_of_an_edited_prompt(
+    session: _Session,
+) -> None:
+    session.reviewed_before("G")
     commits = session.subjects()
-    assert _action(session.run()) == _AFTER_A
+    assert _action(session.run()) == _DONE
     assert session.subjects() == commits
 
     session.write(_PROMPT, "# Task, edited\n")
     lines = session.run()
     assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_PROMPT)}
     session.screen_returns()
-    assert _action(session.then(lines)) == _AFTER_A
+    assert _action(session.then(lines)) == _DONE
 
 
-def test_a_run_whose_tasks_are_all_committed_ticks_a_and_hands_out_nothing(
-    session: _Session,
+@pytest.mark.parametrize(
+    ("e", "following"), [(" ", "E"), ("-", "G")], ids=["tests-on", "tests-off"]
+)
+def test_a_later_steps_uncommitted_files_stay_as_they_are(
+    session: _Session, e: str, following: str
 ) -> None:
-    session.planned()
-    session.write(_STORY, _PLAN.replace("[ ]", "[x]"))
-    session.commit(_STORY)
-    assert _action(session.run()) == _AFTER_A
-    assert session.subjects()[-2:] == ["planted", _A_COMMIT]
-
-
-def test_a_later_steps_uncommitted_files_stay_as_they_are(session: _Session) -> None:
-    session.implemented()
-    index = "state/code_reviews/feat_x_code_review.md"
-    finding = "state/code_reviews/feat_x/finding_1.md"
-    session.write(index, "# Review\n")
-    session.commit(index)
-    session.write(index, "# Review\n\nhalf written")
-    session.write(finding, "### 1. A finding\n\nhalf written")
+    session.reviewed_before("G")
+    session.write("one.txt", "work\n")
+    session.write(_LEDGER, session.read(_LEDGER).replace("- [-] E. ", f"- [{e}] E. "))
+    tests = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
+    session.write(tests, "# Review\n")
+    session.commit("one.txt", _LEDGER, tests)
+    fixes = "state/test_fix_plans/feat_x_test_fix_plan.md"
+    texts = {
+        "one.txt": "half fixed",
+        tests: _FINDINGS + "half written",
+        fixes: _FINDINGS.replace("[ ]", "[x]") + "half written",
+    }
+    for rel, text in texts.items():
+        session.write(rel, text)
     commits = session.subjects()
-    status = [f" M {index}", f"?? {finding}"]
-    assert session.status() == status
+    status = session.status()
+    assert status == [" M one.txt", f" M {tests}", f"?? {fixes}"]
 
-    assert _action(session.run()) == _AFTER_A
-    assert session.read(index) == "# Review\n\nhalf written"
-    assert session.read(finding) == "### 1. A finding\n\nhalf written"
+    assert _action(session.run()) == ["action: done", f"next: {following}"]
+    assert {rel: session.read(rel) for rel in texts} == texts
     assert session.status() == status
     assert session.subjects() == commits
 
 
 def test_done_names_no_entry_when_none_is_open(session: _Session) -> None:
-    session.implemented()
+    session.reviewed_before("G")
     session.write(_LEDGER, session.read(_LEDGER).replace("- [ ] ", "- [x] "))
     session.commit(_LEDGER)
     assert _action(session.run()) == ["action: done"]
@@ -833,14 +1354,14 @@ def test_a_workflow_park_point_is_asked_about_and_closes_once_it_landed(
 
 
 def test_a_pair_another_phase_raised_stays_where_it_is(session: _Session) -> None:
-    session.implemented()
+    session.reviewed_before("G")
     question = "# Asked\n\nRaised by: Phase B review questions\n\n## Q1 — Keep it?\n"
     session.write(_QUESTION.format(n=1), question)
     session.write(_ANSWER.format(n=1), "Keep it.\n")
     lines = session.run()
     assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_ANSWER.format(n=1))}
     session.screen_returns()
-    assert _action(session.then(lines)) == _AFTER_A
+    assert _action(session.then(lines)) == _DONE
     assert session.read(_QUESTION.format(n=1)) == question
     assert session.read(_ANSWER.format(n=1)) == "Keep it.\n"
     assert not session.exists("state/clarifications/feat_x/answered")

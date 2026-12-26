@@ -392,13 +392,18 @@ emit_verdict() {
 # `--no-optional-locks`: under the launcher `.git` is bound read-only, and a
 # plain `status` tries to write `.git/index.lock`. The lines are split without a
 # here-string: bash 3.2 backs one with a temporary file, and where that cannot
-# be written the loop would read nothing and call a dirty tree clean.
+# be written the loop would read nothing and call a dirty tree clean. A git call
+# that exits non-zero is retried once; a `status` that lists a path is an
+# answer and is never retried.
 clean_tree_commit_var() {
   local head rest entry
   printf -v "$1" '%s' ''
   case "$state_pathspec" in ''|.) return 0 ;; esac
-  head="$(git rev-parse --verify -q HEAD 2>/dev/null)" || return 0
-  rest="$(git --no-optional-locks status --porcelain --untracked-files=all -- . ":(exclude)$state_pathspec" 2>/dev/null)" || return 0
+  head="$(git rev-parse --verify -q HEAD 2>/dev/null)" \
+    || head="$(git rev-parse --verify -q HEAD 2>/dev/null)" || return 0
+  rest="$(git --no-optional-locks status --porcelain --untracked-files=all -- . ":(exclude)$state_pathspec" 2>/dev/null)" \
+    || rest="$(git --no-optional-locks status --porcelain --untracked-files=all -- . ":(exclude)$state_pathspec" 2>/dev/null)" \
+    || return 0
   while [ -n "$rest" ]; do
     entry="${rest%%$'\n'*}"
     case "$rest" in

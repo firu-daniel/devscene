@@ -1,0 +1,8 @@
+# Review plan meta-review — iteration 0
+
+## Must Fix
+1. **Finding 2's edit breaks a test it does not name** — refers to review finding #2. File: `harness-runs/skeptic_reviews/feat_terminal_task_reviews_on_graphs_skeptic_review/finding_2.md`.
+   The fix says: "In `## What you must NOT do`, end the sentence at "Its paths travel only in G.2's `Park answer:` clause."" The whole bullet, with the part to be cut, is pinned by an `assert.equal` in `cli/test/run-gates-park-answer.test.mjs`, case "(f) the core forbids reading a Phase G answer and quoting one into a question file". The finding's `cli` steps change only `cli/test/review-questions-park.test.mjs`, and its **Verification** runs only that file, so the implementer is not told of the break. A probe that applied the edit in memory showed that the suite holds the bullet as it is now and not as edited (`bash scripts/scratch-run.sh` on a one-file `.mjs` probe). The suite itself was not run.
+   **Class:** Wrong build
+   **Failure:** If the implementer does "In `## What you must NOT do`, end the sentence at "Its paths travel only in G.2's `Park answer:` clause."", then case (f) of `cli/test/run-gates-park-answer.test.mjs` fails with "the "- Do NOT open a park" bullet drifted".
+   **Fix:** In `finding_2.md`, add a sub-step to the `cli` layer: in `cli/test/run-gates-park-answer.test.mjs` case (f), end the expected bullet at "Its paths travel only in G.2's `Park answer:` clause.", as the core's bullet then reads. Put the sub-step outside the list that opens "In the `cli` layer, `cli/test/review-questions-park.test.mjs`:", or widen that lead to name both files. In **Verification**, name both edited test files as the ones to run. The index needs no change: its entry already carries the `cli` layer.

@@ -40,8 +40,7 @@ The rule:
   [--findings <findings>] [--prefix <prefix>] [--leave-out <leave_out>] [--require-work]`,
   `--prefix` only when `prefix` is given, `--leave-out` only when `leave_out` is,
   `--require-work` only when `require_work` is true, never `--push`,
-  `unit` `task` or `review_item`, and `leave_out` for `task` alone, or a `ValueError` before any
-  child runs. It shares
+  `unit` `task` or `review_item`, or a `ValueError` before any child runs. It shares
   `commit_artifact`'s child, return-block read and exit mapping, the messages naming
   `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
   return block like every other key, `None` when absent.
@@ -55,9 +54,12 @@ The rule:
   `already-[x]: `.
 - `commit_review_file` is the review index's commit, carrying the generating entry's tick when
   `flip` is given: `bash <wrapper> --repo <worktree> --unit review_plan_file --plan <plan>
-  [--extra <extra>] [--flip <flip>]`, `--extra` only when `extra` is given, `--flip` only when
-  `flip` is not `None`, never `--push` or `--id`. It shares `commit_artifact`'s child,
-  return-block read and exit mapping, the messages naming `--unit review_plan_file`.
+  [--leave-out <leave_out>] [--extra <extra>] [--flip <flip>]`, `--leave-out` only when
+  `leave_out` is given, `--extra` only when `extra` is, `--flip` only when `flip` is not `None`,
+  never `--push` or `--id`. It shares `commit_artifact`'s child, return-block read and exit
+  mapping, the messages naming `--unit review_plan_file`.
+- `leave_out`, of `commit_unit` and `commit_review_file` alike, is the repo-relative path, under
+  the state directory, of a NUL-separated list of repo-relative paths the commit leaves out.
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
   riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
   loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
@@ -159,7 +161,6 @@ _RETURN_KEYS: Final = (
     INDEX_SYNC_KEY,
 )
 UNIT_KINDS: Final = ("task", "review_item")
-LEAVE_OUT_UNIT: Final = "task"
 ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
 _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
@@ -316,12 +317,9 @@ async def commit_unit(
     require_work: bool = False,
     leave_out: str | None = None,
 ) -> CommitResult:
-    """`leave_out` is the repo-relative path, under the state directory, of a NUL-separated list of
-    paths the commit neither stages nor counts as work."""
+    """A path on the `leave_out` list does not count as work for `require_work` either."""
     if unit not in UNIT_KINDS:
         raise ValueError(f"commit_unit takes task or review_item, not '{unit}'")
-    if leave_out is not None and unit != LEAVE_OUT_UNIT:
-        raise ValueError(f"commit_unit takes leave_out for {LEAVE_OUT_UNIT} alone, not '{unit}'")
     argv = [
         "bash",
         str(wrapper),
@@ -342,7 +340,13 @@ async def commit_unit(
 
 
 async def commit_review_file(
-    wrapper: Path, worktree: Path, *, plan: str, flip: str | None, extra: str | None = None
+    wrapper: Path,
+    worktree: Path,
+    *,
+    plan: str,
+    flip: str | None,
+    extra: str | None = None,
+    leave_out: str | None = None,
 ) -> CommitResult:
     argv = [
         "bash",
@@ -353,6 +357,7 @@ async def commit_review_file(
         REVIEW_PLAN_FILE_UNIT,
         "--plan",
         plan,
+        *(["--leave-out", leave_out] if leave_out is not None else []),
         *(["--extra", extra] if extra is not None else []),
         *(["--flip", flip] if flip is not None else []),
     ]

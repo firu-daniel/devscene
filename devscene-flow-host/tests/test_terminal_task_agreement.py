@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: for one task prompt and the same agent answers, a task run
 typed in a terminal and one driven by `devscene-run-driver --engine task` send the agents the same
 prompts, and leave the same plans, review files, ledger entries, records and commits, up to the
-tick of `A` over a plan whose one task is already ticked.
+tick of `A` over a plan whose one task is already ticked. The typed run ends where the first
+reviewer of the branch is handed out.
 
 - Each case plants the run twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s of `task_planning_run.py` field by field, a prompt by its whole text and a commit by
@@ -43,6 +44,7 @@ from task_planning_run import (
     PLAN_WRITER,
     PROMPT,
     REPORTS,
+    REVIEW_NODE,
     STORY,
     TASK,
     UI_INDEX,
@@ -130,9 +132,8 @@ class _Case:
     ) -> tuple[TaskPlanningRun, Action]:
         run = self.plant(root, monkeypatch)
         called = forbid_agent_cli(root, monkeypatch)
-        action = drive_session(
-            run, "task", answers_in_a_terminal(self.script), replies=self.replies
-        )
+        answers = answers_in_a_terminal(self.script)
+        action = drive_session(run, "task", answers, replies=self.replies, until=REVIEW_NODE)
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
 
@@ -160,7 +161,8 @@ def _agreed(
     if parks:
         assert (action.kind, len(action.questions)) == ("ask", 1)
     else:
-        assert (action.kind, action.next_entry) == ("done", "A1.5g" if case.parity else "A2g")
+        reviewer = PARITY_REVIEWER if case.parity else ARCHITECTURE_REVIEWER
+        assert [each.agent for each in action.agents] == [reviewer], action
 
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()

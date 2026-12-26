@@ -1,4 +1,4 @@
-# Autonomous task planning and implementation — the session's part, and two contracts every autonomous flow shares
+# Autonomous task planning, implementation and reviews — the session's part, and two contracts every autonomous flow shares
 
 ---
 
@@ -19,7 +19,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the planning and of the implementation that the steps below do not give you.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the planning, the implementation and the reviews that the steps below do not give you.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -28,7 +28,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
    ```
 
 2. **Act on what it prints** as `${CLAUDE_PLUGIN_ROOT}/instructions/terminal_walk.md` states, until `action: done`, or until another action or a failed call ends the run.
-3. **On `action: done`**, every task is committed. Go straight on to the calling command's next step in this session, at the ledger entry the `next:` line names. There is no approval gate: do not pause or ask. With no `next:` line, tell the user that the run is already complete, and end.
+3. **On `action: done`**, every task, every review and every review's fixes are committed. Go straight on to the calling command's next step in this session, at the ledger entry the `next:` line names. There is no approval gate: do not pause or ask. With no `next:` line, tell the user that the run is already complete, and end.
 
 These bind every step:
 
@@ -40,7 +40,7 @@ These bind every step:
 
 ## Clarification channel — file format (canonical, single source of truth)
 
-This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in the part of a run typed in a terminal that it drives, which in a task run is the planning and the implementation; and the prompt-injection screen's script. A session writes no question of its own.
+This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in the part of a run typed in a terminal that it drives, which in a task run is the planning, the implementation and the reviews; and the prompt-injection screen's script. A session writes no question of its own.
 
 - **Directory:** `<state_dir>/clarifications/<branch>/`, inside the run copy, so each run copy has its own. The question, answer and archived files are **machine-local**: none is ever committed. The record that survives the run copy is Phase D's digest of each resolved pair, the committed `<state_dir>/clarification_digests/<branch>.md` (`${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md`).
 - **Question file:** `question_<n>.md`, **one file per park**, holding every question that park raises, where `<n>` is a 1-based index unique across the **whole branch directory, its `answered/` archive included**, and never reused: take the next index above the highest `question_<n>.md` present in **either** location, never merely the next free name at the top level, and never overwrite an existing `question_<n>.md`. The prompt-injection screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) is a further writing site, and its park may span **one screen park plus one re-ask per original question file whose answer was flagged**, each its own `question_<n>.md` at its own index and each keeping its own origin; a launch with nothing but flagged answers writes only the re-asks. Each file is **self-contained**: it must carry enough context for the user to answer cold, with no access to the live session. It opens with which agent/phase raised the park (e.g. `task-plan-writer`, or `Phase A1.5 business-parity-reviewer`) and the latest findings path where one applies, then carries one `## Q<k> — <decision needed>` section per question, `<k>` counting from 1, each self-contained and stating at minimum:
@@ -53,7 +53,7 @@ This section is the **one** authoritative definition of the file-based clarifica
 - **The run never deletes its own `question_<n>.md`.** It writes the question and yields; it does not clean up.
 - **Consume-then-archive (single ordering contract for resume).** The watcher resumes a parked run only when **every** top-level `question_<n>.md` has its `answer_<n>.md`. It leaves every answered pair at the top level of `<state_dir>/clarifications/<branch>/` until the resumed run exits. **Only after** that exit does it move **every pair answered at the top level when that session launched** to `<state_dir>/clarifications/<branch>/answered/`, whether the launch was a park resume, a pause resume or a fresh launch; a pair written during the resumed session stays at the top level for the next resume. In a run typed in a terminal, the flow host archives a pair once it was used, and in a task run it leaves a pair a later phase raised at the top level; a session archives none. Who reads a pair depends on the origin its question file names:
   - **An origin that opens `Phase G`** — read only when the implementation half reaches Phase G, as `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** states. One archived unread before then is still found under `answered/` by G.0, which judges consumption from the committed index's `Park answer consumed:` line, not from where the pair sits.
-  - **`Phase B review questions` or `Phase C2 review questions`** — read only when the implementation half re-enters Phase B or C2, through that core's `## Review questions — every one parks` → **A resumed session.** One archived unread before then is still found under `answered/`, its consumption judged from the review index's `Park answer consumed:` line the same way.
+  - **`Phase B review questions` or `Phase C2 review questions`** — read by the flow host for the reviewer, in a run the watcher launched and in one typed in a terminal, and only when the run re-enters that review. One archived unread before then is still found under `answered/`, its consumption judged from the review index's `Park answer consumed:` line the same way.
   - **`Raised by: prompt-injection-reviewer (prompt-injection screen)`** — appended to no writer in either flow: its answer was screened and decides nothing.
   - **Any other origin, task flow** — read by the flow host, for the agent or step the origin names. A session reads one only for a step it runs itself.
   - **Any other origin, user-review-fix flow** — the fix-plan phase's pairs are read through that flow's own Override 2(a) (`${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`); a Phase `A`/`QA`/`D` pair is read only when the fix-implementation phase reaches the blocked item (`${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md`, its **On resume** paragraph), and is archived unread when the session exits before then other than by a pause.

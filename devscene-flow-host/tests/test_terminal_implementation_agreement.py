@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: for one plan and the same agent answers, an implementation
 typed in a terminal and one driven by `devscene-run-driver --engine task` send the implementers the
 same prompts, and leave the same files, ticks, ledger entries and commits, up to the tick of `A`.
+The typed run ends where the architecture reviewer of the branch is handed out.
 
 - Each case plants the run twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s of `task_planning_run.py` field by field, a prompt by its whole text and a commit by
@@ -42,6 +43,7 @@ from task_planning_run import (
     OBSERVATIONS,
     PLAN_REVIEWER,
     PLAN_WRITER,
+    REVIEW_NODE,
     STORY,
     TASK,
     UI_REVIEWER,
@@ -140,6 +142,7 @@ class _Case:
             answers_in_a_terminal(self.script),
             replies=self.replies,
             while_out=while_out(run),
+            until=REVIEW_NODE,
         )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
@@ -187,7 +190,7 @@ def _compared(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "A2g"), action
+    assert [each.agent for each in action.agents] == [ARCHITECTURE_REVIEWER], action
     _assert_observed_headless_alone(headless_run, headless, terminal_run, terminal, len(answered))
     assert_same_outcome(replace(headless, observations=()), terminal)
     return _Agreed(headless_run, terminal_run, action, terminal)
@@ -492,7 +495,7 @@ def test_one_session_goes_from_the_task_prompt_to_the_implemented_plan(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == [_STOPPED]
-    assert (action.kind, action.next_entry) == ("done", "A2g"), action
+    assert [each.agent for each in action.agents] == [ARCHITECTURE_REVIEWER], action
     assert terminal.clarifications == {}
     assert at_the_first_task == planned
     _assert_observed_headless_alone(headless_run, headless, terminal_run, terminal, 1)

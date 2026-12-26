@@ -138,10 +138,7 @@ Which switch reaches which entry:
 **What the review entries assert.**
 - `*g` — the review's index is committed, whatever the verdict, read as
   `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states. A review committed
-  before a review-question park leaves its entry (`Bg`, `C2g`) `[ ]`, so §1.7 re-enters the phase, where
-  `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
-  `## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a
-  fresh generation.
+  before a review-question park leaves its entry (`Bg`, `C2g`) `[ ]`.
 - `Bm` — the committed review passed its meta-review.
 - `C2m` — the same for the skeptic review, or not owed because C2.1 returned `PASS`.
 
@@ -191,11 +188,12 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 | Fork | Entries |
 |---|---|
-| orchestrator | `A1.5g–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
+| orchestrator | `E–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
-`P0` to `P3` and `A` are resolved before a task run's session reads the ledger: flip none of them.
+Every entry before `E`, `P0` to `C2f`, is resolved before a task run's session reads the ledger: flip none of
+them.
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
@@ -282,9 +280,6 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
    re-commit. This holds step by step inside either engine's closing phase: start at its first `[ ]` closing
    entry and run no resolved step again.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
-   - **A review phase** resumes from its ledger mark and its index's `[ ]` entries, never from a file's
-     existence: regenerate an index on disk whose `*g` is still `[ ]`, unless an answered review question is
-     pending for it (§1.3).
    - **`RU`** has no detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
    - **`R1`** — a fix plan whose `R1` is `[ ]`, with its draft on disk, is reviewed again, never skipped,
      whether or not that draft is committed: `R1` is the only signal that the fix-plan loop converged. Take the

@@ -3,7 +3,8 @@
   says, for a record that cannot be decoded, and, with no matching record, for an uncommitted review
   file of the first open fix or a tick on disk alone; a person's edit by itself is never one.
 - `reopen_uncommitted_tick` reopens an `R3`, an `RU`, an `RG`, an `R5d`, an `R5c` and an `R5` mark
-  no commit holds, each judged alone, and changes no other byte. It judges `A` only when asked to.
+  no commit holds, each judged alone, and changes no other byte. It judges `A` only when asked to,
+  and leaves a `[-]` when asked for `[x]` alone.
 - `restore_fix_files` returns the state directory's modified tracked files to `HEAD`, less the
   branch's observations file and run reports record, and removes no file `HEAD` lacks.
 - `fixes_resolved` needs the `R3` tick committed and no fix open.
@@ -396,6 +397,15 @@ def test_the_implementation_tick_is_reopened_only_when_asked_for(tmp_path: Path,
     assert reopen_uncommitted_tick(root, "state", _BRANCH, asked) is True
     assert _read(root, _LEDGER) == text.format(a=" ", b="x")
     assert reopen_uncommitted_tick(root, "state", _BRANCH, asked) is False
+
+
+def test_only_the_marks_asked_for_are_reopened(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "xx")
+    _write(root, _LEDGER, _ledger("x", ui_mark="-"))
+    assert reopen_uncommitted_tick(root, "state", _BRANCH, marks=("x",)) is True
+    assert _read(root, _LEDGER) == _ledger(" ", ui_mark="-")
+    assert reopen_uncommitted_tick(root, "state", _BRANCH, marks=("x",)) is False
+    assert _read(root, _LEDGER) == _ledger(" ", ui_mark="-")
 
 
 def test_a_committed_tick_is_resolved_and_left_alone(tmp_path: Path) -> None:
