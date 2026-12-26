@@ -19,12 +19,13 @@
 **Work:**
 
 - [ ] `terminal_walk.md` → `## The actions`: **`action: wait`** — print the `waiting_for:` line and issue `then:` at once. Never start, stop or look at the gates, sleep, set a `Monitor` or end the turn. There is no limit to how often it comes.
-- [ ] `task_plan_writing_instructions_autonomous.md` → `## The session's part`: step 3 goes by the `next:` line. `E`: run the interactive tests as the orchestration fork states, and once `E` is resolved issue the first command again and go on from step 2. Any later entry: go on with the closing steps. No `next:` line: as today. There is no approval gate at any of these. The lead sentence and the title cover the gates.
+- [ ] `task_plan_writing_instructions_autonomous.md` → `## The session's part`: step 3 goes by the `next:` line and hands back to the calling command. `E`: go to that command's step for the interactive tests. Any later entry: go to its step for the closing steps. No `next:` line: as today. There is no approval gate at any of these. The section names no other fork: the calling command loads the file each of its steps needs. The lead sentence and the title cover the gates.
 - [ ] The same file → `## Clarification channel`: the flow host writes and reads a `Phase G` pair in a typed task run. The item on such origins keeps its rule for a user-review round's session. No heading changes.
-- [ ] `branch-start-plan-autonomous.md`: `## Context` and `## Steps` say which parts are the flow host's, the gates included, and which the session's, the interactive tests and the closing steps. The passage on observations covers the `note:` lines of every call.
+- [ ] `branch-start-plan-autonomous.md`: `## Context` and `## Steps` say which parts are the flow host's, the gates included, and which the session's, the interactive tests and the closing steps. The command holds the loop: step 5 starts the flow host and stays step 5; a step for the interactive tests follows the orchestration fork for them and, once `E` is resolved, goes back to step 5, which issues the first command again; a step for the closing steps follows the same fork from the entry the `next:` line named. The passage on observations covers the `note:` lines of every call.
 
 **Verification:**
 
 - Followed literally, the three files take a run from the first command to the closing steps in each of three cases, with one typed command: interactive tests on, turned off, and on with no UI-test plan on the branch.
 - Every sentence is an instruction its reader acts on, and no file tells the session to start a gate.
+- `git grep -n "plan_orchestration_instructions_autonomous" -- plugin/instructions/task_plan_writing_instructions_autonomous.md` finds nothing.
 - The tree guards these files select pass, each run through the single-file command.

@@ -19,5 +19,5 @@
 **Verification:**
 
 - `forbid_agent_cli` finds no call of an agent CLI in any typed case, and every agent of a typed case was printed in an `action: dispatch`.
-- A difference between the routes that must stay is a literal in the module docstring with its reason. The known ones are the improvement observations and, with the interactive tests on, the ledger's `E` and `remote-skipped:`.
+- A difference between the routes that must stay is a literal in the module docstring with its reason. The known ones are the improvement observations, the file a question names for a fresh gate run (the round's `.verdict` in a typed run, its `.commit` in a headless one) and, with the interactive tests on, the ledger's `E` and `remote-skipped:`.
 - Expected subjects and paths are literals, never taken from the code under test.
