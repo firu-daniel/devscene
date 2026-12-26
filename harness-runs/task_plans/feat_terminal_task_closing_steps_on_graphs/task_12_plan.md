@@ -21,3 +21,14 @@
 - Over a run that crosses the planning, implementation and review rows, the session table has one ended row per agent session on both routes, with the same nodes, agents, attempts and outcomes.
 - No heading of a closing entry or of a note occurs twice in a file, and no machine path occurs in one.
 - Before the observations step no typed case has an observations file on disk that `HEAD` does not hold.
+
+**Deviations from plan:**
+
+- The plan lists five differences. Four more show up between the routes. Each is in the module docstring and asserted:
+  - A reviewer's return that asks questions has `-` for its number, duration and cost in a headless run's session table, because `NodeSessions._pair` finds no usage for a result the loop re-routed. A typed run numbers it.
+  - After a held push the answer is screened a second time in the terminal, at its archived path, so the typed table has one row more.
+  - A headless drive that ends before the `Do` step commits its observations as it ends. A typed run keeps them for its next section.
+  - After a STOP with an agent's work uncommitted, only the headless run has the entry about redone work, with its restore line.
+- A run with an agent takes at least two calls, so "one, three and many calls" uses a run with no agent left: `A` open, every review done and `Ds` ticked by hand. The calls differ by how long the gate round runs. Another case takes a run with agents over two sessions.
+- The one-ended-row check goes over a run from the task prompt to its end, so it also crosses the documentation phase and the statistics.
+- **Assumption:** the clock of both commands is replaced by one that moves a minute per reading, because two drives in one second share a heading and so a section. Reversible: one fixture of the new suite.
