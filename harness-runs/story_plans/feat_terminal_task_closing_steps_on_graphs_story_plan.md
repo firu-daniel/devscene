@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_closing_s
 15. [x] **Task 15** — Document the typed closing steps in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 16. [x] **Task 16** — Take the task run's summary heading from the flow host's records _(layer: devscene-run-report)_ _(points: 5)_
 17. [x] **Task 17** — Let the park-answer check admit a fork that reads no pair _(layer: cli)_ _(points: 5)_
-18. [ ] **Task 18** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
+18. [x] **Task 18** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
 19. [ ] **Task 19** — Give the session the run's end instead of its closing steps _(layer: plugin)_ _(points: 15)_
 20. [ ] **Task 20** — Cut the orchestration fork down to the interactive tests _(layer: plugin)_ _(points: 20)_
 21. [ ] **Task 21** — Take the task run's closing steps out of the shared modules _(layer: plugin)_ _(points: 15)_
