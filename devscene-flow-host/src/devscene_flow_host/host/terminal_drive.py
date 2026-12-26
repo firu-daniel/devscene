@@ -48,6 +48,13 @@ The rule:
   the run reports record, and narrates only a fresh failure that will be tried again and a report
   that could not be recorded. Its attempt lines carry `Launch.seq`, the number the agent was handed
   out under.
+- `note_started` gives each pending agent its `running` row in the observations' session table. A
+  fresh `Launch` ends the row its node has running, or one numbered at that moment when none is, as
+  `<number> <node> <agent> <attempt>/<max_attempts> <outcome, else the result kind> - -`, and then
+  adds what `NodeSessions` adds for the same launch, under the same number. The number is
+  `Observations.hand_out`'s, never `Launch.seq`, which starts again between rows. A replayed launch
+  adds nothing. A typed run cannot know a session's duration, its cost and its refused calls: the
+  row shows `-` for the first two, and no entry counts the third.
 - `returns` is what earlier calls took: `return_document` answers from it until this call takes the
   node's return again, and `return_documents` gives both together.
 - With a `RunReportsTarget`, a fresh `Completed` `Launch` goes to `NodeSessions`' report rule with
@@ -58,7 +65,8 @@ Deliberately not covered:
 - A record whose hand-out is no longer current: `host/terminal_record.py` → `refusal_of`, asked by
   the command before it builds a drive.
 - Printing the agents and the exit status: the command's.
-- Observations, which `NodeSessions` writes: none is added here.
+- When `note_started` is called, and binding, resuming and committing the observations: the
+  caller's.
 - A wait after an `infra` failure: the agent is handed out again at once.
 """
 
@@ -89,7 +97,7 @@ from graphscene import (
 from devscene_flow_host.host.agent_reply import judge_agent_result
 from devscene_flow_host.host.claude_executor import AgentPromptBuilder, SessionUsage, UsageSink
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
-from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
+from devscene_flow_host.host.node_sessions import UNKNOWN, NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import UNDELIVERED_LIMIT, backoff_seconds
 from devscene_flow_host.host.terminal_record import (
@@ -180,6 +188,10 @@ class TerminalDrive:
 
     def pending(self) -> tuple[PendingAgent, ...]:
         return tuple(self._pending.values())
+
+    def note_started(self, observations: Observations) -> None:
+        for agent in self._pending.values():
+            observations.hand_out(agent.node, agent.agent)
 
     def note_consumed(self, indices: Iterable[int]) -> None:
         self._consumed.update(dict.fromkeys(indices))
@@ -475,9 +487,24 @@ class TerminalSessions(NodeSessions):
         if self._drive.replayed(item.node):
             return
         document = self._unreported.pop(item.node, None)
+        number = self._end_session(item)
+        self._observe_launch(item, str(number), document)
         if isinstance(item.result, Completed):
             self._record_report(item.agent, document)
         self._narrate_retry(item)
+
+    def _end_session(self, launch: Launch) -> int:
+        number = self._observations.running_session(launch.node)
+        if number is None:
+            number = self._observations.hand_out(launch.node, launch.agent)
+        result = launch.result
+        shown = result.outcome if isinstance(result, Completed) else result.kind
+        attempts = f"{launch.attempt}/{launch.max_attempts}"
+        self._observations.session_ended(
+            number,
+            f"{number} {launch.node} {launch.agent} {attempts} {shown} {UNKNOWN} {UNKNOWN}",
+        )
+        return number
 
     def _narrate_retry(self, launch: Launch) -> None:
         result = launch.result
@@ -494,10 +521,7 @@ class TerminalSessions(NodeSessions):
                     reason=reason,
                 )
             )
-        elif (
-            result.failure == "undelivered"
-            and launch.undelivered_strikes + 1 < self._undelivered_limit
-        ):
+        elif result.failure == "undelivered" and self._goes_out_again(launch):
             self._narrate(
                 UNDELIVERED_LINE.format(node=launch.node, agent=launch.agent, reason=reason)
             )

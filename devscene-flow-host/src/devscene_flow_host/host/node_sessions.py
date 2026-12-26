@@ -385,37 +385,15 @@ class NodeSessions:
     def _observe(
         self, launch: Launch, seq_text: str, paired: tuple[int, SessionUsage] | None
     ) -> None:
-        who = f"#{seq_text} {launch.node} ({launch.agent})"
         denials = 0 if paired is None else paired[1].permission_denials
         if denials > 0:
             self._observations.count_refused(launch.agent, denials)
+        document = None if paired is None else paired[1].return_document
+        self._observe_launch(launch, seq_text, document)
         result = launch.result
-        if (
-            launch.agent == PLAN_WRITER
-            and isinstance(result, Completed)
-            and paired is not None
-            and paired[1].return_document is not None
-        ):
-            reported = paired[1].return_document.get(CORPUS_STALENESS_KEY)
-            if isinstance(reported, list):
-                self._observations.report_stale(
-                    [item for item in reported if isinstance(item, str)]
-                )
-        if isinstance(result, Completed) and paired is not None:
-            self._record_report(launch.agent, paired[1].return_document)
-        if not isinstance(result, Failed):
-            return
-        if result.failure == "undelivered":
-            count = launch.undelivered_strikes + 1
-            if count >= self._undelivered_limit:
-                return
-            self._observations.add(
-                "flow-efficiency",
-                "An undelivered dispatch was re-dispatched",
-                f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
-                f"reason: {result.reason}",
-                "one re-dispatch per node",
-            )
+        if isinstance(result, Completed):
+            self._record_report(launch.agent, document)
+        elif result.failure == "undelivered" and self._goes_out_again(launch):
             if self._backoff_seconds > 0:
                 self._narrate(
                     f"undelivered: backing off {self._backoff_seconds:g}s "
@@ -423,6 +401,36 @@ class NodeSessions:
                 )
             else:
                 self._narrate(f"undelivered: re-dispatching {launch.node} at once")
+
+    def _goes_out_again(self, launch: Launch) -> bool:
+        """Whether an undelivered `launch` is below the undelivered limit."""
+        return launch.undelivered_strikes + 1 < self._undelivered_limit
+
+    def _observe_launch(
+        self, launch: Launch, seq_text: str, document: Mapping[str, object] | None
+    ) -> None:
+        """The observations a headless and a typed drive both make of one launch."""
+        who = f"#{seq_text} {launch.node} ({launch.agent})"
+        result = launch.result
+        if launch.agent == PLAN_WRITER and isinstance(result, Completed) and document is not None:
+            reported = document.get(CORPUS_STALENESS_KEY)
+            if isinstance(reported, list):
+                self._observations.report_stale(
+                    [item for item in reported if isinstance(item, str)]
+                )
+        if not isinstance(result, Failed):
+            return
+        if result.failure == "undelivered":
+            if not self._goes_out_again(launch):
+                return
+            count = launch.undelivered_strikes + 1
+            self._observations.add(
+                "flow-efficiency",
+                "An undelivered dispatch was re-dispatched",
+                f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
+                f"reason: {result.reason}",
+                "one re-dispatch per node",
+            )
             return
         attempts = f"attempt {launch.attempt} of {launch.max_attempts}"
         if result.failure == "infra" and launch.attempt < launch.max_attempts:

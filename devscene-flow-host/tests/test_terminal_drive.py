@@ -6,7 +6,9 @@ an earlier step's result; and the record names what was uncommitted at each hand
 one run report however many calls replay it, a call's used answers are kept once each, and an
 abandoned step leaves nothing to the next one. An agent carries the heartbeat its row gives. A call
 that waits for a process ends with `WaitNeeded` and no agent out, and the next one goes on at that
-step, which sees a STOP or a PAUSE only once it has taken the wait.
+step, which sees a STOP or a PAUSE only once it has taken the wait. Each agent handed out has one
+row in the observations' session table, ended by its own return whatever number the dispatch counter
+gives it, and each return adds the entries a headless run adds for it, once.
 
 Each call builds everything anew over a repository planted under `tmp_path`, as a process would, and
 `PD_BACKOFF_SECS` is `0` throughout. No agent and no script is started: a test writes the return
@@ -25,6 +27,7 @@ import json
 import os
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -50,7 +53,7 @@ from graphscene import (
 
 from devscene_flow_host.host.claude_executor import SessionUsage
 from devscene_flow_host.host.node_sessions import RunReportsTarget
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.run_control import (
     FileDispatchCounter,
     FileRunSignals,
@@ -77,6 +80,8 @@ _RETURNS: Final = "state/scratch/flow-walker-feat_x"
 _UNREADABLE: Final = "I could not finish."
 _OVERLOADED: Final = "API Error: 529 Overloaded"
 _NO_BLOCK: Final = "the result carries no return block"
+_HEADING: Final = "# Run driver — 2026-12-01T10:00:00Z\n\n"
+_LABEL: Final = "# Task run (Phase D)\n"
 _SCHEMA: Final[Mapping[str, object]] = {
     "$schema": "http://json-schema.org/draft-07/schema#",
     "type": "object",
@@ -281,7 +286,13 @@ class _Run:
     """One planted run; `call` is one process of it."""
 
     def __init__(
-        self, tmp_path: Path, graph: FlowGraph, *, concurrent: int = 5, reports: bool = False
+        self,
+        tmp_path: Path,
+        graph: FlowGraph,
+        *,
+        concurrent: int = 5,
+        reports: bool = False,
+        observed: bool = False,
     ) -> None:
         self.root = tmp_path / "repo"
         self.log = tmp_path / "logs" / "run.log"
@@ -290,6 +301,9 @@ class _Run:
         self.suite = _Suite()
         self.lines: list[str] = []
         self.returns: Mapping[str, Mapping[str, object]] = {}
+        self.observed = tmp_path / "logs" / "observations.json"
+        self._main = tmp_path / "main"
+        self._observes = observed
         self._concurrent = concurrent
         self._reports = (
             RunReportsTarget(repo_root=self.root, state_dir="state", branch=_BRANCH, needles=())
@@ -317,6 +331,32 @@ class _Run:
     def outcome(self, node: str, outcome: str) -> None:
         self.answer(node, return_block({"outcome": outcome}))
 
+    def _observations(self) -> Observations:
+        observations = Observations()
+        if self._observes:
+            observations.bind(
+                ObservationsTarget(
+                    repo_root=self.root,
+                    main_repo=self._main,
+                    state_dir="state",
+                    branch=_BRANCH,
+                    wrapper=self._main / "no-such-wrapper",
+                    record=self.observed,
+                    home=None,
+                    now=datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC),
+                    log=lambda _line: None,
+                    users_checkout=True,
+                )
+            )
+            observations.resume()
+        return observations
+
+    def observations_text(self) -> str:
+        """The branch's observations file as the drive's calls so far leave it."""
+        self._observations().release()
+        path = self.root / "state/improvement_observations" / f"{_BRANCH}.md"
+        return path.read_text(encoding="utf-8")
+
     def call(self, *, abandon: bool = False) -> RunExit | tuple[PendingAgent, ...]:
         self.lines.clear()
         self.drive = TerminalDrive(self.root, "state", _BRANCH, narrate=self.lines.append)
@@ -329,11 +369,12 @@ class _Run:
         limits = drive.limits(
             replace(planning_limits(), max_concurrent_dispatches=self._concurrent)
         )
+        observations = self._observations()
         self.sessions = TerminalSessions(
             drive=drive,
             log_path=self.log,
             formatter="no-such-formatter",
-            observations=Observations(),
+            observations=observations,
             narrate=drive.narrate,
             backoff_seconds=limits.backoff_seconds,
             undelivered_limit=3,
@@ -367,6 +408,7 @@ class _Run:
             )
         except AgentsNeeded:
             drive.hold(self.graph.flow, {"entry": "one"}, checklist="c1")
+            drive.note_started(observations)
             return drive.pending()
 
     def record(self) -> dict[str, object]:
@@ -691,6 +733,178 @@ def test_with_no_target_a_writers_return_writes_no_record(tmp_path: Path) -> Non
     run.outcome("lint", "accepted")
     assert isinstance(run.call(), End)
     assert not (run.root / _REPORTS).exists()
+
+
+def _entry(category: str, problem: str, evidence: str, cost: str) -> str:
+    return (
+        f"## {problem}\n- **category:** {category}\n- **evidence:** {evidence}\n"
+        f"- **cost this run:** {cost}\n\n"
+    )
+
+
+def _table(*rows: str) -> str:
+    return _entry(
+        "flow-efficiency",
+        "Agent sessions of this drive",
+        "seq node agent attempt result duration cost: " + "; ".join(rows),
+        f"{len(rows)} agent session(s)",
+    )
+
+
+def _tried_again(number: int, attempt: int) -> str:
+    return _entry(
+        "flow-efficiency",
+        "An agent session failed for an infrastructure reason and was re-dispatched",
+        f"#{number} draft (drafter): attempt {attempt} of 3: {_NO_BLOCK}",
+        "one re-dispatch of draft",
+    )
+
+
+def _undelivered(sets: int) -> str:
+    return _entry(
+        "flow-efficiency",
+        "An undelivered dispatch was re-dispatched",
+        f"nodes: draft; consecutive undelivered sets: {sets}; reason: API error: {_OVERLOADED}",
+        "one re-dispatch per node",
+    )
+
+
+def test_a_hand_out_and_its_return_in_two_calls_are_one_ended_row(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    assert run.observations_text() == _HEADING + _table("1 draft drafter running") + _LABEL
+    run.outcome("draft", "done")
+    run.call()
+    run.outcome("check", "done")
+    assert isinstance(run.call(), End)
+    rows = ("1 draft drafter 1/3 done - -", "2 check checker 1/3 done - -")
+    assert run.observations_text() == _HEADING + _table(*rows) + _LABEL
+
+
+def test_each_failed_attempt_has_its_own_row_and_entry(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    for _ in range(2):
+        run.answer("draft", _UNREADABLE)
+        run.call()
+    run.outcome("draft", "done")
+    assert run.call() == (_CHECK,)
+    rows = (
+        "1 draft drafter 1/3 failed - -",
+        "2 draft drafter 2/3 failed - -",
+        "3 draft drafter 3/3 done - -",
+        "4 check checker running",
+    )
+    assert run.observations_text() == (
+        _HEADING + _table(*rows) + _tried_again(1, 1) + _tried_again(2, 2) + _LABEL
+    )
+
+
+def test_a_last_failed_attempt_is_one_silent_failure(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    for _ in range(2):
+        run.answer("draft", _UNREADABLE)
+        run.call()
+    run.answer("draft", _UNREADABLE)
+    assert isinstance(run.call(), Stop)
+    rows = (
+        "1 draft drafter 1/3 failed - -",
+        "2 draft drafter 2/3 failed - -",
+        "3 draft drafter 3/3 failed - -",
+    )
+    ended = _entry(
+        "silent-failure",
+        "An agent session ended in error",
+        f"#3 draft (drafter): {_NO_BLOCK}",
+        "one dispatch recorded as error",
+    )
+    assert run.observations_text() == (
+        _HEADING + _table(*rows) + _tried_again(1, 1) + _tried_again(2, 2) + ended + _LABEL
+    )
+
+
+def test_each_undelivered_set_below_the_limit_is_one_entry(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    for _ in range(2):
+        run.answer("draft", _OVERLOADED)
+        run.call()
+    run.answer("draft", _OVERLOADED)
+    assert isinstance(run.call(), Halt)
+    rows = (
+        "1 draft drafter 1/3 failed - -",
+        "2 draft drafter 1/3 failed - -",
+        "3 draft drafter 1/3 failed - -",
+    )
+    assert run.observations_text() == (
+        _HEADING + _table(*rows) + _undelivered(1) + _undelivered(2) + _LABEL
+    )
+
+
+def test_a_replayed_return_adds_no_row_and_no_entry(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _reporting_round(), observed=True)
+    run.call()
+    run.answer("plan", return_block({"outcome": "returned", "corpus_staleness": ["stale-rule: a"]}))
+    for _ in range(2):
+        run.answer("lint", _UNREADABLE)
+        assert run.call() == (_LINT,)
+    run.outcome("lint", "accepted")
+    assert isinstance(run.call(), End)
+    text = run.observations_text()
+    rows = (
+        "1 plan task-plan-writer 1/3 returned - -",
+        "2 lint linter 1/3 failed - -",
+        "3 lint linter 2/3 failed - -",
+        "4 lint linter 3/3 accepted - -",
+    )
+    stale = _entry(
+        "tooling-gap",
+        "The plan writer reported stale or missing conventions documents",
+        "stale-rule: a",
+        "1 reported item(s)",
+    )
+    assert _table(*rows) in text
+    assert stale in text
+    # The table, the stale item and the linter's two failures.
+    assert text.count("\n## ") == 4
+
+
+def test_agents_out_after_a_counter_reset_end_their_own_rows(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    run.outcome("draft", "done")
+    run.call()
+    run.outcome("check", "done")
+    assert isinstance(run.call(), End)
+    earlier = ("1 draft drafter 1/3 done - -", "2 check checker 1/3 done - -")
+
+    FileDispatchCounter(run.root, "state").reset()
+    run.graph = _reporting_round()
+    assert run.call(abandon=True) == (_PLAN, _LINT)
+    assert run.counted() == "2\n"
+    out = ("3 plan task-plan-writer running", "4 lint linter running")
+    assert run.observations_text() == _HEADING + _table(*earlier, *out) + _LABEL
+
+    run.outcome("plan", "returned")
+    assert run.call() == (_LINT,)
+    out = ("3 plan task-plan-writer 1/3 returned - -", "4 lint linter running")
+    assert run.observations_text() == _HEADING + _table(*earlier, *out) + _LABEL
+
+    run.outcome("lint", "accepted")
+    assert isinstance(run.call(), End)
+    out = ("3 plan task-plan-writer 1/3 returned - -", "4 lint linter 1/3 accepted - -")
+    assert run.observations_text() == _HEADING + _table(*earlier, *out) + _LABEL
+
+
+def test_a_return_whose_row_was_lost_still_gets_one(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _steps(), observed=True)
+    run.call()
+    run.observed.unlink()
+    run.outcome("draft", "done")
+    run.call()
+    rows = ("1 draft drafter 1/3 done - -", "2 check checker running")
+    assert run.observations_text() == _HEADING + _table(*rows) + _LABEL
 
 
 def test_an_earlier_calls_returns_are_answered_beside_this_calls(tmp_path: Path) -> None:
