@@ -35,3 +35,10 @@
 - `test_terminal_gates_row.py`, over the real graph and `plugin/` with a planted suite: a pass in one call; a round that outlasts two calls; a fail, then the writer, the reviewer, a revision, the plan's commit, a fix of two layers and the next round, one agent per call; each kind of park with its raiser and title; STOP between two calls of a running round; a prompt edited before the writer goes out raises `PromptEdited`. The round-cap question and the writer's questions name the round's `.verdict` file, and with an uncommitted file of the user's in the tree and no `.commit` in the lane, the answer alone starts no round, while the answer after deleting that file starts one.
 - `test_gates_parks.py`: the literal title and body of `users_files_park`; every existing case passes unchanged.
 - With `terminal` left at `None`, no argument, narrated line or order of steps of the headless row differs. `test_run_gates_run.py` and `test_run_gates_drive.py` hold that row and need no edit; the run's own gates run them.
+
+**Deviations from plan:**
+
+- `RunGatesFunctions` takes `terminal` as a function from a round's label to its `TerminalRound`, not one `TerminalRound`. One call can run several rounds, and only the round an earlier call left running is `resumed`.
+- Two files outside the targets changed. `host/fix_loop.py` → `GateFixLoop` gains a read-only `notes`, which `GuardedGatesFunctions` needs. `host/terminal_loop.py`'s `_TakenReturns` is now `TakenReturns`, so the row uses it instead of a copy.
+- **Assumption:** the title and wording of `users_files_park.md` follow `loop_templates/users_files_park.md`, since the plan gives no text; reversible, as nothing parses either.
+- The headless row's own suites, `test_run_gates_run.py` and `test_run_gates_drive.py`, were not run here: deferred to the Run gates phase. That the headless row is unchanged rests on reading the diff and on the type check.

@@ -277,6 +277,11 @@ class GateFixLoop:
         return self._restored_pick if j == self._restored_round else None
 
     @property
+    def notes(self) -> UnitNotes:
+        """The notes every round's fixes are committed with."""
+        return self._notes
+
+    @property
     def last_failed(self) -> FailedReview | None:
         if self._last_round is None:
             return None

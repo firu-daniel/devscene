@@ -22,6 +22,9 @@ review folder is that key's.
   `PASSED_OUTCOME` / `FAILED_OUTCOME` / `INTERRUPTED_OUTCOME`, except that a `fail` at round
   `MAX_GATE_ROUNDS` or later narrates `G: round <j> failed at the round cap of <cap>; the run
   parks` and answers `Completed(ROUND_CAP_OUTCOME)`.
+- The constructor's `terminal`, given in a run typed in a terminal alone, is asked for the round's
+  `TerminalRound` by its label, once per `run_gate_round` call and before anything else the call
+  does, on any arm. `GateRoundRunning` then propagates.
 - `pick_entry`, `check_review_limit`, `advance_layer` and `commit_entry` on the `fix` arm run
   through the constructor's `fix_loop`, as `GateFixLoop.functions(j).run(call)`; without one each
   is `Failed("agent", "<function> at '<node>': no fix loop was given")`, before any effect. On any
@@ -105,6 +108,7 @@ from devscene_flow_host.host.gate_round import (
     GateRoundKind,
     GateRoundRequest,
     ProcessTableReader,
+    TerminalRound,
     read_process_table,
     run_gate_round,
 )
@@ -213,6 +217,7 @@ class RunGatesFunctions:
         gate_key: str = TASK_GATE_KEY,
         entry: str = RUN_GATES_ENTRY,
         leave_out: Callable[[], str | None] = lambda: None,
+        terminal: Callable[[str], TerminalRound] | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -227,6 +232,7 @@ class RunGatesFunctions:
         self._gate_key = gate_key
         self._entry = entry
         self._leave_out = leave_out
+        self._terminal = terminal
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -293,6 +299,8 @@ class RunGatesFunctions:
         return result
 
     async def _run_round(self, gate_round: GateRound) -> NodeResult:
+        label = gate_label(self._gate_key, gate_round.number)
+        terminal = None if self._terminal is None else self._terminal(label)
         if gate_round.arm != "run":
             return Completed(INTERRUPTED_OUTCOME)
         result = await run_gate_round(
@@ -301,12 +309,13 @@ class RunGatesFunctions:
                 worktree=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
-                label=gate_label(self._gate_key, gate_round.number),
+                label=label,
                 gate_round=gate_round.number,
                 narrate=self._narrate,
                 environ=self._environ,
             ),
             read_process_table=self._read_process_table,
+            terminal=terminal,
         )
         if result.kind == "fail" and gate_round.number >= MAX_GATE_ROUNDS:
             self._narrate(ROUND_CAP_LINE.format(j=gate_round.number, cap=MAX_GATE_ROUNDS))

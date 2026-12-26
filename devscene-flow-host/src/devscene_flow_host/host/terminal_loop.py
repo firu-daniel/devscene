@@ -263,7 +263,7 @@ class TerminalLoop:
         return unit_label(self._row, entry)
 
     def taking(self, inner: UsageSink) -> UsageSink:
-        return _TakenReturns(inner, self.files)
+        return TakenReturns(inner, self.files)
 
     # --- the row's state --------------------------------------------------------------------------
 
@@ -363,7 +363,7 @@ def _picked(value: object) -> tuple[str, str] | None:
     raise ValueError("the picked entry is not a word and an id")
 
 
-class _TakenReturns:
+class TakenReturns:
     def __init__(self, inner: UsageSink, files: TaskFiles) -> None:
         self._inner = inner
         self._files = files

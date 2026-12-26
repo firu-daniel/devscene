@@ -1,8 +1,23 @@
-"""What keeps the user's files out of a task run's gate rounds in a run typed in a terminal:
+"""What `run_gates_row` needs beside the headless drive's pieces in a run typed in a terminal:
+`TerminalGates`, one call's own state; and what keeps the user's files out of the gate rounds,
 `prepare_gates`, before a walk starts afresh, and `GuardedGatesFunctions`, before each function of
 the row. The units are those of `host/gate_units.py`, and whose a file is `TaskFiles` decides.
 
 The rule:
+- `TerminalGates` is built before anything moves the walk, because `TaskFiles` judges by the saved
+  one. The row's state between two calls is `{"memory": …, "prompt": …, "fix": …, "answers": …,
+  "wait": …}`: `GatesMemory.state`, `GatesPromptBuilder.state`, `GateFixLoop.state`,
+  `ReviewAnswers.state`, and the running round's `{"label": …, "relaunched": …}`, `null` where an
+  agent is out. One that does not decode is a `ValueError` worded `BAD_ROW_STATE`.
+- A call ends in one of three ways, each of which gives the used pairs to
+  `TerminalDrive.note_consumed` and saves `TaskFiles`: `hold` records the unit whose agent goes out,
+  then the drive's hand-out; `hold_wait` records the running round; `end` is every other end. No
+  pair is used before `walk_moves`.
+- `terminal_round` answers `run_gate_round`'s `TerminalRound`. It takes the owed wait first, so
+  STOP, the kill switch and PAUSE are heard again, by the round's own poll. Only the first round of
+  a call, and only the one the earlier call left running, is `resumed`.
+- No prompt is built over a task prompt that was not screened: `PromptEdited`. The heartbeat is the
+  agent's and is not narrated.
 - `prepare_gates` answers a one-line refusal, with which no walk may start, or `None`. With a unit
   open, what it left is put back and copied aside by `host/terminal_loop.py` → `put_back`:
   - for a fix, every file it changed;
@@ -34,16 +49,36 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable
+import contextlib
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Completed, Failed, FunctionHost, NodeResult
+from graphscene import (
+    Call,
+    Completed,
+    Dispatch,
+    Executor,
+    Failed,
+    FunctionHost,
+    NodeResult,
+    Walker,
+)
 
-from devscene_flow_host.host.entry_loop import COMMIT_ENTRY, PICK_ENTRY, UnitNotes
-from devscene_flow_host.host.fix_loop import FIX_ARM
+from devscene_flow_host.host.claude_executor import AgentPromptBuilder
+from devscene_flow_host.host.entry_loop import (
+    COMMIT_ENTRY,
+    PICK_ENTRY,
+    UnitNotes,
+    open_unit,
+    park_unit,
+)
+from devscene_flow_host.host.fix_loop import FIX_ARM, IMPLEMENT_NODE, GateFixLoop, gate_fix_row
+from devscene_flow_host.host.gate_round import GateRoundRunning, TerminalRound
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
-from devscene_flow_host.host.gate_units import plan_paths, plan_round, plan_unit
+from devscene_flow_host.host.gate_units import gate_units, plan_paths, plan_round, plan_unit
+from devscene_flow_host.host.gates_dispatch import GatesMemory, GatesPromptBuilder
+from devscene_flow_host.host.loop_answers import ReviewAnswers
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
@@ -53,19 +88,191 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATE_ROUND,
     UNFIXABLE_OUTCOME,
 )
+from devscene_flow_host.host.screened_prompt import require_screened_prompt
 from devscene_flow_host.host.task_files import TaskFiles
+from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_loop import (
     COMMIT_SHARED_CAUSE,
+    NO_OPEN_TASK,
     GuardedLoopFunctions,
     listed,
     put_back,
     unchecked,
 )
+from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
+from devscene_flow_host.records.review_park import ReviewParkPair
 
 PLAN_CHANGED_CAUSE: Final = (
     "the agents of {unit} write these files again, and they hold changes of yours that no commit "
     "holds: {paths}. Commit them, or move away a file that no commit holds, then answer."
 )
+
+_MEMORY_KEY: Final = "memory"
+_PROMPT_KEY: Final = "prompt"
+_FIX_KEY: Final = "fix"
+_ANSWERS_KEY: Final = "answers"
+_WAIT_KEY: Final = "wait"
+_LABEL_KEY: Final = "label"
+_RELAUNCHED_KEY: Final = "relaunched"
+
+
+class TerminalGates:
+    """One call. `memory`, and what `answers`, `fix_loop`, `prompts` and `fix_executor` give back,
+    hold what the call before remembered, or start afresh when this one does not resume the row."""
+
+    def __init__(
+        self,
+        drive: TerminalDrive,
+        walker: Walker,
+        call_ends: Callable[[], bool],
+        *,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+    ) -> None:
+        self.drive = drive
+        self._call_ends = call_ends
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._flow = walker.graph.flow
+        self.resumes = drive.resumes(self._flow)
+        self.memory = GatesMemory()
+        self._stored: Mapping[str, object] = {}
+        self._wait: tuple[str, bool] | None = None
+        if self.resumes:
+            with self._decoding():
+                self._stored = _row_state(drive.row_state())
+                self.memory = GatesMemory.restored(self._stored[_MEMORY_KEY])
+                self._wait = _wait(self._stored[_WAIT_KEY])
+        self._states: dict[str, Callable[[], object]] = {_MEMORY_KEY: self.memory.state}
+        self.files = TaskFiles(
+            repo_root,
+            state_dir,
+            branch,
+            walker,
+            gate_units(repo_root, state_dir, branch),
+            resumes=self.resumes,
+        )
+        self._out: str | None = None
+        self._heartbeat = ""
+        self._consumed: Callable[[], tuple[int, ...]] = tuple
+
+    @contextlib.contextmanager
+    def _decoding(self) -> Iterator[None]:
+        try:
+            yield
+        except ValueError as error:
+            raise ValueError(BAD_ROW_STATE.format(flow=self._flow, cause=error)) from None
+
+    # --- what a call before remembered ------------------------------------------------------------
+
+    def answers(self, pairs: Sequence[ReviewParkPair], label: str) -> ReviewAnswers:
+        answers = ReviewAnswers(pairs, label)
+        if self.resumes:
+            with self._decoding():
+                answers = ReviewAnswers.restored(pairs, label, self._stored[_ANSWERS_KEY])
+        self._states[_ANSWERS_KEY] = answers.state
+        return answers
+
+    def fix_loop(self, loop: GateFixLoop) -> GateFixLoop:
+        if self.resumes:
+            with self._decoding():
+                loop = loop.restored(self._stored[_FIX_KEY])
+        self._states[_FIX_KEY] = loop.state
+        return loop
+
+    def prompts(self, builder: GatesPromptBuilder) -> GatesPromptBuilder:
+        if self.resumes:
+            with self._decoding():
+                builder = builder.restored(self._stored[_PROMPT_KEY])
+        self._states[_PROMPT_KEY] = builder.state
+        return builder
+
+    def fix_executor(
+        self,
+        loop: GateFixLoop,
+        inner: Executor,
+        documents: Callable[[str], Mapping[str, object] | None],
+    ) -> Executor:
+        with self._decoding():
+            return loop.executor(inner, documents, heartbeat=self.say_heartbeat)
+
+    # --- the agent and the round ------------------------------------------------------------------
+
+    def say_heartbeat(self, line: str) -> None:
+        self._heartbeat = line
+
+    def heartbeat(self, _dispatch: Dispatch) -> str:
+        return self._heartbeat
+
+    def screened(self, inner: AgentPromptBuilder) -> AgentPromptBuilder:
+        def build(dispatch: Dispatch) -> str:
+            require_screened_prompt(self._repo_root, self._state_dir, self._branch)
+            prompt = inner(dispatch)
+            self._out = self._unit_at(dispatch.node)
+            return prompt
+
+        return build
+
+    def _unit_at(self, node: str) -> str:
+        root, state_dir, branch = self._repo_root, self._state_dir, self._branch
+        j = resolve_gate_round(root, state_dir, branch, TASK_GATE_KEY).number
+        if node != IMPLEMENT_NODE:
+            return plan_unit(j)
+        row = gate_fix_row(j)
+        entry = open_unit(row, repo_root=root, state_dir=state_dir, branch=branch)
+        if entry is None:
+            raise ValueError(NO_OPEN_TASK.format(index=plan_paths(state_dir, branch, j)[0]))
+        return park_unit(row, entry)
+
+    def terminal_round(self, label: str) -> TerminalRound:
+        self.drive.wait_taken()
+        wait, self._wait = self._wait, None
+        if wait is None or wait[0] != label:
+            return TerminalRound(self._call_ends)
+        return TerminalRound(self._call_ends, resumed=True, relaunched=wait[1])
+
+    # --- the end of the call ----------------------------------------------------------------------
+
+    def walk_moves(self, consumed: Callable[[], tuple[int, ...]]) -> None:
+        """`consumed` is asked at the call's end for the pairs it used."""
+        self._consumed = consumed
+
+    def hold(self) -> None:
+        if self._out is None:
+            raise ValueError(f"the walk of '{self._flow}' handed no agent out")
+        self.files.hand_out(self._out)
+        self.end()
+        self.drive.hold(self._flow, self._state(None), checklist=None)
+
+    def hold_wait(self, running: GateRoundRunning) -> None:
+        self.end()
+        wait = {_LABEL_KEY: running.label, _RELAUNCHED_KEY: running.relaunched}
+        self.drive.hold_wait(self._flow, self._state(wait))
+
+    def end(self) -> None:
+        self.drive.note_consumed(self._consumed())
+        self.files.save()
+
+    def _state(self, wait: Mapping[str, object] | None) -> dict[str, object]:
+        return {**{key: state() for key, state in self._states.items()}, _WAIT_KEY: wait}
+
+
+def _row_state(stored: Mapping[str, object]) -> Mapping[str, object]:
+    if set(stored) != {_MEMORY_KEY, _PROMPT_KEY, _FIX_KEY, _ANSWERS_KEY, _WAIT_KEY}:
+        raise ValueError("its keys are not the row's")
+    return stored
+
+
+def _wait(value: object) -> tuple[str, bool] | None:
+    if value is None:
+        return None
+    if isinstance(value, dict) and set(value) == {_LABEL_KEY, _RELAUNCHED_KEY}:
+        label, relaunched = value[_LABEL_KEY], value[_RELAUNCHED_KEY]
+        if isinstance(label, str) and isinstance(relaunched, bool):
+            return label, relaunched
+    raise ValueError("the wait is not a label and whether its round was relaunched")
 
 
 def prepare_gates(
