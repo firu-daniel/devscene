@@ -1,0 +1,13 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — `## Errors`, the bullet on a rendered line a caller parses, says that `run` and `returned` drive the user_review engine only up to its committed fix plan, and that `observations` hands over the round's planning observations. This branch drives it up to its implemented fixes, with the hand-over at the first open entry after `R3`, and `observations` covers the planning and the fixes. Restate both in a supervised `/devscene:analyze devscene-flow-host` re-run or by a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule`, the commit-step bullet, says that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan and the session those from the ledger's `R3` on. After this branch the flow host makes every commit up to the flip of `R3`, each fix's included, and the session those after it. Restate it in a supervised `/devscene:analyze plugin` re-run or by a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the rule on rendered lines says that `run` and `returned` drive the user_review engine only up to its committed fix plan and that `observations` hands over the round's planning observations. After this branch they drive it through the round's fixes, up to the resolved `R3`, and hand over at the first open entry after it, and the observations include those of the fixes. Restate it by a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the rule on commit steps says that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan, and the session those from the ledger's `R3` on. After this branch the flow host also makes the fixes' commits and `R3`'s, and the session those after `R3`. Restate it by a supervised `/devscene:analyze` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}
