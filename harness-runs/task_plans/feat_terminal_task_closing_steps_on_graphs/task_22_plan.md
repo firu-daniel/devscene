@@ -20,3 +20,7 @@
 - `git grep -nE "(typed|started) (in|from) a terminal" -- plugin/docs` finds no sentence that gives a typed task run's session a step after the interactive tests.
 - What the two documents say of headless runs, docs catalog runs and user-review rounds is unchanged.
 - The tree guards these files select pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- **Assumption:** both documents listed the closing phase's dispatch-additions record as a step of every run. It now reads *"where a session runs the phase"*, because the flow host adds nothing to a prompt on either route, so only a user-review round typed in a terminal writes one there. Reversible: one clause in each document.
