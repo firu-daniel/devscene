@@ -33,17 +33,17 @@
 #   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task> --branch <branch> --plugin-dir <dir> --step <token>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
-#   a docs catalog run (`docs`), or a task run until its documentation phase is
-#   over and the ledger's `Dd` is resolved, `[x]` or `[-]` (`task`) — and by
-#   nothing else: the main checkout's copy of this script, from the root of the
-#   checkout the run is in. A task run is handed to the session twice: at `E`,
-#   when that entry is open after the reviews, for the interactive tests, after
-#   which the session ticks `E` and issues `run` again; and at the first open
-#   entry after `Dd`. `run` starts the run, or goes on
-#   from the files on disk. `returned` goes on once every agent of the last
-#   `action: dispatch` has answered and each answer is in its `return_file:`,
-#   or at once after an `action: wait`, for which no return file is owed; its
-#   <token> is the one in that action's `then:`. <dir> is the plugin's root.
+#   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
+#   end-of-run checks included — and by nothing else: the main checkout's copy
+#   of this script, from the root of the checkout the run is in. A task run is
+#   driven through its last ledger entry, `D`, and handed to the session once at
+#   most: at `E`, when that entry is open after the reviews, for the interactive
+#   tests, after which the session ticks `E` and issues `run` again. `run`
+#   starts the run, or goes on from the files on disk. `returned` goes on once
+#   every agent of the last `action: dispatch` has answered and each answer is
+#   in its `return_file:`, or at once after an `action: wait`, for which no
+#   return file is owed; its <token> is the one in that action's `then:`. <dir>
+#   is the plugin's root.
 #   Every flag is required, and no value may carry a `$`.
 #
 #   `check-round-file` runs the check a round gate's return must pass, for a
@@ -162,9 +162,9 @@
 #             answered `stop` to changed graphs) / go_on: <one sentence: the
 #             file to delete or edit, if any, and the command to type> / for
 #             `unsafe`, question: <path> per question
-#   done      action: done / for `docs`, summary: <path>, when `HEAD` holds the
-#             run's section; for `task`, next: <the entry handed over>: `E`, or
-#             the ledger's first open entry after `Dd`, when one is open
+#   done      action: done / for `task`, next: E when the run is handed over
+#             there; otherwise the run has ended, and summary: <path> follows
+#             when `HEAD` holds the run's section
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
