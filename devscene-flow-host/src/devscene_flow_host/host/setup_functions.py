@@ -34,11 +34,13 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `Completed(COMMITTED_OUTCOME)`, an exit-3 nothing-to-commit included.
 - `check_tree` answers `Completed(MODIFIED_OUTCOME, <paths>)`, one repo-relative path per line, when
   `records/git_tracked.py` → `modified_tracked_files` names any file, else
-  `Completed(UNMODIFIED_OUTCOME)`. It leaves out the branch's improvement observations file and its
-  run reports record: the drive commits both when it ends, and the screen's reviewer session is
-  noted in the first before this check runs. It also leaves out every path equal to one of
-  `interrupted_paths` or under one, which an interrupted drive left modified; `WHOLE_TREE` among
-  them leaves out every path. It has no effect.
+  `Completed(UNMODIFIED_OUTCOME)`. It leaves out the branch's run reports record, and its
+  improvement observations file unless `observations_edited` is given and returns `True`: the
+  drive commits both when it ends, and the screen's reviewer session is noted in the observations
+  before this check runs. `observations_edited` is called only when that file is among the
+  modified ones. It also leaves out every path equal to one of `interrupted_paths` or under one,
+  which an interrupted drive left modified; `WHOLE_TREE` among them leaves out every path. It has
+  no effect.
 - Around `write_ledger`, `commit_ledger` and `check_tree`: `CommitRefLockError` (wrapper exit 4) is
   `Failed("infra", <message>)` and is caught first; any other `CommitPointError`, or a
   `RecordError`, is `Failed("agent", <message>)`.
@@ -65,7 +67,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -145,6 +147,7 @@ class SetupFunctions:
         remote_skipped: Sequence[str] = (),
         interrupted_paths: Sequence[str] = (),
         skips_interactive_tests: bool = True,
+        observations_edited: Callable[[], bool] | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -155,6 +158,7 @@ class SetupFunctions:
         self._remote_skipped = tuple(remote_skipped)
         self._interrupted_paths = tuple(interrupted_paths)
         self._skips_interactive_tests = skips_interactive_tests
+        self._observations_edited = observations_edited
         self._screen = ScreenFunctions(
             repo_root=repo_root,
             main_repo=main_repo,
@@ -246,21 +250,28 @@ class SetupFunctions:
         )
 
     def _check_tree(self) -> NodeResult:
-        committed_by_the_drive = {
+        observations, run_reports = (
             path.relative_to(self._repo_root).as_posix()
             for path in (
                 observations_path(self._repo_root, self._state_dir, self._branch),
                 run_reports_path(self._repo_root, self._state_dir, self._branch),
             )
-        }
+        )
+        changed = modified_tracked_files(self._repo_root)
+        committed_by_the_drive = {run_reports}
+        if observations in changed and not self._user_edited_observations():
+            committed_by_the_drive.add(observations)
         modified = [
             rel
-            for rel in modified_tracked_files(self._repo_root)
+            for rel in changed
             if rel not in committed_by_the_drive and not self._left_by_an_interrupted_drive(rel)
         ]
         if modified:
             return Completed(MODIFIED_OUTCOME, "\n".join(modified))
         return Completed(UNMODIFIED_OUTCOME)
+
+    def _user_edited_observations(self) -> bool:
+        return self._observations_edited is not None and self._observations_edited()
 
     def _left_by_an_interrupted_drive(self, rel: str) -> bool:
         return any(

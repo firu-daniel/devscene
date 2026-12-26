@@ -22,7 +22,8 @@ Every walk it saves stays in the setup flow's own store.
 
 On the `user_review` engine it parks a missing review and a modified tree, the second listing at
 most 20 paths and leaving out the `interrupted_paths` it is given, and re-runs each check on its
-answer. A walk saved past the screen, its park
+answer. A user's line in the tracked observations file parks no headless round.
+A walk saved past the screen, its park
 answered or its call pending, starts again, so the screen runs again. A saved check whose answered
 pair was archived starts again once no question is open, where the `task` engine still parks. With
 `restart` set a saved walk is ignored, save that a saved interrupt parks while any question is open.
@@ -57,13 +58,14 @@ import os
 import shlex
 import sys
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 import pytest
 from graphscene import load_graph_file
 
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.push_points import HeldPushError
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest, run_setup
 from devscene_flow_host.records.errors import RecordError
@@ -277,6 +279,7 @@ def _run(
     engine: str = "task",
     restart: bool = False,
     interrupted_paths: tuple[str, ...] = (),
+    observations: Observations | None = None,
 ) -> SetupOutcome:
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
@@ -289,7 +292,7 @@ def _run(
         graph=load_graph_file(graph),
         log_path=tmp_path / "setup.log",
         formatter="true",
-        observations=Observations(),
+        observations=Observations() if observations is None else observations,
         narrate=log.append,
         plugin_dir=_PLUGIN_DIR,
         command=command,
@@ -881,6 +884,36 @@ def test_only_files_an_interrupted_drive_did_not_leave_park(tmp_path: Path) -> N
     assert run("src/") == SetupOutcome("passed")
     assert run("src/a.txt") == SetupOutcome("park")
     assert "\n\n```text\nsrc/b01.txt\n```\n\n" in _question(root, 1)
+
+
+def test_a_users_line_in_the_observations_parks_no_headless_round(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    file = root / "state" / "improvement_observations" / "feat_x.md"
+    _write(file, "# Earlier\n")
+    commit(root, [file], "fixture: the observations")
+    _write(file, "# Earlier\nmine\n")
+    observations = Observations()
+    observations.bind(
+        ObservationsTarget(
+            repo_root=root,
+            main_repo=root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=tmp_path / "no-wrapper",
+            record=tmp_path / "observations.json",
+            home=None,
+            now=datetime(2026, 12, 26, 10, 0, 0, tzinfo=UTC),
+            log=lambda line: None,
+        )
+    )
+    observations.start()
+    # So the round passes because it does not ask, not because there is nothing to find.
+    assert observations.users_edit() is True
+
+    outcome = _run(tmp_path, root, [], engine="user_review", observations=observations)
+
+    assert outcome == SetupOutcome("passed")
+    assert _questions(root) == []
 
 
 def test_an_answered_modified_tree_runs_the_check_again(tmp_path: Path) -> None:

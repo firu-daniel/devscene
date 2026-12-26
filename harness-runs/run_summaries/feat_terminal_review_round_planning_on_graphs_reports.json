@@ -1,0 +1,28 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says that `run` and `returned` drive the docs engine and the task engine, each over its whole table and then the end-of-run checks, handing over to the session only at a task run's open `E`, and gives exit `1` for a `run` or `returned` while another call for the branch runs. They now also drive the user-review engine up to its committed fix plan, handing over at the ledger's first open entry with no end-of-run checks, and a third verb, `observations`, exists and is refused the same way. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — the rule under `## Errors` says that `run` and `returned` drive the docs and the task engine, each over its whole table and then the end-of-run checks, handing over to the session only at a task run's open `E`. After this branch they also drive the `user_review` engine, only up to its committed fix plan, hand over at the ledger's first open entry and run no end-of-run checks there; a third verb, `observations`, drives nothing. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule in `## Cores, forks and the single-owner rule` says who commits in a docs catalog run and in a typed task run, and for a user-review round typed in a terminal names only the docs phase's subject form. After this branch the flow host makes every commit of such a round up to its committed fix plan, and the session commits only from `R3` on. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 2
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md. Two rules stop being true: that `run` and `returned` drive the docs engine and the task engine, each over its whole table and then the end-of-run checks, handing over only at a task run's open `E`; and the list of the command's verbs. The restatement would say that both verbs also drive the `user_review` engine, up to its committed fix plan, that such a round is handed to the session at its first open entry with no end-of-run checks, that the verb `observations` hands the planning's observations over, and that `.flow_walker_state/fix_plan_files/` is one more record kept beside the walk. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md. The commit-step bullet names a docs catalog run and a typed task run as the ones whose commits the flow host makes, and the core and fork rules treat `user_review_fix_plan_writing_instructions_autonomous.md` as a mode fork of the fix-plan core. The restatement would say that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan and the session those after it, and that the fix-plan core has one fork, the supervised one, while the autonomous file holds the session's part. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the rule on rendered lines says `run` and `returned` drive the docs and the task engine, each over its whole table and then the end-of-run checks, and hand over to the session only at a task run's open `E`. After this branch they also drive the `user_review` engine up to its committed fix plan, hand over at the round's first open entry and run no end-of-run check there, and a third verb, `observations`, drives nothing. Restate it by hand or with a supervised `/devscene:analyze devscene-flow-host` re-run.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule lists which commits the session of each flow typed in a terminal makes, and for a user-review round names only the docs phase's subject-form exception. After this branch the flow host makes every commit of such a round up to its committed fix plan, and the round's session commits only from `R3` on. Restate it by hand or with a supervised `/devscene:analyze plugin` re-run.",
+        "stale-rule: .claude/context/devscene-flow-host.md, the rule on rendered lines a caller parses. It says that `run` and `returned` drive the docs engine and the task engine, each over its whole table and then the end-of-run checks, handing over to the session only at a task run's open `E`. After this branch they also drive the user_review engine, only up to its committed fix plan, with no end-of-run checks, handing over at the round's first open ledger entry, and an `observations` verb exists beside them. Follow-up: a supervised `/devscene:analyze` re-run on this document, or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, the rule on commit steps. It says who commits in a docs catalog run and in a task run typed in a terminal, but not that in a user-review round typed in a terminal the flow host makes the commits of the round's start and fix planning, while the session commits from the fixes on. The restatement would add that split. Follow-up: a supervised `/devscene:analyze` re-run on this document, or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

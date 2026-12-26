@@ -14,11 +14,18 @@ names.
   and `<feedback>`, `ANSWERS_FEEDBACK`. Every other `<…>` stays literal.
 - The answered pairs go to the first writer dispatch asked about, and to no other. Its variant is
   `feedback` when `HEAD` holds the plan index and `initial` otherwise, and the pairs follow its
-  block, rendered by `answered_pairs_text`. Every other dispatch takes the walk's variant.
+  block, rendered by `answered_pairs_text`. Every other dispatch takes the walk's variant. A call
+  that takes a writer's return passes the pairs its prompt carried, so that dispatch is again the
+  first asked about and gets the variant and pairs it was handed out with.
 - A dispatch equal to one built before returns that text unchanged.
-- `restore_writer_files` returns to `HEAD` the plan index, its folder, the files named
-  `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, and `LESSONS_PATH`, and touches no other path.
+- `writer_files` is the one list of the writer's files, repo-relative: the plan index, its folder,
+  the files named `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, on disk or at `HEAD`, and
+  `LESSONS_PATH`. `restore_writer_files` returns them to `HEAD` and touches no other path.
   `FixPlanExecutor` calls it before every writer run, a retry included.
+- With a `WriterHandOut`, one writer run spans two calls: the first hands the agent out, a later one
+  takes its return. While that return is `owed`, nothing is restored, since the restore would remove
+  what the writer wrote. Any other writer run, a retry included, first asks `users_files`: a file
+  named there raises `UsersFilesInTheWay` with nothing restored and the inner executor not run.
 - After `returned`, the plan index must be on disk, and so must the round's revision note unless
   the prompt was `initial`: without its note a revision cannot be told from an unrevised plan. A
   missing one is `Failed("infra", …)` naming it, so the writer runs again.
@@ -32,12 +39,16 @@ Deliberately not covered:
   this executor goes around.
 - Committing what the writer left: `host/fix_plan_functions.py`'s.
 - Which pairs a drive has: `host/fix_plan_entry.py`'s.
+- Whether a writer's file holds a change of the user's: `host/fix_plan_files.py`, which imports
+  this module and is never imported here. `WriterHandOut.users_files` brings its answer.
+- What the user is asked when `UsersFilesInTheWay` is raised: the caller's.
 - A note `HEAD` already holds for the same round, which counts as this run's.
 """
 
 import asyncio
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 from typing import Final
@@ -150,7 +161,8 @@ class FixPlanPromptBuilder:
             self._blocks[name] = blocks
 
     def pairs_for(self, dispatch: Dispatch) -> tuple[AnsweredPair, ...]:
-        """The pairs `dispatch` carries: all of them for the drive's first writer dispatch."""
+        """The pairs `dispatch` carries: all of them for the first writer dispatch asked about,
+        whether this call hands it out or takes the return of one an earlier call handed out."""
         if dispatch.node != WRITER_NODE:
             return ()
         if self._answered is None:
@@ -158,6 +170,8 @@ class FixPlanPromptBuilder:
         return self._pairs if dispatch == self._answered else ()
 
     def variant(self, dispatch: Dispatch) -> str | None:
+        """The variant of `dispatch`'s prompt, the same in the call that takes its return as in the
+        one that handed it out: `HEAD` gets the writer's files only after the return is taken."""
         node = self._node(dispatch)
         if not self.pairs_for(dispatch):
             return dispatch_variant(node, dispatch)
@@ -213,9 +227,9 @@ class FixPlanPromptBuilder:
         }
 
 
-def restore_writer_files(
+def writer_files(
     graph: FlowGraph, repo_root: Path, state_dir: str, branch: str, review_round: int
-) -> None:
+) -> tuple[str, ...]:
     revisions = render_path(PLAN_REVISIONS_FOLDER, state_dir, branch)
     folder = repo_root / revisions
     on_disk = [entry.name for entry in folder.iterdir()] if folder.is_dir() else []
@@ -225,15 +239,35 @@ def restore_writer_files(
         for name in (*on_disk, *committed)
         if name.startswith(f"fix_plan_{review_round}_") and "/" not in name
     }
-    restore_to_head(
-        repo_root,
-        (
-            render_path(graph.paths[INDEX_PATH], state_dir, branch),
-            render_path(graph.paths[FILES_PATH], state_dir, branch),
-            *(revisions + name for name in sorted(names)),
-            render_path(LESSONS_PATH, state_dir, branch),
-        ),
+    return (
+        render_path(graph.paths[INDEX_PATH], state_dir, branch),
+        render_path(graph.paths[FILES_PATH], state_dir, branch),
+        *(revisions + name for name in sorted(names)),
+        render_path(LESSONS_PATH, state_dir, branch),
     )
+
+
+def restore_writer_files(
+    graph: FlowGraph, repo_root: Path, state_dir: str, branch: str, review_round: int
+) -> None:
+    restore_to_head(repo_root, writer_files(graph, repo_root, state_dir, branch, review_round))
+
+
+class UsersFilesInTheWay(Exception):
+    """The writer's restore would discard the user's uncommitted changes in `paths`."""
+
+    def __init__(self, paths: Sequence[str]) -> None:
+        super().__init__(", ".join(paths))
+        self.paths = tuple(paths)
+
+
+@dataclass(frozen=True)
+class WriterHandOut:
+    """`owed` tells whether the writer's return is there to be taken. `users_files` names the user's
+    changes among `writer_files`, and runs in a thread."""
+
+    owed: Callable[[], bool]
+    users_files: Callable[[], Sequence[str]]
 
 
 class FixPlanExecutor:
@@ -247,8 +281,10 @@ class FixPlanExecutor:
         state_dir: str,
         branch: str,
         review_round: int,
+        hand_out: WriterHandOut | None = None,
     ) -> None:
         self._inner = inner
+        self._hand_out = hand_out
         self._builder = builder
         self._repo_root = repo_root
         self._index = render_path(graph.paths[INDEX_PATH], state_dir, branch)
@@ -262,18 +298,20 @@ class FixPlanExecutor:
     async def run(self, dispatch: Dispatch) -> NodeResult:
         if dispatch.node != WRITER_NODE:
             return await self._inner.run(dispatch)
-        await asyncio.to_thread(
-            restore_writer_files,
-            self._graph,
-            self._repo_root,
-            self._state_dir,
-            self._branch,
-            self._review_round,
-        )
+        if self._hand_out is None or not self._hand_out.owed():
+            await asyncio.to_thread(self._restore)
         result = await self._inner.run(dispatch)
         if not isinstance(result, Completed) or result.outcome != RETURNED_OUTCOME:
             return result
         return await asyncio.to_thread(self._take, dispatch, result)
+
+    def _restore(self) -> None:
+        users = () if self._hand_out is None else self._hand_out.users_files()
+        if users:
+            raise UsersFilesInTheWay(users)
+        restore_writer_files(
+            self._graph, self._repo_root, self._state_dir, self._branch, self._review_round
+        )
 
     def _take(self, dispatch: Dispatch, result: Completed) -> NodeResult:
         number = _round_number(dispatch)

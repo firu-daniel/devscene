@@ -3,8 +3,8 @@ engine and read fail-closed.
 
 The rule: each verb's output is read as `prompt-injection-screen.sh`'s header states it — its
 **PLAN**, **PARK**, **VERDICT** and **EXIT CODES** sections — and every outcome those sections do
-not document is one `ScreenCallError`, the driver's form of
-`plugin/instructions/prompt_injection_screen.md` step 0:
+not document, a missing script and output cut short included, is one `ScreenCallError`, which halts
+the screen and is never read as a pass:
 - `screen_script_path` is the main checkout's `<scriptsDir>/prompt-injection-screen.sh`,
   `scriptsDir` read through `read_config`, never the run copy's.
 - Each call runs `bash <script> <verb> --repo <worktree> --branch <branch> --engine <engine> …` as
@@ -25,7 +25,8 @@ not document is one `ScreenCallError`, the driver's form of
   stdout line or, with no stdout, the first stderr line less its `prompt-injection-screen: `
   prefix, else `no message`.
 - `SCREEN_ORIGIN` is the park's `Raised by:` value (the script's `PIS_RAISED`) and
-  `verdict_file_path` the verdict file of the plugin's step 3; both are owned here.
+  `verdict_file_path` the file holding the reviewer's reply, which `run_verdict` hands the script;
+  both are owned here.
 
 Deliberately not covered:
 - Which graph outcome a result becomes: `host/screen_functions.py`'s.

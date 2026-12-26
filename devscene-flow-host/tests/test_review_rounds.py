@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `active_review_round` is the highest round a branch's files
 under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
 with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
-another branch's review are never counted; `review_path` is round 1's repo-relative path;
+another branch's review are never counted; `review_files` is every review file's repo-relative path,
+by round, and lists neither of those; `review_path` is round 1's repo-relative path;
 `round_review_path` is round `n`'s, a `ValueError` below round 1; and
 `round_suffix` is empty for round 1, `_<n>` above it, and a `ValueError` below it.
 
@@ -19,6 +20,7 @@ import pytest
 
 from devscene_flow_host.records.review_rounds import (
     active_review_round,
+    review_files,
     review_path,
     round_review_path,
     round_suffix,
@@ -103,3 +105,38 @@ def test_another_file_is_never_counted(tmp_path: Path, other: str) -> None:
     assert active_review_round(tmp_path, "state", "feat_x") is None
     (tmp_path / "state/user_reviews/feat_x_review.md").write_text("- one\n", encoding="utf-8")
     assert active_review_round(tmp_path, "state", "feat_x") == 1
+    assert review_files(tmp_path, "state", "feat_x") == ("state/user_reviews/feat_x_review.md",)
+
+
+def test_a_missing_directory_has_no_review_file(tmp_path: Path) -> None:
+    assert review_files(tmp_path, "state", "feat_x") == ()
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        ((), ()),
+        (("feat_x_fix_plan.md", "feat_x_fix_plan_2.md"), ()),
+        (("feat_x_review.md",), ("state/user_reviews/feat_x_review.md",)),
+        (
+            ("feat_x_review_10.md", "feat_x_fix_plan.md", "feat_x_review_2.md", "feat_x_review.md"),
+            (
+                "state/user_reviews/feat_x_review.md",
+                "state/user_reviews/feat_x_review_2.md",
+                "state/user_reviews/feat_x_review_10.md",
+            ),
+        ),
+    ],
+)
+def test_the_review_files_are_listed_by_round(
+    tmp_path: Path, names: tuple[str, ...], expected: tuple[str, ...]
+) -> None:
+    _plant(tmp_path, *names)
+    assert review_files(tmp_path, "state", "feat_x") == expected
+
+
+def test_a_dangling_review_file_is_listed_and_names_no_round(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    (tmp_path / "state/user_reviews/feat_x_review_2.md").symlink_to(tmp_path / "gone.md")
+    assert review_files(tmp_path, "state", "feat_x") == ("state/user_reviews/feat_x_review_2.md",)
+    assert active_review_round(tmp_path, "state", "feat_x") is None

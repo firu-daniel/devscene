@@ -10,12 +10,9 @@
 # hooks, the protected-branch refusals and the sandbox (`docs/sandbox-record.md`).
 #
 # WHO RUNS IT. The flow host's setup row, on every headless run and on a task
-# run or a docs catalog run typed in a terminal: it runs `plan`, `park` and
-# `verdict` as one fixed argument vector and parses their output
-# (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`). And the
-# session of a user-review round started from a terminal, as
-# `bash <scriptsDir>/prompt-injection-screen.sh <verb> …` from the repository
-# root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`.
+# run, a docs catalog run or a user-review round typed in a terminal: it runs
+# `plan`, `park` and `verdict` as one fixed argument vector and parses their
+# output (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`).
 # It runs the MAIN checkout's copy, never a run copy's: a run copy's scripts are
 # writable from inside the sandbox it screens for. It needs no network, runs
 # sandboxed, and is never a `sandbox.excludedCommands` entry.
@@ -125,13 +122,11 @@
 #   last line is `parked:` whenever a file was written.
 #
 #   READERS OF THESE STRINGS — a rename here is an edit there, byte for byte:
-#   the `Raised by:` line (PIS_RAISED) is keyed on by
-#   devscene-flow-host/src/devscene_flow_host/host/planning_entry.py (the task
-#   engine), plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md
-#   (Override 2(a)) and plugin/instructions/clarification_digest_instructions.md
-#   (`## The entry format`), and written by hand on a halt per
-#   plugin/instructions/prompt_injection_screen.md; the re-ask heading is keyed
-#   on by clarification_digest_instructions.md. The file format itself is
+#   the `Raised by:` line (PIS_RAISED) is keyed on by the modules under
+#   devscene-flow-host/src/devscene_flow_host/host/ that import SCREEN_ORIGIN,
+#   and by plugin/instructions/clarification_digest_instructions.md
+#   (`## The entry format`), which also keys on the re-ask heading. The file
+#   format itself is
 #   plugin/instructions/task_plan_writing_instructions_autonomous.md
 #   → `## Clarification channel — file format (canonical, single source of truth)`.
 #   The `plan`, `park` and `verdict` stdout lines and exit codes are also parsed,

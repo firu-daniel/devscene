@@ -43,7 +43,6 @@ const AGENT = read('plugin/agents/test-fix-plan-writer.md');
 const TASK_FORK = read('plugin/instructions/plan_orchestration_instructions_autonomous.md');
 const REVIEW_FORK = read('plugin/instructions/user_review_fixes_instructions_autonomous.md');
 const PLANNING_FORK = read('plugin/instructions/task_plan_writing_instructions_autonomous.md');
-const FIX_PLANNING_FORK = read('plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md');
 const ARCH_REVIEWER = read('plugin/agents/architecture-reviewer.md');
 
 const CLAUSE = 'Park answer: <question_file> + <answer_file>.';
@@ -108,6 +107,16 @@ function assertTaskFlowForbidsReading(planning, implementation) {
     taskFlowCarries(planning, implementation, TASK_NO_READ),
     `the no-read passage is in neither ${planning.rel} → ${PLANNING_CARRIER} nor ${implementation.rel} → ${IMPLEMENTATION_CARRIER}`,
   );
+}
+
+const PHASE_G_NO_READ =
+  "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
+const FIXES_CARRIER = '### `<escalate>` / `<ask>` — the clarification reroute';
+
+/** Fails unless the fixes fork states `PHASE_G_NO_READ`. */
+function assertReviewForkForbidsReading(fixes) {
+  const sec = section(fixes, FIXES_CARRIER);
+  assert.ok(sec.text.includes(PHASE_G_NO_READ), `${sec.where}: the Phase G no-read passage not found`);
 }
 
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
@@ -182,17 +191,9 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
   );
 });
 
-test('(g) the task flow and both user-review forks forbid opening a Phase G answer', () => {
+test('(g) the task flow and the user-review fork forbid opening a Phase G answer', () => {
   assertTaskFlowForbidsReading(PLANNING_FORK, TASK_FORK);
-  const noRead =
-    "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
-  const sites = [
-    section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
-  ];
-  for (const sec of sites) {
-    assert.ok(sec.text.includes(noRead), `${sec.where}: the Phase G no-read passage not found`);
-  }
+  assertReviewForkForbidsReading(REVIEW_FORK);
 });
 
 test('(h) the Phase G architecture reviewer grades the quoted sentence and never opens the answer', () => {
@@ -245,6 +246,20 @@ for (const [where, planning, implementation, expected] of [
       taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE_PATTERN),
       expected,
     );
+  });
+}
+
+const fixesSample = (heading, body) => ({ rel: 'fixes.md', text: `# Fixes\n\n${heading}\n\n${body}\n\n## Next\n` });
+
+for (const [what, fixes, refusal] of [
+  ['its heading and the sentence', fixesSample(FIXES_CARRIER, PHASE_G_NO_READ), null],
+  ['its heading and no sentence', fixesSample(FIXES_CARRIER, 'Other.'), /fixes\.md → .*no-read passage not found/],
+  ['no heading', fixesSample('### Other', PHASE_G_NO_READ), /fixes\.md: heading not found/],
+]) {
+  test(`a user-review fork with ${what} is ${refusal ? 'refused' : 'accepted'}`, () => {
+    const check = () => assertReviewForkForbidsReading(fixes);
+    if (refusal) assert.throws(check, { name: 'AssertionError', message: refusal });
+    else assert.doesNotThrow(check);
   });
 }
 

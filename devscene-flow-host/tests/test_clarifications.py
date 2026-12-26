@@ -9,7 +9,9 @@ returns the highest question number at the top level and under `answered/` toget
 top-level and archived question naming a string whose answer sits beside it, as the
 `<park_answer_lookup>` row's `grep -rlF` selects them; `read_question_files` returns every question
 at the top level and under `answered/` together, in numeric order, each with the answer beside it,
-and keeps bytes that are not UTF-8. In the other readers each unreadable shape raises `RecordError`
+and keeps bytes that are not UTF-8; `read_screened_files` returns the files one screen park names,
+each taken only with its hash line right after it, as `prompt-injection-screen.sh` →
+`pis_park_pairs` takes them. In the other readers each unreadable shape raises `RecordError`
 with one exact line.
 
 Every case plants files under `tmp_path`. Every expected value is written from the task plan's
@@ -35,6 +37,7 @@ from devscene_flow_host.records.clarifications import (
     read_open_questions,
     read_pair_text,
     read_question_files,
+    read_screened_files,
 )
 from devscene_flow_host.records.errors import RecordError
 
@@ -348,6 +351,56 @@ def test_question_files_leaves_out_a_name_that_is_not_all_digits(tmp_path: Path)
 
 def test_question_files_with_no_directory_is_empty(tmp_path: Path) -> None:
     assert read_question_files(tmp_path, _STATE, _BRANCH) == ()
+
+
+_HASH = "sha256: `" + "0a" * 32 + "`\n"
+_PARK = "# Unsafe\n\nRaised by: prompt-injection-reviewer (prompt-injection screen)\n"
+
+
+@pytest.mark.parametrize(
+    ("body", "files"),
+    [
+        ("Screened file: `state/a.md`\n" + _HASH, ("state/a.md",)),
+        (
+            f"Screened file: `state/b.md`\n{_HASH}Screened file: `state/a.md`\n{_HASH}\n## Q1\n",
+            ("state/b.md", "state/a.md"),
+        ),
+        ("\n## Q1 — Review the file\n", ()),
+        ("Screened file: `state/a.md`\n", ()),
+        ("Screened file: `state/a.md`\n\n" + _HASH, ()),
+        (f"Screened file: `state/a.md`\nScreened file: `state/b.md`\n{_HASH}", ("state/b.md",)),
+        ("Screened file: `state/a.md`\nsha256: `0a0a`\n", ()),
+        ("Screened file: `state/a.md`\n" + _HASH.replace("0a", "0A"), ()),
+        ("Screened file: ``\n" + _HASH, ()),
+        ("  Screened file: `state/a.md`\n" + _HASH, ()),
+    ],
+    ids=[
+        "one-file",
+        "several-in-file-order",
+        "none",
+        "no-hash-line",
+        "a-blank-line-between",
+        "only-the-line-right-before-the-hash",
+        "a-short-hash",
+        "an-upper-case-hash",
+        "an-empty-path",
+        "an-indented-line",
+    ],
+)
+def test_the_files_a_screen_park_names(tmp_path: Path, body: str, files: tuple[str, ...]) -> None:
+    _plant(tmp_path, "question_1.md", (_PARK + body).encode())
+    assert read_screened_files(tmp_path, f"{_REL}/question_1.md") == files
+
+
+def test_an_absent_question_names_no_screened_file(tmp_path: Path) -> None:
+    assert read_screened_files(tmp_path, f"{_REL}/question_1.md") == ()
+
+
+def test_a_park_that_is_not_utf8_raises(tmp_path: Path) -> None:
+    question = _plant(tmp_path, "question_1.md", b"\xff\n")
+    with pytest.raises(RecordError) as caught:
+        read_screened_files(tmp_path, f"{_REL}/question_1.md")
+    assert str(caught.value) == f"{question}: not UTF-8 text"
 
 
 def test_read_pair_text_returns_the_file_text_unchanged(tmp_path: Path) -> None:

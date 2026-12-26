@@ -104,16 +104,13 @@ step writes nothing flips alone.
 An existing ledger may hold lines these templates do not write; act on none of them.
 
 **The screening record.** `P0` and `R0` each carry, under the entry, one indented line per screened file:
-`  - screened: <repo-relative path> sha256=<64 lowercase hex>`. Write that exact form. These lines are not
-entries.
+`  - screened: <repo-relative path> sha256=<64 lowercase hex>`. These lines are not entries.
 
 **The three markers.** Every phase entry carries exactly one of:
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
 - `[x]` — **done**, on §1.2's terms: the phase reached an admissible outcome. It does not say which one; read
   that from the branch.
-- `[-]` — **skipped**; no artifact is owed. A fork sets it only when it creates or re-seeds the ledger (§1.4),
-  from a `phases.*` flag that is `false`. The run driver also sets it for a `qa` skip, on an open entry of an
-  existing ledger too.
+- `[-]` — **skipped**; no artifact is owed. No session sets it.
 
 Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU`, `R4` and `R5d` may carry `[-]`; no other entry may.
 
@@ -128,12 +125,10 @@ Which switch reaches which entry:
 
 `no_ui`, a `phases.*` flag and the run driver's `qa` skip each take their own wording in the Done summary.
 
-**The `## Run mode` block.** Its lines are not entries.
-- Write both data lines even when nothing is excluded: every `phases.*` value, `false` included, and
-  `remote-skipped: none`. Leave a `qa` the run driver wrote there as it is.
+**The `## Run mode` block.** Its lines are not entries. Leave them as they are.
 - `remote-skipped:` carries `devscene.config.json` → `phases` keys, today only `qa`, never entry ids such as
   `E` or `R4`. Treat a missing line as `none`.
-- Leave a `- graph-hash:` line as it is, and never write one.
+- Never write a `- graph-hash:` line.
 
 **What the review entries assert.**
 - `*g` — the review's index is committed, whatever the verdict, read as
@@ -146,23 +141,8 @@ While a meta-review loop runs, neither `*g` nor `*m` is `[x]`. After its `PASS` 
 review's commit.
 
 ### 1.4 Creation
-**Task engine — the ledger exists when the session first reads it.** Never create, recreate or reset it, and
-keep its recorded `## Run mode` block, which governs the branch.
-
-**User-review engine — the fix-plan fork's Setup creates or re-seeds the ledger per round.** Compare the
-existing ledger's header round with the **active round** (the latest `<branch>_review[_<n>].md`):
-- header round **==** active round → **resume**: read it, do not reset it, and leave its `## Run mode` block
-  as it is;
-- **older** header round → **re-seed**: overwrite it from the template with the new round number;
-- no ledger → **create** it from the template with the active round.
-
-⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
-§1.7 skips the entire fix cycle, **silently voiding the round**.
-
-A create and a re-seed each write, in one write, the `## Run mode` block — the `phases:` line from
-`devscene.config.json`, and `remote-skipped: none`, whatever the ledger being replaced holds — and seed the
-entries: `RU` and `R4` each `[-]` when `phases.qa` is `false`, `R5d` `[-]` when `phases.docs` is `false`, and
-every other entry from `R1` on `[ ]`.
+**Both engines — the ledger exists when the session first reads it.** In a user-review round it is the active
+round's. Never create, recreate or reset it, and keep its recorded `## Run mode` block, which governs the branch.
 
 **Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
 every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
@@ -170,42 +150,27 @@ therefore means editing the live file, the recorded `phases:` line and the marke
 three, or none.** A fork never re-seeds a ledger for such an edit and never reconciles a disagreement silently:
 §1.8 escalates it.
 
-**The screen entry.** In a user-review round, run the screen
-(`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) before every creation, re-seed and resume. It
-hands the fix-plan fork its `SAFE` `(path, sha)` pairs.
-- **The create and re-seed writes** lay `R0` down `[x]` with one §1.3 record line per pair of this session **plus
-  every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`.
-- **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
-  flip (§1.5). On a ledger with no `R0` line, that flip first inserts the entry `[x]` as the first line of its
-  section. A launch whose screen passed and that finds `R0` `[ ]` flips it to `[x]` in that same edit, whether
-  or not it appends a line.
-- **A launch whose screen parks** writes nothing to the ledger.
-
-Commit every creation and re-seed at once with §1.6's creation call. A same-round resume commits nothing.
-
 ### 1.5 Who flips
 The **driving fork** flips only its own entries, at the flip points its own overrides name:
 
 | Fork | Entries |
 |---|---|
 | orchestrator | `E` |
-| fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
 Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
 run's session flips none of them.
 
-In a user-review round, the run driver writes `R0` when it started the round,
-flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, flips `RU`
-when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive, flips
-`R5s` when it updated the round's branch statistics, flips `R5o` when it wrote the round's closing
+In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1` and `R2`: the
+session flips none of them. On a headless round, the run driver also flips `R3` when it implemented the fixes,
+flips `RU` when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive,
+flips `R5s` when it updated the round's branch statistics, flips `R5o` when it wrote the round's closing
 observations, and flips `R5c` when it ran the round's clarification-digest step. **Sub-agents
 never touch the ledger.**
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
 
-`[-]` is **not** a flip: it is set when the ledger is created or re-seeded, and the entry is then
-resolved. No fork flips a `[-]` entry, in either direction.
+`[-]` is **not** a flip: an entry carrying it is already resolved. No fork flips a `[-]` entry, in either direction.
 
 **Never write `[x]` over an entry whose phase never ran** — not for a `phases.*` flag that is `false`, not for
 an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it
@@ -224,8 +189,6 @@ Of a user-review round's closing steps, one that commits an artifact rides on th
 nothing or whose commit was refused flips alone, and so does `R5d`, the one docs entry a fork flips,
 because the docs phase's commits are its own. `R5` rides on the commit of the round's run summary section.
 
-For the initial creation and a re-seed, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
-
 Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
 `$(…)` or shell variable before or after it. Name `<MAIN_REPO>`'s copy, never the run copy's own, which runs
@@ -238,8 +201,7 @@ refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
 The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no
 `--no-verify`: a ride-on flip lands under its carrying commit's subject,
 and a flip-alone as `chore: Flow progress <entry-id> for <branch>`
-(e.g. `chore: Flow progress A1.5f for <branch>`; for creation, `chore: Add flow-progress ledger for
-<branch>`).
+(e.g. `chore: Flow progress A1.5f for <branch>`).
 
 Read the call by its exit. A failing call prints `error: <line>`:
 - **0** — committed. An `index_sync: failed — …` line beside it is still a landed commit.
@@ -270,7 +232,7 @@ none of its values stops the flow:
 
 **A landed commit is never repaired**, whatever is wrong with it —
 `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states the rule, which binds
-every flip, creation and artifact commit that cites this section. Halt and hand off through the flow's
+every flip and artifact commit that cites this section. Halt and hand off through the flow's
 `<escalate>` binding, naming the commit and what is wrong with it.
 
 ### 1.7 Resume-from-ledger (every fork, on every (re-)entry)
@@ -279,18 +241,14 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
    re-commit. This holds step by step inside a user-review round's closing phase: start at its first `[ ]`
    closing entry and run no resolved step again.
-4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
-   - **`RU`** has no detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
-   - **`R1`** — a fix plan whose `R1` is `[ ]`, with its draft on disk, is reviewed again, never skipped,
-     whether or not that draft is committed: `R1` is the only signal that the fix-plan loop converged. Take the
-     within-round position from the fix-plan fork's own rule. Where it gives none, dispatch the round's whole
-     set of due reviewers.
-5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative. A clarification resume of the
-   fix-plan phase consumes its answered pairs as case (a) of
-   `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability`
-   states, and this ledger still says which phase to be in.
+4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**. **`RU`** has no
+   detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
+5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
 
 **A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
+nothing and returns to its calling command, whose steps start the flow host.
+
+**A user-review round's session resumes at `R3` or later.** When the first `[ ]` entry is before `R3`, it runs
 nothing and returns to its calling command, whose steps start the flow host.
 
 **The Run gates entry of a round.** `RG` has no detail index: within
@@ -357,16 +315,6 @@ Before every Agent dispatch, **immediately after** the safety contract's `<state
    which hides lines you need — and read its output yourself. If every line begins with `??`, or there is no
    output, the **tracked** tree is clean. Any other line is a tracked change. Then take the first arm that
    applies:
-   - **Planning artifacts only (the fix-plan fork)** — the driving fork is the fix-plan fork, and
-     every line not beginning with `??` names a path inside the planning path set the fork names:
-     1. Commit the round so far, untracked planning artifacts included, with
-        `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact <the fork's partial kind> <the fork's round flags> --push`,
-        the round flags carrying the round of the dispatch the pause interrupts — for a set, the set's round.
-        Spell and issue the call as §1.6 states. It names no path. Exit 3 (nothing to commit) is normal and
-        still pushes.
-     2. Honour the pause now, as **Clean-tracked** below states.
-
-     A tracked change outside the fork's planning path set makes the tree **Dirty-tracked**.
    - **Dirty-tracked** (a unit is between an implementer and its commit call): do **NOT** pause yet. Let the
      loop proceed through the next commit that cleans the tree, and honour the pause at the checkpoint after it.
    - **Clean-tracked**: honour the pause now —
@@ -381,22 +329,13 @@ Before every Agent dispatch, **immediately after** the safety contract's `<state
         command again to continue.
      d. **End the session.** Do NOT spin, poll, sleep, or re-dispatch.
 
-**A round's set.** The fix-plan fork, when its next action is a set of gate dispatches, runs this check
-once, before the set's first dispatch, never between two of them. A PAUSE placed while a set is out waits
-for every dispatch of the set to return. Honour it at the join: record every return, take the round's result,
-land the fork's per-round commit, and pause at the check before the next dispatch, where the **Planning
-artifacts only** commit exits 3. `<k>` is the set's round.
-
 Never delete `<state_dir>/PAUSE`, and never call `rm`: the user deletes the file.
 
 ### 2.3 Resuming
 The re-entered fork reads `PAUSE_PROGRESS.md` as a hint and resumes by §1.7.
 
-- **The fix-plan fork** continues at the interrupted dispatch, or, after a pause at a set's join (§2.2 **A
-  round's set.**), at the step the join led to: the writer's revision after a `FAIL` round, the loop's hand-off
-  after a `PASS` round.
-- **After a §2.5 pause** the tree may hold a unit's uncommitted edits. Do not reconcile them: the unit is still
-  `[ ]` in its detail index, so re-run it through the normal loop, which supersedes them.
+After a §2.5 pause the tree may hold a unit's uncommitted edits. Do not reconcile them: the unit is still
+`[ ]` in its detail index, so re-run it through the normal loop, which supersedes them.
 
 ### 2.4 Why `PAUSE_ACK` is separate from `PAUSE`
 Write `PAUSE_ACK` only when you pause. It is what records the run as paused; a run that finishes never writes it.
@@ -420,14 +359,6 @@ Never schedule a `Monitor`, sleep for minutes or end the turn meaning to continu
 session survive an outage.
 
 **Action:**
-   0. **Planning artifacts only** — the fix-plan fork first commits and pushes the round so far exactly as
-      §2.2's bullet of that name states, with `<k>` the round of the dispatch that died. A tracked
-      change outside the fork's planning path set skips this commit, and the self-pause still proceeds.
-
-      Where some dispatches of a set returned and others died, record the returned verdicts first: their round
-      files stand and this step commits them. Re-dispatch the dead gates alone, as one set; the three-attempt
-      budget counts consecutive failures of that re-dispatch. A resume dispatches the whole set, each gate
-      replacing its own round file.
    a. Append an entry to `<state_dir>/PAUSE_PROGRESS.md` as §2.2a states, adding **the reason** (`API overload — 3
       consecutive dispatch failures`), **the exact dispatch** that could not be placed (its heartbeat label and
       `#<n>`), and **the tracked-tree state** (**Dirty-tracked tree.** below).
@@ -448,6 +379,6 @@ again.
 ---
 
 ## 3. Interaction with the clean-tree invariant + hard boundary
-- **Not dispatches.** Ledger flips and creation are Bash calls and count against no fork's `MAX_TOTAL_DISPATCHES`.
+- **Not dispatches.** Ledger flips are Bash calls and count against no fork's `MAX_TOTAL_DISPATCHES`.
 - **Protected-branch boundary.** The flow never pushes to a protected branch, never merges and never opens a pull
   request.

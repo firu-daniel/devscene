@@ -2,12 +2,14 @@
 rules, first match first, reading no other user-review round's files, and counts the failed rounds
 from the files and the committed answers record, whatever walk was lost; `interrupted_paths` is
 every path a drive writes, except for a saved step at which everything was committed.
+`resumed_fix_plan_entry` continues a saved dispatch or set, a writer with the pairs its prompt
+carried alone, and refuses any other saved step.
 
 Every record is planted under `tmp_path` in a git repository of its own; the graph is the real
 `cli/templates/scripts/flows/user_review_fix_planning.graph.json`, read only, bound to the round,
 and every saved walk is produced by driving the real `Walker`. Parity is off, so a round's set is
-`architecture_review` alone. Every expected value is a literal written from the task plan, never
-taken from the code under test.
+`architecture_review` alone, unless a case turns it on. Every expected value is a literal written
+from the task plan, never taken from the code under test.
 
 Deliberately not covered:
 - The wording of `lost_walk`, which is the store's: only that a reason is carried.
@@ -33,7 +35,11 @@ from graphscene import (
     load_graph_file,
 )
 
-from devscene_flow_host.host.fix_plan_entry import decide_fix_plan_entry, interrupted_paths
+from devscene_flow_host.host.fix_plan_entry import (
+    decide_fix_plan_entry,
+    interrupted_paths,
+    resumed_fix_plan_entry,
+)
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.planning_entry import (
     ContinueWalk,
@@ -444,6 +450,68 @@ def test_round_2_reads_nothing_of_round_1(tmp_path: Path) -> None:
     (tmp_path / pair.answer).unlink()
     (tmp_path / pair.question).unlink()
     assert _decide(walker, tmp_path) == StartWalk("fix_plan_round", None, ())
+
+
+# --- The entry of a call that brings returns -----------------------------------------------------
+
+
+def _resumed(walker: Walker, root: Path, *appended: int) -> ContinueWalk:
+    return resumed_fix_plan_entry(walker, root, "state", "feat_x", appended=appended)
+
+
+def test_a_handed_out_writer_goes_on_with_the_pairs_its_prompt_carried(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    first = _pair(tmp_path, 1, "fix_plan_writer")
+    second = _pair(tmp_path, 2, "architecture_review")
+    _pair(tmp_path, 3, "fix_plan_writer", _INDEX_2)
+    _walk(walker, "fix_plan_writer")
+    # Answered after the hand-out.
+    _pair(tmp_path, 4, "fix_plan_writer")
+    assert _resumed(walker, tmp_path, 1, 2) == ContinueWalk(None, (first, second))
+
+
+def test_a_handed_out_writer_without_pairs_gets_no_later_answer(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, plan=False)
+    _walk(walker, "fix_plan_writer")
+    _pair(tmp_path, 1, "fix_plan_writer")
+    assert _resumed(walker, tmp_path) == ContinueWalk(None, ())
+
+
+def test_a_handed_out_revision_goes_on_whatever_is_on_disk(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    _revision(walker)
+    _pair(tmp_path, 1, "fix_plan_writer")
+    assert _resumed(walker, tmp_path) == ContinueWalk(None, ())
+
+
+def test_handed_out_gates_go_on_without_pairs(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    config = {"defaultBranch": "main", "stateDir": "state", "phases": {"parity": True}}
+    _write(tmp_path, "devscene.config.json", json.dumps(config))
+    walker = _open(tmp_path)
+    _pair(tmp_path, 1, "fix_plan_writer")
+    both = _walk(walker, "fix_plan_round")
+    assert isinstance(both, DispatchSet) and len(both.dispatches) == 2
+    assert _resumed(walker, tmp_path, 1) == ContinueWalk(None, ())
+
+    walker.next("PASS", "architecture_review", f"{_ARCH}/review_0.md")
+    left = walker.current()
+    assert isinstance(left, (Dispatch, DispatchSet)), left
+    members = left.dispatches if isinstance(left, DispatchSet) else (left,)
+    assert [member.node for member in members] == ["business_parity_review"]
+    assert _resumed(walker, tmp_path, 1) == ContinueWalk(None, ())
+
+
+@pytest.mark.parametrize("outcomes", [None, ("returned",), ("returned", "error"), ("blocker",)])
+def test_a_walk_that_waits_for_no_agent_cannot_be_resumed(
+    tmp_path: Path, outcomes: tuple[str, ...] | None
+) -> None:
+    walker = _plant(tmp_path)
+    if outcomes is not None:
+        _walk(walker, "fix_plan_writer", *outcomes)
+    with pytest.raises(ValueError) as raised:
+        _resumed(walker, tmp_path)
+    assert str(raised.value) == "the saved walk of 'user_review_fix_planning' waits for no agent"
 
 
 # --- The paths an interrupted drive leaves -------------------------------------------------------

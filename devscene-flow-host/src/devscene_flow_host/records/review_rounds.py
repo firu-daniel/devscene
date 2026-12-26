@@ -1,20 +1,23 @@
-"""Reads which user-review round of a branch is the active one.
+"""Reads a branch's user-review files, and which round of them is the active one.
 
 The rule: `active_review_round` reads `<state_dir>/user_reviews/` as `hr_run_ledger_state` does
 (`cli/templates/scripts/lib/harness-run-lib.sh`): `<branch>_review.md` is round 1, and
 `<branch>_review_<n>.md` with an all-digit `<n>`, read base 10, is round `n`. It returns the
 highest, `None` when no file names a round of 1 or more, a missing directory included.
-`review_path` is the repo-relative path of round 1's file, and `round_review_path` that of round
-`n`'s. `round_suffix` is the suffix a round's
-file names carry, as `ucl_artifact` derives it (`cli/templates/scripts/lib/unit-commit-lib.sh`):
-empty for round 1, `_<n>` for round `n` above it; a number below 1 is a `ValueError`. The module
-returns values and decides nothing with them.
+`review_files` is the repo-relative path of every review file of the branch, as
+`cli/templates/scripts/prompt-injection-screen.sh` → `PLAN` lists them for `user_review`:
+`<branch>_review.md`, then every `<branch>_review_<n>.md` ascending by `<n>`, a dangling link
+included. `review_path` is the repo-relative path of round 1's file, and `round_review_path` that of
+round `n`'s. `round_suffix` is the suffix a round's file names carry, as `ucl_artifact` derives it
+(`cli/templates/scripts/lib/unit-commit-lib.sh`): empty for round 1, `_<n>` for round `n` above it;
+a number below 1 is a `ValueError`. The module returns values and decides nothing with them.
 
 Deliberately not covered:
 - A review file's content.
 - An `OSError` other than a missing directory, which propagates unchanged.
 """
 
+import os
 import re
 from pathlib import Path
 from typing import Final
@@ -39,15 +42,29 @@ def round_suffix(number: int) -> str:
 
 def active_review_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
     first = repo_root / review_path(state_dir, branch)
-    active = 1 if first.exists() else 0
+    rounds = [number for number, file in _numbered_files(first) if file.exists()]
+    if first.exists():
+        rounds.append(1)
+    return max(rounds, default=0) or None
+
+
+def review_files(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
+    first = repo_root / review_path(state_dir, branch)
+    files = [first] if os.path.lexists(first) else []
+    files.extend(file for _, file in sorted(_numbered_files(first)))
+    return tuple(f"{state_dir}/{REVIEWS_DIRECTORY}/{file.name}" for file in files)
+
+
+def _numbered_files(first: Path) -> list[tuple[int, Path]]:
     try:
         files = list(first.parent.iterdir())
     except FileNotFoundError:
-        return None
+        return []
+    numbered: list[tuple[int, Path]] = []
     for file in files:
         if not file.name.startswith(first.stem):
             continue
         match = _ROUND_SUFFIX.fullmatch(file.name.removeprefix(first.stem))
-        if match and file.exists():
-            active = max(active, int(match.group(1)))
-    return active or None
+        if match:
+            numbered.append((int(match.group(1)), file))
+    return numbered

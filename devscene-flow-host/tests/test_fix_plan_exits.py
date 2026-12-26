@@ -2,8 +2,9 @@
 drive stops. Every park names the fix plan, is raised by the node its answer is for, asks in
 `## Q<k>` sections and is written once; the limit and a held gate commit their round first; a halt
 saves its pending step before it is recorded, and a refused save stops neither the halt nor the
-park; the hand-off narrates the plan, the writer's counts and each skipped gate; and every return
-field read is declared by its agent's schema under `plugin/schemas/`.
+park; a round's save that would hold a file `users_files` names is left out and narrated, and the
+halt or the park goes on; the hand-off narrates the plan, the writer's counts and each skipped gate;
+and every return field read is declared by its agent's schema under `plugin/schemas/`.
 
 Every record is planted under `tmp_path` in a git repository of its own. The graph is the real one,
 read only, bound to the user-review round, and every step and exit but a `Halt` and a `Refused` is
@@ -19,7 +20,7 @@ Deliberately not covered:
 import asyncio
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -35,6 +36,7 @@ from graphscene import (
     End,
     Failed,
     FlowGraph,
+    FunctionHost,
     Halt,
     Interrupt,
     Launch,
@@ -216,9 +218,11 @@ class _Run:
         pending: Step | None = None,
         time_stop: str | None = None,
         writer_counts: Mapping[str, object] | None = None,
+        users_files: Callable[[str], tuple[str, ...]] | None = None,
+        functions: FunctionHost | None = None,
     ) -> StopKind:
         assert exit_ is None or isinstance(exit_, (End, Halt, Interrupt, Refused, Stop)), exit_
-        functions = FixPlanFunctions(
+        functions = functions or FixPlanFunctions(
             self.graph,
             repo_root=self.root,
             state_dir="state",
@@ -250,6 +254,7 @@ class _Run:
                 observations=self.observations,
                 narrate=self.narrated.append,
                 now=_NOW,
+                users_files=users_files,
             )
         )
 
@@ -890,6 +895,142 @@ def test_refused_calls_are_each_reported_and_the_halt_goes_on(tmp_path: Path) ->
     ]
     assert [added[0] for added in run.observations.added] == ["silent-failure"] * 3 + [
         "flow-efficiency"
+    ]
+
+
+# --- A file of the user's ------------------------------------------------------------------------
+
+_USERS_REVIEW: Final = _ARCH + "/review_0.md"
+_NOT_COMMITTED: Final = (
+    "not committed: you have uncommitted changes in "
+    "state/user_reviews/feat_x_fix_plan.md, "
+    "state/architecture_user_review_reviews/feat_x/user_review_1/review_0.md"
+)
+# Each stop that saves a round: its stop kind, the kind asked about, the commit, the last line, and
+# the raiser of its park, `None` for a pause.
+_SAVING_STOPS: Final[dict[str, tuple[StopKind, str, str, str, str | None]]] = {
+    "pause": (
+        "pause",
+        "fix-plan-round-partial",
+        "--artifact fix-plan-round-partial --round 1 --iteration 0 --push",
+        "PAUSED: feat_x — fix planning",
+        None,
+    ),
+    "limit": (
+        "park",
+        "fix-plan-round",
+        "--artifact fix-plan-round --round 1 --iteration 4 --push",
+        _PARKED_LINE,
+        "fix_plan_round",
+    ),
+    "blocker": (
+        "park",
+        "fix-plan-round-partial",
+        "--artifact fix-plan-round-partial --round 1 --iteration 0 --push",
+        _PARKED_LINE,
+        "architecture_review",
+    ),
+}
+
+
+class _UsersFiles:
+    def __init__(self, *paths: str) -> None:
+        self.paths = paths
+        self.kinds: list[str] = []
+
+    def __call__(self, kind: str) -> tuple[str, ...]:
+        self.kinds.append(kind)
+        return self.paths
+
+
+class _RefusingFunctions:
+    def __init__(self) -> None:
+        self.ran: list[str] = []
+
+    def provides(self, function: str) -> bool:
+        return True
+
+    async def run(self, call: Call) -> NodeResult:
+        self.ran.append(call.function)
+        return Failed("agent", "a file of yours")
+
+
+def _run_in(folder: Path) -> _Run:
+    folder.mkdir()
+    return _Run(folder)
+
+
+def _saving_stop(
+    run: _Run, name: str, users_files: Callable[[str], tuple[str, ...]] | None
+) -> StopKind:
+    run.commit({_INDEX: "# Fix plan\n"})
+    run.write(_INDEX, "# Fix plan\n\nan edit of the user's\n")
+    run.write(_USERS_REVIEW, FAIL_BODY)
+    if name == "pause":
+        pending = _pending_step(run, "set")
+        return run.act(Halt("pause", "paused"), pending=pending, users_files=users_files)
+    if name == "limit":
+        exit_ = run.round("PASS", "FAIL", n=4, resume=True)
+    else:
+        exit_ = run.round("PASS", "blocker")
+    return run.act(exit_, users_files=users_files)
+
+
+@pytest.mark.parametrize("name", list(_SAVING_STOPS))
+def test_a_round_holding_a_users_file_is_not_saved_and_the_stop_goes_on(
+    tmp_path: Path, name: str
+) -> None:
+    kind, asked, saved, last_line, raiser = _SAVING_STOPS[name]
+    held, free, unasked = (_run_in(tmp_path / part) for part in ("held", "free", "unasked"))
+    users, none = _UsersFiles(_INDEX, _USERS_REVIEW), _UsersFiles()
+
+    assert _saving_stop(held, name, users) == kind
+    assert _saving_stop(free, name, none) == kind
+    assert _saving_stop(unasked, name, None) == kind
+
+    assert (users.kinds, none.kinds) == ([asked], [asked])
+    assert (held.calls(), free.calls(), unasked.calls()) == ([], [saved], [saved])
+    assert held.narrated == [_NOT_COMMITTED, last_line]
+    assert free.narrated == unasked.narrated == [last_line]
+    edited = (held.root / _INDEX).read_text(encoding="utf-8")
+    assert edited == "# Fix plan\n\nan edit of the user's\n"
+    for run in (held, free, unasked):
+        assert [added[0] for added in run.observations.added] == ["flow-efficiency"]
+        if raiser is None:
+            assert run.questions() == []
+            assert run.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+        else:
+            assert f"Raised by: user_review_fix_planning {raiser} (" in run.question()
+            assert run.question() == free.question()
+
+
+def test_what_the_users_files_check_raises_propagates(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+
+    def fails(_kind: str) -> tuple[str, ...]:
+        raise OSError("the record cannot be read")
+
+    pending = _pending_step(run, "set")
+    with pytest.raises(OSError, match="the record cannot be read"):
+        run.act(Halt("pause", "paused"), pending=pending, users_files=fails)
+    assert run.calls() == []
+
+
+def test_a_pending_call_goes_through_the_functions_given(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    functions = _RefusingFunctions()
+    users = _UsersFiles(_INDEX)
+    pending = _pending_step(run, "commit_round_fail")
+
+    kind = run.act(Halt("pause", "paused"), pending=pending, users_files=users, functions=functions)
+
+    assert kind == "pause"
+    assert functions.ran == ["commit_fix_plan_round", "push_branch"]
+    assert (users.kinds, run.calls()) == ([], [])
+    assert run.narrated == [
+        "commit_round_fail: not saved — a file of yours",
+        "push_round_fail: not saved — a file of yours",
+        "PAUSED: feat_x — fix planning",
     ]
 
 

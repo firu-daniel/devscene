@@ -28,18 +28,24 @@ level and under `answered/` together, in ascending numeric `<n>`, its answer the
 files, a `Phase G` one included, so only the Phase D step calls it. It decodes with
 `surrogateescape`, so a file that is not UTF-8 is kept byte for byte, where the other readers that
 decode raise `RecordError`. The channel never reuses an index; where one sits in both places the
-top-level file is taken, so an index never yields two entries. The module reads values and decides
-nothing with them.
+top-level file is taken, so an index never yields two entries. `read_screened_files` reads the files
+one screen park names, as `cli/templates/scripts/prompt-injection-screen.sh` → `pis_park_pairs`
+takes them: the path of every `Screened file: ` line whose next line is a well-formed `sha256: `
+line, in file order; `()` when there is none or the question file is gone. The module reads values
+and decides nothing with them.
 
 Deliberately not covered:
 - What a question with no answer means in the clarification digest, and how its block is written.
 - Which origins reach a writer, and which writer: `host/planning_entry.py`'s.
 - What an open question means for a park about to be written: `host/setup_run.py`'s.
+- Whether the question `read_screened_files` is given is a screen park, which `pis_park_pairs`
+  checks by its `Raised by: ` line: the caller's.
 - Rendering the pairs between the untrusted-data markers into a prompt: `host/agent_prompts.py`'s.
 """
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path, PurePosixPath
 from typing import Final
 
@@ -48,8 +54,11 @@ from devscene_flow_host.records.errors import RecordError
 CLARIFICATIONS_DIRECTORY: Final = "clarifications"
 ANSWERED_DIRECTORY: Final = "answered"
 RAISED_BY_PREFIX: Final = "Raised by: "
+SCREENED_FILE_PREFIX: Final = "Screened file: `"
 _HEADING_PREFIX: Final = "## "
 _QUESTION_NAME: Final = re.compile(r"question_([0-9]+)\.md")
+_SCREENED_FILE: Final = re.compile(re.escape(SCREENED_FILE_PREFIX) + "(.+)`")
+_SCREENED_HASH: Final = re.compile("sha256: `[0-9a-f]{64}`")
 
 
 @dataclass(frozen=True)
@@ -265,6 +274,22 @@ def read_pair_text(repo_root: Path, rel: str) -> str:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         raise RecordError(f"{path}: not UTF-8 text") from None
+
+
+def read_screened_files(repo_root: Path, question: str) -> tuple[str, ...]:
+    """`question` and the paths returned are repo-relative."""
+    path = repo_root / question
+    try:
+        lines = path.read_bytes().decode("utf-8").split("\n")
+    except FileNotFoundError:
+        return ()
+    except UnicodeDecodeError:
+        raise RecordError(f"{path}: not UTF-8 text") from None
+    return tuple(
+        named.group(1)
+        for line, after in pairwise(lines)
+        if (named := _SCREENED_FILE.fullmatch(line)) and _SCREENED_HASH.fullmatch(after)
+    )
 
 
 def _raised_by(raw: bytes, path: Path) -> str | None:

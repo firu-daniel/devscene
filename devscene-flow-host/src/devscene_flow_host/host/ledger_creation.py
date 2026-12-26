@@ -24,18 +24,19 @@ The rule:
   `ledger_template`. It fills the user-review header's `<n>` with `round_number`, whose absence is a
   `ValueError`, and puts the `screened` lines, as given, straight after the engine's screen entry
   (`host/screen_record.py` → `SCREEN_ENTRIES`), which stays `[ ]`.
-- `create_ledger` is §1.4's creation, checked before it acts: an existing ledger returns `False`
-  untouched, since a resume never rewrites one. Otherwise it renders, writes the ledger through
-  `records/atomic_file.py` → `replace_file`, and returns `True`.
+- `create_ledger` writes a branch's ledger once, checked before it acts: an existing ledger returns
+  `False` untouched, since a resume never rewrites one. Otherwise it renders, writes the ledger
+  through `records/atomic_file.py` → `replace_file`, and returns `True`.
 - `holds_active_round` is true only for a user-review ledger whose round is the active one
   (`records/review_rounds.py` → `active_review_round`). No ledger, a header that cannot be read and
   no review file are each `False`.
-- `write_round_ledger` is §1.4's per-round create and re-seed, checked before it acts: a ledger that
-  holds the active round returns `False` untouched. Otherwise it writes the active round's ledger as
-  `create_ledger` writes one and returns `True`, carrying over the screened lines of the ledger it
-  replaces and nothing else of it. No review file, an existing ledger whose header cannot be read,
-  and a ledger of a round newer than the active one are each a `RecordError`, the file left as it
-  is.
+- `write_round_ledger` writes one ledger per user-review round, checked before it acts: a ledger
+  that holds the active round returns `False` untouched. With no ledger it creates the active
+  round's; a task run's ledger or an older round's it replaces, since that one's `[x]` marks would
+  skip the new round's work. It writes as `create_ledger` does and returns `True`, carrying over the
+  screened lines of the ledger it replaces and nothing else of it. No review file, an existing
+  ledger whose header cannot be read, and a ledger of a round newer than the active one are each a
+  `RecordError`, the file left as it is.
 
 Deliberately not covered:
 - The commit of the written ledger: `host/setup_functions.py` → `commit_ledger`'s.

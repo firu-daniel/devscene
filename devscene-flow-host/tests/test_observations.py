@@ -22,7 +22,9 @@ With `users_checkout`, one drive is spread over several objects bound to one rec
 give the text one headless drive gives, the file stays as it was until `release`, `commit` or
 `finish`, sessions are numbered from 1 across the calls, either route takes over what the other
 left with every entry once, and `users_edit` tells the user's change of the file from the run's, a
-change `finish` leaves alone.
+change `finish` leaves alone. `hand_over` writes the entries into the file once, commits nothing and
+keeps an uncommitted round block; what it handed over is dropped from the record by the next start
+or resume once `HEAD`'s ledger has `R5o` resolved, and taken over with every entry once before that.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -1324,3 +1326,238 @@ def test_an_unbound_object_reads_no_edit() -> None:
     observations.suspend()
     observations.release()
     assert observations.users_edit() is False
+
+
+# --- the hand-over at the session's own step ----------------------------------------------------
+
+
+_OPEN_STEP = "# Flow progress — feat_x   (engine: user_review, round 1)\n\n- [ ] R5o. Step\n"
+_TICKED_STEP = _OPEN_STEP.replace("- [ ] R5o.", "- [x] R5o.")
+_SKIPPED_STEP = _OPEN_STEP.replace("- [ ] R5o.", "- [-] R5o.")
+_USERS = "# Improvement observations\n\nwords\n\n# The user's own\n\n## note\n\nmore\n\n"
+_TWO = _HEADING + _entry("one") + _entry("two")
+
+
+def _planned(tmp_path: Path) -> _Branch:
+    """A round's branch whose planning noticed one thing in each of two calls."""
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    first = branch.typed_run()
+    first.add("convention", "one", "e", "c")
+    first.suspend()
+    second = branch.returned()
+    second.add("convention", "two", "e", "c")
+    second.suspend()
+    return branch
+
+
+def _ledger(branch: _Branch, text: str) -> None:
+    path = branch.worktree / "state/flow_progress/feat_x_progress.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    commit(branch.worktree, [path], "ledger")
+
+
+def _recorded(branch: _Branch, key: str) -> object:
+    recorded = branch.recorded
+    assert isinstance(recorded, dict)
+    return recorded.get(key)
+
+
+def test_the_entries_of_two_calls_are_handed_over_once_in_order(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    assert _recorded(branch, "handed_over") is None
+    assert branch.bound(12, typed=True).hand_over() == 2
+    assert branch.text == _TWO
+    assert _recorded(branch, "handed_over") is True
+    assert branch.bound(13, typed=True).hand_over() == 0
+    assert branch.text == _TWO
+    assert branch.calls == []
+    assert branch.lines == []
+
+
+def test_a_hand_over_keeps_what_the_file_holds_and_an_uncommitted_round_block(
+    tmp_path: Path,
+) -> None:
+    branch = _planned(tmp_path)
+    branch.track(_USERS)
+    written = _USERS + _ROUND_BLOCK + _entry("closing")
+    branch.file.write_text(written, encoding="utf-8")
+    assert branch.bound(12, typed=True).hand_over() == 2
+    assert branch.text == written + _TWO
+    assert branch.committed == _USERS
+    assert branch.lines == []
+
+
+def test_a_second_hand_over_leaves_what_the_session_wrote_byte_for_byte(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    branch.bound(12, typed=True).hand_over()
+    written = _TWO + _ROUND_BLOCK + _entry("closing").rstrip("\n")
+    branch.file.write_text(written, encoding="utf-8")
+    assert branch.bound(13, typed=True).hand_over() == 0
+    assert branch.text == written
+
+
+def test_the_sections_of_two_typed_starts_are_handed_over_together(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    branch.typed_run(11).add("convention", "three", "e", "c")
+    assert branch.bound(12, typed=True).hand_over() == 3
+    assert branch.text == _TWO + _LATER_HEADING + _entry("three")
+
+
+@pytest.mark.parametrize("ran", [False, True], ids=["no-record", "no-entry"])
+@pytest.mark.parametrize("tracked", [False, True])
+def test_with_nothing_to_hand_over_nothing_is_written(
+    tmp_path: Path, tracked: bool, ran: bool
+) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    if tracked:
+        branch.track(_USERS)
+    if ran:
+        branch.typed_run().suspend()
+    assert branch.bound(11, typed=True).hand_over() == 0
+    assert (branch.text if branch.file.exists() else None) == (_USERS if tracked else None)
+    assert branch.record.exists() is ran
+    assert branch.lines == []
+
+
+def test_a_hand_over_that_cannot_write_raises_and_leaves_the_record_unmarked(
+    tmp_path: Path,
+) -> None:
+    branch = _planned(tmp_path)
+    blocked = branch.file.parent
+    blocked.parent.mkdir()
+    # Through a dangling link the file reads as absent, so it is the write that fails.
+    blocked.symlink_to(tmp_path / "nowhere")
+    with pytest.raises(OSError):
+        branch.bound(12, typed=True).hand_over()
+    assert _recorded(branch, "handed_over") is None
+    assert branch.lines == []
+    blocked.unlink()
+    assert branch.bound(13, typed=True).hand_over() == 2
+    assert branch.text == _TWO
+
+
+@pytest.mark.parametrize("bound", [False, True])
+def test_only_a_typed_runs_observations_are_handed_over(tmp_path: Path, bound: bool) -> None:
+    observations = _Branch(tmp_path).bound() if bound else Observations()
+    with pytest.raises(
+        ValueError, match="^only the observations of a run typed in a terminal are handed over$"
+    ):
+        observations.hand_over()
+
+
+@pytest.mark.parametrize("typed", [False, True], ids=["headless", "typed"])
+@pytest.mark.parametrize("taken_out", [False, True], ids=["kept", "taken-out"])
+@pytest.mark.parametrize("ledger", [_TICKED_STEP, _SKIPPED_STEP], ids=["ticked", "skipped"])
+def test_once_the_step_landed_no_later_drive_writes_the_entries_again(
+    tmp_path: Path, ledger: str, taken_out: bool, typed: bool
+) -> None:
+    branch = _planned(tmp_path)
+    branch.bound(12, typed=True).hand_over()
+    commit(branch.worktree, [branch.file], "observations")
+    _ledger(branch, ledger)
+    held = _TWO
+    if taken_out:
+        held = _HEADING + _entry("two")
+        branch.file.write_text(held, encoding="utf-8")
+        commit(branch.worktree, [branch.file], "edited")
+    if typed:
+        branch.typed_run(11)
+    else:
+        branch.started(11)
+    # That drive was killed once the next round's ledger was at HEAD.
+    _ledger(branch, _OPEN_STEP.replace("round 1", "round 2"))
+    branch.started(11).add("convention", "next", "e", "c")
+    assert branch.text == held + _LATER_HEADING + _entry("next")
+    assert branch.lines == []
+
+
+def test_a_hand_over_after_the_step_landed_adds_nothing(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    branch.bound(12, typed=True).hand_over()
+    _ledger(branch, _TICKED_STEP)
+    branch.file.unlink()
+    assert branch.bound(13, typed=True).hand_over() == 0
+    assert not branch.file.exists()
+    assert _recorded(branch, "text") == ""
+
+
+@pytest.mark.parametrize("lost", [False, True], ids=["in-the-file", "file-lost"])
+def test_before_the_step_landed_a_headless_start_has_each_entry_once(
+    tmp_path: Path, lost: bool
+) -> None:
+    branch = _planned(tmp_path)
+    _ledger(branch, _OPEN_STEP)
+    branch.bound(12, typed=True).hand_over()
+    if lost:
+        branch.file.unlink()
+    branch.started(11).add("convention", "three", "e", "c")
+    assert branch.text == _TWO + _LATER_HEADING + _entry("three")
+    assert branch.lines == []
+
+
+@pytest.mark.parametrize(("lost", "added"), [(False, 1), (True, 3)], ids=["in-the-file", "lost"])
+def test_before_the_step_landed_a_typed_start_hands_over_each_entry_once(
+    tmp_path: Path, lost: bool, added: int
+) -> None:
+    branch = _planned(tmp_path)
+    _ledger(branch, _OPEN_STEP)
+    branch.bound(12, typed=True).hand_over()
+    if lost:
+        branch.file.unlink()
+    later = branch.typed_run(11)
+    assert _recorded(branch, "handed_over") is True
+    later.add("convention", "three", "e", "c")
+    assert _recorded(branch, "handed_over") is None
+    assert branch.bound(13, typed=True).hand_over() == added
+    assert branch.text == _TWO + _LATER_HEADING + _entry("three")
+    assert branch.lines == []
+
+
+def test_a_record_with_no_mark_is_recovered_whatever_the_ledger_says(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    _ledger(branch, _TICKED_STEP)
+    branch.started(11)
+    assert branch.text == _TWO
+
+
+def test_a_ledger_that_cannot_be_read_is_one_line_and_the_entries_are_recovered(
+    tmp_path: Path,
+) -> None:
+    branch = _planned(tmp_path)
+    branch.bound(12, typed=True).hand_over()
+    path = branch.worktree / "state/flow_progress/feat_x_progress.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"- [x] R5o. \xff\n")
+    commit(branch.worktree, [path], "ledger")
+    branch.file.unlink()
+    branch.started(11)
+    assert branch.text == _TWO
+    assert branch.lines == [
+        f"observations: cannot read the ledger of 'feat_x' at HEAD: {path}: not UTF-8 text"
+    ]
+
+
+def test_a_headless_start_with_no_hand_over_recovers_the_entries(tmp_path: Path) -> None:
+    branch = _planned(tmp_path)
+    _ledger(branch, _OPEN_STEP)
+    headless = branch.started(11)
+    assert branch.text == _TWO
+    asyncio.run(headless.finish())
+    assert branch.committed == _TWO
+    assert not branch.record.exists()
+    assert branch.lines == []
+
+
+def test_a_headless_start_after_a_hand_over_still_drops_an_uncommitted_round_block(
+    tmp_path: Path,
+) -> None:
+    branch = _planned(tmp_path)
+    _ledger(branch, _OPEN_STEP)
+    branch.bound(12, typed=True).hand_over()
+    branch.file.write_text(_TWO + _ROUND_BLOCK + _entry("closing"), encoding="utf-8")
+    branch.started(11)
+    assert branch.text == _TWO
+    assert branch.lines == [_DROPPED]

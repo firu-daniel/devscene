@@ -1,10 +1,11 @@
 """The rule this module exists to enforce: the suites that drive a run from a terminal share one
 stand-in for the session, which knows of the run only what `devscene-flow-walker` prints.
 
-`drive_session` drives a planted run of the engine given, and `drive_in_terminal` a
-`DocsCatalogRun` with the scripts its own `drive` takes. Either calls the command's `main` in this
-process with `run`, then with each `then:` command, adding the `--main-repo` and `--flows` that
-`flow-walker.sh` adds, until an action has nothing for the session to do.
+`drive_session` drives a planted run of the engine given, `docs`, `task` or `user_review`, and
+`drive_in_terminal` a `DocsCatalogRun` with the scripts its own `drive` takes. Either calls the
+command's `main` in this process with `run`, then with each `then:` command, adding the
+`--main-repo` and `--flows` that `flow-walker.sh` adds, until an action has nothing for the session
+to do.
 - `read_action` reads a call's output by the grammar `commands/terminal_run.py` documents, and fails
   on any other line.
 - An agent handed out takes its next answer of `answers`: its files are written, those it deletes
@@ -14,7 +15,8 @@ process with `run`, then with each `then:` command, adding the `--main-repo` and
 - The agents of one action are all started before any of them returns: each prompt goes to the run's
   `started`, as a headless session's does, and then each agent answers, in the printed order.
 - A question is answered only from `replies`, one per question in order. An `ask` with more
-  questions than replies left is returned unanswered.
+  questions than replies left is returned unanswered. The questions answered in one drive are
+  counted from 1, and `before_reply` acts just before that question's answer is written.
 - The agents of one drive are counted from 1 as they are handed out. `while_out` acts while an agent
   is out, once it wrote its files and before its return is there. A `SessionCut` ends the session at
   an agent and returns its `dispatch`, the agents printed before it having returned; `hand_back`
@@ -164,6 +166,7 @@ def drive_session(
     answers: Mapping[str, list[ScriptedAnswer]],
     *,
     replies: Sequence[str] = (),
+    before_reply: Mapping[int, Callable[[], None]] | None = None,
     while_out: Mapping[int, Callable[[], None]] | None = None,
     cut: SessionCut | WaitCut | None = None,
     until: str | None = None,
@@ -178,6 +181,7 @@ def drive_session(
         engine,
         answers,
         replies=list(replies),
+        before_reply=before_reply or {},
         while_out=while_out or {},
         cut=cut,
         until=until,
@@ -235,12 +239,14 @@ class _Session:
     engine: str
     answers: Mapping[str, list[ScriptedAnswer]]
     replies: list[str] = field(default_factory=list)
+    before_reply: Mapping[int, Callable[[], None]] = field(default_factory=dict)
     while_out: Mapping[int, Callable[[], None]] = field(default_factory=dict)
     cut: SessionCut | WaitCut | None = None
     until: str | None = None
     while_waiting: Mapping[int, Callable[[], None]] = field(default_factory=dict)
     tests: Callable[[], None] | None = None
     handed_out: int = 0
+    answered: int = 0
     waits: int = 0
     was_cut: bool = False
 
@@ -262,6 +268,9 @@ class _Session:
             elif action.kind == "ask" and len(action.questions) <= len(self.replies):
                 for _, answer_file in action.questions:
                     assert answer_file is not None
+                    self.answered += 1
+                    if self.answered in self.before_reply:
+                        self.before_reply[self.answered]()
                     answer_file.write_text(self.replies.pop(0), encoding="utf-8")
             elif action.kind == "wait":
                 self.waits += 1

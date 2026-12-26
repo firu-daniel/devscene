@@ -3,11 +3,11 @@
 The rule:
 - `SCREEN_ENTRIES` maps an engine to its screen entry's id, its text and the heading of the section
   it sits in, the texts copied from `plugin/instructions/autonomous_pause_and_ledger.md` →
-  `### 1.3 Templates`. The docs engine has no row: it records nothing
-  (`plugin/instructions/prompt_injection_screen.md` step 5).
+  `### 1.3 Templates`. A `SAFE` pair is recorded under that entry and nowhere else. The docs engine
+  has no row: it keeps no ledger, so it records nothing.
 - The record line is §1.3's, a wire `prompt-injection-screen.sh plan` reads back, written from
   `records/ledger.py` → `SCREENED_LINE`, which owns its form.
-- `append_screened_line` is §1.4's later-launch flip for one pair, checked before it acts: an
+- `append_screened_line` adds one pair to a ledger already written, checked before it acts: an
   engine with no row returns `False` and reads nothing; the exact line already among the entry's
   record lines returns `False` and leaves the file untouched; otherwise the line is inserted after
   the entry line and its existing record lines, and it returns `True`. With no entry line in the

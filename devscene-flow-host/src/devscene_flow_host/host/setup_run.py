@@ -32,6 +32,9 @@ The rule:
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
 - `interrupted_paths` reaches `SetupFunctions` as given, for `check_tree` to leave out.
+- With a `terminal` on the `user_review` engine, `check_tree` asks `Observations.users_edit`, so
+  the user's own edit of the improvement observations parks as one of any other tracked file does.
+  Every other run leaves that file out.
 - The run: `FileRunSignals` in `HeldPushSignals`, whose `HeldPushLatch` `SetupFunctions` shares, a
   `FileDispatchCounter` never reset, but created at `0` when its file is absent, since on a new run
   copy nothing creates it before `run_planning`'s reset (the screen's dispatches are bounded by the
@@ -58,8 +61,8 @@ The rule:
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
   - an `Interrupt` bound `SCREEN_PARK_BINDING` at a function node is `park`: the screen script
     wrote the park, so nothing is written and `run_exits.PARKED_LINE` is narrated;
-  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a dispatch node is `park`, the screen's step-0
-    fail-closed halt (`plugin/instructions/prompt_injection_screen.md`): with an open question
+  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a dispatch node is `park`, the screen's
+    fail-closed halt, since a file whose reviewer failed was not screened: with an open question
     whose `raised_by` starts with `screen_calls.SCREEN_ORIGIN`, `ALREADY_PARKED_NARRATION` is
     narrated and nothing written; otherwise one park is written through `run_records.write_park`,
     raised by `SCREEN_ORIGIN`, `SCREEN_HALT_TITLE` / `SCREEN_HALT_BODY` quoting the node's
@@ -386,6 +389,11 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             remote_skipped=request.remote_skipped,
             interrupted_paths=request.interrupted_paths,
             skips_interactive_tests=terminal is None,
+            observations_edited=(
+                request.observations.users_edit
+                if terminal is not None and request.engine == USER_REVIEW_ENGINE
+                else None
+            ),
         )
         executor = _executor(request, sessions, screen_state)
         if terminal is not None:

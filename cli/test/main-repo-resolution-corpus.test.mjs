@@ -6,7 +6,7 @@
  * home, `plugin/instructions/main_repo_resolution.md`, names exactly those sites.** The roster is
  * that module's section of `docs/instruction-files.md`.
  * The expected carrier set is the roster's `plugin/` entries (`ROSTER`),
- * each carrying the clause once unless `CLAUSE_COUNT_OVERRIDES` says otherwise, and every entry must
+ * each carrying the clause once, and every entry must
  * name an existing file; so a plugin change moves a carrier and its roster entry together, in one
  * unit, with no edit here. Every roster entry not in `EXEMPT` is an autonomous binder and carries the
  * byte-identical `<MAIN_REPO>` `## Resolved values` row (`MAIN_REPO_ROW`); every `EXEMPT` entry
@@ -14,7 +14,8 @@
  * every file with a `<MAIN_REPO>` table row carries the literal-spelling sentence, except
  * `plugin/instructions/main_repo_resolution.md`; a row whose value the citing flow supplies (an
  * inherited row, its files named by `inheritedRowFiles`) carries that sentence and not the resolution
- * clause, so its file is not in the roster; and no plugin file spells the push path as `<scripts_dir>/push-branch.sh` under any prefix but
+ * clause, so its file is not in the roster; and no plugin file spells the push path as
+ * `<scripts_dir>/push-branch.sh` under any prefix but
  * `<MAIN_REPO>/`, passes it a `$` argument, or resolves `<MAIN_REPO>` through "watcher-supplied" or
  * a pipeline. A mention of the bare name `push-branch.sh` with no `<scripts_dir>/` in front is not
  * policed: wrapper-property and inventory sentences ("`push-branch.sh` is non-fatal") use that name
@@ -143,12 +144,6 @@ function readRoster(lines) {
 
 const ROSTER = readRoster(ROSTER_DOC_LINES);
 
-/** Roster members carrying the clause more than once, with the count each carries. */
-export const CLAUSE_COUNT_OVERRIDES = {
-  // Its `## Resolved values` row and its global kill-switch step each spell the clause.
-  'plugin/commands/branch-start-user-review-fix-autonomous.md': 2,
-};
-
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
 const SUPERVISED_NO_PUSH =
   'user-invoked in a supervised session, where an unmatched command prompts rather than being refused, and none issues a push';
@@ -172,7 +167,7 @@ const ROW_BINDERS = ROSTER.filter((file) => !Object.hasOwn(EXEMPT, file));
  */
 function inheritedRowFiles(exists) {
   const commitCalls = 'plugin/instructions/commit_calls.md';
-  return ['plugin/instructions/prompt_injection_screen.md', ...(exists(commitCalls) ? [commitCalls] : [])];
+  return exists(commitCalls) ? [commitCalls] : [];
 }
 
 const inWorkingTree = (file) => existsSync(join(WORKSPACE_ROOT, file));
@@ -184,8 +179,8 @@ export const CASES = [
     root: 'plugin',
     glob: '.md',
     needle: NEW_CLAUSE,
-    expected: Object.fromEntries(ROSTER.map((f) => [f, CLAUSE_COUNT_OVERRIDES[f] ?? 1])),
-        forbidden: [OLD_CLAUSE],
+    expected: Object.fromEntries(ROSTER.map((file) => [file, 1])),
+    forbidden: [OLD_CLAUSE],
   },
   {
     id: 'main-repo-resolved-values-row',
@@ -212,7 +207,6 @@ export const CASES = [
     forbidden: [],
   },
 ];
-
 
 /** Repo-relative, `/`-separated paths of every file under `root` whose name ends in `glob`. */
 function filesUnder(root, glob) {
@@ -284,12 +278,9 @@ test('every `<MAIN_REPO>` table row carries the literal-spelling sentence, the r
 });
 
 test('inheritedRowFiles names commit_calls.md when it exists', () => {
-  assert.deepEqual(inheritedRowFiles(() => true), [
-    'plugin/instructions/prompt_injection_screen.md',
-    'plugin/instructions/commit_calls.md',
-  ]);
+  assert.deepEqual(inheritedRowFiles(() => true), ['plugin/instructions/commit_calls.md']);
 });
 
 test('inheritedRowFiles leaves commit_calls.md out when it does not exist', () => {
-  assert.deepEqual(inheritedRowFiles(() => false), ['plugin/instructions/prompt_injection_screen.md']);
+  assert.deepEqual(inheritedRowFiles(() => false), []);
 });

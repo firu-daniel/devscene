@@ -128,8 +128,7 @@ On the `docs` engine the drive is steps 1 and 2, then, in this order:
   write or commit is logged and the row still hands off;
 - a hand-off at `NEXT_DONE`, narrated as step 9 narrates, since the documents row hands off only
   when no checklist entry is open.
-A `terminal` is taken on the `docs` and the `task` engine; on another it is a `ValueError` worded
-`TERMINAL_ENGINE` before anything else. On both, every index added to `consumed` also goes to
+A `terminal` is taken on every engine. With one, every index added to `consumed` also goes to
 `TerminalDrive.note_consumed`, since `AgentsNeeded`, which passes `run_engine` unchanged and with no
 reports commit on the way, leaves no outcome to carry it. A `docs` drive differs in this:
 - One that `resumes` a row's flow takes none of the start's steps again: no kill-switch or STOP exit
@@ -186,6 +185,25 @@ A `task` drive with a `terminal` differs in this:
   that ran before an edited prompt took the table again counts.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
+A `user_review` drive with a `terminal` has a `task` drive's `next_entry`, `already_finished` and
+reports commit, and differs from a headless one in this:
+- The caller gives the engine's whole table, and step 4 discards every row's older walk: a headless
+  run that takes over must not find one. Only the rows up to the fix-planning row run. With that
+  row resolved the drive hands off at the ledger's first open entry; the rest is the session's.
+- One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
+  The branch check stays. Resumed at the setup row, it discards no walk and sets no `restart`; it
+  runs that row, then `require_screened_round`, since a newer review file may have come while the
+  screen's reviewer was out, then the gate, then the table. Resumed at the fix-planning row, it goes
+  straight to the table. Any other takes the steps in their order.
+- Of step 3's answers, a started fix, a started test fix and an unfinished end-of-run fix are not
+  asked for: the session cannot take over a headless fixer's edits, so the setup row's tree check
+  asks about them. While `R1` or `R2` is open and no fix-planning walk is saved, the paths are `()`.
+  A resumed setup row is handed the paths too when the ledger is the active round's.
+- `PromptEdited` out of the fix-planning row, out of the check after a resumed setup row, or out of
+  `require_screened_round` before the hand-off of a pass that ran a row, is narrated as
+  `ROUND_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and
+  `Observations.abandon_sessions` and takes steps 3 to 5 again, not the setup row alone: a newer
+  review file needs the older walks discarded and the round's ledger written.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
 digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
 engine's, neither read nor written.
@@ -362,12 +380,17 @@ from devscene_flow_host.host.run_reports import (
 )
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
-from devscene_flow_host.host.screened_prompt import PromptEdited, require_screened_prompt
+from devscene_flow_host.host.screened_prompt import (
+    PromptEdited,
+    require_screened_prompt,
+    require_screened_round,
+)
 from devscene_flow_host.host.set_aside import reopen_index_ticks
 from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
+from devscene_flow_host.host.store import saved_walk_stamp
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
@@ -406,7 +429,6 @@ from devscene_flow_host.records.ledger import (
     RUN_GATES_ENTRY,
     SKIPPED_VALUE,
     STATISTICS_ENTRY,
-    TASK_ENGINE,
     UI_TEST_PLAN_ENTRY,
     USER_REVIEW_ENGINE,
     USER_REVIEW_RUN_GATES_ENTRY,
@@ -432,7 +454,10 @@ CHECKLIST_EDITED_NARRATION: Final = (
 PROMPT_EDITED_NARRATION: Final = (
     "the task prompt changed since it was screened; it is screened again before the run goes on"
 )
-TERMINAL_ENGINE: Final = "the '{engine}' engine does not run in a terminal"
+ROUND_EDITED_NARRATION: Final = (
+    "a review file or the task prompt changed since it was screened; it is screened again before "
+    "the run goes on"
+)
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 UNOWNED_OPEN_ENTRY: Final = (
@@ -460,8 +485,8 @@ class EngineRequest:
     table, handed the UI-test plan, round Run gates, round docs, round statistics, round
     observations, round clarification-digest and round completion rows, the last owning `R5`, and
     `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
-    the documents row. `terminal` is set only in such a run, on the `docs` or the `task`
-    engine. `call_ends` is handed the Run gates row and read with a `terminal` alone."""
+    the documents row. `terminal` is set only in such a run. `call_ends` is handed the Run gates
+    row and read with a `terminal` alone."""
 
     branch: str
     worktree: Path
@@ -501,9 +526,9 @@ class EngineOutcome:
     escalations a loop row keeps for a unit, the review-question pairs still pending for the index
     of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
     answered parks naming a finding still open, less `consumed`, ascending. `next_entry` is set only
-    by a `task` drive with a `terminal` that handed off: the first ledger entry still open, `None`
-    when there is none. `already_finished` is true only for such a drive that handed off with no
-    entry open and ran no row of the table in the whole call."""
+    by a `task` or a `user_review` drive with a `terminal` that handed off: the first ledger entry
+    still open, `None` when there is none. `already_finished` is true only for such a drive that
+    handed off with no entry open and ran no row of the table in the whole call."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -523,8 +548,6 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
-    if request.terminal is not None and request.engine not in (DOCS_ENGINE, TASK_ENGINE):
-        raise ValueError(TERMINAL_ENGINE.format(engine=request.engine))
     consumed: list[int] = []
     try:
         return await _drive(request, consumed)
@@ -656,25 +679,28 @@ def _left_by_an_earlier_drive(
     request: EngineRequest, state_dir: str
 ) -> tuple[tuple[str, ...], bool]:
     """The paths an interrupted drive may have left modified, and whether it left a fix
-    unfinished."""
+    unfinished, which a drive with a `terminal` never says: it runs no fix."""
     worktree, branch = request.worktree, request.branch
+    typed = request.terminal is not None
     number = active_review_round(worktree, state_dir, branch)
     if number is None:
         return (), False
     entries = read_ledger_entries(worktree, state_dir, branch)
     if any(e.id in FIX_PLANNING_ENTRIES and e.mark == OPEN_VALUE for e in entries):
         graph = request.graphs.get(FIX_PLANNING_PHASE.flow)
-        if graph is None:
+        if graph is None or (
+            typed and saved_walk_stamp(worktree, state_dir, branch, graph.flow) is None
+        ):
             return (), False
         walker = open_walker(worktree, branch, bind_review_round(graph, number))
         return interrupted_paths(walker, state_dir, branch), False
-    if unfinished_fix(worktree, state_dir, branch, fix_item_row(number)):
+    if not typed and unfinished_fix(worktree, state_dir, branch, fix_item_row(number)):
         return (WHOLE_TREE,), True
     updates = unfinished_update_paths(worktree, state_dir, branch, number)
     if updates:
         return updates, False
     try:
-        started = unfinished_gate_fix(worktree, state_dir, branch, number)
+        started = not typed and unfinished_gate_fix(worktree, state_dir, branch, number)
     except RecordError:
         # A committed index with no readiness section establishes no started fix; the row
         # reads it itself.
@@ -696,7 +722,7 @@ def _left_by_an_earlier_drive(
     summary_paths = unfinished_summary_paths(worktree, state_dir, branch)
     if summary_paths:
         return summary_paths, False
-    if unfinished_end_of_run(worktree, state_dir, branch):
+    if not typed and unfinished_end_of_run(worktree, state_dir, branch):
         return (WHOLE_TREE,), False
     return (), False
 
@@ -752,27 +778,31 @@ async def _run_rows(
 ) -> EngineOutcome:
     """`resumed` is the flow of the row a terminal drive goes on with, or `None`."""
     drive = request.narrator(DRIVE_NARRATION)
-    if resumed not in [phase.flow for phase in request.table]:
-        stopped, request = await _run_start(
-            request, state_dir, drive, consumed, resumed=resumed is not None
-        )
-        if stopped is not None:
-            return stopped
+    of_round = request.engine == USER_REVIEW_ENGINE
+    start_is_due = resumed not in [phase.flow for phase in request.table]
     edited = False
     while True:
         try:
+            if start_is_due:
+                stopped, request = await _run_start(
+                    request, state_dir, drive, consumed, resumed=resumed is not None
+                )
+                if stopped is not None:
+                    return stopped
             outcome = await _run_table(request, state_dir, drive, consumed)
         except PromptEdited:
             if request.terminal is None:
                 raise
-            # Only a pass that ran a row raises it.
+            # Only a pass that ran a row, or a round's resumed setup row, raises it.
             edited = True
-            drive(PROMPT_EDITED_NARRATION)
+            drive(ROUND_EDITED_NARRATION if of_round else PROMPT_EDITED_NARRATION)
             request.terminal.abandon()
             request.observations.abandon_sessions()
-            stopped, _ = await _run_setup_rows(request, state_dir, consumed, restart=False)
-            if stopped is not None:
-                return stopped
+            start_is_due, resumed = of_round, None
+            if not of_round:
+                stopped, _ = await _run_setup_rows(request, state_dir, consumed, restart=False)
+                if stopped is not None:
+                    return stopped
         else:
             return replace(outcome, already_finished=outcome.already_finished and not edited)
 
@@ -789,10 +819,11 @@ async def _run_start(
     `resumed`, the drive goes on in the setup row, so the gate comes after it."""
     worktree = request.worktree
     branch = request.branch
+    of_round = request.engine == USER_REVIEW_ENGINE
     gated = not resumed and _ledger_is_this_drives(request, state_dir)
     interrupted: tuple[str, ...] = ()
     if gated:
-        if request.engine == USER_REVIEW_ENGINE:
+        if of_round:
             reopen_uncommitted_tick(worktree, state_dir, branch)
             interrupted, unfinished = _left_by_an_earlier_drive(request, state_dir)
             request = replace(request, fix_unfinished=unfinished)
@@ -801,18 +832,23 @@ async def _run_start(
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped, request
-    elif request.engine == USER_REVIEW_ENGINE:
+    elif of_round and not resumed:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
+    elif of_round and _ledger_is_this_drives(request, state_dir):
+        interrupted, _ = _left_by_an_earlier_drive(request, state_dir)
 
     stopped, _ = await _run_setup_rows(
         request,
         state_dir,
         consumed,
-        restart=request.engine == USER_REVIEW_ENGINE and not gated,
+        restart=of_round and not gated and not resumed,
         interrupted=interrupted,
     )
     if stopped is not None:
         return stopped, request
+    if of_round and resumed:
+        # With `R2` ticked the table would hand off without looking for a newer review file.
+        await asyncio.to_thread(require_screened_round, worktree, state_dir, branch)
 
     try:
         require_ledger(worktree, state_dir, branch)
@@ -853,10 +889,11 @@ async def _run_table(
 ) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
+    rows = _rows_to_run(request)
     ended: set[str] = set()
     index = 0
-    while index < len(request.table):
-        phase = request.table[index]
+    while index < len(rows):
+        phase = rows[index]
         runner = _runner(phase)
         walker = open_walker(worktree, branch, request.graphs[phase.flow])
         typed = request.terminal is not None
@@ -893,6 +930,12 @@ async def _run_table(
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
     return _hand_off(drive, consumed)
+
+
+def _rows_to_run(request: EngineRequest) -> tuple[Phase, ...]:
+    if request.terminal is None or request.engine != USER_REVIEW_ENGINE:
+        return request.table
+    return request.table[: request.table.index(FIX_PLANNING_PHASE) + 1]
 
 
 async def _run_setup_rows(
@@ -1006,7 +1049,7 @@ async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _
     before = held_run_reports(*run)
     ran = await row
     wrapper = commit_wrapper_path(request.main_repo)
-    if request.terminal is not None and request.engine == TASK_ENGINE:
+    if request.terminal is not None and request.engine != DOCS_ENGINE:
         line = await commit_run_reports(wrapper, *run)
     else:
         line = await commit_row_reports(wrapper, *run, before)
@@ -1023,9 +1066,9 @@ async def _hand_to_the_session(
     entry: str | None,
 ) -> EngineOutcome:
     if request.row_ran:
-        await asyncio.to_thread(
-            require_screened_prompt, request.worktree, state_dir, request.branch
-        )
+        of_round = request.engine == USER_REVIEW_ENGINE
+        check = require_screened_round if of_round else require_screened_prompt
+        await asyncio.to_thread(check, request.worktree, state_dir, request.branch)
     outcome = _hand_off(drive, consumed, entry)
     return replace(outcome, already_finished=entry is None and not request.row_ran)
 

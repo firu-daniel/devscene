@@ -2,7 +2,9 @@
 graph's five prompts exactly as the plugin's core states it, its tokens filled in one pass, and
 gives the answered pairs to the drive's first writer dispatch alone; `FixPlanExecutor` starts every
 writer run from `HEAD`, takes a `returned` only with the plan index and, after any prompt but
-`initial`, the revision note on disk, and records the answers an accepted return carries.
+`initial`, the revision note on disk, and records the answers an accepted return carries. With a
+`WriterHandOut` it restores nothing while the writer's return is owed, and stops with
+`UsersFilesInTheWay` before a restore that would discard a file of the user's.
 
 Every record is planted under `tmp_path` in a git repository of its own; the graph and the plugin
 are this checkout's, read only, and every dispatch is one the real `Walker` emitted, parity on.
@@ -35,7 +37,14 @@ from graphscene import (
     load_graph_file,
 )
 
-from devscene_flow_host.host.fix_plan_dispatch import FixPlanExecutor, FixPlanPromptBuilder
+from devscene_flow_host.host.fix_plan_dispatch import (
+    FixPlanExecutor,
+    FixPlanPromptBuilder,
+    UsersFilesInTheWay,
+    WriterHandOut,
+    restore_writer_files,
+    writer_files,
+)
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import AnsweredPair
@@ -388,6 +397,32 @@ def test_a_half_revised_plan_and_its_note_return_to_head(tmp_path: Path) -> None
     assert seen == [committed]
 
 
+@_ROUNDS
+def test_the_writers_files_are_named_and_they_alone_return_to_head(
+    tmp_path: Path, number: int, suffix: str
+) -> None:
+    index = f"state/user_reviews/feat_x_fix_plan{suffix}.md"
+    finding = f"state/user_reviews/feat_x_fix_plan{suffix}/finding_1.md"
+    at_head = f"{_REVISIONS}/fix_plan_{number}_answers.md"
+    on_disk = f"{_REVISIONS}/fix_plan_{number}_revision_1.md"
+    other = f"{_REVISIONS}/fix_plan_{3 - number}_revision_1.md"
+    committed = {rel: "committed\n" for rel in (index, finding, at_head, other, _LESSONS)}
+    _plant(tmp_path, committed)
+    (tmp_path / at_head).unlink()
+    for rel in (index, finding, on_disk, other, _LESSONS):
+        _write(tmp_path, rel, "changed\n")
+
+    assert writer_files(_graph(number), tmp_path, "state", "feat_x", number) == (
+        index,
+        f"state/user_reviews/feat_x_fix_plan{suffix}/",
+        at_head,
+        on_disk,
+        _LESSONS,
+    )
+    restore_writer_files(_graph(number), tmp_path, "state", "feat_x", number)
+    assert _snapshot(tmp_path) == {**committed, other: "changed\n"}
+
+
 def test_a_gate_is_passed_on_and_restores_nothing(tmp_path: Path) -> None:
     _plant(tmp_path)
     walker = open_walker(tmp_path, "feat_x", _graph())
@@ -466,3 +501,122 @@ def test_questions_and_failures_record_no_answer(tmp_path: Path, result: NodeRes
 
     assert _run(tmp_path, _first_writer(tmp_path), write, result=result, pairs=(_PAIR,)) is result
     assert not (tmp_path / _RECORD).exists()
+
+
+# --- The executor over a writer handed out in one call and taken back in a later one -------------
+
+
+class _AgentAway(Exception):
+    pass
+
+
+class _Call:
+    """One call of a typed run: an inner executor that takes an owed return without a prompt, and
+    otherwise builds the prompt, notes the files the agent would find and ends the call, as
+    `TerminalExecutor` does."""
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        owed: bool = False,
+        users: tuple[str, ...] = (),
+        pairs: tuple[AnsweredPair, ...] = (),
+    ) -> None:
+        self._root = root
+        self._owed = owed
+        self.users = users
+        self.found: list[dict[str, str]] = []
+        self._builder = _builder(root, pairs=pairs)
+        self._executor = FixPlanExecutor(
+            self,
+            builder=self._builder,
+            graph=_graph(),
+            repo_root=root,
+            state_dir="state",
+            branch="feat_x",
+            review_round=1,
+            hand_out=WriterHandOut(owed=lambda: self._owed, users_files=lambda: self.users),
+        )
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        if self._owed:
+            self._owed = False
+            return Completed("returned")
+        self._builder(dispatch)
+        self.found.append(_snapshot(self._root))
+        raise _AgentAway
+
+    def drive(self, dispatch: Dispatch) -> NodeResult:
+        return asyncio.run(self._executor.run(dispatch))
+
+
+def test_what_the_writer_left_between_two_calls_is_kept_and_its_answer_recorded_once(
+    tmp_path: Path,
+) -> None:
+    committed = {_INDEX: "plan\n", _LESSONS: "lessons\n"}
+    _plant(tmp_path, committed)
+    dispatch = _first_writer(tmp_path)
+    _write(tmp_path, _FINDING_1, "a killed writer's\n")
+    first = _Call(tmp_path, pairs=(_PAIR,))
+    with pytest.raises(_AgentAway):
+        first.drive(dispatch)
+    assert first.found == [committed]
+    assert _snapshot(tmp_path) == committed
+
+    written = {
+        _INDEX: "revised\n",
+        _FINDING_2: "two\n",
+        _NOTE: "note\n",
+        _LESSONS: "lessons\none more\n",
+    }
+    for rel, body in written.items():
+        _write(tmp_path, rel, body)
+    # The judgement is not asked while the return is owed: these files are the writer's.
+    later = _Call(tmp_path, owed=True, users=(_LESSONS,), pairs=(_PAIR,))
+    assert later.drive(dispatch) == Completed("returned")
+    assert _snapshot(tmp_path) == {
+        **written,
+        _RECORD: "# Answers applied to the fix plan\n\n- round 0: question_4.md\n",
+    }
+
+
+def test_an_owed_return_with_no_index_fails_and_the_retry_starts_from_head(tmp_path: Path) -> None:
+    _plant(tmp_path, {_LESSONS: "lessons\n"})
+    dispatch = _first_writer(tmp_path)
+    _write(tmp_path, _FINDING_1, "one\n")
+    call = _Call(tmp_path, owed=True, pairs=(_PAIR,))
+    assert call.drive(dispatch) == Failed(
+        "infra", "returned and wrote no state/user_reviews/feat_x_fix_plan.md"
+    )
+    assert _read(tmp_path, _FINDING_1) == "one\n"
+    with pytest.raises(_AgentAway):
+        call.drive(dispatch)
+    assert call.found == [{_LESSONS: "lessons\n"}]
+
+
+@pytest.mark.parametrize("retry", [False, True])
+def test_a_users_file_stops_the_writer_and_keeps_its_bytes(tmp_path: Path, retry: bool) -> None:
+    _plant(tmp_path, {_LESSONS: "lessons\n"})
+    dispatch = _first_writer(tmp_path)
+    _write(tmp_path, _FINDING_1, "one\n")
+    _write(tmp_path, _LESSONS, "lessons\nmine\n")
+    call = _Call(tmp_path, owed=retry, users=(_LESSONS,))
+    if retry:
+        assert isinstance(call.drive(dispatch), Failed)
+    with pytest.raises(UsersFilesInTheWay) as raised:
+        call.drive(dispatch)
+    assert raised.value.paths == ("state/lessons.md",)
+    assert _snapshot(tmp_path) == {_FINDING_1: "one\n", _LESSONS: "lessons\nmine\n"}
+    assert call.found == []
+
+
+def test_a_gate_asks_nothing_about_the_users_files(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    walker = open_walker(tmp_path, "feat_x", _graph())
+    walker.start("fix_plan_writer")
+    parity, _ = _gates(walker)
+    _write(tmp_path, _LESSONS, "mine\n")
+    with pytest.raises(_AgentAway):
+        _Call(tmp_path, users=(_LESSONS,)).drive(parity)
+    assert _read(tmp_path, _LESSONS) == "mine\n"
