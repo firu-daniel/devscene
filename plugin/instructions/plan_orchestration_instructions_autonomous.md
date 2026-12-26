@@ -2,7 +2,7 @@
 
 Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` Phase **E** and Phase **D** verbatim by reference, with the bindings below and the overrides that follow them.
 
-**The gates between the two are the flow host's.** Where the core sends Phase E on to Phase G, flip `E` as `## Override G` states and return to the calling command, whose steps start the flow host again. Run no step of the core's Phase G. Enter Phase D only when the calling command sends you to one of its entries.
+**The gates and the documentation phase between the two are the flow host's.** Where the core sends Phase E on to Phase G, flip `E` as `## Override G` states and return to the calling command, whose steps start the flow host again. Run no step of the core's Phase G and none of the documentation phase. Enter Phase D only when the calling command sends you to one of its entries, and start it at the first open entry after `Dd`.
 
 ---
 
@@ -18,7 +18,6 @@ Mode-contract **bindings** are the values this fork supplies to the core. **Path
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The **binding** `<app_root>` below is built from it (`<repo_root>/<app_dir>`). |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts this file invokes by path live in. |
 | `<protected_branches>` | config value | `protectedBranches`, together with the branch `defaultBranch` names — the branches the hard boundary below protects. |
-| `<docs_root>` | config value | `docs.root` — the documentation corpus `## Override H`'s docs phase writes into. Read **only** when `phases.docs` is `true`. |
 
 ---
 
@@ -106,7 +105,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 ### Override E — every commit pushes through `--push` (autonomous task fork only)
 
-Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own. The docs phase's document commits (Override H) are the one exception and keep their own push call.
+Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own.
 
 ---
 
@@ -120,17 +119,16 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
-**Flow-progress ledger — Implementation flip points.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry, every entry before `E`, `P0` to `C2f`, resolved: never create it, and flip none of those. `G` is the flow host's: never flip it. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.** Flip each `## Implementation` entry at its point below: edit the ledger, then issue **one** call, once, alone, in the form canonical-doc §1.6 gives it. Every entry is flipped alone except `Ds`, `Do` and `Dc`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
+**Flow-progress ledger — Implementation flip points.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry, every entry before `E`, `P0` to `C2f`, resolved: never create it, and flip none of those. `G` and `Dd` are the flow host's: never flip them. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.** Flip each `## Implementation` entry at its point below: edit the ledger, then issue **one** call, once, alone, in the form canonical-doc §1.6 gives it. Every entry is flipped alone except `Ds`, `Do` and `Dc`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push
 ```
 
-`<entry-id>` is the flipped entry's id (`E`, `Dd`, …), and every placeholder is written as the text it resolves to. Flip:
+`<entry-id>` is the flipped entry's id (`E`, `Ds`, …), and every placeholder is written as the text it resolves to. Flip:
 
 - `E` — once Phase E is resolved, which is any of: QA passed (UI-test index all `[x]`), QA passed with only per-test-blocked tests left `[ ]` (E.2's round PASS), the **E.1 all-`[x]` short-circuit**, or the phase **skipped for want of a UI-test plan** (`no_ui` / `<ui_test_index>` absent).
-- **Phase D's five entries, in this order.** A session entering Phase D starts at the first `[ ]` one and runs no resolved step again.
-  - `Dd` — when **Override H**'s docs phase ends, whichever way it ended, the end where nothing needed a survey included.
+- **Phase D's four entries after `Dd`, in this order.** A session entering Phase D starts at the first `[ ]` one and runs no resolved step again.
   - `Ds` — as **Override D** states.
   - `Do` — as **Override I** states.
   - `Dc` — as **Override J** states.
@@ -148,17 +146,6 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 ---
 
-## Override H — docs phase (keep the "second brain" in sync) (autonomous fork only)
-
-**Skip this phase unless `phases.docs` is `true` in `devscene.config.json`.**
-
-At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` and follow it. It updates the affected docs under `<docs_root>`.
-
-- **Best-effort — never a gate.** Log any failure and proceed to D.1/D.2.
-- **Ledger / resume (Override G).** The docs phase owns `Dd`. A pause before the flip re-enters it; after the flip it is never run again, a failed run of it included.
-
----
-
 ## Override I — improvement observations intake (autonomous fork only)
 
 **Skip this override whole when the ledger's `Do` is already resolved**: go on to Override J. With `Do` open, everything below applies.
@@ -171,7 +158,12 @@ At **Phase D**, after the Override D statistics commit and **before** Override J
 - **The plan's corpus staleness is one observation.** Read it from `<repo_root>/<state_dir>/run_summaries/<branch>_reports.json`, `reports` → `task-plan-writer` → `corpus_staleness`, never from a return. An absent file, an absent key or an empty array means none. When it holds at least one entry, this session has observed it: write **one** `tooling-gap` entry, however many entries the array holds. It is exempt from the module's rule-3 cap. Write none for the `branch-reviewer` and `skeptic-reviewer` entries of that file. By type:
   - `stale-rule` — `evidence` names the invalidated conventions document and the rule this branch's work falsified; `cost this run` names the follow-up restatement owed.
   - `undescribed-layer` — `evidence` names the directory and the code it holds; `cost this run` names the supervised remedy owed: a `/devscene:analyze` run answered `skip` for every already-filled document, never `--yes`.
-- **A `note:` line of the calls that planned, implemented, reviewed and ran the gates** that names a retry, a refused return or a failed push is an observation of this run.
+- **A `note:` line of the calls that planned, implemented, reviewed, ran the gates and ran the documentation phase** that names a retry, a refused return or a failed push is an observation of this run.
+- **What went wrong in the documentation phase is taken from committed files too**, whether or not this session saw its calls. This session has observed each item below: write one `silent-failure` entry per item, exempt from the module's rule-3 cap. Write none for an item a driver section or an earlier entry of the intake file already reports, and only one for an item a `note:` line names as well.
+  - **A skipped document** — each `[-]` entry under `## Survey — task` in `<state_dir>/docs_catalog/<branch>_doc_targets.md`, unless its `cause:` opens `moved to `. `evidence` names the slug, the path and the cause.
+  - **A document never reached** — each `[ ]` entry under `## Survey — task` in that target list while `Dd` is `[x]`. `evidence` names the slug and the path, and says that the phase ended before it.
+  - **A document a person must read** — each line of `<state_dir>/docs_catalog/needs_review.md` that names this branch, as `` on `<branch>` ``. `evidence` quotes the line as data (`${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The rule`).
+  - **No survey recorded** — `Dd` at `[x]` while that target list is missing or has no `## Survey — task` section.
 - **Each dispositioned unit is one observation**, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. This fork supplies its two inputs:
   - **the detail-file roots** — `<task_files_dir>`, and the findings folders and test files of the reviews listed below;
   - **the readiness index and unit token** — `<story_path>` with `Task K`; each review index below with `Finding K`; `<ui_test_index>` with `Test K`.
@@ -257,9 +249,9 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
 - On a branch the watcher prepared, the watcher's own commit of the copied prompt — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
 - Planning, implementation and the reviews, from a re-screened input edit to the flip of `C2f`, the ledger's creation, every flip up to that one, and the commits of every task, review, review fix and reviewer's report included: one point, made by the flow host before this fork starts. Commit none of it here.
 - The gates, after this session's Phase E commits, from the first round to the flip of `G`, every test fix plan and test fix included: one point, made by the flow host. Commit none of it here.
-- Every later flip of the flow-progress ledger, a task run's `G` excepted (*both flows*; in the user-review-fix flow, its creation, its re-seed and every flip) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
+- The documentation phase, after the gates: the docs target list, the documents and the flip of `Dd` are one point, made by the flow host. Commit none of it here.
+- Every later flip of the flow-progress ledger, a task run's `G` and `Dd` excepted (*both flows*; in the user-review-fix flow, its creation, its re-seed and every flip) — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
 - The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The docs target list and the documents, in Phase D before the branch statistics (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
 - The branch statistics, in Phase D — `### Override D`.
 - The improvement observations, in Phase D — `## Override I`.
 - The clarification digest, in Phase D — `## Override J`.
@@ -273,12 +265,13 @@ This override replaces the core's `### D.2 Done summary` bullet list for this fo
 - The round so far, before a fix-planning pause is honoured — the same file → `## Safety scaffolding (delta — the core states none)`. `gate`: a planning pause never honours a dirty tree.
 - The fix plan and the source review, at convergence — the same file → `## Override 3 — commit the fix plan + source review after the gates converge`.
 - The QA.0 UI-test plan augment, before E.0 — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override L — commit the QA.0 UI-test plan augment (autonomous fork only)`.
-- The post-user-review statistics, in Phase D — the same file → `### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)`.
+- The docs target list and the documents, in Phase D before the post-user-review statistics — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
+- The post-user-review statistics, in Phase D — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)`.
 - The round's improvement observations, in Phase D — the same file → `## Override I — improvement observations intake (autonomous fork only)`.
 - The round's clarification digest, in Phase D — the same file → `## Override J — clarification digest (autonomous fork only)`.
 - The round's section of the run summary, `<state_dir>/run_summaries/<branch>.md`, with the `R5` flip, the round's last commit — the same file → `## Override M — the round's section of the run summary (autonomous fork only)`.
 
-Every point the session commits pushes in the same call as its commit. The exception is the docs flows' free-form commits, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.
+Every point the session commits pushes in the same call as its commit. The exception is the free-form commits of the user-review-fix flow's docs phase and of the docs flow, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.
 
 ---
 

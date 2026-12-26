@@ -23,7 +23,18 @@ The rule:
   `DocsSurveyFunctions.used_phase_off_answers` is added, ascending and without duplicates. So a pair
   raised there is consumed only by a drive in which `settle_docs_phase_off` acted on it, and a drive
   that ends before that leaves it where the next one reads it. An error reading the pairs
-  propagates.
+  propagates. A pair consumed is archived, so an agent that reports the phase off later asks again.
+- With a `terminal`, over the same graph, functions and prompt builders:
+  - one `TerminalExecutor` stands where the `ClaudeExecutor` does, its heartbeat
+    `host/docs_documents_dispatch.py` → `agent_heartbeat`, and no agent flag, MCP file or session
+    environment is built. `ScreenedExecutor` goes outside the executor chosen by node, and
+    `GuardedDocsFunctions` before the functions.
+  - A drive that `resumes` the graph's flow has both states rebuilt from its `row_state()` before
+    anything runs; a state that does not decode is `restored_docs_row`'s `ValueError`. The record's
+    `users_paths`, read before the walk goes on, are the paths a refused answer never puts back.
+  - `AgentsNeeded` and `PromptEdited` first give `note_consumed` the pairs a row that ended here
+    would report as `consumed`; `AgentsNeeded` then has the row call `hold`. Both go on. Any other
+    exception notes nothing.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
@@ -32,10 +43,13 @@ Deliberately not covered:
   `host/docs_survey_step.py`'s.
 """
 
+import asyncio
+from collections.abc import Iterable
 from dataclasses import replace
+from pathlib import PurePosixPath
 from typing import Final
 
-from graphscene import Dispatch, Executor, NodeResult
+from graphscene import Dispatch, DispatchNode, Executor, NodeResult
 
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.claude_executor import (
@@ -47,9 +61,11 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     DocsDocumentsExecutor,
     DocsDocumentsPromptBuilder,
     DocsDocumentsState,
+    agent_heartbeat,
 )
 from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
 from devscene_flow_host.host.docs_progress import DocsProgressStore
+from devscene_flow_host.host.docs_row_state import docs_row_state, restored_docs_row
 from devscene_flow_host.host.docs_survey_dispatch import (
     SURVEY_NODE,
     DocsSurveyExecutor,
@@ -61,7 +77,16 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
-from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
+from devscene_flow_host.host.screened_prompt import PromptEdited
+from devscene_flow_host.host.single_row import (
+    RowOutcome,
+    RowRequest,
+    own_answered_pairs,
+    run_single_row,
+)
+from devscene_flow_host.host.terminal_docs_phase import GuardedDocsFunctions, ScreenedExecutor
+from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalExecutor
+from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.docs_targets import TASK_RUN
 from devscene_flow_host.records.ledger import DOCS_ENTRY, TASK_ENGINE
@@ -100,6 +125,7 @@ def _executor(
     documents: DocsDocumentsState,
     progress: DocsProgressStore,
     sessions: NodeSessions,
+    users_paths: tuple[str, ...],
     *,
     run: str,
 ) -> Executor:
@@ -108,34 +134,53 @@ def _executor(
     plugin_dir = request.plugin_dir
     home = request.environ.get("HOME")
     contracts = graph_contracts(graph, plugin_dir)
-    claude = ClaudeExecutor(
-        command=request.command,
-        plugin_dir=plugin_dir,
-        plugin_name=read_plugin_name(plugin_dir),
-        cwd=worktree,
-        contracts=contracts,
-        inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
-        usage_sink=sessions,
-        stream_sink=sessions,
-        agent_prompt_builder=_PromptByNode(
-            survey=DocsSurveyPromptBuilder(graph, plugin_dir=plugin_dir, state=survey),
-            documents=DocsDocumentsPromptBuilder(
-                graph,
-                plugin_dir=plugin_dir,
-                state=documents,
-                progress=progress,
-                state_dir=request.state_dir,
-            ),
+    prompt_builder = _PromptByNode(
+        survey=DocsSurveyPromptBuilder(graph, plugin_dir=plugin_dir, state=survey),
+        documents=DocsDocumentsPromptBuilder(
+            graph,
+            plugin_dir=plugin_dir,
+            state=documents,
+            progress=progress,
+            state_dir=request.state_dir,
         ),
-        session_args=session_args(
-            request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
-        ),
-        agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
-        env=session_env(request.environ, venv=request.venv),
     )
-    return _ExecutorByNode(
+
+    def heartbeat(dispatch: Dispatch) -> str:
+        node = graph.nodes.get(dispatch.node)
+        if not isinstance(node, DispatchNode):
+            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        return agent_heartbeat(dispatch.node, node, progress)
+
+    agents: Executor
+    if request.terminal is not None:
+        agents = TerminalExecutor(
+            contracts=contracts,
+            prompt_builder=prompt_builder,
+            usage_sink=sessions,
+            cwd=worktree,
+            drive=request.terminal,
+            heartbeat=heartbeat,
+        )
+    else:
+        agents = ClaudeExecutor(
+            command=request.command,
+            plugin_dir=plugin_dir,
+            plugin_name=read_plugin_name(plugin_dir),
+            cwd=worktree,
+            contracts=contracts,
+            inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
+            usage_sink=sessions,
+            stream_sink=sessions,
+            agent_prompt_builder=prompt_builder,
+            session_args=session_args(
+                request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
+            ),
+            agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
+            env=session_env(request.environ, venv=request.venv),
+        )
+    by_node = _ExecutorByNode(
         survey=DocsSurveyExecutor(
-            claude,
+            agents,
             graph=graph,
             documents=sessions.return_document,
             state=survey,
@@ -149,7 +194,7 @@ def _executor(
             run=run,
         ),
         documents=DocsDocumentsExecutor(
-            claude,
+            agents,
             graph=graph,
             documents=sessions.return_document,
             state=documents,
@@ -160,7 +205,19 @@ def _executor(
             home=home,
             narrate=request.narrate,
             observations=request.observations,
+            may_put_back=lambda rel: (
+                not any(PurePosixPath(each).is_relative_to(rel) for each in users_paths)
+            ),
         ),
+    )
+    if request.terminal is None:
+        return by_node
+    return ScreenedExecutor(
+        by_node,
+        drive=request.terminal,
+        repo_root=worktree,
+        state_dir=request.state_dir,
+        branch=request.branch,
     )
 
 
@@ -184,10 +241,17 @@ async def run_docs_row(
     worked_in_this_drive: bool,
     leave_clean: bool,
 ) -> RowOutcome:
+    flow = request.graph.flow
+    terminal = request.terminal
     survey = DocsSurveyState()
     documents = DocsDocumentsState()
+    users_paths: tuple[str, ...] = ()
+    if terminal is not None and terminal.resumes(flow):
+        survey, documents = restored_docs_row(flow, terminal.row_state())
+        store = TerminalRecordStore(request.worktree, request.state_dir, request.branch)
+        record = await asyncio.to_thread(store.read)
+        users_paths = () if record is None else record.users_paths
     progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
-    flow = request.graph.flow
     latch = HeldPushLatch()
     functions = DocsSurveyFunctions(
         repo_root=request.worktree,
@@ -206,19 +270,47 @@ async def run_docs_row(
         flow=flow,
         leave_clean=leave_clean,
     )
-    outcome = await run_single_row(
-        request,
-        latch=latch,
-        functions=functions,
-        executor=lambda sessions: _executor(
-            request, survey, documents, progress, sessions, run=run
-        ),
-        pause_phase=DOCS_SURVEY_PAUSE_PHASE,
-        already_parked=ALREADY_PARKED_NARRATION,
-        reentry_command=reentry_command,
-        worked_in_this_drive=worked_in_this_drive,
+    guarded = GuardedDocsFunctions(
+        functions,
+        repo_root=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=request.state_dir,
+        branch=request.branch,
+        home=request.environ.get("HOME"),
+        run=run,
     )
-    pairs = read_answered_pairs(request.worktree, request.state_dir, request.branch)
-    phase_off = {pair.index for pair in pairs if raised_at_switched_off(pair, flow)}
-    consumed = {*outcome.consumed} - phase_off | {*functions.used_phase_off_answers}
-    return replace(outcome, consumed=tuple(sorted(consumed)))
+
+    def consumed(own: Iterable[int]) -> tuple[int, ...]:
+        pairs = read_answered_pairs(request.worktree, request.state_dir, request.branch)
+        phase_off = {pair.index for pair in pairs if raised_at_switched_off(pair, flow)}
+        return tuple(sorted({*own} - phase_off | {*functions.used_phase_off_answers}))
+
+    def used_so_far() -> tuple[int, ...]:
+        own = own_answered_pairs(request.graph, request.worktree, request.state_dir, request.branch)
+        return consumed(pair.index for pair in own)
+
+    try:
+        outcome = await run_single_row(
+            request,
+            latch=latch,
+            functions=functions if terminal is None else guarded,
+            executor=lambda sessions: _executor(
+                request, survey, documents, progress, sessions, users_paths, run=run
+            ),
+            pause_phase=DOCS_SURVEY_PAUSE_PHASE,
+            already_parked=ALREADY_PARKED_NARRATION,
+            reentry_command=reentry_command,
+            worked_in_this_drive=worked_in_this_drive,
+        )
+    except AgentsNeeded:
+        if terminal is not None:
+            terminal.note_consumed(used_so_far())
+            await asyncio.to_thread(
+                terminal.hold, flow, docs_row_state(survey, documents), checklist=None
+            )
+        raise
+    except PromptEdited:
+        if terminal is not None:
+            terminal.note_consumed(used_so_far())
+        raise
+    return replace(outcome, consumed=consumed(outcome.consumed))

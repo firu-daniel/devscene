@@ -32,7 +32,11 @@ The rule:
   called at the first dispatch, so a drive that dispatches nothing never builds one.
 - With a `terminal`, `TerminalSessions` takes the place of `NodeSessions`, and the executor, limits,
   signals and counter pass through the `TerminalDrive`'s wrappers. `AgentsNeeded` leaves this
-  function unchanged: the caller, which owns the row's state, calls `hold`.
+  function unchanged: the caller, which owns the row's state, calls `hold`. An exception that ends
+  the call carries no `consumed`, so a caller whose walk used answers gives them to
+  `TerminalDrive.note_consumed` itself. A docs row counts an answer about the switched-off phase
+  only once `settle_docs_phase_off` acted on it; it is then archived, so an agent that reports the
+  phase off later asks again.
 - Acting on the exit:
   - `Halt("pause")` with `latch` held is `HeldPushError`, raised before any pause file is written;
   - `End` is `handed_off`;
@@ -42,7 +46,7 @@ The rule:
   - `Halt("stop")`, `Halt("pause")` and `Halt("undelivered")` are `host/row_walk.py` →
     `act_on_halt`'s, with phase `pause_phase` and `reentry_command`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
-- A graph's own answered pairs are those raised by exactly `<flow> <node>` +
+- A graph's own answered pairs, `own_answered_pairs`, are those raised by exactly `<flow> <node>` +
   `run_records.RAISED_BY_SUFFIX`: graphs share node ids, so a bare or foreign origin is never this
   row's. `consumed` is their indices, ascending, whenever a walk ran.
 - `RefusingExecutor(row)` is the executor of a row whose graph dispatches no agent: a dispatch is a
@@ -119,7 +123,7 @@ from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.host.terminal_drive import TerminalDrive, TerminalSessions
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     RUN_COMPLETE_ENTRY,
@@ -184,6 +188,17 @@ def uncommitted_call(request: RowRequest, node: str, entry: str) -> bool:
     return not any(e.id == entry and e.mark in RESOLVED_VALUES for e in entries)
 
 
+def own_answered_pairs(
+    graph: FlowGraph, repo_root: Path, state_dir: str, branch: str
+) -> list[AnsweredPair]:
+    raisers = {f"{graph.flow} {node}{RAISED_BY_SUFFIX}" for node in graph.nodes}
+    return [
+        pair
+        for pair in read_answered_pairs(repo_root, state_dir, branch)
+        if pair.raised_by in raisers
+    ]
+
+
 async def run_single_row(
     request: RowRequest,
     *,
@@ -212,12 +227,7 @@ async def run_single_row(
     if standing:
         request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=", ".join(standing)))
         return RowOutcome("park")
-    raisers = {f"{graph.flow} {node}{RAISED_BY_SUFFIX}" for node in graph.nodes}
-    pairs = [
-        pair
-        for pair in read_answered_pairs(worktree, state_dir, branch)
-        if pair.raised_by in raisers
-    ]
+    pairs = own_answered_pairs(graph, worktree, state_dir, branch)
     outcome: str | None = None
     continuing = isinstance(saved, Call)
     if (

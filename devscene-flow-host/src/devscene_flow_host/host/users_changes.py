@@ -1,6 +1,7 @@
 """Which uncommitted files of a docs catalog run typed in a terminal are the user's own,
 `users_changes`; with `ChecklistEditLatch` and `ChecklistEdited`, how that run learns that its
-checklist changed after it was screened.
+checklist changed after it was screened; and `USERS_CHANGES_CAUSE` and `NOT_CHECKED_CAUSE`, the
+words of a refusal over such files, which the docs phase of a typed run uses too.
 
 The rule:
 - `users_changes` looks only at the paths the documents row would put back or commit: the document
@@ -68,6 +69,11 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 
+USERS_CHANGES_CAUSE: Final = (
+    "you have uncommitted changes in files this run would put back or commit: {paths}. "
+    "Commit them or move them away, then answer."
+)
+NOT_CHECKED_CAUSE: Final = "your uncommitted changes could not be checked: {cause}"
 _TITLE_MARK: Final = b"# "
 _SECTION_MARK: Final = b"## "
 
@@ -91,13 +97,13 @@ class ChecklistEditLatch:
 def users_changes(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
     record = DocsProgressStore(repo_root, state_dir, branch).read()
     documents, folder = _open_work(repo_root, state_dir, branch)
-    needs_review = _plain(DOCS_NEEDS_REVIEW.format(state_dir=state_dir))
-    parity_gaps = _plain(DOCS_PARITY_GAPS.format(state_dir=state_dir))
+    needs_review = plain_path(DOCS_NEEDS_REVIEW.format(state_dir=state_dir))
+    parity_gaps = plain_path(DOCS_PARITY_GAPS.format(state_dir=state_dir))
     summary = run_summary_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
 
     def is_users(rel: str) -> bool:
         if rel in documents:
-            return record is None or not _is_records_document(repo_root, record, rel)
+            return record is None or not is_records_document(repo_root, record, rel)
         if rel in (needs_review, parity_gaps) and not documents:
             return False
         if rel == needs_review:
@@ -108,7 +114,7 @@ def users_changes(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
             return not _section_at_head(repo_root, rel) and not _is_written_summary(repo_root, rel)
         if folder is None or not PurePosixPath(rel).is_relative_to(folder):
             return False
-        return record is None or folder != _plain(review_folder(state_dir, record.slug))
+        return record is None or folder != plain_path(review_folder(state_dir, record.slug))
 
     found = [rel for rel in uncommitted_changes(repo_root) if is_users(rel)]
     unchanged = stored_as_committed(repo_root, found)
@@ -133,15 +139,15 @@ def _open_work(repo_root: Path, state_dir: str, branch: str) -> tuple[frozenset[
             documents.append(str(index_path(docs_root)))
         elif len(entry.key) == 2 and in_docs_root(entry.key[1], docs_root):
             slug = entry.key[0]
-            documents.append(_plain(entry.key[1]))
+            documents.append(plain_path(entry.key[1]))
         slugs.append(slug)
     first = slugs[0] if slugs else None
-    folder = None if first is None else _plain(review_folder(state_dir, first))
+    folder = None if first is None else plain_path(review_folder(state_dir, first))
     return frozenset(documents), folder
 
 
-def _is_records_document(repo_root: Path, record: TargetProgress, rel: str) -> bool:
-    if rel != _plain(record.path):
+def is_records_document(repo_root: Path, record: TargetProgress, rel: str) -> bool:
+    if rel != plain_path(record.path):
         return False
     if record.agent_out:
         return True
@@ -151,7 +157,7 @@ def _is_records_document(repo_root: Path, record: TargetProgress, rel: str) -> b
 def _is_saved_needs_review(
     repo_root: Path, record: TargetProgress | None, rel: str, state_dir: str, branch: str
 ) -> bool:
-    on_disk = _regular_bytes(repo_root / rel)
+    on_disk = regular_bytes(repo_root / rel)
     if record is None or on_disk is None:
         return False
     lines = on_disk.splitlines()
@@ -160,16 +166,16 @@ def _is_saved_needs_review(
         *ending_entries(record, branch=branch, state_dir=state_dir),
     ]
     added = [entry for entry in entries if entry.encode("utf-8") in lines]
-    return on_disk == with_needs_review(_at_head(repo_root, rel) or b"", added)
+    return on_disk == with_needs_review(bytes_at_head(repo_root, rel) or b"", added)
 
 
 def _is_saved_parity_gaps(repo_root: Path, record: TargetProgress | None, rel: str) -> bool:
-    on_disk = _regular_bytes(repo_root / rel)
+    on_disk = regular_bytes(repo_root / rel)
     if record is None or on_disk is None:
         return False
     lines = on_disk.splitlines()
     added = [gap for gap in record.gaps if gap_line(gap) in lines]
-    head = _at_head(repo_root, rel) or b""
+    head = bytes_at_head(repo_root, rel) or b""
     return on_disk == with_parity_gaps(head, slug=record.slug, gaps=added)
 
 
@@ -179,11 +185,11 @@ def _section_at_head(repo_root: Path, rel: str) -> bool:
 
 
 def _is_written_summary(repo_root: Path, rel: str) -> bool:
-    on_disk = _regular_bytes(repo_root / rel)
+    on_disk = regular_bytes(repo_root / rel)
     if on_disk is None:
         return False
     heading = DOCS_CATALOG_HEADING.encode("utf-8")
-    head = _at_head(repo_root, rel)
+    head = bytes_at_head(repo_root, rel)
     if head is None:
         title, _, section = on_disk.partition(b"\n\n")
         if not title.startswith(_TITLE_MARK) or b"\n" in title:
@@ -197,14 +203,14 @@ def _is_written_summary(repo_root: Path, rel: str) -> bool:
     return first == heading and not any(line.startswith(_SECTION_MARK) for line in others)
 
 
-def _regular_bytes(path: Path) -> bytes | None:
+def regular_bytes(path: Path) -> bytes | None:
     return path.read_bytes() if path.is_file() and not path.is_symlink() else None
 
 
-def _at_head(repo_root: Path, rel: str) -> bytes | None:
+def bytes_at_head(repo_root: Path, rel: str) -> bytes | None:
     committed = committed_file(repo_root, rel)
     return None if committed is None else committed.data
 
 
-def _plain(rel: str) -> str:
+def plain_path(rel: str) -> str:
     return str(PurePosixPath(rel))

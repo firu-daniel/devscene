@@ -76,6 +76,8 @@ from devscene_flow_host.host.single_row import (
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalExecutor
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE, TerminalRecordStore
 from devscene_flow_host.host.users_changes import (
+    NOT_CHECKED_CAUSE,
+    USERS_CHANGES_CAUSE,
     ChecklistEdited,
     ChecklistEditLatch,
     users_changes,
@@ -108,11 +110,6 @@ CATALOG_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 _READS_CHECKLIST: Final = frozenset({NEXT_CATALOG_ENTRY, COMMIT_CATALOG_ENTRY})
 _GUARDED: Final = _READS_CHECKLIST | {WRITE_CATALOG_SUMMARY, COMMIT_CATALOG_SUMMARY}
 CHECKLIST_EDITED_CAUSE: Final = "the docs checklist has changed since it was screened"
-USERS_CHANGES_CAUSE: Final = (
-    "you have uncommitted changes in files this run would put back or commit: {paths}. "
-    "Commit them or move them away, then answer."
-)
-NOT_CHECKED_CAUSE: Final = "your uncommitted changes could not be checked: {cause}"
 DEFAULT_PARITY_NAME: Final = "reference implementation"
 ALREADY_PARKED_NARRATION: Final = (
     f"{CATALOG_PHASE}: the park raised by {{node}} is still unanswered; not asked again"

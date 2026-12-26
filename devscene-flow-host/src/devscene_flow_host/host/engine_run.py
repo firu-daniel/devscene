@@ -82,7 +82,11 @@ The rule: one drive, in this order —
    round statistics, round observations, round clarification-digest and round completion rows are
    unresolved on a saved `Call` too: each one's commit ticks its entry before the walk leaves the
    node — either docs row's when it lists nothing to write, its `tick` node's otherwise — and the
-   re-run finds the commit landed and dispatches nothing. Any other row runs its flow's runner in
+   re-run finds the commit landed and dispatches nothing. With a `terminal`, a walk saved at a
+   function node, as a `Call` or as its park, keeps the docs-survey row unresolved only where that
+   node can have set `Dd`'s mark itself: `tick`; `switched_off` with `Dd` at `[-]`; `commit` and
+   `land` with a list on disk that names nothing to write. At any other the mark is the user's, and
+   the row is resolved. Any other row runs its flow's runner in
    `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over `run_entry_loop` and
    `act_on_loop_exit`, the fix row's is `_run_fix_items_row`, over the same two with
    `LoopRequest.fix_items` set, told whether the fix-planning row ran in this drive, and the
@@ -144,17 +148,19 @@ its own commit.
 - In the ledger, the `[x]` of every entry such a row owns: its `ledger_entry`, its generator's
   `review_entry` and its meta-review's `entry` (`host/fix_item_entry.py` →
   `reopen_uncommitted_tick`). A `[-]` stays, since an operator corrects a wrongly seeded parity
-  entry by hand that way, and so does any other entry's tick. `G`'s is one: the pass it records
-  stands, and the setup row commits the ledger as it is on disk.
+  entry by hand that way, and so does any other entry's tick. `G`'s and `Dd`'s are such ticks: the
+  pass each records stands. The docs row finishes a walk still saved at a function node, which
+  commits `Dd`'s — with a `terminal`, only at a node that can have set that mark itself, any other
+  being passed over — and the setup row commits the ledger as it is on disk.
 - In each row's index, through `host/set_aside.py` → `reopen_index_ticks`. An index that differs
   from `HEAD` in more than ticks is read as it is on disk.
 - While `G` is open, in every test fix plan index of `TASK_GATE_KEY`, the same way: a tick kept
   there would start the next gate round without its fix. A user-review round's test fix plans are
   not touched.
 A `task` drive with a `terminal` differs in this:
-- Its table is the planning row, the implementation row, the four review rows and the Run gates row.
-  The interactive tests, whose entry is `E`, and every row after `G` are the session's, which runs
-  them from its own instructions.
+- Its table is the planning row, the implementation row, the four review rows, the Run gates row and
+  the docs-survey row. The interactive tests, whose entry is `E`, and every row after `Dd` are the
+  session's, which runs them from its own instructions.
 - An entry step 7 finds, today `E` alone, is no fault: the row is not run, and the drive hands off
   with `next_entry` naming the entry, narrated `hand-off: next <entry>`. `E` at `[-]` or `[x]` is
   passed over.
@@ -171,7 +177,7 @@ A `task` drive with a `terminal` differs in this:
   since its reviewers read the prompt.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
-  Since every row is resolved by then, that entry comes after `G`.
+  Since every row is resolved by then, that entry comes after `Dd`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
@@ -248,6 +254,11 @@ from devscene_flow_host.host.clarification_digest_run import run_clarification_d
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
+from devscene_flow_host.host.docs_survey_step import (
+    COMMIT_DOCS_TARGETS,
+    SETTLE_DOCS_PHASE_OFF,
+    TICK_DOCS_SURVEY,
+)
 from devscene_flow_host.host.end_of_run_record import (
     unfinished_docs_end_of_run,
     unfinished_end_of_run,
@@ -356,12 +367,19 @@ from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
 from devscene_flow_host.host.users_changes import ChecklistEdited
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.clarifications import (
     AnsweredPair,
     read_answered_pairs,
     read_open_questions,
 )
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.docs_targets import (
+    TASK_RUN,
+    NothingToDocument,
+    docs_list_text,
+    parse_docs_targets,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import unpushed_workflow_paths
 from devscene_flow_host.records.ledger import (
@@ -380,6 +398,7 @@ from devscene_flow_host.records.ledger import (
     ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
+    SKIPPED_VALUE,
     STATISTICS_ENTRY,
     TASK_ENGINE,
     UI_TEST_PLAN_ENTRY,
@@ -824,7 +843,8 @@ async def _run_table(
         phase = request.table[index]
         runner = _runner(phase)
         walker = open_walker(worktree, branch, request.graphs[phase.flow])
-        if _resolved(phase, walker, worktree, state_dir, branch):
+        typed = request.terminal is not None
+        if _resolved(phase, walker, worktree, state_dir, branch, typed=typed):
             drive(RESOLVED_NARRATION.format(flow=phase.flow))
             index += 1
             continue
@@ -1351,15 +1371,18 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
 )
 
 
-def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, branch: str) -> bool:
+def _resolved(
+    phase: Phase, walker: Walker, worktree: Path, state_dir: str, branch: str, *, typed: bool
+) -> bool:
     if phase.flow == PLANNING_PHASE.flow:
         return planning_resolved(walker, worktree, state_dir, branch)
     if phase.flow == RUN_GATES_PHASE.flow:
         return _function_row_resolved(walker, worktree, state_dir, branch, RUN_GATES_ENTRY)
     if phase.flow == DOCS_SURVEY_PHASE.flow:
-        return _function_row_resolved(
+        resolved = _function_row_resolved(
             walker, worktree, state_dir, branch, DOCS_ENTRY, call_is_open=True
         )
+        return resolved or (typed and _docs_marked_by_hand(walker, worktree, state_dir, branch))
     if phase.flow == STATISTICS_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, STATISTICS_ENTRY, call_is_open=True
@@ -1427,9 +1450,7 @@ def _function_row_resolved(
     call_is_open: bool = False,
 ) -> bool:
     """`call_is_open` makes a saved `Call` keep the row unresolved, as a function park does."""
-    entries = read_ledger_entries(worktree, state_dir, branch)
-    mark = next((entry.mark for entry in entries if entry.id == entry_id), None)
-    if mark not in RESOLVED_VALUES:
+    if _entry_mark(worktree, state_dir, branch, entry_id) not in RESOLVED_VALUES:
         return False
     try:
         saved = current_step(walker, worktree, branch).action
@@ -1442,6 +1463,40 @@ def _function_row_resolved(
         and isinstance(walker.graph.nodes.get(saved.node), FunctionNode)
         and saved.resume == saved.node
     )
+
+
+def _entry_mark(worktree: Path, state_dir: str, branch: str, entry_id: str) -> str | None:
+    entries = read_ledger_entries(worktree, state_dir, branch)
+    return next((entry.mark for entry in entries if entry.id == entry_id), None)
+
+
+def _docs_marked_by_hand(walker: Walker, worktree: Path, state_dir: str, branch: str) -> bool:
+    """Whether `Dd` holds a mark that the function the walk is saved at cannot have set. Asked only
+    of a walk `_function_row_resolved` keeps the row open for."""
+    mark = _entry_mark(worktree, state_dir, branch, DOCS_ENTRY)
+    if mark not in RESOLVED_VALUES:
+        return False
+    saved = current_step(walker, worktree, branch).action
+    node = walker.graph.nodes.get(saved.node) if isinstance(saved, Call | Interrupt) else None
+    function = node.function if isinstance(node, FunctionNode) else None
+    if function == TICK_DOCS_SURVEY:
+        return False
+    if function == SETTLE_DOCS_PHASE_OFF:
+        return mark != SKIPPED_VALUE
+    if function == COMMIT_DOCS_TARGETS:
+        return not _nothing_to_document(worktree, state_dir, branch)
+    return True
+
+
+def _nothing_to_document(worktree: Path, state_dir: str, branch: str) -> bool:
+    path = worktree / DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
+    try:
+        text = docs_list_text(path)
+        return text is not None and isinstance(
+            parse_docs_targets(text, path, run=TASK_RUN), NothingToDocument
+        )
+    except RecordError:
+        return False
 
 
 def _extend(request: EngineRequest, consumed: list[int], more: Sequence[int]) -> None:

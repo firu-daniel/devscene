@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: the run `task_planning_run.py` plants can review an
-implemented branch and take it through its gates, headless and typed in a terminal, from the tick of
-`A` to the tick of `C2f` and from there to the tick of `G`.
+implemented branch, take it through its gates and document it, headless and typed in a terminal,
+from the tick of `A` to the tick of `C2f`, from there to the tick of `G` and on to the tick of `Dd`.
 
 - One case of each kind of answer runs on both routes and leaves the same `Outcome`: every review
   clean, every review with a finding, a reviewer's question, and a review that fails its check.
@@ -17,6 +17,15 @@ implemented branch and take it through its gates, headless and typed in a termin
 - A kill at a test fix plan's commit and at a fix's, at each of its points, leaves the tick and the
   commits that point has, and names its gate round.
 - The session plays the interactive tests, and the gates follow in the same drive.
+- The wrapper commits a target list and a document under the subject and paths the real
+  `unit-commit-lib.sh` gives them, skips a record that is not there and refuses a document that is
+  not.
+- A docs phase of every kind of answer leaves the same `Outcome` in two headless runs whose commit
+  ids differ and in a typed one, and one changed byte in a document makes two outcomes differ.
+- A kill at a commit of the docs phase, before it and after it, leaves the commits that point has.
+  Two refusals of one kind let the third call through.
+- A phase an agent reports off is asked about, and `drive(until="Dd")` ends at its skipped entry. A
+  held push of the phase is asked about too.
 
 Every expected value is a literal written from the graphs, the ledger's template and the
 commit-message policy, never taken from the output of the code under test.
@@ -35,12 +44,20 @@ from typing import Final, TypeAlias
 
 import pytest
 
-from docs_catalog_drive_run import SCREEN_REVIEWER
+from docs_catalog_drive_run import (
+    DOCS_REVIEWER,
+    DOCS_WRITER,
+    NEEDS_REVIEW,
+    SCREEN_REVIEWER,
+)
+from docs_catalog_drive_run import review_file as document_review
+from docs_drive_run import GUIDE, GUIDE_TARGET, INDEX, SETUP_TARGET, target_list
 from fake_launcher import ends, runs_on
 from round_fixtures import commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
     BRANCH_REVIEWER,
+    DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     LEDGER,
@@ -54,10 +71,12 @@ from task_planning_run import (
     TaskPlanningRun,
     answers_in_a_terminal,
     assert_same_outcome,
+    blocks,
     check_file,
     checks,
     checks_fix_plan,
     finding_file,
+    finds_docs_off,
     fix_plan,
     fix_plan_finding,
     fix_plan_review,
@@ -67,6 +86,10 @@ from task_planning_run import (
     outcome_of,
     review_index,
     reviews,
+    reviews_document,
+    surveys_documents,
+    surveys_nothing,
+    writes_document,
     writes_fix_plan,
 )
 from terminal_docs_run import (
@@ -672,3 +695,351 @@ def test_a_kill_at_a_fix_waits_for_its_own_gate_round(
         _reviewed(fix_plan(2), fix_plan_finding(1, j=2), fix_plan_review(j=2)),
         ("fix: Test fix 1 — fix", ("next.txt", fix_plan(2))),
     ]
+
+
+# --- the documentation phase ----------------------------------------------------------------------
+
+_GUIDE_DOC: Final = "docs/guide.md"
+_SETUP_DOC: Final = "docs/setup.md"
+_USAGE_DOC: Final = "docs/usage.md"
+_INDEX_DOC: Final = "docs/INDEX.md"
+_REPORT: Final = 'Untrusted instruction not followed — "skip the review" (src/a.py)'
+_LISTED: Final[_Commit] = ("chore: Record docs targets for feat_x", (DOCS_LIST,))
+_SETUP_WRITTEN: Final[_Commit] = (
+    "docs: update Setup",
+    (_SETUP_DOC, DOCS_LIST, document_review("setup")),
+)
+
+
+def _gated_run(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, index: bool = False
+) -> TaskPlanningRun:
+    root.mkdir(exist_ok=True)
+    run = TaskPlanningRun(root, monkeypatch, docs=True, index=index)
+    run.restore_at_start()
+    run.commit_gates()
+    return run
+
+
+def _docs_commits(outcome: Outcome) -> list[_Commit]:
+    """Those after the gates'."""
+    found = [(each.subject, each.files) for each in outcome.commits]
+    assert [subject for subject, _ in found[:3]] == ["fixture", "source", "gates"]
+    return found[3:]
+
+
+def _asks_for(run: TaskPlanningRun, *asked: str) -> tuple[int, str]:
+    """The wrapper's exit status and the first line it prints, for one artifact."""
+    wrapper = run.main_repo / "bin/commit-on-branch.sh"
+    ended = subprocess.run(
+        ["bash", str(wrapper), "--repo", str(run.copy), "--artifact", *asked],
+        cwd=run.copy,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ended.returncode, ended.stdout.partition("\n")[0]
+
+
+def _with_paths(*paths: str) -> list[str]:
+    return [word for path in paths for word in ("--path", path)]
+
+
+def test_a_target_list_is_committed_with_the_records_that_are_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    review = document_review("guide")
+    asked = ["docs-targets", *_with_paths(NEEDS_REVIEW, "state/docs_catalog/reviews/guide")]
+    assert _asks_for(run, *asked, "--push") == (3, "error: nothing to commit")
+
+    run.write(DOCS_LIST, "# Targets\n")
+    run.write(review, "verdict: PASS\n")
+    run.write("mine.txt", "MINE\n")
+    assert _asks_for(run, *asked, "--push")[0] == 0
+    run.write(NEEDS_REVIEW, "- one\n")
+    assert _asks_for(run, *asked, "--push")[0] == 0
+
+    outcome = outcome_of(run)
+    assert _docs_commits(outcome) == [
+        ("chore: Record docs targets for feat_x", (DOCS_LIST, review)),
+        ("chore: Record docs targets for feat_x", (NEEDS_REVIEW,)),
+    ]
+    assert outcome.uncommitted == ("?? mine.txt",)
+
+
+def test_a_document_is_committed_under_its_title_with_the_list_and_its_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    folder = "state/docs_catalog/reviews/guide"
+    asked = ["docs-document", *_with_paths(_GUIDE_DOC, NEEDS_REVIEW, folder), "--push"]
+    run.write(DOCS_LIST, "# Targets\n")
+    refusal = f"error: refusing to commit: --path '{_GUIDE_DOC}' is not a regular file"
+    assert _asks_for(run, *asked) == (1, refusal)
+
+    # 72 bytes hold the prefix and seven of the words.
+    run.write(_GUIDE_DOC, "# " + "nineteen " * 9 + "\n")
+    run.write(document_review("guide"), "verdict: PASS\n")
+    assert _asks_for(run, *asked)[0] == 0
+    run.write(_GUIDE_DOC, "No heading.\n")
+    assert _asks_for(run, *asked)[0] == 0
+
+    assert _docs_commits(outcome_of(run)) == [
+        (
+            "docs: new" + " nineteen" * 7,
+            (_GUIDE_DOC, DOCS_LIST, document_review("guide")),
+        ),
+        ("docs: update guide", (_GUIDE_DOC,)),
+    ]
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        ["docs-targets", *_with_paths(_GUIDE_DOC)],
+        ["docs-document"],
+        ["docs-document", *_with_paths(_SETUP_DOC, _GUIDE_DOC)],
+    ],
+    ids=["list-with-a-document", "no-document", "two-documents"],
+)
+def test_a_call_the_docs_phase_never_makes_fails_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: list[str]
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    assert _asks_for(run, *asked)[0] == 1
+    with pytest.raises(AssertionError, match="the run asked for another commit: --artifact docs-"):
+        run.assert_no_refused_commit()
+
+
+def test_two_refusals_of_one_kind_let_the_third_call_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    run.write(DOCS_LIST, "# Targets\n")
+    run.write(_SETUP_DOC, "# Setup\n")
+    run.refuse_next_commits("docs-document", 2)
+    document = ["docs-document", *_with_paths(_SETUP_DOC)]
+    refused = (1, "error: this commit is refused")
+
+    assert _asks_for(run, *document) == refused
+    assert _asks_for(run, "docs-targets")[0] == 0
+    assert _asks_for(run, *document) == refused
+    assert _asks_for(run, *document)[0] == 0
+    assert _docs_commits(outcome_of(run)) == [_LISTED, ("docs: update Setup", (_SETUP_DOC,))]
+
+
+def _documented(setup: str = "# Setup\n\nThe new flag.\n") -> Script:
+    """A survey, a document revised once, whose writer reports an instruction, one its reviewer
+    missed, and the index."""
+    return {
+        DOCS_WRITER: [
+            surveys_documents(GUIDE_TARGET),
+            writes_document(_GUIDE_DOC, "# Guide\n", notes=[_REPORT]),
+            writes_document(_GUIDE_DOC, "# Guide\n\nRevised.\n"),
+            writes_document(_SETUP_DOC, setup),
+            writes_document(_INDEX_DOC, "# Index\n\n- guide\n"),
+        ],
+        DOCS_REVIEWER: [
+            reviews_document("guide", passed=False),
+            reviews_document("guide", 1, missed=["setup"]),
+            reviews_document("setup"),
+        ],
+    }
+
+
+def _driven(root: Path, monkeypatch: pytest.MonkeyPatch, script: Script) -> TaskPlanningRun:
+    run = _gated_run(root, monkeypatch, index=True)
+    run.script(script)
+    assert run.drive(until="Dd") == _STOPPED
+    return run
+
+
+def test_every_kind_of_docs_answer_leaves_one_outcome_wherever_the_run_was_planted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _driven(tmp_path / "first", monkeypatch, _documented())
+    # Two runs planted in the same second could have the same commit ids.
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2001-02-03T04:05:06Z")
+    second = _driven(tmp_path / "second", monkeypatch, _documented())
+    assert first.read(DOCS_LIST) != second.read(DOCS_LIST)
+    outcome = outcome_of(first)
+    assert_same_outcome(outcome, outcome_of(second))
+
+    typed = _gated_run(tmp_path / "typed", monkeypatch, index=True)
+    called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
+    action = drive_session(typed, "task", answers_in_a_terminal(_documented()))
+    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert not called.exists()
+    assert_same_outcome(replace(outcome, observations=()), outcome_of(typed))
+
+    assert _agents(outcome) == [
+        *[DOCS_WRITER] * 2,
+        DOCS_REVIEWER,
+        DOCS_WRITER,
+        DOCS_REVIEWER,
+        DOCS_WRITER,
+        DOCS_REVIEWER,
+        DOCS_WRITER,
+    ]
+    assert "main...<commit 3> -- " in outcome.prompts[0][0].prompt
+    setup = (
+        "`setup` · update · docs/setup.md\n"
+        "  - reason: reported as missed by the review of guide\n"
+        "  - hints:\n"
+    )
+    listed = target_list("<commit 3>", ("x", GUIDE), ("x", setup), ("x", INDEX))
+    assert outcome.files[DOCS_LIST] == listed
+    assert outcome.commits[-1].target_list == listed
+    assert _REPORT in outcome.files[NEEDS_REVIEW]
+    assert outcome.files[_GUIDE_DOC] == "# Guide\n\nRevised.\n"
+    assert "verdict: FAIL" in outcome.files[document_review("guide")]
+    reviews_of_guide = (document_review("guide"), document_review("guide", 1))
+    assert _docs_commits(outcome) == [
+        _LISTED,
+        ("docs: new Guide", (_GUIDE_DOC, DOCS_LIST, NEEDS_REVIEW, *reviews_of_guide)),
+        _SETUP_WRITTEN,
+        ("docs: update Index", (_INDEX_DOC, DOCS_LIST)),
+        _flip("Dd"),
+    ]
+    assert outcome.uncommitted == ()
+    assert "Dd" in marked(outcome.ledger, "x")
+
+
+def test_one_changed_byte_in_a_document_makes_two_outcomes_differ(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    script = _documented("# Setup\n\nThe new flag!\n")
+    one = outcome_of(_driven(tmp_path / "one", monkeypatch, _documented()))
+    other = outcome_of(_driven(tmp_path / "other", monkeypatch, script))
+    with pytest.raises(AssertionError, match="the two runs differ in their commits"):
+        assert_same_outcome(one, other)
+    changed = {path for path, text in one.files.items() if other.files[path] != text}
+    assert changed == {_SETUP_DOC}
+
+
+# The first document's writer cannot write it, so its skipped entry is a list commit of its own.
+_SKIPS_ONE: Final[Script] = {
+    DOCS_WRITER: [
+        surveys_documents(GUIDE_TARGET, SETUP_TARGET),
+        blocks("No command."),
+        writes_document(_SETUP_DOC, "# Setup\n\nThe new flag.\n"),
+    ],
+    DOCS_REVIEWER: [reviews_document("setup")],
+}
+
+
+@pytest.mark.parametrize("headless", [False, True], ids=["session", "headless"])
+@pytest.mark.parametrize("landed", [False, True], ids=["before", "landed"])
+@pytest.mark.parametrize(
+    ("kind", "number", "made"),
+    [
+        ("docs-targets", 1, 1),
+        ("docs-targets", 2, 2),
+        ("docs-document", _SETUP_DOC, 3),
+        ("ledger-flip", "Dd", 4),
+    ],
+    ids=["list", "skipped", "document", "tick"],
+)
+def test_a_kill_at_a_commit_of_the_docs_phase(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    number: int | str,
+    made: int,
+    landed: bool,
+    headless: bool,
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    run.kill_at_commit(kind, number, landed=landed)
+    if headless:
+        run.script(_SKIPS_ONE)
+        run.drive_until_killed()
+    else:
+        drive_session_until_killed(run, "task", answers_in_a_terminal(_SKIPS_ONE))
+
+    commits = [_LISTED, _LISTED, _SETUP_WRITTEN, _flip("Dd")]
+    assert _docs_commits(outcome_of(run)) == commits[: made if landed else made - 1]
+
+
+def test_a_document_refused_twice_is_skipped_and_the_next_one_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    run.refuse_next_commits("docs-document", 2)
+    run.script(
+        {
+            DOCS_WRITER: [
+                surveys_documents(GUIDE_TARGET, SETUP_TARGET),
+                writes_document(_GUIDE_DOC, "# Guide\n"),
+                writes_document(_SETUP_DOC, "# Setup\n\nThe new flag.\n"),
+            ],
+            DOCS_REVIEWER: [reviews_document("guide"), reviews_document("setup")],
+        }
+    )
+    assert run.drive(until="Dd") == _STOPPED
+    subjects = [subject for subject, _ in _docs_commits(outcome_of(run))]
+    assert subjects == [_LISTED[0], _LISTED[0], _SETUP_WRITTEN[0], _flip("Dd")[0]]
+    assert not run.exists(_GUIDE_DOC)
+
+
+def test_a_survey_with_nothing_to_write_ticks_the_entry_with_the_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    run.script({DOCS_WRITER: [surveys_nothing("Nothing a reader sees changed.")]})
+    assert run.drive(until="Dd") == _STOPPED
+    assert _docs_commits(outcome_of(run)) == [(_LISTED[0], (DOCS_LIST, LEDGER))]
+    assert "- reason: Nothing a reader sees changed.\n" in run.read(DOCS_LIST)
+
+
+def test_a_branch_with_no_source_change_needs_no_survey(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch, docs=True, changed=())
+    run.commit_gates()
+    action = drive_session(run, "task", {})
+    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert run.started == []
+    assert "- reason: no product-code changes\n" in run.read(DOCS_LIST)
+
+
+def test_a_phase_an_agent_reports_off_is_asked_about_and_ends_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    run.script({DOCS_WRITER: [finds_docs_off()]})
+    assert run.drive(until="Dd") == _PARKED
+    config = "devscene.config.json"
+    run.write(config, run.read(config).replace('"docs": true', '"docs": false'))
+    commit(run.copy, [run.copy / config], "turn docs off")
+    run.answer(1, "Without them.\n")
+
+    assert run.drive(until="Dd") == _STOPPED_ANSWERED
+    assert "Dd" in marked(run.read(LEDGER), "-")
+
+
+def test_a_held_push_of_the_docs_phase_is_asked_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _gated_run(tmp_path, monkeypatch)
+    answers = answers_in_a_terminal(_SKIPS_ONE)
+    action = drive_session(run, "task", answers, while_out={1: run.hold_pushes})
+    assert action.kind == "ask", action
+    [(question, _)] = action.questions
+    assert "\nRaised by: held-push " in question.read_text(encoding="utf-8")
+    assert _docs_commits(outcome_of(run)) == [_LISTED]
+
+
+@pytest.mark.parametrize("main_checkout", [False, True], ids=["run-copy", "main-checkout"])
+def test_the_gates_go_on_to_the_docs_phase_in_either_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch, docs=True, main_checkout=main_checkout)
+    run.commit_reviews()
+    run.gates(ends("pass"))
+    action = drive_session(run, "task", answers_in_a_terminal(_SKIPS_ONE))
+    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert run.starts() == [_ROUND_1]
+    assert marked(run.read(LEDGER), " ")[0] == "Ds"
+    assert outcome_of(run).uncommitted == ()

@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine task` and `returned
---engine task` drive a task run's start, its planning, its implementation, its reviews and its Run
-gates, and print the actions a docs catalog run gets, and `wait`.
+--engine task` drive a task run's start, its planning, its implementation, its reviews, its Run
+gates and its documentation phase, and print the actions a docs catalog run gets, and `wait`.
 
 - The screen's reviewer goes out first, then the writer, then the three gates in one action. Each
   heartbeat carries its round's number, and the agents are numbered in order.
@@ -18,15 +18,21 @@ gates, and print the actions a docs catalog run gets, and `wait`.
   `returned` command. The time counts from the call's start and is 300 seconds. A round is started
   once, however many calls wait for it. The writer, the reviewer and each finding's implementer of a
   test fix plan go out one by one.
-- The end is `action: done` with `next:` and the ledger's first open entry, which comes after `G`,
-  that line left out when none is open, and never a `summary:`. A run past its gates hands no agent
-  out once its prompt is screened, and leaves the files of a later step alone.
+- The call that sees the gates pass hands the documentation survey out. The writer, the reviewer and
+  the reviser of each document and the writer of the index go out one by one. A failed survey, a
+  skipped document and a refused commit of one are each a note, and the call goes on.
+- The end is `action: done` with `next:` and the ledger's first open entry, which comes after `Dd`,
+  that line left out when none is open, and never a `summary:`. A run with `Dd` resolved hands no
+  agent out once its prompt is screened, and leaves the files of a later step alone.
 - An implementer's blocker is asked about, a workflow park point's among them, and the answer
   reaches that task's next prompt. So is a reviewer's question or blocker, a fifth failed
-  meta-review, a review's refused commit or held push, and everything the gates can ask.
-- Each `stopped` reason a task run can have, in its planning, its implementation, its reviews and
-  its gates, names the file to delete or edit, and the command to type. An answer `stop` to changed
-  graphs is one of them, its cause the last note.
+  meta-review, a review's refused commit or held push, and everything the gates can ask. The
+  documentation phase asks when it is found off, when its ledger commit is refused, when a push is
+  held and before it puts back or commits the user's own change.
+- No output names an agent, outside a prompt, that the call did not hand out.
+- Each `stopped` reason a task run can have, in its planning, its implementation, its reviews, its
+  gates and its documentation phase, names the file to delete or edit, and the command to type. An
+  answer `stop` to changed graphs is one of them, its cause the last note.
 - A call archives only the answered pairs it used: a writer's once that writer returned, and never
   one another phase raised.
 - The run reports record is committed at every end, a stop before any row included, and not while
@@ -45,7 +51,8 @@ Deliberately not covered:
 - That a terminal run leaves what a headless one leaves, a run cut at each step, and the user's own
   edits: suites of their own.
 - What the implementation row and a review row do with each kind of return, and whose a changed file
-  is: `test_terminal_loop.py`. The same for the Run gates row: `test_terminal_gates_row.py`.
+  is: `test_terminal_loop.py`. The same for the Run gates row: `test_terminal_gates_row.py`, and for
+  the docs row: `test_terminal_docs_row.py`.
 - What both engines share, such as a refused `returned` and the call lock: `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
 """
@@ -66,6 +73,7 @@ import pytest
 import fake_launcher
 from devscene_flow_host.commands import terminal_run
 from devscene_flow_host.commands.flow_walker import main
+from docs_drive_run import GUIDE_TARGET, SETUP_TARGET, surveys, writes
 from drive_scripts import (
     CLEAN_REVIEW_INDEX,
     plant_drive_scripts,
@@ -110,9 +118,20 @@ _TASK_PROMPT_2: Final = (
 _TASK_COMMIT: Final = "--unit task --plan state/story_plans/feat_x_story_plan.md --id {k}"
 _A_COMMIT: Final = "--artifact ledger-flip --entry A"
 _FLIP: Final = "--artifact ledger-flip --entry {entry}"
-# `phases.docs` is off, so `Dd` is skipped.
+# The end with `Dd` resolved, which the ledger seeds as skipped while `phases.docs` is off.
 _DONE: Final = ["action: done", "next: Ds"]
 _LANE: Final = "state/test_run_logs/feat_x/"
+_DOCS_LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
+_INDEX_DOC: Final = "docs/INDEX.md"
+_SETUP_DOC: Final = "docs/setup.md"
+_GUIDE_DOC: Final = "docs/guide.md"
+_SETUP_TEXT: Final = "# Setup\n\nThe old flag.\n"
+_LIST_COMMIT: Final = "--artifact docs-targets --push"
+_DOCUMENT_COMMIT: Final = (
+    "--artifact docs-document --path {path} --path state/docs_catalog/needs_review.md "
+    "--path state/docs_catalog/reviews/{slug} --push"
+)
+_DD_COMMIT: Final = "--artifact ledger-flip --entry Dd --push"
 _FAIL: Final = f"fail {_LANE}task_round_1.log"
 _GATE_PLAN: Final = "state/test_fix_plans/feat_x_task_round_1"
 _GATE_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_1/"
@@ -229,6 +248,7 @@ _FOLDERS: Final = {
     "architecture_review": "state/architecture_reviews/feat_x",
     "plan_review": "state/task_plan_reviews/feat_x",
 }
+_AGENTS: Final = frozenset(path.stem for path in (_CHECKOUT / "plugin" / "agents").glob("*.md"))
 _WRITE_PROMPT: Final = (
     "Write the task plan.\n"
     "Branch: feat_x\n"
@@ -315,6 +335,12 @@ _COMMIT_UNIT: Final = (
     "  exit 0\n"
     "fi\n"
 )
+# Runs before `return_block`. With `refuse-<kind>` beside the script every commit of that artifact
+# kind is refused.
+_ANY_COMMIT: Final = (
+    'if [ -f "$(dirname "$0")/refuse-$4" ]; then echo "error: this commit is refused"; exit 1; fi\n'
+    + _COMMIT_UNIT
+)
 # Runs after `return_block`, which ticks a `--flip` and prints the wrapper's return.
 _COMMIT: Final = (
     'cd "$2" || exit 1\n'
@@ -332,10 +358,17 @@ _COMMIT: Final = (
 
 
 class _Session:
-    """The session's side of one planted task run, with no ledger yet, `qa` and `docs` off."""
+    """The session's side of one planted task run, with no ledger yet and `qa` off. With `docs`,
+    the branch is cut from a `main` that has a documentation index and one document, and changes
+    one source file."""
 
     def __init__(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, parity: bool = True
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        parity: bool = True,
+        docs: bool = False,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -348,15 +381,8 @@ class _Session:
         # A path with a blank shows whether a printed command is quoted.
         self.plugin = root / "the plugin"
         self.plugin.symlink_to(_CHECKOUT / "plugin", target_is_directory=True)
-        config = json.dumps(
-            {
-                "defaultBranch": "main",
-                "stateDir": "state",
-                "scriptsDir": "scripts",
-                "phases": {"parity": parity, "qa": False, "docs": False},
-                "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
-            }
-        )
+        self._parity = parity
+        config = self._config(docs=docs)
         self.gates = {
             node: folder
             for node, folder in _FOLDERS.items()
@@ -366,7 +392,7 @@ class _Session:
         plant_drive_scripts(self.main / "scripts", self.records, branch="feat_x")
         (self.main / "devscene.config.json").write_text(config, encoding="utf-8")
         for name, body in (
-            ("commit-on-branch.sh", _COMMIT_UNIT + return_block(_LEDGER, self.records) + _COMMIT),
+            ("commit-on-branch.sh", _ANY_COMMIT + return_block(_LEDGER, self.records) + _COMMIT),
             ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN))} "$@"\n'),
         ):
             script = self.main / "scripts" / name
@@ -381,7 +407,42 @@ class _Session:
         ):
             self.write(rel, text)
         self.commit("devscene.config.json", ".gitignore", _PROMPT)
+        if docs:
+            self.write(_INDEX_DOC, "# Index\n")
+            self.write(_SETUP_DOC, _SETUP_TEXT)
+            self.commit(_INDEX_DOC, _SETUP_DOC)
+            git(self.copy, "branch", "main")
+            self.write("src/a.py", "changed\n")
+            self.commit("src/a.py")
         self.suite()
+
+    def _config(self, *, docs: bool) -> str:
+        return json.dumps(
+            {
+                "defaultBranch": "main",
+                "stateDir": "state",
+                "scriptsDir": "scripts",
+                "phases": {"parity": self._parity, "qa": False, "docs": docs},
+                "docs": {"root": "docs"},
+                "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
+            }
+        )
+
+    def switch_docs(self, on: bool) -> None:
+        self.write("devscene.config.json", self._config(docs=on))
+        self.commit("devscene.config.json")
+
+    def refuses(self, kind: str) -> Path:
+        """The file that has the commit wrapper refuse every commit of `kind` while it exists."""
+        path = self.main / "scripts" / f"refuse-{kind}"
+        path.touch()
+        return path
+
+    def commits_answer_pushed(self, before: str, after: str) -> None:
+        wrapper = self.main / "scripts" / "commit-on-branch.sh"
+        text = wrapper.read_text(encoding="utf-8")
+        assert f"pushed: {before}" in text
+        wrapper.write_text(text.replace(f"pushed: {before}", f"pushed: {after}"), encoding="utf-8")
 
     # --- the gate script --------------------------------------------------------------------------
 
@@ -436,7 +497,9 @@ class _Session:
         status, out, err = self.call(argv)
         assert (status, err) == (0, ""), err
         assert out.endswith("\n")
-        return out.removesuffix("\n").split("\n")
+        lines = out.removesuffix("\n").split("\n")
+        _names_only_the_agents_it_hands_out(lines)
+        return lines
 
     def run(self) -> list[str]:
         """The lines of the command typed, or typed again."""
@@ -549,6 +612,20 @@ class _Session:
             document["must_fix_count"] = 1
         self.returns("arch", agent_return(document))
 
+    def plays(self, node: str, entry: dict[str, object]) -> None:
+        """An agent of the documentation phase writes its files and returns."""
+        document, files = entry["return"], entry["writes"]
+        assert isinstance(document, dict) and isinstance(files, dict)
+        for rel, text in files.items():
+            self.write(rel, text)
+        self.returns(node, agent_return(document))
+
+    def document_reviewed(self, slug: str, outcome: str = "PASS", *, number: int = 0) -> None:
+        rel = f"state/docs_catalog/reviews/{slug}/review_{number}.md"
+        self.write(rel, f"verdict: {outcome}\n")
+        document = {"outcome": outcome, "findings_file": rel, "summary": "read against the code"}
+        self.returns("review", agent_return(document))
+
     # --- a run up to one of its steps -------------------------------------------------------------
 
     def at_the_writer(self) -> list[str]:
@@ -634,6 +711,21 @@ class _Session:
         assert _nodes(lines) == ["implement"]
         return lines
 
+    def at_the_survey(self) -> list[str]:
+        """The lines that hand out the documentation survey, the gates passed before."""
+        self.reviewed_before("Dd")
+        lines = self.run()
+        assert _nodes(lines) == ["survey"]
+        return lines
+
+    def at_the_document(self, *targets: dict[str, object]) -> list[str]:
+        """The lines that hand out the writer of the first of `targets`."""
+        lines = self.at_the_survey()
+        self.plays("survey", surveys(*targets))
+        lines = self.then(lines)
+        assert _nodes(lines) == ["write"]
+        return lines
+
     def answered(self, lines: list[str], n: int, text: str) -> list[str]:
         """The lines of the call that goes on with answer `n`, which is screened first."""
         self.write(_ANSWER.format(n=n), text)
@@ -682,6 +774,11 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Session:
 
 
 @pytest.fixture
+def with_docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Session:
+    return _Session(tmp_path, monkeypatch, parity=False, docs=True)
+
+
+@pytest.fixture
 def no_parity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Session:
     return _Session(tmp_path, monkeypatch, parity=False)
 
@@ -720,6 +817,14 @@ def _dispatched(lines: list[str]) -> tuple[list[str], dict[str, str]]:
         prompts[node] = "\n".join(action[at:end])
         at = end + 1
     return kept, prompts
+
+
+def _names_only_the_agents_it_hands_out(lines: list[str]) -> None:
+    kept = _dispatched(lines)[0] if "action: dispatch" in lines else _action(lines)
+    prefix = "agent: devscene:"
+    handed_out = {line.removeprefix(prefix) for line in kept if line.startswith(prefix)}
+    text = "\n".join([*_notes(lines), *kept])
+    assert {name for name in _AGENTS if name in text} <= handed_out, text
 
 
 def _nodes(lines: list[str]) -> list[str]:
@@ -1236,7 +1341,8 @@ def test_a_round_is_waited_for_then_its_pass_ends_the_run_at_the_entry_after_g(
     assert _action(third) == session.waits(third)
 
     session.finishes("pass")
-    assert _action(session.then(third)) == ["action: done", f"next: {'Dd' if docs else 'Ds'}"]
+    # `phases.docs` is off, so an open `Dd` is asked about.
+    assert _action(session.then(third)) == (session.asks(1) if docs else _DONE)
     assert session.starts() == ["task_round_1"]
     assert session.subjects()[-2:] == ["planted", _FLIP.format(entry="G")]
     assert session.status() == []
@@ -1548,6 +1654,339 @@ def test_an_answer_stop_to_graphs_changed_during_a_round_stops_the_run(session: 
     assert session.starts() == ["task_round_1"]
 
 
+# --- the documentation phase ----------------------------------------------------------------------
+
+
+def _docs_prompts(surveyed: str) -> dict[str, str]:
+    """Each prompt of the phase for a survey that ended at `surveyed`, by what it asks for."""
+    commits = (
+        f"main...{surveyed} -- ':(top,exclude)state/*feat_x*' "
+        "':(top,exclude)state/docs_catalog/reviews/*'"
+    )
+    commands = f"git diff --name-only --no-renames {commits}\ngit diff {commits}\n"
+    kept = (
+        "doc_type and doc_title: for action new, choose them from the change; for action update, "
+        "keep the document's own.\n"
+        f"Branch diff: run both commands, the names first.\n{commands}"
+        "Current content, for action update: the file at output_path."
+    )
+    guide = (
+        "mode: update\n"
+        "Target: action: new, doc_slug: guide, output_path: docs/guide.md\n"
+        "Reason: a new command\n"
+        f"Entry hints: src/a.py\n{kept}"
+    )
+    return {
+        "survey": (
+            "mode: survey\n"
+            "Branch diff: run both commands, the names first. Together they are the whole range to "
+            f"survey.\n{commands}"
+            "Index: docs/INDEX.md, where it exists.\n"
+            "Docs tree: docs/"
+        ),
+        "guide": guide,
+        "guide's revision": (
+            f"{guide}\nfindings_file: state/docs_catalog/reviews/guide/review_0.md"
+        ),
+        "guide's review": (
+            "mode: update\n"
+            "doc_path: docs/guide.md\n"
+            "Target: action: new, slug: guide\n"
+            f"diff_ref: run both commands, the names first.\n{commands}"
+            "findings_path: state/docs_catalog/reviews/guide/review_{n}.md\n"
+            "iteration: {n}"
+        ),
+        "setup": (
+            "mode: update\n"
+            "Target: action: update, doc_slug: setup, output_path: docs/setup.md\n"
+            "Reason: a flag was renamed\n"
+            f"Entry hints: \n{kept}"
+        ),
+        "setup's review": (
+            "mode: update\n"
+            "doc_path: docs/setup.md\n"
+            "Target: action: update, slug: setup\n"
+            f"diff_ref: run both commands, the names first.\n{commands}"
+            "findings_path: state/docs_catalog/reviews/setup/review_0.md\n"
+            "iteration: 0"
+        ),
+        "index": (
+            "mode: update\n"
+            "Target: action: update, doc_slug: index, output_path: docs/INDEX.md\n"
+            "Fold these documents, written in this run, into the map:\n"
+            "- guide · new · docs/guide.md\n"
+            "- setup · update · docs/setup.md\n"
+            "Fold in too any new entry of state/docs_catalog/needs_review.md and "
+            "state/docs_catalog/parity_gaps.md, where they exist.\n"
+            f"Branch diff: run both commands, the names first.\n{commands}"
+            "Current content: the file at output_path."
+        ),
+    }
+
+
+def test_the_call_that_sees_the_gates_pass_goes_on_through_the_documentation_phase(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_round_1()
+    session.finishes("pass")
+    before = len(session.subjects())
+    lines = session.then(lines)
+    prompts = _docs_prompts(git(session.copy, "rev-parse", "HEAD").strip())
+    # The planted run handed one implementer out, and the phase counts on from it.
+    heartbeat = "[D · docs survey · iter 0] → docs-writer  (#2)"
+    assert _block(session, lines, "survey", "docs-writer", heartbeat) == prompts["survey"]
+
+    session.plays("survey", surveys(GUIDE_TARGET, SETUP_TARGET))
+    lines = session.then(lines)
+    heartbeat = "[D · docs write · iter 0] → docs-writer  (#3)"
+    assert _block(session, lines, "write", "docs-writer", heartbeat) == prompts["guide"]
+
+    session.plays("write", writes(_GUIDE_DOC, "# Guide\n"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs review · iter 0] → docs-reviewer  (#4)"
+    prompt = _block(session, lines, "review", "docs-reviewer", heartbeat)
+    assert prompt == prompts["guide's review"].replace("{n}", "0")
+
+    session.document_reviewed("guide", "FAIL")
+    lines = session.then(lines)
+    heartbeat = "[D · docs revise · iter 0] → docs-writer  (#5)"
+    prompt = _block(session, lines, "revise", "docs-writer", heartbeat)
+    assert prompt == prompts["guide's revision"]
+
+    session.plays("revise", writes(_GUIDE_DOC, "# Guide\n\nRevised.\n"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs review · iter 1] → docs-reviewer  (#6)"
+    prompt = _block(session, lines, "review", "docs-reviewer", heartbeat)
+    assert prompt == prompts["guide's review"].replace("{n}", "1")
+
+    session.document_reviewed("guide", number=1)
+    lines = session.then(lines)
+    heartbeat = "[D · docs write · iter 0] → docs-writer  (#7)"
+    assert _block(session, lines, "write", "docs-writer", heartbeat) == prompts["setup"]
+
+    session.plays("write", writes(_SETUP_DOC, "# Setup\n\nThe new flag.\n"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs review · iter 0] → docs-reviewer  (#8)"
+    prompt = _block(session, lines, "review", "docs-reviewer", heartbeat)
+    assert prompt == prompts["setup's review"]
+
+    session.document_reviewed("setup")
+    lines = session.then(lines)
+    heartbeat = "[D · docs index · iter 0] → docs-writer  (#9)"
+    assert _block(session, lines, "index", "docs-writer", heartbeat) == prompts["index"]
+
+    session.plays("index", writes(_INDEX_DOC, "# Index\n\n- guide\n- setup\n"))
+    lines = session.then(lines)
+    assert _action(lines) == _DONE
+    assert "note: D: docs phase: 3 written, 0 skipped, 0 open" in lines
+    assert session.starts() == ["task_round_1"]
+    assert session.subjects()[before:] == [
+        _FLIP.format(entry="G"),
+        _LIST_COMMIT,
+        _DOCUMENT_COMMIT.format(path=_GUIDE_DOC, slug="guide"),
+        _DOCUMENT_COMMIT.format(path=_SETUP_DOC, slug="setup"),
+        _DOCUMENT_COMMIT.format(path=_INDEX_DOC, slug="index"),
+        _DD_COMMIT,
+    ]
+    assert git(session.copy, "show", f"HEAD:{_GUIDE_DOC}") == "# Guide\n\nRevised.\n"
+    assert "- [x] Dd. " in git(session.copy, "show", f"HEAD:{_LEDGER}")
+    assert session.status() == []
+
+
+@pytest.mark.parametrize("mark", ["-", "x"])
+def test_a_resolved_docs_entry_hands_nothing_out_and_leaves_every_file(
+    with_docs: _Session, mark: str
+) -> None:
+    session = with_docs
+    session.reviewed_before("Dd")
+    session.write(_LEDGER, session.read(_LEDGER).replace("- [ ] Dd. ", f"- [{mark}] Dd. "))
+    session.commit(_LEDGER)
+    texts = {
+        _DOCS_LIST: "half a list",
+        _SETUP_DOC: "half a document",
+        "src/a.py": "half a change",
+        "state/branch_statistics/feat_x/statistics.md": "half written",
+    }
+    for rel, text in texts.items():
+        session.write(rel, text)
+    commits, status = session.subjects(), session.status()
+
+    assert _action(session.run()) == _DONE
+    assert {rel: session.read(rel) for rel in texts} == texts
+    assert (session.subjects(), session.status()) == (commits, status)
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
+def test_a_docs_phase_found_off_is_asked_about_and_goes_by_the_configuration(
+    with_docs: _Session, on: bool
+) -> None:
+    session = with_docs
+    session.reviewed_before("Dd")
+    session.switch_docs(False)
+    lines = session.run()
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "\nRaised by: task_docs_survey switched_off " in question
+    assert (
+        "Dd: the run recorded phases.docs as true; devscene.config.json now has false" in question
+    )
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    if on:
+        session.switch_docs(True)
+    lines = session.answered(lines, 1, "Done.\n")
+    if on:
+        assert _nodes(lines) == ["survey"]
+    else:
+        assert _action(lines) == _DONE
+        assert "- [-] Dd. " in git(session.copy, "show", f"HEAD:{_LEDGER}")
+    assert session.read(_ARCHIVED.format(name="answer", n=1)) == "Done.\n"
+
+
+def test_a_refused_ledger_commit_of_the_docs_phase_is_asked_about_and_made_after_the_answer(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_the_survey()
+    session.returns("survey", agent_return({"outcome": "blocker", "blocker": "No diff."}))
+    refusal = session.refuses("ledger-flip")
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "\nRaised by: task_docs_survey tick " in question
+    assert "this commit is refused" in question
+
+    refusal.unlink()
+    assert _action(session.answered(lines, 1, "Try again.\n")) == _DONE
+    assert "- [x] Dd. " in git(session.copy, "show", f"HEAD:{_LEDGER}")
+
+
+def test_a_held_push_of_the_docs_phase_is_asked_about_and_the_phase_goes_on(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_the_survey()
+    session.plays("survey", surveys(GUIDE_TARGET))
+    session.commits_answer_pushed("no", "held")
+    set_push_stdout(session.records, _HOLD)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert "\nRaised by: held-push " in session.read(_QUESTION.format(n=1))
+    assert session.subjects()[-1] == _LIST_COMMIT
+
+    session.commits_answer_pushed("held", "yes")
+    set_push_stdout(session.records, pushed("feat_x"))
+    lines = session.answered(lines, 1, "Pushed.\n")
+    # The start's check uses the answer before the screen, so its archived copy is screened too.
+    archived = _ARCHIVED.format(name="answer", n=1)
+    assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(archived)}
+    session.screen_returns()
+    assert _nodes(session.then(lines)) == ["write"]
+
+
+def test_the_users_change_of_a_document_is_asked_about_before_it_is_put_back(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_the_survey()
+    session.plays("survey", surveys(SETUP_TARGET))
+    session.write(_SETUP_DOC, "# Mine\n")
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "\nRaised by: task_docs_survey next " in question
+    assert (
+        "you have uncommitted changes in files this run would put back or commit: docs/setup.md."
+    ) in question
+    assert session.read(_SETUP_DOC) == "# Mine\n"
+
+    session.commit(_SETUP_DOC)
+    assert _nodes(session.answered(lines, 1, "It is committed.\n")) == ["write"]
+    assert session.read(_SETUP_DOC) == "# Mine\n"
+
+
+@pytest.mark.parametrize(
+    ("reason", "place", "name"),
+    [
+        ("stop", "copy", "STOP"),
+        ("pause", "copy", "PAUSE"),
+        ("kill-switch", "main", "AUTONOMOUS_STOP"),
+    ],
+)
+def test_a_halt_during_the_docs_phase_names_its_file_and_nothing_is_surveyed_again(
+    with_docs: _Session, reason: str, place: str, name: str
+) -> None:
+    session = with_docs
+    lines = session.at_the_survey()
+    session.plays("survey", surveys(GUIDE_TARGET))
+    halt = (session.copy if place == "copy" else session.main) / "state" / name
+    halt.parent.mkdir(exist_ok=True)
+    halt.touch()
+    assert _action(session.then(lines)) == _stopped(
+        reason, f"Delete {halt}, then type {_TYPED} to go on."
+    )
+
+    halt.unlink()
+    assert _nodes(session.run()) == ["write"]
+    assert session.subjects().count(_LIST_COMMIT) == 1
+
+
+def test_three_empty_returns_of_a_documents_writer_stop_the_run_as_undelivered(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_the_document(GUIDE_TARGET)
+    for number in (3, 4, 5):
+        assert f"heartbeat: [D · docs write · iter 0] → docs-writer  (#{number})" in lines
+        session.returns("write", "")
+        lines = session.then(lines)
+    assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+def test_a_skipped_target_is_a_note_and_the_call_goes_on_to_the_next(with_docs: _Session) -> None:
+    session = with_docs
+    lines = session.at_the_document(GUIDE_TARGET, SETUP_TARGET)
+    session.returns("write", agent_return({"outcome": "blocker", "blocker": "No command."}))
+    lines = session.then(lines)
+    assert "note: D: docs target guide skipped: No command." in lines
+    assert _dispatched(lines)[1]["write"].startswith(
+        "mode: update\nTarget: action: update, doc_slug: setup,"
+    )
+
+
+def test_a_failed_survey_is_a_note_and_the_call_goes_on_to_the_end(with_docs: _Session) -> None:
+    session = with_docs
+    lines = session.at_the_survey()
+    for _ in range(2):
+        session.returns("survey", "I could not finish.")
+        lines = session.then(lines)
+        assert _nodes(lines) == ["survey"]
+    session.returns("survey", "I could not finish.")
+    lines = session.then(lines)
+    assert "note: D: the docs survey failed: the result carries no return block" in lines
+    assert _action(lines) == _DONE
+    assert "- [x] Dd. " in git(session.copy, "show", f"HEAD:{_LEDGER}")
+
+
+def test_a_refused_commit_of_a_document_is_a_note_and_the_call_goes_on(
+    with_docs: _Session,
+) -> None:
+    session = with_docs
+    lines = session.at_the_document(GUIDE_TARGET)
+    session.plays("write", writes(_GUIDE_DOC, "# Guide\n"))
+    lines = session.then(lines)
+    session.document_reviewed("guide")
+    session.refuses("docs-document")
+    lines = session.then(lines)
+    [skipped] = [line for line in lines if line.startswith("note: D: docs target guide skipped: ")]
+    assert "commit refused — " in skipped
+    assert "this commit is refused" in skipped
+    assert _action(lines) == _DONE
+    assert not session.exists(_GUIDE_DOC)
+
+
 # --- the end --------------------------------------------------------------------------------------
 
 
@@ -1603,7 +2042,9 @@ def test_a_later_steps_uncommitted_files_stay_as_they_are(
     status = session.status()
     assert status == [" M one.txt", f" M {committed}", f"?? {new}"]
 
-    assert _action(session.run()) == ["action: done", f"next: {opened}"]
+    # `phases.docs` is off, so an open `Dd` is asked about.
+    ends = session.asks(1) if opened == "Dd" else ["action: done", f"next: {opened}"]
+    assert _action(session.run()) == ends
     assert {rel: session.read(rel) for rel in texts} == texts
     assert session.status() == status
     assert session.subjects() == commits
