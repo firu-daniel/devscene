@@ -25,3 +25,7 @@
 - Each path and symbol the README names exists.
 - `git grep -nE "after .Dd.|until .Dd.|keeps no observations" -- devscene-flow-host/README.md` finds no sentence that ends a typed task run at `Dd` or denies it observations; a docs catalog run still keeps none.
 - What the README says of docs catalog runs and user-review rounds keeps its text.
+
+**Deviations from plan:**
+
+- `.claude/context/devscene-flow-host.md` → `## Errors` still says `run` and `returned` drive the task engine "until the ledger's `Dd` is resolved" and hand over "at the first open entry after `Dd`". That file is outside this layer's path, and no task file of this plan names it, so it was left unchanged.
