@@ -15,7 +15,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Ask about the user's edit of the improvement observations before a typed round goes on _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Ask about the user's edit of the improvement observations before a typed round goes on _(layer: devscene-flow-host, general)_
 
 ---
 

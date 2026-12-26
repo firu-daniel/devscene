@@ -93,3 +93,7 @@ The old command's step, the ledger, the run reports record and the refused commi
      - One in the flow-progress ledger or in the run reports record `<stateDir>/run_summaries/<branch>_reports.json` goes into one of the run's commits, and the run does not ask about it. A new round replaces the ledger, and an edit of the old one that is not committed is lost.
      - One in the improvement observations, `<stateDir>/improvement_observations/<branch>.md`, goes into the session's commit at the ledger entry `R5o` when you make it after the run last checked for uncommitted changes, or when no commit holds the file yet. When that commit is refused, the session puts a file that was already committed back to the last commit, and your edit is lost.
    ```
+
+**Deviations from plan:**
+- The fix also changes the `check_tree` bullet of `devscene-flow-host/README.md`, which the plan does not name: it said the observations file is always left out, which is no longer true of a round typed in a terminal.
+- `devscene-flow-host/tests/test_setup_functions.py` holds two cases beyond the plan's: an interrupted path still leaves out the user's edit, and `observations_edited` is called only when the file is modified, a `RecordError` it raises being `Failed("agent", …)`.

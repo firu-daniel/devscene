@@ -14,7 +14,8 @@ regular file at the branch's checklist path, else `missing` with that path; `wri
 `user_review` engine writes
 the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
 and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
-each modified tracked file but the branch's observations file, its run reports record and every path
+each modified tracked file but the branch's run reports record, its observations file, unless
+`observations_edited` returns `True`, which is asked only when that file is modified, and every path
 equal to or under one of `interrupted_paths`, `WHOLE_TREE` covering them all, else `unmodified`,
 and `Failed("agent")` where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
 `check_review_file`, `check_docs_checklist`, `write_ledger`, `commit_ledger`, `check_tree` and the
@@ -39,7 +40,7 @@ import asyncio
 import json
 import os
 import shlex
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from types import MappingProxyType
 
@@ -49,6 +50,7 @@ from graphscene import Call, Completed, Failed, NodeResult
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.screen_functions import ScreenState, ScreenTarget
 from devscene_flow_host.host.setup_functions import SETUP_FUNCTIONS, WHOLE_TREE, SetupFunctions
+from devscene_flow_host.records.errors import RecordError
 from drive_scripts import plant_screen_script, run_digest, screen_record
 from round_fixtures import commit, git
 
@@ -586,6 +588,59 @@ def test_modified_files_are_named_one_per_line(
         _plant(tmp_path, rel, "changed\n")
 
     assert _run(_host(tmp_path), "check_tree") == Completed("modified", "src/app.py\nsrc/other.py")
+
+
+def _host_asking(root: Path, edited: Callable[[], bool], *interrupted: str) -> SetupFunctions:
+    return SetupFunctions(
+        repo_root=root,
+        main_repo=root,
+        state_dir="state",
+        branch="feat_x",
+        latch=HeldPushLatch(),
+        interrupted_paths=interrupted,
+        observations_edited=edited,
+    )
+
+
+@pytest.mark.parametrize(
+    ("edited", "named"),
+    [(True, f"src/app.py\n{_OBSERVATIONS}"), (False, "src/app.py")],
+    ids=["the-users", "the-runs"],
+)
+def test_modified_observations_are_named_only_when_the_user_edited_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edited: bool, named: str
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    for rel in ("src/app.py", _OBSERVATIONS, _RUN_REPORTS):
+        _plant(tmp_path, rel, "changed\n")
+    host = _host_asking(tmp_path, lambda: edited)
+
+    assert _run(host, "check_tree") == Completed("modified", named)
+
+
+def test_the_users_observations_under_an_interrupted_path_are_left_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    _plant(tmp_path, _OBSERVATIONS, "changed\n")
+    host = _host_asking(tmp_path, lambda: True, WHOLE_TREE)
+
+    assert _run(host, "check_tree") == Completed("unmodified")
+
+
+def test_whose_the_observations_are_is_asked_only_when_they_are_modified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+
+    def unreadable() -> bool:
+        raise RecordError("HEAD cannot be read")
+
+    host = _host_asking(tmp_path, unreadable)
+    assert _run(host, "check_tree") == Completed("unmodified")
+
+    _plant(tmp_path, _OBSERVATIONS, "changed\n")
+    assert _run(host, "check_tree") == Failed("agent", "HEAD cannot be read")
 
 
 def test_another_branchs_observations_file_is_modified(

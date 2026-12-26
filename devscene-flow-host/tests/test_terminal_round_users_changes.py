@@ -9,6 +9,7 @@ screen's reviewer, the writer or the first gate is out, or between a stop and th
 - a file in the run's way: a source file, the lessons ledger, the plan's index, a finding, a file in
   the gate's findings folder and a revision note. The run asks once, and goes on once the user
   committed the file or moved it away;
+- the improvement observations, when a commit holds them. The run asks once, as for a source file;
 - a file the run does not touch from there on: an untracked file outside the state directory at each
   of those moments, a source file once the writer is out, and the lessons ledger once the last gate
   is. The run asks nothing;
@@ -92,10 +93,12 @@ _MINE: Final = f"{_MARK}\r\nno newline at the end"
 _LESSONS_TEXT: Final = "# Lessons\n"
 _MY_LESSONS: Final = f"{_LESSONS_TEXT}{_MARK}\n"
 _THEIR_LESSON: Final = "- **Centre every button** _(taught by: feat_x)_"
+_OBSERVED: Final = "# Seen before\n"
+_MY_OBSERVED: Final = f"{_OBSERVED}{_MARK}\n"
 
 
 def _mine(path: str) -> str:
-    return _MY_LESSONS if path == LESSONS else _MINE
+    return {LESSONS: _MY_LESSONS, OBSERVATIONS: _MY_OBSERVED}.get(path, _MINE)
 
 
 # --- the round, as literals -----------------------------------------------------------------------
@@ -246,11 +249,17 @@ class _Round:
         *,
         lessons: Sequence[str | None] = (None, None),
         prompt: bool = False,
+        observed: bool = False,
     ) -> None:
-        """`lessons` is the text each of the two writers leaves in the lessons ledger."""
+        """`lessons` is the text each of the two writers leaves in the lessons ledger. With
+        `observed` a commit holds the improvement observations."""
         self.run = RoundPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
         assert (self.run.main_repo == self.run.copy) == main_checkout
-        planted = {LESSONS: _LESSONS_TEXT, **({PROMPT: "# Task\n"} if prompt else {})}
+        planted = {LESSONS: _LESSONS_TEXT}
+        if prompt:
+            planted[PROMPT] = "# Task\n"
+        if observed:
+            planted[OBSERVATIONS] = _OBSERVED
         for relative, text in planted.items():
             self.run.write(relative, text)
         self.run.commit(*planted)
@@ -560,6 +569,52 @@ def test_the_run_goes_on_once_the_user_moved_the_file_away(
         status=[f"?? {_AWAY}"],
         asked=1,
     )
+
+
+# --- the improvement observations -----------------------------------------------------------------
+
+
+@_in_every_checkout
+@pytest.mark.parametrize(
+    ("moment", "out", "landed"),
+    [
+        pytest.param(_BEFORE, 1, _STARTED, id=_BEFORE),
+        pytest.param(_SCREEN, 1, _STARTED, id=_SCREEN),
+        pytest.param(_STOP, 3, _ROUND_CLOSED, id=_STOP),
+    ],
+)
+def test_an_edit_of_the_observations_is_asked_about_until_the_user_committed_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    moment: str,
+    out: int,
+    landed: int,
+    main_checkout: bool,
+) -> None:
+    planned = _Round(tmp_path, monkeypatch, main_checkout, observed=True)
+
+    action = planned.drive_with_an_edit(OBSERVATIONS, moment)
+
+    planned.assert_asked(action, _TREE, OBSERVATIONS, agents=_STEPS[:out], landed=landed)
+    assert planned.added_in(_MARK) == []
+    commit(planned.run.copy, [planned.run.copy / OBSERVATIONS], _MY_COMMIT)
+
+    action = planned.drive(replies=["Done.\n"])
+
+    planned.assert_planned(
+        action,
+        agents=[*_STEPS[:out], SCREEN_REVIEWER, *_STEPS[out:]],
+        commits=[
+            *_COMMITS[:landed],
+            (_MY_COMMIT, (OBSERVATIONS,)),
+            _SCREENED,
+            *_COMMITS[landed:],
+        ],
+        files={},
+        mine_in=[_MY_COMMIT],
+        asked=1,
+    )
+    assert planned.committed_by_me(OBSERVATIONS)
 
 
 # --- a file the run does not touch from there on --------------------------------------------------
