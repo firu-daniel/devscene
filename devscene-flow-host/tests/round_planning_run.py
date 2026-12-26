@@ -28,6 +28,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   graphs' hash in its ledger, and put its saved walks beside it, each at its graph's own end. With
   `typed` it is what a session leaves: a round has no walk after fix planning, and with `qa` the
   tests are ticked and not skipped. Either returns the texts it committed by path.
+- With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
+  the configuration.
 - `walks` is every saved walk of the branch by its flow.
 - `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind, counted from then on,
   end the process that made it with `SIGKILL`, once: before anything is staged, or right after the
@@ -46,6 +48,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -105,6 +108,7 @@ _GATE_FOLDERS: Final[Mapping[str, str]] = {
     ARCHITECTURE_REVIEWER: "state/architecture_user_review_reviews/feat_x/user_review_{number}",
 }
 _CONFIG: Final = "devscene.config.json"
+_SCRIPTS_DIR: Final = "bin"
 _STOP: Final = "state/STOP"
 _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
@@ -146,10 +150,10 @@ class RoundPlanningRun(FixPlanRun):
         parity: bool = False,
         qa: bool = False,
         layers: bool = False,
+        main_checkout: bool = False,
     ) -> None:
         root = tmp_path.resolve()
         super().__init__(root, monkeypatch, parity=parity)
-        self.main_repo = self._main
         self.started: list[Session] = []
         self._qa = qa
         self._parity = parity
@@ -162,8 +166,6 @@ class RoundPlanningRun(FixPlanRun):
         # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
         self._scratch = root / "driver-scratch"
         self._scratch.mkdir()
-        self._log = self._main / "state/autonomous_logs/feat_x.log"
-        self._log.parent.mkdir(parents=True)
         for checkout in (self.copy, self._main):
             path = checkout / _CONFIG
             config = json.loads(path.read_text(encoding="utf-8"))
@@ -171,10 +173,7 @@ class RoundPlanningRun(FixPlanRun):
             if layers:
                 config["layers"] = [{"name": "general", "path": ".", "conventions": "general.md"}]
             path.write_text(json.dumps(config), encoding="utf-8")
-        self.write(".gitignore", IGNORED)
-        git(self.copy, "add", "--", ".gitignore", _CONFIG)
-        git(self.copy, "commit", "-q", "--amend", "--no-edit")
-        wrapper = self._main / "bin" / "commit-on-branch.sh"
+        wrapper = self._main / _SCRIPTS_DIR / "commit-on-branch.sh"
         planted = wrapper.read_text(encoding="utf-8")
         assert planted.startswith(_SHEBANG)
         settings = "".join(
@@ -189,6 +188,17 @@ class RoundPlanningRun(FixPlanRun):
             _SHEBANG + settings + _AROUND_THE_COMMIT + planted.removeprefix(_SHEBANG),
             encoding="utf-8",
         )
+        committed = [".gitignore", _CONFIG]
+        if main_checkout:
+            shutil.copytree(self._main / _SCRIPTS_DIR, self.copy / _SCRIPTS_DIR)
+            self._main = self.copy
+            committed.append(_SCRIPTS_DIR)
+        self.main_repo = self._main
+        self._log = self._main / "state/autonomous_logs/feat_x.log"
+        self._log.parent.mkdir(parents=True)
+        self.write(".gitignore", IGNORED)
+        git(self.copy, "add", "--", *committed)
+        git(self.copy, "commit", "-q", "--amend", "--no-edit")
 
     def exists(self, relative: str) -> bool:
         return (self.copy / relative).exists()

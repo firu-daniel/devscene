@@ -21,3 +21,9 @@
 
 - Every case compares the user's bytes on disk and every commit's tree, and states the question's text as a literal.
 - No case uses `git stash`, a reset or a restore on a file of the user's: the wrapper records every git command the run issues.
+
+**Deviations from plan:**
+
+- The commit wrapper sees only its own git calls, so a `git` placed first on `PATH` records every command instead, the flow host's included. It also records the test's own commands, which therefore use none of the refused ones either.
+- What happens today differs by file in two of the cases the run cannot tell apart, for the documentation to list. After a killed call, an edit of the plan's files, a revision note or the findings folder is committed, and one of `lessons.md` is put back to `HEAD`. After a killed headless run whose writer was out, every such edit is put back but one in the findings folder, which is committed.
+- **Assumption:** the user's "moved it away" is proved for an untracked file only, one per question that offers it, since the questions offer it for a file no commit holds. Adding a case is one more parameter.
