@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop; `[ ]` markers elsewhere are informational only.
 
-1. [ ] **Finding 1** — Retry a failed git call before leaving `.commit` unwritten. _(layer: cli, general)_
+1. [x] **Finding 1** — Retry a failed git call before leaving `.commit` unwritten. _(layer: cli, general)_
 
 ## Must Fix
 

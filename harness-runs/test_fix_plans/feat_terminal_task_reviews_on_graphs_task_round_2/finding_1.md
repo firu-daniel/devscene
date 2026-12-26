@@ -72,3 +72,7 @@ not ok 2345 - not reused after HEAD moved: the run form starts a fresh run, whos
 - [ ] Add the retry to the rule in the test file's header comment.
 - [ ] Do not poll for `.commit` in the test: it is written before the verdict or not at all. Keep the failing case's other assertions as they are.
 - [ ] Apply the fix even if the named test passes before it: the failure is intermittent, so one pass does not disprove it.
+
+**Deviations from plan:**
+
+- The named test has no before-result. The working tree already held this fix, uncommitted, in `cli/templates/scripts/run-test-suite.sh` and `cli/test/run-test-suite.test.mjs` when the unit started, so the only run is the one after the fix. That the test failed before rests on the gate log quoted above.

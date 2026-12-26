@@ -11,8 +11,8 @@
  * no gate run — by either form only while HEAD and the commit `.commit` records have the same content
  * outside the state directory and the tree outside it is clean, a sandbox placeholder aside;
  * `.commit` is written only by a run clean at its start and finish, on commits that agree that way,
- * and the no-detach form's reuse restamps `.verdict`. A run that replaces a finished one first moves
- * that run's log, verdict and commit to `replaced/<label>.<n>.*`, or refuses. Both gates are told the label and the log
+ * a git call that fails while the run establishes that being retried once; and the no-detach form's
+ * reuse restamps `.verdict`. A run that replaces a finished one first moves that run's log, verdict and commit to `replaced/<label>.<n>.*`, or refuses. Both gates are told the label and the log
  * directory. `<label>.start` holds a worker's own stderr until it claims `.running`, so it survives
  * only a worker that never started, ending in the run form's marker line; a run form that starts a
  * run clears a stale one, the no-detach form clears one and launches no worker, and a reuse leaves
@@ -234,6 +234,39 @@ function fakeBashEnv(dir, onWorker) {
   return { PATH: `${fakeBin}:${process.env.PATH}` };
 }
 
+/** Resolved before any case shadows `git`, so the fake below can hand its other calls to it. */
+const REAL_GIT = (() => {
+  const { stdout, status } = spawnSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' });
+  assert.equal(status, 0, 'no git on PATH');
+  return stdout.trim();
+})();
+
+/** One line per `status` call the fake git took; under the state directory, so it never dirties the tree. */
+const STATUS_CALLS = `${STATE_DIR}/git-status-calls.txt`;
+
+/**
+ * The env putting a fake `git` first on `PATH` whose first `failures` `status` calls exit 128; every
+ * other call reaches the real git. Call it before {@link commitClean}, which commits the fake.
+ */
+function failingStatusEnv(dir, failures) {
+  const fakeBin = join(dir, 'fake-git-bin');
+  const calls = join(dir, STATUS_CALLS);
+  mkdirSync(fakeBin);
+  const script = [
+    '#!/bin/sh',
+    'case " $* " in',
+    '  *" status "*)',
+    `    echo call >> '${calls}'`,
+    `    [ "$(wc -l < '${calls}')" -gt ${failures} ] || exit 128`,
+    '    ;;',
+    'esac',
+    `exec '${REAL_GIT}' "$@"`,
+    '',
+  ];
+  writeFileSync(join(fakeBin, 'git'), script.join('\n'), { mode: 0o755 });
+  return { PATH: `${fakeBin}:${process.env.PATH}` };
+}
+
 /** Plants `task_round_1.running` holding `pid`, its mtime — the heartbeat — `ageSeconds` in the past. */
 function plantRunning(dir, { pid, ageSeconds }) {
   mkdirSync(join(dir, LOG_DIR), { recursive: true });
@@ -375,6 +408,15 @@ async function cleanOutsideStateDir(dir) {
   return stdout === '';
 }
 
+/** Asserts `.commit` names HEAD; a missing one is reported with what `git status` lists now. */
+async function assertCommitNamesHead(dir, message) {
+  if (!existsSync(join(dir, COMMIT))) {
+    const { stdout } = await runGit(dir, ['status', '--porcelain', '--untracked-files=all']);
+    assert.fail(`the worker wrote no .commit; git status now lists: ${JSON.stringify(stdout)}`);
+  }
+  assert.equal(text(dir, COMMIT), `${await headOf(dir)}\n`, message);
+}
+
 /** Ignores {@link STUB_OUTPUTS} and commits everything else, so the tree is clean before a run. */
 async function commitClean(dir) {
   appendFileSync(join(dir, '.gitignore'), `${STUB_OUTPUTS.join('\n')}\n`);
@@ -418,7 +460,7 @@ async function finishedRun(dir, env = {}) {
 /** {@link finishedRun} on a clean tree, asserting `.commit` names HEAD. */
 async function finishedCleanRun(dir, env = {}) {
   const run = await finishedRun(dir, env);
-  assert.equal(text(dir, COMMIT), `${await headOf(dir)}\n`, '.commit does not name HEAD');
+  await assertCommitNamesHead(dir, '.commit does not name HEAD');
   return run;
 }
 
@@ -1175,8 +1217,33 @@ test('not reused after HEAD moved: the run form starts a fresh run, whose `.comm
 
   assert.equal(run.stdout, 'pass\n');
   assert.deepEqual(counterLines(dir), ['ran', 'ran'], 'the run form did not start a fresh run');
-  assert.equal(text(dir, COMMIT), `${await headOf(dir)}\n`, '.commit does not name the new HEAD');
+  await assertCommitNamesHead(dir, '.commit does not name the new HEAD');
 });
+
+for (const [name, failures, assertCommit] of [
+  [
+    'a `git status` that fails once is retried, and the run writes `.commit`',
+    1,
+    (dir) => assertCommitNamesHead(dir, '.commit does not name HEAD'),
+  ],
+  [
+    'a `git status` that keeps failing leaves `.commit` unwritten, and the verdict stands',
+    99,
+    (dir) => assert.equal(existsSync(join(dir, COMMIT)), false, 'a run git could not answer wrote .commit'),
+  ],
+]) {
+  test(name, async (t) => {
+    const dir = await wiredFixture(t);
+    const env = failingStatusEnv(dir, failures);
+    await commitClean(dir);
+
+    const run = await finishedRun(dir, env);
+
+    assert.equal(run.stdout, 'pass\n');
+    assert.notDeepEqual(counterLines(dir, STATUS_CALLS), [], 'the worker never reached the fake git');
+    await assertCommit(dir);
+  });
+}
 
 test('not reused with an untracked, unignored file at the root: the run form starts a fresh run', async (t) => {
   const dir = await wiredFixture(t);
