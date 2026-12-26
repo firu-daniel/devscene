@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_closing_s
 6. [x] **Task 6** — Run the statistics row in a typed run _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Leave the run's own leftovers out of the end-of-run question _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Drive a typed task run to its end from the command _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Carry the planted task run on to its end _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Carry the planted task run on to its end _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — End the older typed suites where they ended before _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Hold typed closing steps equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Hold the observations of both routes against each other _(layer: devscene-flow-host)_ _(points: 15)_

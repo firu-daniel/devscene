@@ -24,3 +24,13 @@
 
 - `test_task_planning_run.py`: each new wrapper form against the real library's subject and paths; a kill before and after each new commit; a refusal that lets the next call through; two runs planted at different places, driven headless with the same answers, with equal outcomes; one changed byte in the statistics making them differ.
 - The module docstring states each new form, as it does for the older ones.
+
+**Deviations from plan:**
+
+- "Ends after `Dd` as before" holds for where the run ends, not for two things around it, both caused by `Ds` to `D` being ticked at `HEAD` in a planted ledger. Task 10 meets both in the older suites:
+  - A headless `drive(until="Dd")` over such a ledger has nothing left after `Dd`, so it answers `0` with `next: done` and not `3` with `stopped: stop`.
+  - A typed call that has observations commits them when it ends, since `host/terminal_observations.py` → `end_call` finds `Do` resolved at `HEAD`. So `Outcome.observations` of a typed run is not empty there, and an assertion like `terminal.observations == ()` fails. `test_task_planning_run.py` leaves the observations out of its comparisons for that reason.
+- `terminal_docs_run.py` is unchanged: the stand-in session already reads `summary:` and an end with no `next:`.
+- **Assumption:** the run summary is a field of its own in `Outcome` and `LandedCommit`, not in `files` or `tree`, because its section may differ between the routes. Reversible: only the support code reads it.
+- **Assumption:** the headless drive's log moved to `state/autonomous_logs/feat_x.log` of the main checkout, where a typed run looks for the observations record. Reversible: one constant.
+- **Assumption:** with `closes` the branch is cut from a `main` also when `docs` is off, since the closing observations read the commits since it. Reversible: one condition.

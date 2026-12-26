@@ -1,9 +1,9 @@
 """The rule this module exists to enforce: the suites that drive a task run's start, planning,
-implementation, reviews, gates and documentation phase end to end share one planted run, over the
-real graphs, the real `plugin/` and the real screen script, whose commits are real ones of the paths
-`unit-commit-lib.sh` gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a task's and a
-finding's, `ucl_index_kind` a review's. An agent launched more often than scripted, or a commit of
-anything else, fails its case.
+implementation, reviews, gates, documentation phase and closing steps end to end share one planted
+run, over the real graphs, the real `plugin/` and the real screen script, whose commits are real
+ones of the paths `unit-commit-lib.sh` gives them: `ucl_artifact` an artifact's, `ucl_stage_set` a
+task's and a finding's, `ucl_index_kind` a review's. An agent launched more often than scripted, or
+a commit of anything else, fails its case.
 
 `TaskPlanningRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` with
 the configuration, an ignore file for the run's own state and the task prompt committed; and the
@@ -24,6 +24,13 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   so the first thing a drive starts is a gate round.
 - `commit_gates` puts the same there with `G` ticked too, so with `docs` the first agent out is the
   survey's.
+- `commit_docs` puts the same there with every entry up to `Dd` resolved, so with `closes` the first
+  agent out is the statistics writer.
+- Each ledger planted so has `Ds` to `D` ticked, so a run that starts from it ends after `Dd`:
+  `drive(until="Dd")` hands off instead of stopping. With `Do` ticked at `HEAD`, each typed call
+  that has observations commits them at its end.
+- With `closes` those entries are open, and the branch is cut from a `main`, since the closing
+  observations read the commits since it.
 - With `tests_open`, `commit_implementation` and `commit_reviews` plant the ledger's `E` open, as a
   run with the QA phase on has it. A typed run hands over there; a headless one skips it.
   `tests_pass` ticks it and commits the ledger.
@@ -38,6 +45,9 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   and a reviser's, and `reviews_document` a document's reviewer's: passed, or failed with its
   findings, and with the documents it `missed`. `finds_docs_off` is any of them that reports the
   phase off, and `blocks` serves them too.
+- `writes_statistics` is the statistics writer's answer that it wrote the file, given with no file
+  when the text is `None`. `writes_no_statistics` is its `not_written`.
+- `checks` are end-of-run checks, configured and scripted in the main checkout alone.
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
 - `reviews` is the answer of one of the four reviewers of the implemented branch: clean or with
@@ -49,6 +59,9 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   file staged before the call out of the commit, and answers exit `3` with nothing staged.
   - For an artifact it skips a path that does not exist, and ticks the entry `--flip` names unless
     it is ticked.
+  - `statistics`, `clarification-digest` and `run-summary` take no `--path`. `end-of-run-fixes`
+    takes at least one, and commits a deleted file as deleted.
+  - `--hold-workflows` is taken with an artifact and changes nothing: `hold_pushes` alone decides.
   - `docs-targets` takes records under the state directory as `--path`, and `docs-document` the
     document and then such records. A document that is no regular file is refused, and its subject
     is `ucl_document_subject`'s, `update` when `HEAD` has the document.
@@ -62,21 +75,32 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
   the real `restore-run-copy.sh`'s effect: every file outside the state directory is put back to
   `HEAD`, and the untracked ones are removed.
+- The main checkout's `run-summary.sh` takes `write feat_x` alone and refuses any other call with
+  exit `1`. It appends a `## Task run` section to `SUMMARY`, after a title when there is no file,
+  unless the file has one, and prints the section. That holds the number of commits up to `HEAD` and
+  the mark of `E`. While `fail_summary_script` holds, it exits `2` and changes nothing.
 - `kill_at_commit` makes the next commit of the kind named, and of its round, its task's or
   finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
-  before anything is ticked or staged, with `ticked` once a task's, a finding's or a review's tick
-  is made and nothing staged, or right after the commit landed. A test fix plan's commit and its
-  fixes' are named by their gate round too, a document's by its path, and the target list's own by
-  its number: `1` until the branch has one.
+  before anything is ticked or staged, with `ticked` once a task's, a finding's, a review's or a
+  closing step's tick is made and nothing staged, or right after the commit landed. A test fix
+  plan's commit and its fixes' are named by their gate round too, a document's by its path, and the
+  target list's own by its number: `1` until the branch has one.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
   `hold_pushes` makes the push fake hold every push the same way. A commit of the documentation
-  phase asked for with its push then answers `pushed: held`.
+  phase, of a closing step or of the end-of-run fixes asked for with its push then answers
+  `pushed: held`.
+- `fail_next_push` makes the next commit of one kind that lands and is pushed answer
+  `pushed: failed`.
 - `refuse_next_commits` makes it refuse the next calls of one kind, as many as given, and lets the
   one after them through.
 - `drive` runs `devscene-run-driver --engine task` once in this process, `qa` remote-skipped when
   that phase is on, as the watcher passes it. It stops once the ledger entry `until` is ticked: `A`,
   where the implementation ends, `C2f`, where the reviews do, `G`, where the gates do, or, with
-  `docs`, `Dd`, where a typed run does.
+  `docs`, `Dd`, where that phase does. With `D` nothing stops it: it goes on through the closing
+  steps and the end-of-run checks to the run's end.
+- A headless drive's log is where the watcher puts it, under `state/autonomous_logs` of the main
+  checkout, so each route finds the observations the other left. Git ignores that folder and
+  `state/scratch`, which holds the session's notes, in either checkout.
 - Inside `stops_after`, the wrapper writes the `STOP` file once a commit landed with that entry
   ticked or skipped, which is how `drive` stops and how a typed run is stopped before the gates.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
@@ -94,6 +118,8 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   - Agents of one round of the plan go out together, so `prompts` holds one group per set, each
     sorted.
   - The improvement observations are apart from everything else, in `observations`.
+  - The statistics and the digest are in `files` and in each commit's tree. The run summary is apart
+    from both, in `summary`, since what its section counts may differ between the routes.
   - A pair counts the same before and after it is archived, which the watcher does for a headless
     run.
 - `assert_same_outcome` compares two outcomes field by field, a prompt by its whole text and a
@@ -154,6 +180,7 @@ from drive_scripts import (
     set_push_stdout,
 )
 from fake_launcher import LauncherStep, Verdict
+from observed_run import PlantedCheck
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block
 
@@ -169,6 +196,7 @@ SKEPTIC_REVIEWER: Final = "devscene:skeptic-reviewer"
 REVIEW_CHECKER: Final = "devscene:review-plan-reviewer"
 # Its plan is reviewed by the architecture reviewer.
 FIX_PLAN_WRITER: Final = "devscene:test-fix-plan-writer"
+STATISTICS_WRITER: Final = "devscene:statistics-plan-writer"
 
 PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -180,6 +208,9 @@ UI_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
 UI_TEST: Final = "state/ui_test_plans/feat_x/ui_test_1.md"
 REPORTS: Final = "state/run_summaries/feat_x_reports.json"
 OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
+STATISTICS: Final = "state/branch_statistics/feat_x/statistics.md"
+DIGEST: Final = "state/clarification_digests/feat_x.md"
+SUMMARY: Final = "state/run_summaries/feat_x.md"
 PAIRS: Final = "state/clarifications/feat_x"
 DOCS_LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
 INDEX: Final = "docs/INDEX.md"
@@ -233,14 +264,18 @@ _RUN_FLOWS: Final = (
     "task_run_complete",
 )
 _DOCS_KINDS: Final = ("docs-targets", "docs-document")
+# The closing steps' entries, and the kinds of the commits that hold a step's file and its tick.
+_CLOSING_ENTRIES: Final = ("Ds", "Do", "Dc", "D")
+_CLOSING_KINDS: Final = ("statistics", "observations", "clarification-digest", "run-summary")
 _COMMIT_ID: Final = re.compile(r"\b[0-9a-f]{40}\b")
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _BRANCH: Final = "feat_x"
 _CONFIG: Final = "devscene.config.json"
 _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
-    "state/PAUSE*\nstate/STOP\nstate/test_run_logs/\n"
+    "state/PAUSE*\nstate/STOP\nstate/test_run_logs/\nstate/autonomous_logs/\n"
 )
+_RUN_LOG: Final = "state/autonomous_logs/feat_x.log"
 _SCRIPTS_DIR: Final = "bin"
 _IGNORED_GATE_SCRIPT: Final = "/bin/run-test-suite.sh\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
@@ -253,9 +288,10 @@ _HOLD: Final = (
 _KILL_BEFORE: Final = "before"
 _KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
-# Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`, or as `--repo <copy>
-# --unit <unit> --plan <index> [--leave-out <list>]` with, for `task` and `review_item`, `--id <k>
-# [--require-work]` and, for `review_plan_file`, `[--extra <folder>] [--flip <entry>]`.
+# Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push [--hold-workflows]]`, or as
+# `--repo <copy> --unit <unit> --plan <index> [--leave-out <list>]` with, for `task` and
+# `review_item`, `--id <k> [--require-work]` and, for `review_plan_file`, `[--extra <folder>]
+# [--flip <entry>]`.
 _WRAPPER: Final = (
     '. "$lib"\n'
     'repo="$2"; form="$3"; kind="$4"; asked="${*:3}"; shift 4\n'
@@ -269,6 +305,7 @@ _WRAPPER: Final = (
     '    "--unit --extra") extra="$2"; shift ;;\n'
     '    "--artifact --path") given+=("$2"); shift ;;\n'
     '    "--artifact --push") pushed=yes ;;\n'
+    '    "--artifact --hold-workflows") ;;\n'
     '    "--unit --plan") plan="$2"; shift ;;\n'
     '    "--unit --leave-out") leave_out="$2"; shift ;;\n'
     '    "--unit --require-work") require_work=yes ;;\n'
@@ -298,6 +335,10 @@ _WRAPPER: Final = (
     '  "--artifact ui-test-plan" | "--artifact task-plan" | "--artifact rescreened-input") ;;\n'
     '  "--artifact plan-round-partial" | "--artifact run-reports") ;;\n'
     '  "--artifact observations") ;;\n'
+    '  "--artifact statistics" | "--artifact clarification-digest" | "--artifact run-summary")\n'
+    '    if [ "${#given[@]}" -gt 0 ]; then kind=""; fi ;;\n'
+    '  "--artifact end-of-run-fixes")\n'
+    '    if [ "${#given[@]}" -eq 0 ]; then kind=""; fi ;;\n'
     '  "--artifact docs-targets")\n'
     f"    ucl_artifact docs-targets state {_BRANCH} || exit 2\n"
     '    made="$(git -C "$repo" log --format=%s | grep -cxF -- "$UCL_SUBJECT")"\n'
@@ -321,7 +362,11 @@ _WRAPPER: Final = (
     '  if [ "$left" -gt 1 ]; then echo "$((left - 1))" >"$refusals"; else rm "$refusals"; fi\n'
     '  echo "error: this commit is refused"; exit 1\n'
     "fi\n"
-    'case "$kind $pushed" in "docs-targets yes" | "docs-document yes" | "ledger-flip yes")\n'
+    # A closing step's own commit has a tick, and the observations' other ones have none.
+    'case "$kind${flip:+ +tick} $pushed" in\n'
+    '  "docs-targets yes" | "docs-targets +tick yes" | "docs-document yes" | "ledger-flip yes" \\\n'
+    '    | "statistics +tick yes" | "observations +tick yes" | "run-summary +tick yes" \\\n'
+    '    | "clarification-digest +tick yes" | "end-of-run-fixes yes")\n'
     '  if grep -q "holding the push" "$push_answer"; then pushed=held; fi ;;\n'
     "esac\n"
     f"for at in {_KILL_BEFORE} {_KILL_TICKED} {_KILL_AFTER}; do\n"
@@ -357,7 +402,7 @@ _WRAPPER: Final = (
     '  messages=(-m "$UCL_SUBJECT")\n'
     f'  if [ -n "$flip" ]; then flip_entry; UCL_PATHS+=({LEDGER}); fi\n'
     '  for path in "${UCL_PATHS[@]}" "${given[@]}"; do\n'
-    '    if [ -e "$path" ]; then paths+=("$path"); fi\n'
+    '    if [ -e "$path" ] || [ "$kind" = end-of-run-fixes ]; then paths+=("$path"); fi\n'
     "  done\n"
     "}\n"
     "review() {\n"
@@ -431,6 +476,9 @@ _WRAPPER: Final = (
     "fi\n"
     'g commit -q "${messages[@]}" --only -- "${staged[@]}" >&2 || exit 1\n'
     f'if [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
+    'if [ "$pushed" = yes ] && [ -e "$fails_push.$kind" ]; then\n'
+    '  rm "$fails_push.$kind"; pushed=failed\n'
+    "fi\n"
     f'if [ -e "$stops" ] && grep -q "^- \\[[x-]\\] $(cat "$stops")\\." {LEDGER}; then\n'
     "  : >state/STOP\n"
     "fi\n"
@@ -440,6 +488,23 @@ _WRAPPER: Final = (
     'if [ -n "$index_only" ]; then\n'
     '  echo "staged: index-only — $index_only was the whole diff; no work file was staged"\n'
     "fi\n"
+)
+# Called as `write feat_x`, from the run copy.
+_SUMMARY_SCRIPT: Final = (
+    f'if [ "$*" != "write {_BRANCH}" ]; then\n'
+    '  echo "run-summary: unexpected call $*" >&2; exit 1\n'
+    "fi\n"
+    'if [ -e "$fails" ]; then echo "run-summary: planted failure" >&2; exit 2; fi\n'
+    f"file={SUMMARY}; answer=unchanged\n"
+    "if ! grep -qx '## Task run' \"$file\" 2>/dev/null; then\n"
+    '  answer=written; mkdir -p "$(dirname "$file")" || exit 2\n'
+    f'  if [ ! -e "$file" ]; then echo "# Run summary — {_BRANCH}" >"$file"; fi\n'
+    f"  tests=\"$(sed -n 's/^- \\[\\(.\\)\\] E\\. .*/\\1/p' {LEDGER})\"\n"
+    "  printf '\\n## Task run\\n\\n**Commits:** %s\\n**Interactive tests:** [%s]\\n' \\\n"
+    '    "$(git rev-list --count HEAD)" "$tests" >>"$file"\n'
+    "fi\n"
+    'echo "$answer: $file"\n'
+    "sed -n '/^## Task run$/,$p' \"$file\"\n"
 )
 # Called as `[--job] <copy>`. The untracked files are listed after the tracked ones are back.
 _RESTORER: Final = (
@@ -763,6 +828,25 @@ def reviews_document(
     return answer
 
 
+def writes_statistics(text: str | None = "# Statistics\n") -> AgentAnswer:
+    """With `None` the writer says that it wrote the file, and wrote none."""
+    document: dict[str, object] = {
+        "outcome": "written",
+        "statistics_file": STATISTICS,
+        "story_points_total": 1,
+        "issue_cost_total": 0,
+        "story_plan_tasks": 1,
+        "user_review_issues": 0,
+        "success_rate": "n/a",
+        "status": "pre-user-review",
+    }
+    return AgentAnswer(document, {} if text is None else {STATISTICS: text})
+
+
+def writes_no_statistics(cause: str) -> AgentAnswer:
+    return AgentAnswer({"outcome": "not_written", "cause": cause})
+
+
 def finds_docs_off() -> AgentAnswer:
     return AgentAnswer({"outcome": "phase_disabled", "reason": "phases.docs is false"})
 
@@ -788,7 +872,7 @@ def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
 @dataclass(frozen=True)
 class LandedCommit:
     """`body` is the message after its subject, `tree` every other file of the commit's tree with
-    its mode and blob, and `ledger` and `target_list` the texts of those two files in it."""
+    its mode and blob, and `ledger`, `target_list` and `summary` the texts of those files in it."""
 
     subject: str
     body: str
@@ -796,19 +880,22 @@ class LandedCommit:
     tree: tuple[str, ...]
     ledger: str | None
     target_list: str | None
+    summary: str | None
 
 
 @dataclass(frozen=True)
 class Outcome:
     """`commits` is the branch's, oldest first and the planted one included. `files` is the text of
     every other file on disk under the state directory and `docs` that git does not ignore, by path.
-    `observations` is the files of each commit that holds the improvement observations."""
+    `summary` is the run summary's text, `None` when there is none. `observations` is the files of
+    each commit that holds the improvement observations."""
 
     prompts: tuple[tuple[Session, ...], ...]
     commits: tuple[LandedCommit, ...]
     ledger: str
     files: Mapping[str, str]
     clarifications: Mapping[str, str]
+    summary: str | None
     uncommitted: tuple[str, ...]
     observations: tuple[tuple[str, ...], ...]
 
@@ -825,6 +912,8 @@ class TaskPlanningRun:
         index: bool = False,
         changed: Sequence[str] = PRODUCT,
         main_checkout: bool = False,
+        closes: bool = False,
+        checks: Sequence[PlantedCheck] = (),
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -840,7 +929,8 @@ class TaskPlanningRun:
         self._parity = parity
         self._qa = qa
         self._docs = docs
-        self._log = root / "run.log"
+        self._closes = closes
+        self._log = self.main_repo / _RUN_LOG
         self._agents = root / "agents"
         self._cli = self._agents / "agent-cli"
         self._sessions = root / "argv.jsonl"
@@ -851,6 +941,8 @@ class TaskPlanningRun:
         self._restores = root / "restore-at-start"
         self._refuses = root / "refuse-commits"
         self._refuses_next = root / "refuse-next"
+        self._fails_push = root / "fail-push"
+        self._summary_fails = root / "summary-fails"
         self._records = root / "records"
         self._gates = root / "gates"
         self._scripts = 0
@@ -859,20 +951,23 @@ class TaskPlanningRun:
         self._sessions_read = 0
         for directory in {self.copy, self.main_repo, self._agents, self._scratch}:
             directory.mkdir()
-        config = json.dumps(
-            {
-                "defaultBranch": "main",
-                "stateDir": "state",
-                "scriptsDir": _SCRIPTS_DIR,
-                "phases": {"parity": parity, "qa": qa, "docs": docs},
-                **({"docs": {"root": "docs"}} if docs else {}),
-                "layers": [
-                    {"name": "app", "path": "app", "conventions": "app.md"},
-                    {"name": "general", "path": ".", "conventions": "general.md"},
-                ],
-            }
-        )
-        (self.main_repo / _CONFIG).write_text(config, encoding="utf-8")
+        self._log.parent.mkdir(parents=True)
+        document: dict[str, object] = {
+            "defaultBranch": "main",
+            "stateDir": "state",
+            "scriptsDir": _SCRIPTS_DIR,
+            "phases": {"parity": parity, "qa": qa, "docs": docs},
+            **({"docs": {"root": "docs"}} if docs else {}),
+            "layers": [
+                {"name": "app", "path": "app", "conventions": "app.md"},
+                {"name": "general", "path": ".", "conventions": "general.md"},
+            ],
+        }
+        config = json.dumps(document)
+        if checks:
+            document["endOfRunChecks"] = [check.entry() for check in checks]
+        main_config = json.dumps(document)
+        (self.main_repo / _CONFIG).write_text(main_config, encoding="utf-8")
         bin_dir = self.main_repo / _SCRIPTS_DIR
         plant_drive_scripts(bin_dir, self._records, branch=_BRANCH)
         scripts = FLOWS.parent
@@ -885,27 +980,37 @@ class TaskPlanningRun:
             "kill_at": self._kill_at,
             "refuses": self._refuses,
             "refuses_next": self._refuses_next,
+            "fails_push": self._fails_push,
             "push_answer": push_stdout_path(self._records),
         }
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
         restores = f"restores={shlex.quote(str(self._restores))}\n"
         _script(bin_dir / RESTORE_SCRIPT, restores + _RESTORER)
+        fails = f"fails={shlex.quote(str(self._summary_fails))}\n"
+        _script(bin_dir / "run-summary.sh", fails + _SUMMARY_SCRIPT)
+        for check in checks:
+            entry = check.entry()
+            for script, body in ((entry["check"], check.check), (entry["fix"], check.fix)):
+                if body is not None:
+                    _script(self.main_repo / script, body)
         git(self.copy, "init", "-q", "-b", _BRANCH)
         # Not in `.gitignore`, which is in every commit's tree.
         exclude = self.copy / ".git" / "info" / "exclude"
         exclude.parent.mkdir(exist_ok=True)
         exclude.write_text(_IGNORED_GATE_SCRIPT, encoding="utf-8")
         self.gates()
-        texts = {_CONFIG: config, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
+        committed = main_config if main_checkout else config
+        texts = {_CONFIG: committed, ".gitignore": _IGNORED, PROMPT: "# Task\n"}
         if docs:
             texts |= {**BASE_DOCUMENTS, **({INDEX: BASE_INDEX} if index else {})}
         for relative, text in texts.items():
             self.write(relative, text)
         planted = [self.copy / relative for relative in texts]
         commit(self.copy, [*planted, *([bin_dir] if main_checkout else [])], "fixture")
-        if docs:
+        if docs or closes:
             git(self.copy, "branch", "main")
+        if docs:
             for relative in changed:
                 self.write(relative, "changed\n")
             if changed:
@@ -952,6 +1057,13 @@ class TaskPlanningRun:
         ticked, planted = self._reviewed()
         self._commit_at([*ticked, "G"], planted, work, "gates")
 
+    def commit_docs(self, work: Mapping[str, str] | None = None) -> None:
+        """`work` is the files the closing steps find, by path, in the same commit."""
+        ticked, planted = self._reviewed()
+        # Without the phase the ledger has `Dd` skipped from the start.
+        resolved = [*ticked, "G", *(["Dd"] if self._docs else [])]
+        self._commit_at(resolved, planted, work, "docs")
+
     def _reviewed(self) -> tuple[list[str], dict[str, str]]:
         """The entries ticked once every review is clean, and the plan's and the reviews' files."""
         ticked = ["P0", "P1", "P3", "A", "A2g", "A2f", "Bg", "Bm", "C", "C2g", "C2m", "C2f"]
@@ -989,7 +1101,7 @@ class TaskPlanningRun:
             digest=run_digest(FLOWS, _RUN_FLOWS),
             screened=(f"  - screened: {PROMPT} sha256={digest}",),
         )
-        for entry in ticked:
+        for entry in (*ticked, *(() if self._closes else _CLOSING_ENTRIES)):
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
             ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
         if tests_open:
@@ -1070,6 +1182,16 @@ class TaskPlanningRun:
         assert n > 0
         Path(f"{self._refuses_next}.{kind}").write_text(f"{n}\n", encoding="utf-8")
 
+    def fail_next_push(self, kind: str) -> None:
+        """`kind` is an artifact's."""
+        Path(f"{self._fails_push}.{kind}").touch()
+
+    def fail_summary_script(self, fails: bool = True) -> None:
+        if fails:
+            self._summary_fails.touch()
+        else:
+            self._summary_fails.unlink()
+
     def hold_pushes(self, held: bool = True) -> None:
         set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
 
@@ -1088,12 +1210,13 @@ class TaskPlanningRun:
         `docs-document` the document's path, or with `docs-targets` the place of the commit among
         the branch's of that kind, from 1. A review or a test fix plan with no number is its own
         commit, whose tick is the ledger's for a review; a test fix plan's has none. `ticked` is for
-        a commit that ticks, a ledger's own aside, whose tick the host makes before it asks for the
-        commit."""
+        a commit that ticks, a closing step's own among them, but not a ledger's own, whose tick the
+        host makes before it asks for the commit."""
         fix_plans = kind == _FIX_PLAN_KIND
         assert fix_plans == (j is not None), "a gate round is a test fix's alone"
         assert kind not in _DOCS_KINDS or number is not None, f"which commit of {kind}?"
-        ticks = number is not None if fix_plans else kind in ("task", *_REVIEW_KINDS)
+        ticking = ("task", *_REVIEW_KINDS, *_CLOSING_KINDS)
+        ticks = number is not None if fix_plans else kind in ticking
         assert not ticked or (ticks and not landed)
         named = " ".join(str(each) for each in (kind, j, number) if each is not None)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
@@ -1111,8 +1234,11 @@ class TaskPlanningRun:
     def drive(self, *, until: str = "A") -> tuple[int, str, str]:
         """The exit status, stdout and stderr."""
         out, err = io.StringIO(), io.StringIO()
-        with self.stops_after(until):
+        with contextlib.nullcontext() if until == "D" else self.stops_after(until):
             status = main(self._argv(), stdout=out, stderr=err)
+        if status == 0:
+            # Written at the run's last commit, with nothing after it to meet the file.
+            (self.copy / "state" / "STOP").unlink(missing_ok=True)
         self._take_sessions()
         for agent, count in self._launched.items():
             scripted = self._scripted.get(agent, 0)
@@ -1222,7 +1348,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
     listed = git(
         run.copy, "ls-files", "--cached", "--others", "--exclude-standard", "--", "state", "docs"
     )
-    kept = sorted({*listed.splitlines()} - {LEDGER, OBSERVATIONS})
+    kept = sorted({*listed.splitlines()} - {LEDGER, OBSERVATIONS, SUMMARY})
     pairs = sorted(path for path in (run.copy / PAIRS).rglob("*.md"))
     status = git(run.copy, "status", "--porcelain", "--untracked-files=all")
     return Outcome(
@@ -1234,6 +1360,7 @@ def outcome_of(run: TaskPlanningRun) -> Outcome:
         ledger=run.read(LEDGER),
         files={path: clean(run.read(path)) for path in kept if run.exists(path)},
         clarifications={path.name: clean(path.read_text(encoding="utf-8")) for path in pairs},
+        summary=run.read(SUMMARY) if run.exists(SUMMARY) else None,
         uncommitted=tuple(status.splitlines()),
         observations=tuple(observations),
     )
@@ -1244,7 +1371,7 @@ def _landed(
 ) -> LandedCommit:
     entries = [line.split("\t", 1) for line in git(run.copy, "ls-tree", "-r", sha).splitlines()]
     held = {path for _, path in entries}
-    apart = (LEDGER, OBSERVATIONS, DOCS_LIST)
+    apart = (LEDGER, OBSERVATIONS, DOCS_LIST, SUMMARY)
     return LandedCommit(
         git(run.copy, "show", "-s", "--format=%s", sha).strip(),
         git(run.copy, "show", "-s", "--format=%b", sha).strip(),
@@ -1252,6 +1379,7 @@ def _landed(
         tuple(f"{blob} {path}" for blob, path in entries if path not in apart),
         git(run.copy, "show", f"{sha}:{LEDGER}") if LEDGER in held else None,
         clean(git(run.copy, "show", f"{sha}:{DOCS_LIST}")) if DOCS_LIST in held else None,
+        git(run.copy, "show", f"{sha}:{SUMMARY}") if SUMMARY in held else None,
     )
 
 

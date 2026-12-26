@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: the run `task_planning_run.py` plants can review an
-implemented branch, take it through its gates and document it, headless and typed in a terminal,
-from the tick of `A` to the tick of `C2f`, from there to the tick of `G` and on to the tick of `Dd`.
+implemented branch, take it through its gates, document it and close, headless and typed in a
+terminal, from the tick of `A` to the tick of `C2f`, from there to the tick of `G`, on to the tick
+of `Dd` and from there to the run's end.
 
 - One case of each kind of answer runs on both routes and leaves the same `Outcome`: every review
   clean, every review with a finding, a reviewer's question, and a review that fails its check.
@@ -26,6 +27,18 @@ from the tick of `A` to the tick of `C2f`, from there to the tick of `G` and on 
   Two refusals of one kind let the third call through.
 - A phase an agent reports off is asked about, and `drive(until="Dd")` ends at its skipped entry. A
   held push of the phase is asked about too.
+- The wrapper commits each closing step's file with its tick, each of those ticks alone and the
+  end-of-run fixes, a deleted file among them, under the subjects and paths the real
+  `unit-commit-lib.sh` gives them. A refusal, a failed push and a held one each reach one of them.
+- The run summary's section names the commits up to `HEAD` and the mark of `E`, is written once, and
+  is not written while the script fails.
+- Two headless runs planted at different places close with the same `Outcome`, and a typed one in
+  either checkout with the same but for the observations. One changed byte in the statistics makes
+  two outcomes differ.
+- A kill at a commit of the closing steps or of the end-of-run fixes, at each of its points, leaves
+  the commits and the tick that point has.
+- With `closes` a planted ledger has `Ds` to `D` open, and without it a run that starts after `Dd`
+  is over at once.
 
 Every expected value is a literal written from the graphs, the ledger's template and the
 commit-message policy, never taken from the output of the code under test.
@@ -53,18 +66,26 @@ from docs_catalog_drive_run import (
 from docs_catalog_drive_run import review_file as document_review
 from docs_drive_run import GUIDE, GUIDE_TARGET, INDEX, SETUP_TARGET, target_list
 from fake_launcher import ends, runs_on
+from observed_run import PlantedCheck
 from round_fixtures import commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
     BRANCH_REVIEWER,
+    DIGEST,
     DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     LEDGER,
+    OBSERVATIONS,
+    PAIRS,
     PARITY_REVIEWER,
     REPORTS,
     REVIEW_CHECKER,
     SKEPTIC_REVIEWER,
+    STATISTICS,
+    STATISTICS_WRITER,
+    SUMMARY,
+    AgentAnswer,
     Finding,
     Outcome,
     Script,
@@ -91,6 +112,8 @@ from task_planning_run import (
     surveys_nothing,
     writes_document,
     writes_fix_plan,
+    writes_no_statistics,
+    writes_statistics,
 )
 from terminal_docs_run import (
     WaitCut,
@@ -105,6 +128,7 @@ _FIX_IN_TWO_LAYERS: Final = Finding(1, "fix", ("app", "general"))
 _STOPPED: Final = (3, "stopped: stop\n", "")
 _STOPPED_ANSWERED: Final = (3, "stopped: stop\nconsumed: 1\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
+_ENDED: Final = (0, "consumed:\nnext: done\n", "")
 _REVIEWED: Final = "chore: add code review for feat_x"
 
 # A commit's subject and files.
@@ -170,13 +194,18 @@ def _on_both_routes(
     assert not called.exists(), called.read_text(encoding="utf-8")
 
     outcome = outcome_of(terminal)
-    expected, found = replace(outcome_of(headless), observations=()), outcome
+    expected, found = _unobserved(outcome_of(headless)), _unobserved(outcome)
     if reply is not None:
         expected, found = _without_reports(expected), _without_reports(found)
     assert_same_outcome(expected, found)
     assert marked(outcome.ledger, " ")[0] == "G"
     assert outcome.uncommitted == ()
     return outcome
+
+
+def _unobserved(outcome: Outcome) -> Outcome:
+    """The planted ledger has `Do` ticked, so a typed run commits its observations once per call."""
+    return replace(outcome, observations=())
 
 
 def _without_reports(outcome: Outcome) -> Outcome:
@@ -480,11 +509,11 @@ def test_a_failed_round_is_planned_fixed_and_passed_on_both_routes(
     terminal.gates(ends("fail"), ends("pass"))
     called = forbid_agent_cli(tmp_path / "terminal", monkeypatch)
     action = drive_session(terminal, "task", answers_in_a_terminal(_FAILS_ONCE))
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert not called.exists()
 
     outcome = outcome_of(terminal)
-    assert_same_outcome(replace(outcome_of(headless), observations=()), outcome)
+    assert_same_outcome(_unobserved(outcome_of(headless)), _unobserved(outcome))
     assert _agents(outcome) == [FIX_PLAN_WRITER, ARCHITECTURE_REVIEWER, *[IMPLEMENTER] * 3]
     assert _gate_commits(terminal) == [_ITS_PLAN, _FIX_1, _FIX_2, _flip("G")]
     assert outcome.files[fix_plan()].endswith(
@@ -513,7 +542,7 @@ def test_a_plan_with_nothing_to_fix_is_answered_on_both_routes(
     answers = answers_in_a_terminal(script)
     action = drive_session(terminal, "task", answers, replies=["The machine is back.\n"])
 
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     for run in (headless, terminal):
         assert _gate_commits(run) == [
             _reviewed(fix_plan()),
@@ -532,7 +561,7 @@ def test_a_round_that_outlasts_two_calls_is_started_once(
 
     action = drive_session(run, "task", {}, while_waiting={2: lambda: run.finish_round("pass")})
 
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert run.starts() == [_ROUND_1]
     assert _lane(run) == {f"{_ROUND_1}.{suffix}" for suffix in ("log", "commit", "verdict")}
     assert _gate_commits(run) == [_flip("G")]
@@ -550,7 +579,8 @@ def test_a_session_cut_during_a_round_hands_its_command_back_later(
     run.finish_round("pass")
     status, out, err = hand_back(run, action)
     assert (status, err) == (0, "")
-    assert read_action(out).next_entry == "Ds"
+    action = read_action(out)
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert run.starts() == [_ROUND_1]
 
 
@@ -565,7 +595,7 @@ def test_a_round_a_killed_driver_left_running_is_collected_by_a_session(
 
     action = drive_session(run, "task", {}, while_waiting={1: lambda: run.finish_round("pass")})
 
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert run.starts() == [_ROUND_1]
 
 
@@ -578,7 +608,7 @@ def test_a_round_over_an_uncommitted_file_leaves_a_verdict_and_no_commit(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert _lane(run) == {f"{_ROUND_1}.log", f"{_ROUND_1}.verdict"}
     assert outcome_of(run).uncommitted == ("?? mine.txt",)
 
@@ -638,7 +668,7 @@ def test_the_session_plays_the_interactive_tests_and_goes_on_to_the_gates(
     assert run.starts() == []
 
     action = drive_session(run, "task", {}, tests=run.tests_pass)
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert _gate_commits(run) == [_flip("E"), _flip("G")]
 
 
@@ -851,7 +881,7 @@ def _documented(setup: str = "# Setup\n\nThe new flag.\n") -> Script:
 def _driven(root: Path, monkeypatch: pytest.MonkeyPatch, script: Script) -> TaskPlanningRun:
     run = _gated_run(root, monkeypatch, index=True)
     run.script(script)
-    assert run.drive(until="Dd") == _STOPPED
+    assert run.drive(until="Dd") == _ENDED
     return run
 
 
@@ -869,9 +899,9 @@ def test_every_kind_of_docs_answer_leaves_one_outcome_wherever_the_run_was_plant
     typed = _gated_run(tmp_path / "typed", monkeypatch, index=True)
     called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
     action = drive_session(typed, "task", answers_in_a_terminal(_documented()))
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert not called.exists()
-    assert_same_outcome(replace(outcome, observations=()), outcome_of(typed))
+    assert_same_outcome(_unobserved(outcome), _unobserved(outcome_of(typed)))
 
     assert _agents(outcome) == [
         *[DOCS_WRITER] * 2,
@@ -977,7 +1007,7 @@ def test_a_document_refused_twice_is_skipped_and_the_next_one_committed(
             DOCS_REVIEWER: [reviews_document("guide"), reviews_document("setup")],
         }
     )
-    assert run.drive(until="Dd") == _STOPPED
+    assert run.drive(until="Dd") == _ENDED
     subjects = [subject for subject, _ in _docs_commits(outcome_of(run))]
     assert subjects == [_LISTED[0], _LISTED[0], _SETUP_WRITTEN[0], _flip("Dd")[0]]
     assert not run.exists(_GUIDE_DOC)
@@ -988,7 +1018,7 @@ def test_a_survey_with_nothing_to_write_ticks_the_entry_with_the_list(
 ) -> None:
     run = _gated_run(tmp_path, monkeypatch)
     run.script({DOCS_WRITER: [surveys_nothing("Nothing a reader sees changed.")]})
-    assert run.drive(until="Dd") == _STOPPED
+    assert run.drive(until="Dd") == _ENDED
     assert _docs_commits(outcome_of(run)) == [(_LISTED[0], (DOCS_LIST, LEDGER))]
     assert "- reason: Nothing a reader sees changed.\n" in run.read(DOCS_LIST)
 
@@ -999,7 +1029,7 @@ def test_a_branch_with_no_source_change_needs_no_survey(
     run = TaskPlanningRun(tmp_path, monkeypatch, docs=True, changed=())
     run.commit_gates()
     action = drive_session(run, "task", {})
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert run.started == []
     assert "- reason: no product-code changes\n" in run.read(DOCS_LIST)
 
@@ -1015,7 +1045,7 @@ def test_a_phase_an_agent_reports_off_is_asked_about_and_ends_skipped(
     commit(run.copy, [run.copy / config], "turn docs off")
     run.answer(1, "Without them.\n")
 
-    assert run.drive(until="Dd") == _STOPPED_ANSWERED
+    assert run.drive(until="Dd") == (0, "consumed: 1\nnext: done\n", "")
     assert "Dd" in marked(run.read(LEDGER), "-")
 
 
@@ -1039,7 +1069,374 @@ def test_the_gates_go_on_to_the_docs_phase_in_either_checkout(
     run.commit_reviews()
     run.gates(ends("pass"))
     action = drive_session(run, "task", answers_in_a_terminal(_SKIPS_ONE))
-    assert (action.kind, action.next_entry) == ("done", "Ds"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert run.starts() == [_ROUND_1]
-    assert marked(run.read(LEDGER), " ")[0] == "Ds"
+    assert marked(run.read(LEDGER), " ") == ()
     assert outcome_of(run).uncommitted == ()
+
+
+# --- the closing steps ----------------------------------------------------------------------------
+
+_FIXED: Final = "fixed.txt"
+_FIXED_ONCE: Final = PlantedCheck("planted", f"[ -f {_FIXED} ]\n", f"echo fixed >{_FIXED}\n")
+# Each commit of a run that has something to write at every step, in order.
+_CLOSING: Final[tuple[_Commit, ...]] = (
+    ("chore: Add branch statistics for feat_x", (STATISTICS, LEDGER)),
+    ("chore: Log improvement observations for feat_x", (LEDGER, OBSERVATIONS)),
+    ("chore: Record clarification digest for feat_x", (DIGEST, LEDGER)),
+    ("chore: Add run summary for feat_x", (LEDGER, SUMMARY)),
+    ("chore: Apply end-of-run fixes for feat_x", (_FIXED,)),
+)
+_CLOSING_FILES: Final = (
+    ("statistics", "Ds", STATISTICS),
+    ("observations", "Do", OBSERVATIONS),
+    ("clarification-digest", "Dc", DIGEST),
+    ("run-summary", "D", SUMMARY),
+)
+_NEW_KINDS: Final = (*[kind for kind, _, _ in _CLOSING_FILES], "end-of-run-fixes")
+
+
+def _documented_run(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    checks: Sequence[PlantedCheck] = (_FIXED_ONCE,),
+    main_checkout: bool = False,
+) -> TaskPlanningRun:
+    """A run whose next step is the statistics, with one answered question to digest."""
+    root.mkdir(exist_ok=True)
+    run = TaskPlanningRun(
+        root, monkeypatch, closes=True, checks=checks, main_checkout=main_checkout
+    )
+    run.commit_docs()
+    run.write(f"{PAIRS}/answered/question_1.md", "# Asked\n\n## Q1 — Which cache?\n")
+    run.write(f"{PAIRS}/answered/answer_1.md", "The shared cache.\n")
+    return run
+
+
+def _new_commits(run: TaskPlanningRun) -> list[_Commit]:
+    """Those after the planted ones and the screen's, the observations' included."""
+    listed = git(run.copy, "log", "--reverse", "--format=%H %s").splitlines()
+    commits = [
+        (subject, tuple(git(run.copy, "show", "--format=", "--name-only", sha).splitlines()))
+        for sha, _, subject in (line.partition(" ") for line in listed)
+    ]
+    assert [subject for subject, _ in commits[:2]] == ["fixture", "docs"]
+    return [each for each in commits[2:] if each != _flip("P0")]
+
+
+def _call(run: TaskPlanningRun, script: str, *argv: str) -> tuple[int, list[str], str]:
+    """The status, the lines and the stderr of a script of the main checkout."""
+    ended = subprocess.run(
+        ["bash", str(run.main_repo / "bin" / script), *argv],
+        cwd=run.copy,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return ended.returncode, ended.stdout.splitlines(), ended.stderr
+
+
+def _asked_for(run: TaskPlanningRun, kind: str) -> list[str]:
+    """The arguments of a commit of `kind` as its step asks for it, its file written before."""
+    if kind == "end-of-run-fixes":
+        run.write(_FIXED, "fixed\n")
+        return [kind, *_with_paths(_FIXED), "--push"]
+    [(entry, path)] = [(entry, path) for each, entry, path in _CLOSING_FILES if each == kind]
+    run.write(path, "text\n")
+    return [kind, "--flip", entry, "--push"]
+
+
+def _push_of(run: TaskPlanningRun, asked: Sequence[str]) -> str:
+    argv = ["--repo", str(run.copy), "--artifact", *asked]
+    status, lines, _ = _call(run, "commit-on-branch.sh", *argv)
+    assert status == 0, lines
+    return lines[-1]
+
+
+def test_each_closing_commit_has_the_real_subject_and_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    run.write("mine.txt", "MINE\n")
+    for kind in _NEW_KINDS:
+        assert _push_of(run, [*_asked_for(run, kind), "--hold-workflows"]) == "pushed: yes"
+    assert _new_commits(run) == list(_CLOSING)
+    assert marked(run.read(LEDGER), " ") == ()
+    assert outcome_of(run).uncommitted == ("?? mine.txt",)
+
+
+def test_each_closing_tick_is_committed_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    for entry in ("Ds", "Do", "Dc", "D"):
+        run.write(LEDGER, run.read(LEDGER).replace(f"- [ ] {entry}. ", f"- [x] {entry}. "))
+        assert _push_of(run, ["ledger-flip", "--entry", entry, "--push"]) == "pushed: yes"
+    assert _new_commits(run) == [_flip("Ds"), _flip("Do"), _flip("Dc"), _flip("D")]
+
+
+def test_the_end_of_run_fixes_commit_a_changed_a_new_and_a_deleted_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
+    run.commit_docs({"changed.txt": "one\n", "gone.txt": "one\n"})
+    run.write("changed.txt", "two\n")
+    run.write("new.txt", "new\n")
+    run.write("mine.txt", "MINE\n")
+    (run.copy / "gone.txt").unlink()
+    paths = _with_paths("changed.txt", "gone.txt", "new.txt")
+    assert _push_of(run, ["end-of-run-fixes", *paths, "--push"]) == "pushed: yes"
+    files = ("changed.txt", "gone.txt", "new.txt")
+    assert _new_commits(run) == [("chore: Apply end-of-run fixes for feat_x", files)]
+    assert outcome_of(run).uncommitted == ("?? mine.txt",)
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        ["statistics", "--flip", "Ds", *_with_paths("mine.txt")],
+        ["clarification-digest", "--flip", "Dc", *_with_paths("mine.txt")],
+        ["run-summary", "--flip", "D", *_with_paths("mine.txt")],
+        ["end-of-run-fixes"],
+    ],
+    ids=["statistics", "digest", "summary", "fixes-without-a-path"],
+)
+def test_a_call_no_closing_step_makes_fails_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: list[str]
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    assert _asks_for(run, *asked)[0] == 1
+    with pytest.raises(AssertionError, match="the run asked for another commit: --artifact "):
+        run.assert_no_refused_commit()
+
+
+@pytest.mark.parametrize("kind", _NEW_KINDS)
+def test_a_refusal_of_a_closing_commit_lets_the_next_call_through(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    run.refuse_next_commits(kind, 1)
+    asked = _asked_for(run, kind)
+    before = run.read(LEDGER)
+    assert _asks_for(run, *asked) == (1, "error: this commit is refused")
+    assert (_new_commits(run), run.read(LEDGER)) == ([], before)
+    assert _asks_for(run, *asked)[0] == 0
+    assert _new_commits(run) == [_CLOSING[_NEW_KINDS.index(kind)]]
+
+
+@pytest.mark.parametrize("kind", [*_NEW_KINDS, "ledger-flip"])
+def test_a_push_of_a_closing_commit_fails_once_and_is_held_as_long_as_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+
+    def asked(n: int) -> list[str]:
+        """Each time over a change, so there is something to commit."""
+        if kind == "ledger-flip":
+            run.write(LEDGER, f"{run.read(LEDGER)}{n}\n")
+            return [kind, "--entry", "Ds", "--push"]
+        argv = _asked_for(run, kind)
+        paths = {each: path for each, _, path in _CLOSING_FILES}
+        run.write(paths.get(kind, _FIXED), f"text {n}\n")
+        return argv
+
+    run.fail_next_push(kind)
+    assert _push_of(run, asked(1)) == "pushed: failed"
+    assert _push_of(run, asked(2)) == "pushed: yes"
+    run.hold_pushes()
+    assert _push_of(run, asked(3)) == "pushed: held"
+    run.hold_pushes(False)
+    assert _push_of(run, asked(4)) == "pushed: yes"
+    assert len(_new_commits(run)) == 4
+
+
+def test_the_summary_names_the_commits_and_the_tests_and_is_written_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    script = "run-summary.sh"
+    run.fail_summary_script()
+    failure = "run-summary: planted failure\n"
+    assert _call(run, script, "write", "feat_x") == (2, [], failure)
+    assert not run.exists(SUMMARY)
+
+    run.fail_summary_script(False)
+    section = ["## Task run", "", "**Commits:** 2", "**Interactive tests:** [-]"]
+    assert _call(run, script, "write", "feat_x") == (0, [f"written: {SUMMARY}", *section], "")
+    text = "\n".join(["# Run summary — feat_x", "", *section, ""])
+    assert run.read(SUMMARY) == text
+    assert _push_of(run, ["run-summary", "--flip", "D", "--push"]) == "pushed: yes"
+    assert _call(run, script, "write", "feat_x") == (0, [f"unchanged: {SUMMARY}", *section], "")
+    assert run.read(SUMMARY) == text
+    unexpected = "run-summary: unexpected call write-docs feat_x\n"
+    assert _call(run, script, "write-docs", "feat_x") == (1, [], unexpected)
+
+
+def _closed(
+    root: Path, monkeypatch: pytest.MonkeyPatch, text: str = "# Statistics\n"
+) -> TaskPlanningRun:
+    run = _documented_run(root, monkeypatch)
+    run.script({STATISTICS_WRITER: [writes_statistics(text)]})
+    assert run.drive(until="D") == _ENDED, run.log()
+    return run
+
+
+def test_two_headless_runs_close_with_one_outcome_wherever_they_were_planted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = _closed(tmp_path / "first", monkeypatch)
+    # Two runs planted in the same second could have the same commit ids.
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2001-02-03T04:05:06Z")
+    second = _closed(tmp_path / "second", monkeypatch)
+    outcome = outcome_of(first)
+    assert_same_outcome(outcome, outcome_of(second))
+
+    assert _new_commits(first) == list(_CLOSING)
+    assert STATISTICS_WRITER in _agents(outcome)
+    assert outcome.files[STATISTICS] == "# Statistics\n"
+    assert "Which cache?" in outcome.files[DIGEST]
+    assert outcome.summary is not None and "\n## Task run\n" in outcome.summary
+    assert outcome.summary == outcome.commits[-1].summary
+    assert first.read(_FIXED) == "fixed\n"
+    assert marked(outcome.ledger, " ") == ()
+    assert outcome.uncommitted == ()
+
+
+@pytest.mark.parametrize("main_checkout", [False, True], ids=["run-copy", "main-checkout"])
+def test_a_typed_run_closes_in_either_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch, main_checkout=main_checkout)
+    called = forbid_agent_cli(tmp_path, monkeypatch)
+    script = {STATISTICS_WRITER: [writes_statistics()]}
+
+    action = drive_session(run, "task", answers_in_a_terminal(script))
+
+    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.summary == run.copy / SUMMARY
+    assert not called.exists()
+    assert _new_commits(run) == list(_CLOSING)
+    assert outcome_of(run).uncommitted == ()
+
+
+def test_a_typed_run_and_a_headless_one_close_with_one_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headless = _closed(tmp_path / "headless", monkeypatch)
+    typed = _documented_run(tmp_path / "typed", monkeypatch)
+    drive_session(typed, "task", answers_in_a_terminal({STATISTICS_WRITER: [writes_statistics()]}))
+    assert_same_outcome(_unobserved(outcome_of(headless)), _unobserved(outcome_of(typed)))
+
+
+def test_one_changed_byte_in_the_statistics_makes_two_outcomes_differ(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    one = outcome_of(_closed(tmp_path / "one", monkeypatch))
+    other = outcome_of(_closed(tmp_path / "other", monkeypatch, "# Statistics!\n"))
+    with pytest.raises(AssertionError, match="the two runs differ in their commits"):
+        assert_same_outcome(one, other)
+    changed = {path for path, text in one.files.items() if other.files[path] != text}
+    assert changed == {STATISTICS}
+
+
+@pytest.mark.parametrize(
+    ("answer", "line"),
+    [
+        (writes_no_statistics("no story index"), "D: no branch statistics: no story index"),
+        (
+            writes_statistics(None),
+            "D: the branch statistics were not committed: the writer returned written and wrote no "
+            f"{STATISTICS}",
+        ),
+    ],
+    ids=["not-written", "no-file"],
+)
+def test_a_writer_that_leaves_no_statistics_has_its_entry_ticked_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: AgentAnswer, line: str
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    run.script({STATISTICS_WRITER: [answer]})
+    assert run.drive(until="D") == _ENDED
+    assert f"[stats-drive] {line}\n" in run.log()
+    assert _new_commits(run) == [_flip("Ds"), *_CLOSING[1:]]
+
+
+@pytest.mark.parametrize("headless", [False, True], ids=["session", "headless"])
+@pytest.mark.parametrize(
+    ("kind", "when"),
+    [
+        (kind, when)
+        for kind in _NEW_KINDS
+        for when in ("before", "ticked", "landed")
+        if (kind, when) != ("end-of-run-fixes", "ticked")
+    ],
+)
+def test_a_kill_at_a_closing_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, when: str, headless: bool
+) -> None:
+    run = _documented_run(tmp_path, monkeypatch)
+    run.kill_at_commit(kind, landed=when == "landed", ticked=when == "ticked")
+    _drive_to_the_kill(run, {STATISTICS_WRITER: [writes_statistics()]}, headless=headless)
+
+    at = _NEW_KINDS.index(kind)
+    assert _new_commits(run) == list(_CLOSING[: at + (when == "landed")])
+    ticked = ("Ds", "Do", "Dc", "D")[at + (when != "before") :]
+    assert marked(run.read(LEDGER), " ") == ticked
+
+
+def _drive_to_the_kill(run: TaskPlanningRun, script: Script, *, headless: bool) -> None:
+    if headless:
+        run.script(script)
+        run.drive_until_killed()
+    else:
+        drive_session_until_killed(run, "task", answers_in_a_terminal(script))
+
+
+@pytest.mark.parametrize("headless", [False, True], ids=["session", "headless"])
+@pytest.mark.parametrize("landed", [False, True], ids=["before", "landed"])
+@pytest.mark.parametrize("entry", ["Ds", "Do", "Dc", "D"])
+def test_a_kill_at_a_closing_tick_made_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: str, landed: bool, headless: bool
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
+    run.commit_docs()
+    # No step has a file to commit: the writer wrote none, and there is no question to digest.
+    run.refuse_next_commits("observations", 1)
+    run.fail_summary_script()
+    run.kill_at_commit("ledger-flip", entry, landed=landed)
+    script = {STATISTICS_WRITER: [writes_no_statistics("no story index")]}
+    _drive_to_the_kill(run, script, headless=headless)
+
+    ticks = ["Ds", "Do", "Dc", "D"]
+    made = ticks[: ticks.index(entry) + landed]
+    assert [each for each in _new_commits(run) if OBSERVATIONS not in each[1]] == [
+        _flip(each) for each in made
+    ]
+
+
+def test_the_checks_are_planted_in_the_main_checkout_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    missing = PlantedCheck("missing", None, "exit 0\n")
+    run = _documented_run(tmp_path, monkeypatch, checks=[_FIXED_ONCE, missing])
+    config = "devscene.config.json"
+    assert "endOfRunChecks" not in run.read(config)
+    assert "endOfRunChecks" in (run.main_repo / config).read_text(encoding="utf-8")
+    planted = {path.name for path in (run.main_repo / "bin").glob("*-*.sh")}
+    assert {"planted-check.sh", "planted-fix.sh", "missing-fix.sh"} <= planted
+    assert "missing-check.sh" not in planted
+
+
+@pytest.mark.parametrize("closes", [False, True], ids=["closed", "closes"])
+def test_a_ledger_planted_after_the_docs_phase_has_its_closing_entries_as_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, closes: bool
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch, docs=True, closes=closes)
+    run.commit_docs()
+    ledger = run.read(LEDGER)
+    assert "Dd" in marked(ledger, "x")
+    assert marked(ledger, " ") == (("Ds", "Do", "Dc", "D") if closes else ())
+    if not closes:
+        action = drive_session(run, "task", {})
+        assert (action.kind, action.next_entry, run.started) == ("done", None, []), action
