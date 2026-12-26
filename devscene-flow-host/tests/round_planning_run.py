@@ -20,12 +20,22 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   agents adds its own.
 - `outcome_of` and `assert_same_outcome` are `task_planning_run.py`'s.
 - `writes_round_plan` is the writer's draft `n`, `0` the first one, `gate` a reviewer's answer.
+  Either takes the round's `number`.
+- With `layers` the configuration has the catch-all layer `general`, which a headless fix needs. The
+  implementer is then scripted as the planning's agents are, and a case ends the drive with its
+  blocker, since the planted wrapper commits no fix.
+- `plant_finished_task` and `plant_finished_round` commit what a finished run leaves, with an older
+  graphs' hash in its ledger, and put its saved walks beside it, each at its graph's own end. With
+  `typed` it is what a session leaves: a round has no walk after fix planning, and with `qa` the
+  tests are ticked and not skipped. Either returns the texts it committed by path.
+- `walks` is every saved walk of the branch by its flow.
 
 Deliberately not covered:
 - The rows after fix planning, and what each route prints or logs on the way.
 - What the real commit wrapper refuses: the `cli` suite's.
 """
 
+import hashlib
 import json
 import re
 import shlex
@@ -36,20 +46,37 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from graphscene import End, WalkState
 
-from docs_catalog_drive_run import SCREEN_REVIEWER, Session
-from fix_plan_drive_run import ARCHITECTURE, PAIRS, PARITY, WRITER, Cut, FixPlanRun
+from devscene_flow_host.host.ledger_creation import render_ledger
+from devscene_flow_host.host.phases import FIX_PLANNING_PHASE, PHASE_TABLES, SETUP_TABLES
+from devscene_flow_host.host.store import walk_state_path, walk_store
+from docs_catalog_drive_run import FLOWS, SCREEN_REVIEWER, Session
+from fix_plan_drive_run import (
+    ARCHITECTURE,
+    LEDGER,
+    PAIRS,
+    PARITY,
+    REVIEW,
+    WRITER,
+    Cut,
+    FixPlanRun,
+)
 from round_fixtures import FAIL_BODY, PASS_BODY, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
     IGNORED,
+    IMPLEMENTER,
+    OBSERVATIONS,
     PARITY_REVIEWER,
+    PROMPT,
     SESSION_RECORDER,
     AgentAnswer,
     Finding,
     Script,
     index_and_findings,
     recorded_sessions,
+    writes_plan,
 )
 from task_planning_run import assert_same_outcome as assert_same_outcome
 from task_planning_run import outcome_of as outcome_of
@@ -59,10 +86,14 @@ INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
 FINDING: Final = "state/user_reviews/feat_x_fix_plan/finding_1.md"
 LESSONS: Final = "state/lessons.md"
 ANSWERS: Final = "state/plan_revisions/feat_x/fix_plan_1_answers.md"
-_NOTE: Final = "state/plan_revisions/feat_x/fix_plan_1_revision_{n}.md"
+OLD_DIGEST: Final = "sha256:" + "0" * 64
+# An answer a finished run archived, and its record. Git ignores the file.
+ARCHIVED_ANSWER: Final = f"{PAIRS}/answered/answer_1.md"
+_ARCHIVED_TEXT: Final = "The settings screen.\n"
+_NOTE: Final = "state/plan_revisions/feat_x/fix_plan_{number}_revision_{n}.md"
 _GATE_FOLDERS: Final[Mapping[str, str]] = {
-    PARITY_REVIEWER: "state/business_parity_user_review_reviews/feat_x/user_review_1",
-    ARCHITECTURE_REVIEWER: "state/architecture_user_review_reviews/feat_x/user_review_1",
+    PARITY_REVIEWER: "state/business_parity_user_review_reviews/feat_x/user_review_{number}",
+    ARCHITECTURE_REVIEWER: "state/architecture_user_review_reviews/feat_x/user_review_{number}",
 }
 _CONFIG: Final = "devscene.config.json"
 _STOP: Final = "state/STOP"
@@ -90,12 +121,14 @@ class RoundPlanningRun(FixPlanRun):
         *,
         parity: bool = False,
         qa: bool = False,
+        layers: bool = False,
     ) -> None:
         root = tmp_path.resolve()
         super().__init__(root, monkeypatch, parity=parity)
         self.main_repo = self._main
         self.started: list[Session] = []
         self._qa = qa
+        self._parity = parity
         self._left: dict[str, list[AgentAnswer]] = {}
         self._launched = root / "argv.jsonl"
         self._launched_read = 0
@@ -107,6 +140,8 @@ class RoundPlanningRun(FixPlanRun):
             path = checkout / _CONFIG
             config = json.loads(path.read_text(encoding="utf-8"))
             config["phases"]["qa"] = qa
+            if layers:
+                config["layers"] = [{"name": "general", "path": ".", "conventions": "general.md"}]
             path.write_text(json.dumps(config), encoding="utf-8")
         self.write(".gitignore", IGNORED)
         git(self.copy, "add", "--", ".gitignore", _CONFIG)
@@ -129,6 +164,62 @@ class RoundPlanningRun(FixPlanRun):
     def assert_no_refused_commit(self) -> None:
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the run asked for another commit: {refused}"
+
+    # --- what an earlier run left ---------------------------------------------------------------
+
+    def plant_finished_task(self, *, typed: bool) -> dict[str, str]:
+        texts = {**writes_plan().writes, PROMPT: "# Task\n", OBSERVATIONS: "# Task run\n"}
+        return self._plant_finished("task", None, texts, (PROMPT,), typed=typed)
+
+    def plant_finished_round(self, *, typed: bool) -> dict[str, str]:
+        """Round 1, with two findings."""
+        planned = writes_round_plan(findings=2).writes
+        texts = {path: text.replace(". [ ] **", ". [x] **") for path, text in planned.items()}
+        texts |= gate(ARCHITECTURE_REVIEWER).writes
+        texts |= {REVIEW: self.read(REVIEW), OBSERVATIONS: "# User-review fix round 1\n"}
+        return self._plant_finished("user_review", 1, texts, (REVIEW,), typed=typed)
+
+    def _plant_finished(
+        self,
+        engine: str,
+        number: int | None,
+        texts: Mapping[str, str],
+        inputs: Sequence[str],
+        *,
+        typed: bool,
+    ) -> dict[str, str]:
+        ledger = render_ledger(
+            engine,
+            "feat_x",
+            phases={"parity": self._parity, "qa": self._qa, "docs": False},
+            remote_skipped=("qa",) if self._qa and not typed else (),
+            digest=OLD_DIGEST,
+            round_number=number,
+            screened=[
+                *(screened_line(path, texts[path]) for path in inputs),
+                screened_line(ARCHIVED_ANSWER, _ARCHIVED_TEXT),
+            ],
+        )
+        planted = {**texts, LEDGER: ledger.replace("- [ ] ", "- [x] ")}
+        for relative, text in {**planted, ARCHIVED_ANSWER: _ARCHIVED_TEXT}.items():
+            self.write(relative, text)
+        self.commit(*planted)
+        table = PHASE_TABLES[engine]
+        if typed and number is not None:
+            table = table[: table.index(FIX_PLANNING_PHASE) + 1]
+        for phase in SETUP_TABLES[engine] + table:
+            walk_store(self.copy, "state", "feat_x", phase.flow).write(_ended_walk(phase.flow))
+        return planted
+
+    def walks(self) -> dict[str, bytes]:
+        flows = [
+            phase.flow
+            for tables in (SETUP_TABLES, PHASE_TABLES)
+            for table in tables.values()
+            for phase in table
+        ]
+        paths = {flow: walk_state_path(self.copy, "state", "feat_x", flow) for flow in flows}
+        return {flow: path.read_bytes() for flow, path in paths.items() if path.exists()}
 
     # --- driving --------------------------------------------------------------------------------
 
@@ -193,7 +284,8 @@ class RoundPlanningRun(FixPlanRun):
         cut: Cut | None,
     ) -> Path:
         assert set(returns) == {WRITER, ARCHITECTURE, PARITY}
-        cli = super()._plant_cli(folder, calls_log, returns, cut)
+        implementer = {IMPLEMENTER.partition(":")[2]: self._entries(IMPLEMENTER)}
+        cli = super()._plant_cli(folder, calls_log, {**returns, **implementer}, cut)
         # The recorder logs what follows the three words of the command it becomes.
         command = ("/usr/bin/env", "bash", str(cli))
         recorder = (sys.executable, "-c", SESSION_RECORDER, str(self._launched), *command)
@@ -203,18 +295,51 @@ class RoundPlanningRun(FixPlanRun):
         return recorded
 
 
-def writes_round_plan(n: int = 0, *, findings: int = 1, lessons: str | None = None) -> AgentAnswer:
+def _ended_walk(flow: str) -> WalkState:
+    graph = json.loads((FLOWS / f"{flow}.graph.json").read_text(encoding="utf-8"))
+    (node, binding), *_ = [
+        (name, each["binding"])
+        for name, each in graph["nodes"].items()
+        if each["kind"] == "terminal"
+        and graph["vocabulary"]["bindings"][each["binding"]]["primitive"] == "end"
+    ]
+    return WalkState(
+        flow=flow,
+        node=node,
+        awaiting="done",
+        pending=End(binding=binding, node=node, reports=(), passed=()),
+        counters={},
+        round_numbers={},
+        open_round=None,
+        prompts={},
+        reports={},
+        skipped={},
+    )
+
+
+def screened_line(path: str, text: str) -> str:
+    return f"  - screened: {path} sha256={hashlib.sha256(text.encode('utf-8')).hexdigest()}"
+
+
+def round_index(number: int) -> str:
+    return INDEX if number == 1 else f"{INDEX.removesuffix('.md')}_{number}.md"
+
+
+def writes_round_plan(
+    n: int = 0, *, findings: int = 1, lessons: str | None = None, number: int = 1
+) -> AgentAnswer:
     """`lessons` is the whole text the writer leaves in the lessons ledger."""
+    index = round_index(number)
     planned = [Finding(k, f"Fix {k}") for k in range(1, findings + 1)]
-    writes = index_and_findings(INDEX, "User-review fix plan", planned, n, ())
+    writes = index_and_findings(index, "User-review fix plan", planned, n, ())
     if n:
-        writes[revision_note(n)] = f"- Revision {n}\n"
+        writes[revision_note(n, number=number)] = f"- Revision {n}\n"
     if lessons is not None:
         writes[LESSONS] = lessons
     document: dict[str, object] = {
         "outcome": "returned",
-        "fix_plan_file": INDEX,
-        "fix_plan_dir": f"{INDEX.removesuffix('.md')}/",
+        "fix_plan_file": index,
+        "fix_plan_dir": f"{index.removesuffix('.md')}/",
         "valid_must_fix": findings,
         "valid_should_fix": 0,
         "valid_nice_to_have": 0,
@@ -223,17 +348,19 @@ def writes_round_plan(n: int = 0, *, findings: int = 1, lessons: str | None = No
     return AgentAnswer(document, writes)
 
 
-def revision_note(n: int) -> str:
-    return _NOTE.format(n=n)
+def revision_note(n: int, *, number: int = 1) -> str:
+    return _NOTE.format(number=number, n=n)
 
 
-def gate_file(agent: str, n: int = 0) -> str:
-    return f"{_GATE_FOLDERS[agent]}/review_{n}.md"
+def gate_file(agent: str, n: int = 0, *, number: int = 1) -> str:
+    return f"{_GATE_FOLDERS[agent].format(number=number)}/review_{n}.md"
 
 
-def gate(agent: str, n: int = 0, *, passed: bool = True, text: str | None = None) -> AgentAnswer:
+def gate(
+    agent: str, n: int = 0, *, passed: bool = True, text: str | None = None, number: int = 1
+) -> AgentAnswer:
     """The answer of `agent` in review round `n`; `text` is the whole review file."""
-    findings = gate_file(agent, n)
+    findings = gate_file(agent, n, number=number)
     document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
     if not passed:
         document |= {"outcome": "FAIL", "must_fix_count": 1}

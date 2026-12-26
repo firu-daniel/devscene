@@ -21,3 +21,11 @@
 
 - Every case states the ledger's first line, its marks and the commit subjects as literals.
 - A file at the older round's path is neither changed nor committed by the new one, except as `ucl_artifact` stages the shared folders, where nothing in it changed.
+
+**Deviations from plan:**
+
+- "No older walk is left" is asserted for the rounds' own walks. After a finished task run the thirteen `task_*` walks stay, byte for byte: `engine_run.py` → `_run_start` discards the walks of the `user_review` table alone, on both routes, and no round reads a task's walk. The case asserts that they are unchanged.
+- **Assumption:** a finished run is planted as files and saved walks at each graph's end, not driven there, because no planted wrapper runs a whole round on both routes. Reversible: only `plant_finished_task` and `plant_finished_round` know it.
+- **Assumption:** the headless run that takes over ends at the first implementer's blocker, since `round_planning_run.py`'s commit wrapper commits no fix. Its prompt and its question name the finding and the round. Reversible: one scripted answer.
+- With no findings the round has no folder at `HEAD`, since git holds no empty folder. The case asserts the index alone.
+- `tests/test_terminal_round_agreement.py`, which imports the edited `round_planning_run.py`, was typechecked here but not run: *deferred to the Run gates phase*.
