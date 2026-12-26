@@ -23,3 +23,10 @@
 - Every case ends with the statistics, digest, summary, ticks and commit subjects of the uninterrupted run, and a clean tree but for what a refused commit left. An added commit is a literal where it occurs.
 - Each commit holds only its own step's files: no statistics in the digest's commit, no fix in the summary's.
 - In every case the observations hold each event once, and name the agents an interruption left running.
+
+**Deviations from plan:**
+
+- The kills at the commits of the four closing files have a third point: the tick is on disk and nothing is committed. There, and before the commit of a tick made alone, the next start commits the ledger as it is on disk, under the subject `chore: Add flow-progress ledger for feat_x`, and the step's file follows in its own commit. Each is a literal of the new suite.
+- The questions about a change of the user's own, in a closing file or before a first fix, are left to Task 14, whose cases they are. The question about a check list that cannot be read is added.
+- The commit an earlier refusal still owes a finished run is that of the observations, refused at their own step and at the end.
+- **Assumption:** the clock of both commands is replaced by one that moves a minute per reading, as in `test_terminal_observations_agreement.py`, because two drives in one second share a section. Reversible: one fixture of the new suite.
