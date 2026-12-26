@@ -7,7 +7,7 @@ Branch `feat_terminal_task_run_gates_on_graphs`, reviewed 2026-12-26 against `or
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — State that the started-round record has no bash reader _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Make the started-round record's mapping read-only _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Make the started-round record's mapping read-only _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Keep the seconds override and the never-ending default in one place each _(layer: devscene-flow-host)_
 
 ## Should Fix

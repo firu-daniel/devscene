@@ -257,6 +257,15 @@ def test_a_record_reads_back_a_path_that_is_not_utf8_included(tmp_path: Path) ->
     assert store.read() is None
 
 
+def test_the_changes_of_a_record_read_back_cannot_be_assigned(tmp_path: Path) -> None:
+    store = StartedRoundStore(tmp_path, _STATE, _BRANCH)
+    store.write(StartedRound(_LABEL, _HEAD, {"app.py": "absent"}))
+    started = store.read()
+    assert started is not None
+    with pytest.raises(TypeError):
+        started.changes["other.py"] = "absent"  # type: ignore[index]
+
+
 _VALID: dict[str, object] = {"version": 1, "label": _LABEL, "head": _HEAD, "changes": {}}
 
 

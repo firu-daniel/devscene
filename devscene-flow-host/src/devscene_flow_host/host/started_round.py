@@ -42,6 +42,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import Final
 from urllib.parse import quote
 
@@ -80,6 +81,9 @@ class StartedRound:
     label: str
     head: str
     changes: Mapping[str, str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "changes", MappingProxyType(dict(self.changes)))
 
 
 class StartedRoundStore:
