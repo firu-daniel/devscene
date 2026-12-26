@@ -138,14 +138,19 @@ reports commit on the way, leaves no outcome to carry it. A `docs` drive differs
   documents row's walk is discarded then too, also when that row had resumed: the edit left it at an
   interrupt no question was written for. The docs progress record keeps the work done on the entry.
 A `task` drive that finds a ledger and resumes no row, with a `terminal` or without, first takes
-back the ticks of the `LOOP_ROWS` rows that no commit holds, before step 3's gate: the gate and the
-setup row commit the ledger as it is on disk, and each tick must land in its own commit.
+back the ticks of the `LOOP_ROWS` rows and of the test fix plans that no commit holds, before step
+3's gate: the gate and the setup row commit the ledger as it is on disk, and each tick must land in
+its own commit.
 - In the ledger, the `[x]` of every entry such a row owns: its `ledger_entry`, its generator's
   `review_entry` and its meta-review's `entry` (`host/fix_item_entry.py` →
   `reopen_uncommitted_tick`). A `[-]` stays, since an operator corrects a wrongly seeded parity
-  entry by hand that way, and so does any other entry's tick.
+  entry by hand that way, and so does any other entry's tick. `G`'s is one: the pass it records
+  stands, and the setup row commits the ledger as it is on disk.
 - In each row's index, through `host/set_aside.py` → `reopen_index_ticks`. An index that differs
   from `HEAD` in more than ticks is read as it is on disk.
+- While `G` is open, in every test fix plan index of `TASK_GATE_KEY`, the same way: a tick kept
+  there would start the next gate round without its fix. A user-review round's test fix plans are
+  not touched.
 A `task` drive with a `terminal` differs in this:
 - Its table is the planning row, the implementation row and the four review rows. Every row after
   the ledger's `C2f` is the session's, which runs it from its own instructions.
@@ -381,6 +386,7 @@ from devscene_flow_host.records.ledger import (
 )
 from devscene_flow_host.records.review_park import pending_review_answers
 from devscene_flow_host.records.review_rounds import active_review_round
+from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices
 from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
@@ -782,6 +788,10 @@ def _reopen_loop_ticks(worktree: Path, state_dir: str, branch: str) -> None:
     reopen_uncommitted_tick(worktree, state_dir, branch, entries, marks=(DONE_VALUE,))
     for row in LOOP_ROWS.values():
         reopen_index_ticks(worktree, loop_path(row.index, state_dir=state_dir, branch=branch))
+    ledger = read_ledger_entries(worktree, state_dir, branch)
+    if any(entry.id == RUN_GATES_ENTRY and entry.mark == OPEN_VALUE for entry in ledger):
+        for plan in list_fix_plan_indices(worktree, state_dir, branch, TASK_GATE_KEY):
+            reopen_index_ticks(worktree, plan.rel)
 
 
 def _owned_entries(row: LoopRow) -> list[str]:

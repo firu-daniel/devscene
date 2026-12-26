@@ -208,7 +208,10 @@ A tick that no commit holds is taken back in a headless drive too: a task's in t
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
 are ticked again; each tick lands in its own commit, and no ledger-creation commit holds it. On both
 routes an uncommitted `[-]` at `A1.5g` and `A1.5f` and an uncommitted `[x]` at `G` stay. An index
-that differs from `HEAD` in more than ticks is left as it is.
+that differs from `HEAD` in more than ticks is left as it is. On both routes, with `G` open, every
+test fix plan index of the task is back at `HEAD`'s ticks when the graph-change gate runs, one tick
+`HEAD` holds among them; one changed in more than ticks, one with `G` resolved and a user-review
+round's stay as they are.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
@@ -1932,6 +1935,128 @@ def test_e_open_or_skipped_before_g_runs_the_gates_row(
 
 
 _GATES_INDEX: Final = "state/test_fix_plans/feat_x_task_round_1.md"
+_GATES_INDEX_2: Final = "state/test_fix_plans/feat_x_task_round_2.md"
+_BOTH_ROUTES: Final = pytest.mark.parametrize("typed", [False, True], ids=["headless", "terminal"])
+
+
+def _test_fix_plan(first: str, second: str) -> str:
+    return (
+        "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{first}] **Finding 1** — f1 _(layer: general)_\n"
+        f"2. [{second}] **Finding 2** — f2 _(layer: general)_\n"
+    )
+
+
+def _indices_at_the_gate(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    *,
+    typed: bool,
+    at_head: dict[str, str],
+    on_disk: dict[str, str],
+) -> dict[str, str]:
+    """Commits `at_head` with the ledger, writes `on_disk` over it and drives up to the Run gates
+    row, a fake that stops: the indices' text as the graph-change gate finds it."""
+    for rel, text in at_head.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    _commit_state(root, *at_head)
+    for rel, text in on_disk.items():
+        (root / rel).write_text(text, encoding="utf-8")
+    seen: list[dict[str, str]] = []
+    real = engine_run._gate
+
+    async def gate(
+        request: EngineRequest, state_dir: str, narrate: Callable[[str], None], consumed: list[int]
+    ) -> EngineOutcome | None:
+        seen.append({rel: (root / rel).read_text(encoding="utf-8") for rel in at_head})
+        return await real(request, state_dir, narrate, consumed)
+
+    monkeypatch.setattr(engine_run, "_gate", gate)
+    _fake_gates(monkeypatch, RunGatesOutcome("stop"))
+    request = _gates_request(tmp_path, root, [])
+    _run(replace(request, terminal=_terminal(root)) if typed else request)
+    [found] = seen
+    # Nothing after the gate changes them either.
+    assert {rel: (root / rel).read_text(encoding="utf-8") for rel in at_head} == found
+    return found
+
+
+@_BOTH_ROUTES
+def test_a_test_fixs_tick_on_disk_alone_is_open_again_before_the_graph_change_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    # Round 1 has one tick `HEAD` holds and one it does not; round 2 has one it does not.
+    at_head = {_GATES_INDEX: _test_fix_plan("x", " "), _GATES_INDEX_2: _test_fix_plan(" ", " ")}
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", "x"), _GATES_INDEX_2: _test_fix_plan("x", " ")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path, monkeypatch, root, typed=typed, at_head=at_head, on_disk=on_disk
+    )
+
+    assert found == at_head
+
+
+@_BOTH_ROUTES
+def test_a_test_fix_plan_changed_in_more_than_its_ticks_is_left_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", " ").replace("— f2 ", "— f2, reworded ")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATES_INDEX: _test_fix_plan(" ", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
+@_BOTH_ROUTES
+@pytest.mark.parametrize("g", ["x", "-"], ids=["g-ticked", "g-skipped"])
+def test_a_test_fixs_tick_stays_once_g_is_resolved(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, g: str, typed: bool
+) -> None:
+    on_disk = {_GATES_INDEX: _test_fix_plan("x", "x")}
+    root = _plant_gates(tmp_path, e="x", g=g)
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATES_INDEX: _test_fix_plan("x", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
+@_BOTH_ROUTES
+def test_a_user_review_rounds_test_fix_plan_keeps_its_tick_in_a_task_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    on_disk = {_GATE_INDEX: _test_fix_plan("x", "x")}
+    root = _plant_gates(tmp_path, e="x", g=" ")
+
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head={_GATE_INDEX: _test_fix_plan("x", " ")},
+        on_disk=on_disk,
+    )
+
+    assert found == on_disk
+
+
 _WRITER_QUESTIONS: Final[dict[str, object]] = {
     "return": {"outcome": "questions", "questions": ["Which suite owns the flake?"]}
 }
