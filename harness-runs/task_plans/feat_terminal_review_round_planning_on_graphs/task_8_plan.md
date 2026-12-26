@@ -27,3 +27,9 @@
 - A headless `start` after a hand-off with no `hand_over` recovers the entries, as after a killed drive.
 - `test_terminal_observations.py`: `R5o` open, resolved, and resolved in an older round's ledger, which keeps the observations.
 - The cases already in both files pass unchanged.
+
+**Deviations from plan:**
+
+- **Assumption:** `end_call`'s `engine` defaults to `task`, because the existing cases and `commands/terminal_run.py`, which Task 9 edits, call it without one. Reversible: Task 9 passes it.
+- **Assumption:** the `handed_over` mark survives a later `start` or `resume` that finds `R5o` open and records nothing new, and goes as soon as an entry changes or a commit lands, so an entry not yet handed over is never dropped. Reversible: one flag in `Observations`.
+- **Assumption:** `hand_over` on an unbound object or a target without `users_checkout` is a `ValueError`, since the plan defines it for `users_checkout` only. Reversible: one guard.

@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `end_call` commits a typed run's observations only when the
 ledger `HEAD` holds has `Do` resolved. With `Do` open there, resolved on disk alone or without a
 line, and with no ledger or an unreadable one, the branch's file is not written and the entries stay
-in the record. It answers the same while a fault is on its way out, and that fault is what arrives.
+in the record. In a user-review round the entry is `R5o`, and a ledger of any round but the active
+one keeps the observations too. It answers the same while a fault is on its way out, and that fault
+is what arrives.
 
 The repository, the ledger and a commit wrapper that makes real commits are planted under
 `tmp_path`, the machine's `git` configuration shut out. Every expected value is a literal written
@@ -163,3 +165,54 @@ def test_with_do_resolved_at_head_the_observations_are_committed(
     assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
     assert run.recorded() == ""
     assert run.commits() == commits + 1
+
+
+_ROUND: Final = (
+    "# Flow progress — feat_x   (engine: user_review, round {n})\n\n- [{mark}] R5o. Step\n"
+)
+
+
+def _round_ends(run: _Run, *, ledger: str, rounds: int) -> None:
+    reviews = run.root / "state/user_reviews"
+    reviews.mkdir(parents=True)
+    for name in ("feat_x_review.md", "feat_x_review_2.md")[:rounds]:
+        (reviews / name).write_text("fix it\n", encoding="utf-8")
+    run.ledger(ledger.encode())
+    asyncio.run(
+        end_call(
+            run.observed(),
+            repo_root=run.root,
+            state_dir="state",
+            branch="feat_x",
+            engine="user_review",
+        )
+    )
+
+
+@pytest.mark.parametrize("mark", ["x", "-"], ids=["ticked", "skipped"])
+@pytest.mark.parametrize("number", [1, 2])
+def test_with_r5o_resolved_in_the_active_rounds_ledger_the_observations_are_committed(
+    run: _Run, number: int, mark: str
+) -> None:
+    _round_ends(run, ledger=_ROUND.format(n=number, mark=mark), rounds=number)
+    assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
+    assert run.recorded() == ""
+
+
+@pytest.mark.parametrize(
+    ("ledger", "rounds"),
+    [
+        (_ROUND.format(n=1, mark=" "), 1),
+        (_ROUND.format(n=1, mark="x"), 2),
+        (_ROUND.format(n=1, mark="x"), 0),
+        (_TICKED, 1),
+        ("# Flow progress — feat_x   (engine: task)\n\n- [x] R5o. Step\n", 1),
+    ],
+    ids=["open", "older-round", "no-review-file", "do-alone", "task-ledger"],
+)
+def test_without_r5o_resolved_in_the_active_rounds_ledger_the_observations_are_kept(
+    run: _Run, ledger: str, rounds: int
+) -> None:
+    _round_ends(run, ledger=ledger, rounds=rounds)
+    assert run.recorded() == _ENTRY
+    assert not (run.root / _FILE).exists()

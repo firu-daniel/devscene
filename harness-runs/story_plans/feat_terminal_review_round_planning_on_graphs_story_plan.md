@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_p
 5. [x] **Task 5** — Let the fix plan's writer and gates be handed out and taken back _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Run the fix-planning row in a typed round _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Drive a round's start and fix planning from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Hand the observations of a round's planning over once _(layer: devscene-flow-host)_ _(points: 20)_
+8. [x] **Task 8** — Hand the observations of a round's planning over once _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Open `run` and `returned` to a user-review round _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Give the session one call for the observations of the planning _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Hold a typed round's planning equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_

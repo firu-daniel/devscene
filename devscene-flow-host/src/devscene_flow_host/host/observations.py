@@ -78,6 +78,15 @@ processes and whose file lies in the user's checkout. For it alone:
   `drive`, so that `resume()` in a later process goes on with it. `text` and `running` mean what
   they mean above, so a headless `start` reads the record as its own. A missing or undecodable
   `drive` is one log line, and `resume()` is then `start()`.
+- `hand_over()` goes on with the recorded drive, writes every entry not yet committed into the file
+  as a released write does, commits nothing and returns how many it added. It keeps a round block
+  that `HEAD` does not hold. With nothing to add or replace it leaves the file as it is. A failed
+  read or write of the file raises. Any other target, or none, is a `ValueError`.
+- `hand_over` then marks the record `handed_over`, until an entry changes or a commit lands. A
+  `start`, headless ones included, or a `resume` that finds the mark reads `HEAD`'s ledger. With
+  `R5o` resolved there, whatever its round, the recorded entries and running sessions are dropped,
+  from the record as well, and a new drive starts. Otherwise, and with a ledger that cannot be read,
+  which is one log line, they are taken over as above.
 - `suspend()` ends a call: it starts the drive when only held entries exist, saves the record and
   commits nothing.
 - `hand_out` numbers the drive's sessions from 1, across its calls, and never by `Launch.seq`, which
@@ -134,7 +143,13 @@ from devscene_flow_host.records.branch_artifacts import (
 )
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes, committed_text
-from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
+from devscene_flow_host.records.ledger import (
+    RESOLVED_VALUES,
+    REVIEW_OBSERVATIONS_ENTRY,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
+    read_committed_ledger_entries,
+)
 from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
@@ -174,6 +189,7 @@ RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
 RECORD_RUNNING_KEY: Final = "running"
 RECORD_DRIVE_KEY: Final = "drive"
+RECORD_HANDED_OVER_KEY: Final = "handed_over"
 _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
 _ENTRY_FIELDS: Final = ("- **category:** ", "- **evidence:** ", "- **cost this run:** ")
@@ -279,6 +295,8 @@ class Observations:
         self._recovered = ""
         self._recovered_in_file = False
         self._unwritten = False
+        self._handed_over = False
+        self._keeps_rounds = False
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self._append(_Entry(None, _block(category, problem, evidence, cost)))
@@ -399,9 +417,15 @@ class Observations:
         self._heading = target.heading
         self._needles = _needles(target)
         self._recovered, self._interrupted = _read_record(target)
+        marked = _read_mark(target)
+        dropped = marked and _step_landed(target)
+        if dropped:
+            self._recovered, self._interrupted = "", ()
+        self._handed_over = marked and not dropped and not self._entries
         if self._interrupted:
             self._put_redone(None)
-        if self._entries or target.users_checkout:
+        # A dropped record left in place would be recovered once the next round's ledger is at HEAD.
+        if self._entries or target.users_checkout or dropped:
             self._save_record(target)
         self._write(target)
 
@@ -409,7 +433,8 @@ class Observations:
         target = self._target
         if target is None or self._started:
             return
-        drive = _read_drive(target)
+        marked = _read_mark(target)
+        drive = None if marked and _step_landed(target) else _read_drive(target)
         if drive is None:
             self.start()
             return
@@ -426,6 +451,7 @@ class Observations:
         self._restore_noted = drive.restore_noted
         self._created = drive.created
         added = self._entries
+        self._handed_over = marked and not added
         self._entries = list(drive.entries)
         keys = {entry.key for entry in self._entries if entry.key is not None}
         self._entries += [entry for entry in added if entry.key not in keys]
@@ -447,6 +473,27 @@ class Observations:
         self._released = True
         if self._started:
             self._catch_up(target)
+
+    def hand_over(self) -> int:
+        target = self._target
+        if target is None or not target.users_checkout:
+            raise ValueError("only the observations of a run typed in a terminal are handed over")
+        if not (self._started or self._entries or target.record.exists()):
+            return 0
+        self._keeps_rounds = True
+        self.resume()
+        if all(own.committed for own in self._owned()):
+            return 0
+        held = _held_text(target)
+        self._base = self._base_from(target, held)
+        before = _kept(rewrite_machine_paths(held or "", self._needles), target.closing_label)
+        text = self._composed(target, self._base)
+        after = _kept(text, target.closing_label)
+        if after != before:
+            self._replace(target, text)
+        self._handed_over = True
+        self._save_record(target)
+        return _entry_count(after) - _entry_count(before)
 
     def users_edit(self) -> bool:
         target = self._target
@@ -538,6 +585,7 @@ class Observations:
 
     def _changed(self) -> None:
         self._unwritten = True
+        self._handed_over = False
         if self._target is not None and self._started:
             self._save_record(self._target)
             self._write(self._target)
@@ -570,6 +618,8 @@ class Observations:
                     ]
                 if target.users_checkout:
                     document[RECORD_DRIVE_KEY] = self._drive_document()
+                if self._handed_over:
+                    document[RECORD_HANDED_OVER_KEY] = True
                 replace_file(target.record, json.dumps(document).encode("utf-8"))
             else:
                 target.record.unlink(missing_ok=True)
@@ -617,18 +667,22 @@ class Observations:
 
     def _read_base(self, target: ObservationsTarget) -> str | None:
         try:
-            held = target.path.read_bytes().decode("utf-8", errors="surrogateescape")
-        except FileNotFoundError:
-            self._created = self._created or not self._recovered
-            self._unwritten = True
-            return _with_recovered("", self._recovered)
+            held = _held_text(target)
         except OSError as error:
             target.log(f"observations: cannot read '{target.rel}': {error}")
             return None
-        undropped = held
-        held = self._uncommitted_blocks_dropped(target, held)
-        if held != undropped:
+        return self._base_from(target, held)
+
+    def _base_from(self, target: ObservationsTarget, held: str | None) -> str:
+        if held is None:
+            self._created = self._created or not self._recovered
             self._unwritten = True
+            return _with_recovered("", self._recovered)
+        if not self._keeps_rounds:
+            undropped = held
+            held = self._uncommitted_blocks_dropped(target, held)
+            if held != undropped:
+                self._unwritten = True
         kept = _kept(held, target.closing_label)
         if target.users_checkout:
             base = _with_owned(kept, self._recovered_entries())
@@ -667,8 +721,15 @@ class Observations:
             self._base = self._read_base(target)
         if self._base is None or not self._unwritten or (in_place and not self._released):
             return
-        base = self._base
-        if in_place:
+        text = self._composed(target, self._base)
+        try:
+            self._replace(target, text)
+        except (OSError, UnicodeError) as error:
+            target.log(f"observations: cannot write '{target.rel}': {error}")
+
+    def _composed(self, target: ObservationsTarget, base: str) -> str:
+        """`base` with this drive's section, the held entries and the closing label."""
+        if target.users_checkout:
             base = _with_owned(base, [own for own in self._owned() if own.heading == self._heading])
             bare = self._created and self._heading not in base.split("\n")
             section = f"{self._heading}\n\n" if bare else ""
@@ -689,12 +750,10 @@ class Observations:
             else:
                 rounds += f"{label}\n\n{blocks}"
         closing = f"{target.closing_label}\n" if target.closing_label else ""
-        text = rewrite_machine_paths(f"{base}{section}{rounds}{closing}", self._needles)
-        try:
-            replace_file(target.path, text.encode("utf-8", errors="surrogateescape"))
-        except (OSError, UnicodeError) as error:
-            target.log(f"observations: cannot write '{target.rel}': {error}")
-            return
+        return rewrite_machine_paths(f"{base}{section}{rounds}{closing}", self._needles)
+
+    def _replace(self, target: ObservationsTarget, text: str) -> None:
+        replace_file(target.path, text.encode("utf-8", errors="surrogateescape"))
         self._unwritten = False
         self._recovered_in_file = True
         for entry in self._entries:
@@ -710,6 +769,7 @@ class Observations:
             entry.committed = True
         if recovered_landing:
             self._recovered = ""
+        self._handed_over = False
         self._save_record(target)
         return result
 
@@ -766,6 +826,41 @@ def _block_lines(text: str, label: str) -> list[str]:
             break
         block.append(line)
     return block
+
+
+def _held_text(target: ObservationsTarget) -> str | None:
+    try:
+        return target.path.read_bytes().decode("utf-8", errors="surrogateescape")
+    except FileNotFoundError:
+        return None
+
+
+def _entry_count(text: str) -> int:
+    return sum(line.startswith(_ENTRY_MARK) for line in text.split("\n"))
+
+
+def _read_mark(target: ObservationsTarget) -> bool:
+    """`False` with no log line for a record that cannot be read, since its other readers log it."""
+    try:
+        document = json.loads(target.record.read_bytes())
+    except (OSError, ValueError):
+        return False
+    return isinstance(document, dict) and document.get(RECORD_HANDED_OVER_KEY) is True
+
+
+def _step_landed(target: ObservationsTarget) -> bool:
+    """Whether the ledger `HEAD` holds has the round's observations step resolved."""
+    try:
+        entries = read_committed_ledger_entries(target.repo_root, target.state_dir, target.branch)
+    except (RecordError, OSError) as error:
+        target.log(
+            f"observations: cannot read the ledger of '{target.branch}' at HEAD: "
+            f"{one_line(str(error))}"
+        )
+        return False
+    return any(
+        entry.id == REVIEW_OBSERVATIONS_ENTRY and entry.mark in RESOLVED_VALUES for entry in entries
+    )
 
 
 def _read_record(target: ObservationsTarget) -> tuple[str, tuple[str, ...]]:
