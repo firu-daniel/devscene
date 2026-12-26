@@ -27,3 +27,9 @@
 - Every heading of the two files that another plugin file, `docs/instruction-files.md` or a test under `cli/test/` cites is unchanged.
 - The fork's `<park_answer_lookup>` row reads `none`, and the sentence that opens *"Before Phase D, never open, quote or summarise a Phase G pair's"* is still in the ``### `<escalate>` — the clarification reroute`` section, byte for byte: `cli/test/run-gates-park-answer.test.mjs` asks for both.
 - The tree guards these files select pass, each run through the single-file command.
+
+**Deviations from plan:**
+
+- The fork's `## Resolved values` row for `<test_cmd>` / `<typecheck_cmd>` is removed, which the plan did not name: no step left in the fork uses either token, and the row told the session how to run a gate.
+- The Phase G grep also finds the opening's hand-back to the calling command and its ban on running Phase G. The first work item asks for that hand-back, so the verification bullet's list of allowed hits is one short.
+- `cli/test/run-gates-park-answer.test.mjs` was not run: this task neither creates nor edits it, and it is no tree guard. Deferred to the Run gates phase. That the lookup row reads `none` and the no-read sentence is unchanged rests on reading the diff.
