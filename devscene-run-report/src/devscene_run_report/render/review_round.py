@@ -5,8 +5,9 @@ The rule: `render_review_round_section` is pure and fills `summary_templates/rev
 pass, every value and every list item flattened to one line and every `Unreadable` rendered in
 place, as `run_summary.render_task_run_section` does. The outcome, QA, Run gates, skip and
 unreadable forms are `run_summary`'s, worded for a `round`; the forms only a round has, or words its
-own way, are here. The heading line and the `**Outcome:** ` line are what other readers find the
-section and its outcome by, so neither changes form.
+own way, are here. `round_heading` fills `REVIEW_ROUND_HEADING`, which
+`devscene_flow_host.records.run_reports` owns. The heading line and the `**Outcome:** ` line are
+what other readers find the section and its outcome by, so neither changes form.
 
 Deliberately not covered:
 - Reports owed after the merge: they are the task run's, and a round has none.
@@ -16,6 +17,7 @@ Deliberately not covered:
 from typing import Final
 
 from devscene_flow_host.records.docs_targets import NoDocsTargetList
+from devscene_flow_host.records.run_reports import REVIEW_ROUND_HEADING
 from devscene_flow_host.records.text import one_line
 
 from devscene_run_report.records.phase_ledger import Unreadable
@@ -59,7 +61,6 @@ from devscene_run_report.render.run_summary import (
 )
 
 REVIEW_ROUND_TEMPLATE: Final = "review_round.md"
-REVIEW_ROUND_HEADING: Final = "## User-review round {number}"
 _NOUN: Final[Noun] = "round"
 
 
