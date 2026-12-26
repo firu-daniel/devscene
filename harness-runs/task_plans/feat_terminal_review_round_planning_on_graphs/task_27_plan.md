@@ -19,3 +19,9 @@
 
 - `git grep -nE "user-review round" -- plugin/docs` shows no sentence that gives the session the round's start or its planning.
 - What the documents say of a headless round, a task run and a docs catalog run is unchanged.
+
+**Deviations from plan:**
+
+- **Assumption:** the sentence saying that `prompt_injection_screen.md` owns the screen step now says that the run driver or the flow host runs the step, and that the file holds the agent's prompt and the rules for a parked file. Task 26 took the steps out of that file, so the old sentence was wrong for every flow. Reversible: one sentence.
+- **Assumption:** the whiteboard's answer on how a run asks a question also names the round up to its committed fix plan, although the Work bullets name only two whiteboard sentences: it gave the round's planning questions no file. Reversible: one clause.
+- `claude plugin validate --strict plugin` was refused by the permission layer and did not run. That the manifest still validates rests on reading: this task changes two documents under `plugin/docs/`, and no manifest or frontmatter.
