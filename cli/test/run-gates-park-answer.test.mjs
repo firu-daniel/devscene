@@ -85,14 +85,29 @@ const PLANNING_CARRIER ='## Override 2 — resumability';
 const IMPLEMENTATION_CARRIER = '### `<escalate>` — the clarification reroute';
 
 /**
- * Whether the task flow states `sentence` in one of its two carriers: the planning file's
- * `PLANNING_CARRIER` section, which that file may lack, or the implementation fork's
+ * Whether the task flow states a sentence matching `pattern` in one of its two carriers: the planning
+ * file's `PLANNING_CARRIER` section, which that file may lack, or the implementation fork's
  * `IMPLEMENTATION_CARRIER` section, which must exist.
  */
-function taskFlowCarries(planning, implementation, sentence) {
+function taskFlowCarries(planning, implementation, pattern) {
   const carriers = [section(implementation, IMPLEMENTATION_CARRIER)];
   if (planning.text.split('\n').includes(PLANNING_CARRIER)) carriers.push(section(planning, PLANNING_CARRIER));
-  return carriers.some((sec) => sec.text.includes(sentence));
+  return carriers.some((sec) => pattern.test(sec.text));
+}
+
+/**
+ * The task fork's no-read sentence. What stands between its opening and `reads a question and answer
+ * pair` is free, so the fork may name an exception, but no sentence or line may end there.
+ */
+const TASK_NO_READ =
+  /No step of this fork\b(?:(?![.!?][*`"')]*\s)[^\n])* reads a question and answer pair under `<state_dir>\/clarifications\/<branch>\/`, whatever origin its question names\./;
+
+/** Fails unless the task flow states `TASK_NO_READ` in one of its two carriers. */
+function assertTaskFlowForbidsReading(planning, implementation) {
+  assert.ok(
+    taskFlowCarries(planning, implementation, TASK_NO_READ),
+    `the no-read passage is in neither ${planning.rel} → ${PLANNING_CARRIER} nor ${implementation.rel} → ${IMPLEMENTATION_CARRIER}`,
+  );
 }
 
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
@@ -168,12 +183,7 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
 });
 
 test('(g) the task flow and both user-review forks forbid opening a Phase G answer', () => {
-  const taskNoRead =
-    "No step of this fork but `## Override J`'s digest reads a question and answer pair under `<state_dir>/clarifications/<branch>/`, whatever origin its question names.";
-  assert.ok(
-    taskFlowCarries(PLANNING_FORK, TASK_FORK, taskNoRead),
-    `the no-read passage is in neither ${PLANNING_FORK.rel} → ${PLANNING_CARRIER} nor ${TASK_FORK.rel} → ${IMPLEMENTATION_CARRIER}`,
-  );
+  assertTaskFlowForbidsReading(PLANNING_FORK, TASK_FORK);
   const noRead =
     "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
   const sites = [
@@ -213,6 +223,7 @@ for (const [what, row, asReviewFork, asTaskFork] of [
 }
 
 const SENTENCE = 'Never open the answer.';
+const SENTENCE_PATTERN = /Never open the answer\./;
 const WITH_HEADING = '## Override 2 — resumability\n\n';
 const WITHOUT_HEADING = "## The session's part\n\n";
 const planningSample = (body) => ({ rel: 'planning.md', text: `# Planning\n\n${body}\n` });
@@ -230,6 +241,32 @@ for (const [where, planning, implementation, expected] of [
   ['the planning file outside its section', `${WITH_HEADING}Other.\n\n## Override 3\n\n${SENTENCE}`, 'Other.', false],
 ]) {
   test(`taskFlowCarries is ${expected} for a sentence in ${where}`, () => {
-    assert.equal(taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE), expected);
+    assert.equal(
+      taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE_PATTERN),
+      expected,
+    );
+  });
+}
+
+const PAIR = 'reads a question and answer pair under `<state_dir>/clarifications/<branch>/`';
+const ENDING = 'whatever origin its question names.';
+
+for (const [what, sentence, passes] of [
+  ['no exception', `No step of this fork ${PAIR}, ${ENDING}`, true],
+  ['an exception', `No step of this fork but \`## Override J\`'s digest ${PAIR}, ${ENDING}`, true],
+  ['no opening', `The session ${PAIR}, ${ENDING}`, false],
+  ['its opening in an earlier sentence', `No step of this fork stops. The session ${PAIR}, ${ENDING}`, false],
+  [
+    'another directory',
+    `No step of this fork reads a question and answer pair under \`<state_dir>/task_plans/<branch>/\`, ${ENDING}`,
+    false,
+  ],
+  ['its ending cut', `No step of this fork ${PAIR}.`, false],
+]) {
+  test(`a task fork whose no-read sentence has ${what} is ${passes ? 'accepted' : 'refused'}`, () => {
+    const check = () =>
+      assertTaskFlowForbidsReading(planningSample(`${WITH_HEADING}Other.`), implementationSample(sentence));
+    if (passes) assert.doesNotThrow(check);
+    else assert.throws(check, { name: 'AssertionError', message: /neither planning\.md → .* nor implementation\.md → / });
   });
 }
