@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md. Two rules are falsified. (1) Under `## Errors`, first bullet: the run copy's `run-test-suite.sh` runs only after the main checkout's launcher answered `in-session`; in a task run typed in a terminal the flow host starts it without asking the launcher. (2) Under `## Errors`, last bullet: `run` and `returned` drive the task engine up to the ledger's `C2f`; they now drive it through `G`, handing over at an open `E`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md. Under `## Cores, forks and the single-owner rule`, the rule that the session of a task run typed in a terminal commits nothing until `C2f` is resolved, the flow host making those commits, is incomplete: the flow host also makes every commit of the gates up to the tick of `G`, and the session commits only during the interactive tests and from the first entry after `G`. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. Two rules are falsified. (1) Under Errors, that run_gate_round runs the run copy's run-test-suite.sh only after the main checkout's launcher answered in-session: in a task run typed in a terminal the flow host starts it without asking the launcher. (2) Under Errors, that run and returned drive the task engine up to the ledger's C2f: they now drive it up to G, handing over to the session at an open E and after G. Follow-up: a supervised /devscene:analyze devscene-flow-host re-run or a hand edit.",
