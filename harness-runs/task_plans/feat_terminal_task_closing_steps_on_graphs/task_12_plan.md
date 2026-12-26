@@ -17,6 +17,7 @@
 
 **Verification:**
 
-- The differences are literals in the module docstring with their reasons, and each is asserted: no duration, cost or refused tool call of an agent is known in a terminal; the number shown for a session is its dispatch number; a run handed over at `E` has one section more; an interrupted agent's changed files are named by a note of the call instead of the restore line; the notes of the interactive tests, which a headless run skips.
+- The differences are literals in the module docstring with their reasons, and each is asserted: no duration, cost or refused tool call of an agent is known in a terminal; the number shown for a session counts the sessions of its own typed drive from 1, where a headless drive counts on from the branch's stream files, and it is not the dispatch number of the heartbeat, which starts again within a drive; a run handed over at `E` has one section more; an interrupted agent's changed files are named by a note of the call instead of the restore line; the notes of the interactive tests, which a headless run skips.
+- Over a run that crosses the planning, implementation and review rows, the session table has one ended row per agent session on both routes, with the same nodes, agents, attempts and outcomes.
 - No heading of a closing entry or of a note occurs twice in a file, and no machine path occurs in one.
 - Before the observations step no typed case has an observations file on disk that `HEAD` does not hold.

@@ -4,7 +4,7 @@
 
 **Depends on:** Task 1, whose `Observations.users_edit()` answers this for the observations file.
 
-**Where this task stops.** It reads, keeps one small record and answers. Tasks 5 and 6 ask the user, and Task 7 uses the answer for the end-of-run checks.
+**Where this task stops.** It reads, keeps one small record and answers. Tasks 5 and 6 ask the user, and Task 7 uses the answer for the end-of-run checks and notes the digest of the run reports record.
 
 ### Targets
 
@@ -21,6 +21,7 @@
   - the digest: the text is what `append_blocks` makes from `HEAD`'s text and the question files whose blocks the disk holds and `HEAD` does not;
   - the summary: `HEAD`'s text, or the title line, followed only by one `## Task run` section. Share the byte test with `host/users_changes.py`, whose own answers stay as they are;
   - the observations: `users_edit()` is false.
+- [ ] `runs_closing_changes` also names the run reports record, `run_reports_path` (`<state_dir>/run_summaries/<branch>_reports.json`), when it is changed and the record of digests holds its digest. There is no rule by form for it: a user can write the same JSON. No closing step writes that file, so `users_closing_changes` never names it, and a user's edit of it is left to the end-of-run question. Task 7 notes its digest where the flow host writes it.
 - [ ] `records/run_reports.py`: `TASK_RUN_HEADING = "## Task run"` beside `DOCS_CATALOG_HEADING`, with its line in the docstring. Task 16 has the run summary's package import it.
 - [ ] The docstring lists what cannot be told apart: an edit of the statistics while the writer is out, or after an interrupted writer or one of a headless run; an edit inside the summary's uncommitted section; an observation added in the run's own form that the record holds; and a version that is only staged.
 
@@ -29,4 +30,5 @@
 - `test_closing_files.py`, over a planted repository, per file: the run's own text by digest, the run's own text by form with no record, and a user's edit of each; a file deleted on disk; one staged and then committed.
 - The digest with a quoted END marker, with a question asked after it was written, and with a user's word changed in an older block.
 - A walk at `write` whose file the record knows with another digest is the user's change.
+- The run reports record, untracked and as a change to a committed one: named by `runs_closing_changes` with its digest noted; named by neither function with no digest, or once a byte of it has changed.
 - An edit of any other file is named by neither function.

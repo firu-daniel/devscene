@@ -16,7 +16,7 @@
 
 - [ ] Changes the closing steps have no business with: a modified, a new, a deleted, a staged, a renamed and an ignored file, made before the steps and between two calls, with checks that pass. Each is at the end as the user left it and in no commit.
 - [ ] A change in each of the four files, before its step and between its write and its commit. Each is asked about before it is lost or committed, stays asked about when the answer changes nothing, and lets the run go on once the user committed it or moved it away.
-- [ ] The checks: a fix due while the user has a change in a file the fix would rewrite and in one it would not; a correction left uncommitted while answering, which stays the user's when the checks then pass; a leftover of a refused commit, which is not asked about.
+- [ ] The checks: a fix due while the user has a change in a file the fix would rewrite and in one it would not; a correction left uncommitted while answering, which stays the user's when the checks then pass; a leftover of a refused commit, which is not asked about, the run reports record `<branch>_reports.json` among them with every commit of it refused; and that record edited by the user, which is asked about.
 - [ ] An edit of the task prompt while the writer is out, and one after the last step: the owed return is taken, the edit is screened and committed alone, and the run goes on. An unsafe edit ends the run.
 - [ ] Each case that cannot be told apart, with what happens to the edit: those the docstrings of `host/closing_files.py` and `host/end_of_run_step.py` list, a tick set by hand at `Ds` to `D`, and a headless run that takes over in a run copy, which asks about none of these files.
 
