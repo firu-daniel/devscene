@@ -312,7 +312,9 @@ class _ScreenedPromptBuilder:
         return prompt
 
 
-class _TakenReturns:
+class TakenNodes:
+    """A `UsageSink` that adds each node whose return it records to `taken`."""
+
     def __init__(self, inner: UsageSink, taken: set[str]) -> None:
         self._inner = inner
         self._taken = taken
@@ -475,7 +477,7 @@ async def _run_walk(request: PlanningRequest, call: _TerminalCall | None) -> Pla
             prompt_builder=_ScreenedPromptBuilder(
                 builder, call, repo_root=worktree, state_dir=state_dir, branch=branch
             ),
-            usage_sink=_TakenReturns(sessions, call.taken),
+            usage_sink=TakenNodes(sessions, call.taken),
             cwd=worktree,
             drive=call.drive,
         )

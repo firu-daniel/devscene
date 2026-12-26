@@ -29,3 +29,9 @@
 - A user's line in `lessons.md` before the writer goes out, and one made while the gates of a FAIL round are out: one question each, the line kept, and after the user's own commit the run goes on.
 - A review file edited while the gates are out: their returns are taken and the round is committed, then `PromptEdited`, with no agent handed out.
 - A newer review file while the writer is out: `PromptEdited`, with nothing committed for the older round.
+
+**Deviations from plan:**
+
+- `read_fix_plan_start` runs just before the opening `require_screened_round`, not after it. A `PromptEdited` raised there is an end of the call too, and `vouch` with none needs the start value. Without it the record would still name the older round's writer as out, and the user's next line in `lessons.md` would count as that writer's and be put back to `HEAD`. The opening `vouch` with the record's `out` still follows the check.
+- `host/planning_run.py` is edited although it is no target: its private `_TakenReturns` is now the public `TakenNodes`, which this row uses instead of a copy. Its behaviour is unchanged.
+- **Assumption:** the new park adds no observation, because the plan names none and Task 15 owns what the round observes. Adding one is a single call in `_ask_about`.
