@@ -11,7 +11,7 @@
 **Work:**
 
 - [ ] `## Where and when it runs`, the steps 0 to 6 and what announces them go, with the `## Resolved values` rows that nothing else in the file uses.
-- [ ] `## The steps` and `### The reviewer's dispatch block` keep their headings, and the fenced block and its three engines stay byte for byte: all three setup graphs name them as the prompt's source, and those files do not change. One line under `## The steps` says that the block is the whole prompt and that nothing is added to it.
+- [ ] `## The steps` and `### The reviewer's dispatch block` keep their headings, and the fenced block and its three engines stay byte for byte: all three setup graphs name them as the prompt's source, and those files do not change. With the steps gone, `### The reviewer's dispatch block` follows `## The steps` directly: add no text between the two headings.
 - [ ] `## Edit and resume` and `## No override` keep their headings and their rules, less a sentence that speaks to a session running the steps. Other files cite the first.
 
 **Verification:**
