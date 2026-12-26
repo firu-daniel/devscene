@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_docs_phas
 2. [x] **Task 2** — Tell a target list the run wrote from one the user edited _(layer: devscene-flow-host)_ _(points: 15)_
 3. [x] **Task 3** — Name the user's changes the docs phase would touch _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Guard the user's files and the task prompt in the docs phase _(layer: devscene-flow-host)_ _(points: 15)_
-5. [ ] **Task 5** — Run the docs row in a typed run _(layer: devscene-flow-host)_ _(points: 20)_
+5. [x] **Task 5** — Run the docs row in a typed run _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Drive the docs phase from the command, after the gates _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Carry the planted task run on to the docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Hold a typed docs phase equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
