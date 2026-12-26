@@ -31,3 +31,26 @@ Both only describe the tool, and no step fails because of them. The script's `al
    ```
 
    Change nothing else in either file. The text is inside one JSON string, and the replacement holds no character that needs escaping.
+
+## Disposition
+
+**Cause:** tool-layer guard refused the write to examples/notes-app/.claude/settings.autonomous.json; the two cli/templates texts are changed, the example's copy is not
+
+- **(a) Attempted:** the replacement of Fix step 2, with the `Edit` tool, twice, at `examples/notes-app/.claude/settings.autonomous.json`. The file is unchanged. The `general` layer owns only this file of the finding; the two files under `cli/templates/` already carried their replacements in the working tree when this layer started.
+- **(b) Refusal, the same both times:** "Permission to use Edit has been denied because Claude Code is running in don't ask mode."
+- **(c) Why no permission entry lifts it:** the target is under a `.claude/` directory, and the tool layer's guard on `.claude/**` writes is evaluated ahead of the profile's `allow` list; `docs/sandbox-verification.md` → `## 6. The unresolved points, settled or not` records a `.claude/**` write under `dontAsk` as refused.
+  - Read: `.claude/settings.json`, whose only `allow` entry is `Bash(bash scripts/task-offer-check.sh)`; and `cli/templates/claude/settings.autonomous.json`, the template of the run's profile, which allows `Edit` on the whole repository root and on its sibling run copies, and sets `dontAsk`.
+  - Not read: the run's own rendered profile. Reading it was refused too, so that it carries the template's `Edit` entries is inferred, not checked.
+- **(d) Remedy for an operator:** from the root of a checkout of this branch, in your own terminal, run the command below, then commit the file. It stops without writing unless the old text is there exactly once.
+
+  ```
+  python3 - <<'EOF'
+  from pathlib import Path
+  p = Path("examples/notes-app/.claude/settings.autonomous.json")
+  old = "runs four of them, the flow walker `flow-walker.sh`, the run-summary writer `run-summary.sh`, the prompt-injection screen `prompt-injection-screen.sh` and the test-suite runner `run-test-suite.sh`. The gate launcher `launch-sandboxed-gates.sh` is listed too, though only the run driver issues it."
+  new = "runs three of them, the flow walker `flow-walker.sh`, the run-summary writer `run-summary.sh` and the test-suite runner `run-test-suite.sh`. The gate launcher `launch-sandboxed-gates.sh` is listed too, though only the run driver issues it, and so is the prompt-injection screen `prompt-injection-screen.sh`, though only the flow host issues it."
+  text = p.read_bytes().decode("utf-8")
+  assert text.count(old) == 1
+  p.write_bytes(text.replace(old, new).encode("utf-8"))
+  EOF
+  ```
