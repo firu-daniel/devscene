@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_run_gates
 6. [x] **Task 6** — Pass the gates' memory between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 7. [x] **Task 7** — Run the Run gates row in a typed run _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Take back a test fix's tick that no commit holds, on both routes _(layer: devscene-flow-host)_ _(points: 10)_
-9. [ ] **Task 9** — Drive the gates from the command, after the interactive tests _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Drive the gates from the command, after the interactive tests _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Carry the planted task run on to the gates _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Hold typed gates equal to headless ones _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Prove interruptions, stops and changes of route in the gates _(layer: devscene-flow-host)_ _(points: 20)_

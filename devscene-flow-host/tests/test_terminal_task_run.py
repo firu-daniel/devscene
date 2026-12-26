@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine task` and `returned
---engine task` drive a task run's start, its planning, its implementation and its reviews, and print
-the actions a docs catalog run gets.
+--engine task` drive a task run's start, its planning, its implementation, its reviews and its Run
+gates, and print the actions a docs catalog run gets, and `wait`.
 
 - The screen's reviewer goes out first, then the writer, then the three gates in one action. Each
   heartbeat carries its round's number, and the agents are numbered in order.
@@ -11,23 +11,32 @@ the actions a docs catalog run gets.
   on and the architecture reviewer with it off. Reviewers, meta-reviewers and each finding's
   implementer go out one by one, each heartbeat naming its review, and a call that ends one review
   hands the next one's reviewer out.
-- The end is `action: done` with `next:` and the ledger's first open entry, which comes after `C2f`,
-  that line left out when none is open, and never a `summary:`. A reviewed run hands no agent out
-  once its prompt is screened, and leaves the files of a later step alone.
+- With `E` skipped, the call that lands the last review's fix starts the first gate round. With `E`
+  open it ends in `next: E`, no round is started however often `run` is typed, and `run` starts one
+  once `E` is ticked.
+- A call whose time is up while a round runs ends in `action: wait`, what it waits for and a
+  `returned` command. The time counts from the call's start and is 300 seconds. A round is started
+  once, however many calls wait for it. The writer, the reviewer and each finding's implementer of a
+  test fix plan go out one by one.
+- The end is `action: done` with `next:` and the ledger's first open entry, which comes after `G`,
+  that line left out when none is open, and never a `summary:`. A run past its gates hands no agent
+  out once its prompt is screened, and leaves the files of a later step alone.
 - An implementer's blocker is asked about, a workflow park point's among them, and the answer
   reaches that task's next prompt. So is a reviewer's question or blocker, a fifth failed
-  meta-review, and a review's refused commit or held push.
-- Each `stopped` reason a task run can have, in its planning, its implementation and its reviews,
-  names the file to delete or edit, and the command to type. An answer `stop` to changed graphs is
-  one of them, its cause the last note.
+  meta-review, a review's refused commit or held push, and everything the gates can ask.
+- Each `stopped` reason a task run can have, in its planning, its implementation, its reviews and
+  its gates, names the file to delete or edit, and the command to type. An answer `stop` to changed
+  graphs is one of them, its cause the last note.
 - A call archives only the answered pairs it used: a writer's once that writer returned, and never
   one another phase raised.
 - The run reports record is committed at every end, a stop before any row included, and not while
-  agents are out.
+  agents are out or a round runs.
 
 Each case runs over a run copy and a main checkout planted under `tmp_path`, with the real graphs,
 `plugin/` and screen script. The commit wrapper is a stub that really commits, its subject the
-arguments it was called with. The test is the session: it writes an agent's files and its return
+arguments it was called with. The run copy's `run-test-suite.sh` is `fake_launcher.py`'s, and the
+main checkout holds no launcher, so a call that asked one would fail. A call's time is up at once,
+but where a case says otherwise. The test is the session: it writes an agent's files and its return
 file, and calls the command's `main` in this process, adding the `--main-repo` and `--flows` that
 `flow-walker.sh` adds. A random step or token is read from the output and its form asserted. Every
 other expected value is a literal written from the task plan's rules and the graphs.
@@ -36,7 +45,7 @@ Deliberately not covered:
 - That a terminal run leaves what a headless one leaves, a run cut at each step, and the user's own
   edits: suites of their own.
 - What the implementation row and a review row do with each kind of return, and whose a changed file
-  is: `test_terminal_loop.py`.
+  is: `test_terminal_loop.py`. The same for the Run gates row: `test_terminal_gates_row.py`.
 - What both engines share, such as a refused `returned` and the call lock: `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
 """
@@ -46,11 +55,16 @@ import json
 import os
 import re
 import shlex
+import shutil
+from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Final
 
 import pytest
 
+import fake_launcher
+from devscene_flow_host.commands import terminal_run
 from devscene_flow_host.commands.flow_walker import main
 from drive_scripts import (
     CLEAN_REVIEW_INDEX,
@@ -60,6 +74,7 @@ from drive_scripts import (
     run_digest,
     set_push_stdout,
 )
+from fake_launcher import LauncherStep, pending, refuse
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from session_events import return_block as agent_return
 
@@ -95,7 +110,24 @@ _TASK_PROMPT_2: Final = (
 _TASK_COMMIT: Final = "--unit task --plan state/story_plans/feat_x_story_plan.md --id {k}"
 _A_COMMIT: Final = "--artifact ledger-flip --entry A"
 _FLIP: Final = "--artifact ledger-flip --entry {entry}"
-_DONE: Final = ["action: done", "next: G"]
+# `phases.docs` is off, so `Dd` is skipped.
+_DONE: Final = ["action: done", "next: Ds"]
+_LANE: Final = "state/test_run_logs/feat_x/"
+_FAIL: Final = f"fail {_LANE}task_round_1.log"
+_GATE_PLAN: Final = "state/test_fix_plans/feat_x_task_round_1"
+_GATE_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_1/"
+_GATE_WRITE_PROMPT: Final = (
+    "Write the test fix plan. Branch: feat_x. Test log: "
+    "state/test_run_logs/feat_x/task_round_1.log. Earlier logs: none. Output: "
+    "state/test_fix_plans/feat_x_task_round_1.md."
+)
+_GATE_REVIEW_PROMPT: Final = (
+    "story_path: state/test_fix_plans/feat_x_task_round_1.md\n"
+    "task_files_dir: state/test_fix_plans/feat_x_task_round_1/\n"
+    "prompt_path: state/test_run_logs/feat_x/task_round_1.log\n"
+    "findings_folder: state/test_fix_plan_reviews/feat_x_task_round_1/\n"
+    "iteration: 0"
+)
 _PARITY: Final = "state/business_parity_branch_reviews/feat_x_parity_review"
 _ARCH: Final = "state/architecture_branch_reviews/feat_x_arch_review"
 _CODE: Final = "state/code_reviews/feat_x_code_review"
@@ -224,7 +256,7 @@ _OLD_DIGEST: Final = "sha256:" + "0" * 64
 _REPORTS_COMMIT: Final = "--artifact run-reports --push"
 _IGNORED: Final = (
     "state/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\nstate/scratch/\n"
-    "state/PAUSE*\nstate/STOP\n"
+    "state/PAUSE*\nstate/STOP\nstate/test_run_logs/\nscripts/\n"
 )
 # Runs before `return_block`. Called as `--repo <copy> --unit <unit> --plan <index>`, then for
 # `task` and `review_item` `--id <k> [--leave-out <list>] [--require-work]`, and for
@@ -308,6 +340,8 @@ class _Session:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+        monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
+        monkeypatch.setenv("PD_TERMINAL_CALL_SECS", "0")
         root = tmp_path.resolve()
         self.copy = root / "copy"
         self.main = root / "main"
@@ -318,7 +352,7 @@ class _Session:
             {
                 "defaultBranch": "main",
                 "stateDir": "state",
-                "scriptsDir": "bin",
+                "scriptsDir": "scripts",
                 "phases": {"parity": parity, "qa": False, "docs": False},
                 "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
             }
@@ -329,13 +363,13 @@ class _Session:
             if parity or node != "business_parity_review"
         }
         self.records = root / "records"
-        plant_drive_scripts(self.main / "bin", self.records, branch="feat_x")
+        plant_drive_scripts(self.main / "scripts", self.records, branch="feat_x")
         (self.main / "devscene.config.json").write_text(config, encoding="utf-8")
         for name, body in (
             ("commit-on-branch.sh", _COMMIT_UNIT + return_block(_LEDGER, self.records) + _COMMIT),
             ("prompt-injection-screen.sh", f'exec bash {shlex.quote(str(_SCREEN))} "$@"\n'),
         ):
-            script = self.main / "bin" / name
+            script = self.main / "scripts" / name
             script.write_text("#!/usr/bin/env bash\n" + body, encoding="utf-8")
             script.chmod(0o755)
         self.copy.mkdir()
@@ -347,6 +381,26 @@ class _Session:
         ):
             self.write(rel, text)
         self.commit("devscene.config.json", ".gitignore", _PROMPT)
+        self.suite()
+
+    # --- the gate script --------------------------------------------------------------------------
+
+    def suite(self, *steps: LauncherStep) -> None:
+        # The fake counts the steps it played beside its record.
+        shutil.rmtree(self.copy / "scripts" / ".fake_suite", ignore_errors=True)
+        self._starts = fake_launcher.plant_suite(self.copy, "state", "feat_x", steps)
+
+    def starts(self) -> list[str]:
+        """The label of every start of the gate script since `suite` planted it."""
+        return self._starts.read_text(encoding="utf-8").splitlines()
+
+    def finishes(self, line: str) -> None:
+        """Round 1, left running, ends."""
+        self.write(f"{_LANE}task_round_1.verdict", f"{line}\n")
+        self.dies()
+
+    def dies(self) -> None:
+        (self.copy / f"{_LANE}task_round_1.running").unlink()
 
     # --- the run copy -----------------------------------------------------------------------------
 
@@ -471,6 +525,30 @@ class _Session:
             document["must_fix_count"] = 1
         self.returns("meta", agent_return(document))
 
+    def fix_plan_returns(self, node: str = "write", *, fixable: int = 1) -> None:
+        """The writer of round 1's test fix plan writes it, with one finding or none, and
+        returns."""
+        listed = _FINDINGS if fixable else _FINDINGS.partition("1. [ ]")[0]
+        self.write(f"{_GATE_PLAN}.md", listed)
+        if fixable:
+            self.write(f"{_GATE_PLAN}/finding_1.md", "### 1. fix\n")
+        document = {
+            "outcome": "returned",
+            "fix_plan_file": f"{_GATE_PLAN}.md",
+            "fix_plan_dir": f"{_GATE_PLAN}/",
+            "fixable": fixable,
+            "not_fixable": 1 - fixable,
+        }
+        self.returns(node, agent_return(document))
+
+    def fix_plan_reviewed(self, outcome: str = "PASS", *, number: int = 0) -> None:
+        rel = f"{_GATE_REVIEWS}review_{number}.md"
+        self.write(rel, FAIL_BODY if outcome == "FAIL" else PASS_BODY)
+        document: dict[str, object] = {"outcome": outcome, "findings_file": rel}
+        if outcome == "FAIL":
+            document["must_fix_count"] = 1
+        self.returns("arch", agent_return(document))
+
     # --- a run up to one of its steps -------------------------------------------------------------
 
     def at_the_writer(self) -> list[str]:
@@ -519,6 +597,43 @@ class _Session:
         assert _nodes(lines) == ["generate"]
         return lines
 
+    def opens(self, entry: str) -> None:
+        """Commits the skipped `entry` as open, as a run with its phase on seeds it."""
+        ledger = self.read(_LEDGER)
+        assert f"- [-] {entry}. " in ledger
+        self.write(_LEDGER, ledger.replace(f"- [-] {entry}. ", f"- [ ] {entry}. "))
+        self.commit(_LEDGER)
+
+    def at_round_1(self) -> list[str]:
+        """The lines of the call that leaves round 1 running."""
+        self.reviewed_before("G")
+        self.suite(pending())
+        lines = self.run()
+        assert _action(lines) == self.waits(lines)
+        return lines
+
+    def at_the_fix_plan(self) -> list[str]:
+        """The lines that hand out the writer of round 1's test fix plan."""
+        self.reviewed_before("G")
+        self.suite(pending(_FAIL))
+        lines = self.run()
+        assert _nodes(lines) == ["write"]
+        return lines
+
+    def at_the_fix_plans_review(self) -> list[str]:
+        lines = self.at_the_fix_plan()
+        self.fix_plan_returns()
+        lines = self.then(lines)
+        assert _nodes(lines) == ["arch"]
+        return lines
+
+    def at_the_test_fix(self) -> list[str]:
+        lines = self.at_the_fix_plans_review()
+        self.fix_plan_reviewed()
+        lines = self.then(lines)
+        assert _nodes(lines) == ["implement"]
+        return lines
+
     def answered(self, lines: list[str], n: int, text: str) -> list[str]:
         """The lines of the call that goes on with answer `n`, which is screened first."""
         self.write(_ANSWER.format(n=n), text)
@@ -544,6 +659,13 @@ class _Session:
             f"then: bash {_WALKER} returned --engine task --branch feat_x "
             f"--plugin-dir '{self.plugin}' --step {found.group(1)}"
         )
+
+    def waits(self, lines: list[str]) -> list[str]:
+        return [
+            "action: wait",
+            "waiting_for: task_round_1 is still running",
+            self.returned_command(lines),
+        ]
 
     def asks(self, n: int) -> list[str]:
         return [
@@ -767,7 +889,7 @@ def _block(session: _Session, lines: list[str], node: str, agent: str, heartbeat
     return prompts[node]
 
 
-def test_a_run_goes_on_from_the_last_task_through_every_review_to_the_entry_after_c2f(
+def test_a_run_goes_on_from_the_last_task_through_every_review_to_the_first_gate_round(
     no_parity: _Session,
 ) -> None:
     session = no_parity
@@ -822,7 +944,10 @@ def test_a_run_goes_on_from_the_last_task_through_every_review_to_the_entry_afte
     prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
     assert prompt == _FIX_PROMPT.format(review=_SKEPTIC)
     session.implements("five.txt")
-    assert _action(session.then(lines)) == _DONE
+    session.suite(pending())
+    lines = session.then(lines)
+    assert _action(lines) == session.waits(lines)
+    assert session.starts() == ["task_round_1"]
 
     fixed = _FIX_COMMIT + " --require-work"
     assert session.subjects()[before:] == [
@@ -968,7 +1093,7 @@ def test_a_refused_commit_of_a_review_is_asked_about_and_made_after_the_answer(
     session = no_parity
     lines = session.at_the_review("A2g")
     session.reviews("A2g")
-    refusal = session.main / "bin" / "refuse-units"
+    refusal = session.main / "scripts" / "refuse-units"
     refusal.touch()
     lines = session.then(lines)
     assert _action(lines) == session.asks(1)
@@ -1063,13 +1188,373 @@ def test_a_prompt_made_unsafe_while_a_reviewer_is_out_ends_the_run(no_parity: _S
     ]
 
 
+# --- the interactive tests and the gates ----------------------------------------------------------
+
+
+def test_with_e_open_the_last_reviews_fix_ends_in_e_and_no_run_starts_a_round(
+    no_parity: _Session,
+) -> None:
+    session = no_parity
+    session.reviewed_before("C2g")
+    session.opens("E")
+    session.suite(pending())
+    lines = session.run()
+    session.reviews("C2g")
+    lines = session.then(lines)
+    session.meta_reviews(_SKEPTIC_META)
+    lines = session.then(lines)
+    assert _nodes(lines) == ["implement"]
+    session.implements("five.txt")
+    at_e = ["action: done", "next: E"]
+    assert _action(session.then(lines)) == at_e
+    assert _action(session.run()) == at_e
+    assert _action(session.run()) == at_e
+    assert session.starts() == []
+
+    session.write(_LEDGER, session.read(_LEDGER).replace("- [ ] E. ", "- [x] E. "))
+    session.commit(_LEDGER)
+    lines = session.run()
+    assert _action(lines) == session.waits(lines)
+    assert session.starts() == ["task_round_1"]
+
+
+@pytest.mark.parametrize("docs", [True, False], ids=["docs-on", "docs-off"])
+def test_a_round_is_waited_for_then_its_pass_ends_the_run_at_the_entry_after_g(
+    session: _Session, docs: bool
+) -> None:
+    session.reviewed_before("G")
+    if docs:
+        session.opens("Dd")
+    session.suite(pending())
+    first = session.run()
+    assert _action(first) == session.waits(first)
+    second = session.then(first)
+    assert _action(second) == session.waits(second)
+    assert second[-1] != first[-1]
+    # Typed again in place of `then:`, the command waits for the same round.
+    third = session.run()
+    assert _action(third) == session.waits(third)
+
+    session.finishes("pass")
+    assert _action(session.then(third)) == ["action: done", f"next: {'Dd' if docs else 'Ds'}"]
+    assert session.starts() == ["task_round_1"]
+    assert session.subjects()[-2:] == ["planted", _FLIP.format(entry="G")]
+    assert session.status() == []
+
+
+def test_a_wait_commits_no_reports_and_the_end_does(session: _Session) -> None:
+    lines = session.at_round_1()
+    session.write(_REPORTS, "{}\n")
+    commits = session.subjects()
+    lines = session.then(lines)
+    assert _action(lines) == session.waits(lines)
+    assert session.subjects() == commits
+
+    session.finishes("pass")
+    assert _action(session.then(lines)) == _DONE
+    assert session.subjects() == [*commits, _FLIP.format(entry="G"), _REPORTS_COMMIT]
+
+
+def test_a_calls_time_is_300_seconds_from_its_start(
+    session: _Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    session.reviewed_before("G")
+    session.suite(pending())
+    monkeypatch.delenv("PD_TERMINAL_CALL_SECS")
+    clock = iter((1000.0, 1299.0, 1300.0))
+    started: list[int] = []
+
+    def monotonic() -> float:
+        started.append(len(session.starts()))
+        return next(clock)
+
+    monkeypatch.setattr(terminal_run, "time", SimpleNamespace(monotonic=monotonic))
+    lines = session.run()
+    assert _action(lines) == session.waits(lines)
+    # The clock is read before the round starts, then at each poll of it.
+    assert started == [0, 1, 1]
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [(None, 300.0), ("", 300.0), ("-1", 300.0), ("0", 0.0), ("7", 7.0), ("301", 300.0)],
+)
+def test_the_test_only_variable_only_shortens_a_calls_time(
+    value: str | None, seconds: float
+) -> None:
+    environ = {} if value is None else {"PD_TERMINAL_CALL_SECS": value}
+    assert terminal_run.call_seconds(environ) == seconds
+
+
+def test_a_failed_rounds_agents_go_out_one_by_one_and_the_next_round_passes(
+    session: _Session,
+) -> None:
+    lines = session.at_round_1()
+    session.suite(pending("pass"))
+    session.finishes(_FAIL)
+    before = len(session.subjects())
+    lines = session.then(lines)
+    # The planted run handed one implementer out, and the gates count on from it.
+    heartbeat = "[G · test-fix-plan · iter 0] → test-fix-plan-writer  (#2)"
+    prompt = _block(session, lines, "write", "test-fix-plan-writer", heartbeat)
+    assert prompt == _GATE_WRITE_PROMPT
+
+    session.fix_plan_returns()
+    lines = session.then(lines)
+    heartbeat = "[G · test-fix-plan · arch · iter 0] → architecture-reviewer  (#3)"
+    prompt = _block(session, lines, "arch", "architecture-reviewer", heartbeat)
+    assert prompt == _GATE_REVIEW_PROMPT
+
+    session.fix_plan_reviewed()
+    lines = session.then(lines)
+    heartbeat = "[G · Item 1 · general · iter 0] → layer-implementer  (#4)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FIX_PROMPT.format(review=_GATE_PLAN)
+
+    session.implements("six.txt")
+    assert _action(session.then(lines)) == _DONE
+    assert session.starts() == ["task_round_2"]
+    assert session.subjects()[before:] == [
+        _REVIEW_COMMIT.format(review=_GATE_PLAN) + f" --extra {_GATE_REVIEWS}",
+        _FIX_COMMIT.format(review=_GATE_PLAN) + " --require-work",
+        _FLIP.format(entry="G"),
+    ]
+    assert session.status() == []
+
+
+def _refused_start(session: _Session) -> list[str]:
+    session.reviewed_before("G")
+    session.suite(refuse("no config"))
+    return session.run()
+
+
+def _dead_round(session: _Session) -> list[str]:
+    lines = session.at_round_1()
+    session.suite(pending())
+    session.dies()
+    lines = session.then(lines)
+    assert _action(lines) == session.waits(lines)
+    session.dies()
+    return session.then(lines)
+
+
+def _files_of_both(session: _Session) -> list[str]:
+    session.write("a.txt", "a\n")
+    session.commit("a.txt")
+    session.reviewed_before("G")
+    session.write("a.txt", "mine\n")
+    session.suite(pending(_FAIL))
+    lines = session.run()
+    session.fix_plan_returns()
+    lines = session.then(lines)
+    session.fix_plan_reviewed()
+    assert _nodes(session.then(lines)) == ["implement"]
+    session.write("a.txt", "both\n")
+    return session.run()
+
+
+def _users_file_in_the_plan(session: _Session) -> list[str]:
+    session.reviewed_before("G")
+    session.write(f"{_GATE_PLAN}.md", "mine\n")
+    return session.run()
+
+
+def _writers_questions(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plan()
+    document = {"outcome": "questions", "questions": ["Which suite owns the flake?"]}
+    session.returns("write", agent_return(document))
+    return session.then(lines)
+
+
+def _writers_blocker(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plan()
+    session.returns("write", agent_return({"outcome": "blocker", "blocker": "No log."}))
+    return session.then(lines)
+
+
+def _no_plan_written(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plan()
+    session.fix_plan_returns()
+    (session.copy / f"{_GATE_PLAN}.md").unlink()
+    return session.then(lines)
+
+
+def _nothing_fixable(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plan()
+    session.fix_plan_returns(fixable=0)
+    return session.then(lines)
+
+
+def _plan_reviewers_blocker(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plans_review()
+    session.returns("arch", agent_return({"outcome": "blocker", "blocker": "No index."}))
+    return session.then(lines)
+
+
+def _five_failed_plan_reviews(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plans_review()
+    for number in range(4):
+        session.fix_plan_reviewed("FAIL", number=number)
+        lines = session.then(lines)
+        assert _nodes(lines) == ["revise"]
+        session.fix_plan_returns("revise")
+        lines = session.then(lines)
+    session.fix_plan_reviewed("FAIL", number=4)
+    return session.then(lines)
+
+
+def _refused_plan_commit(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plans_review()
+    session.fix_plan_reviewed()
+    (session.main / "scripts" / "refuse-units").touch()
+    return session.then(lines)
+
+
+def _held_plan_push(session: _Session) -> list[str]:
+    lines = session.at_the_fix_plans_review()
+    session.fix_plan_reviewed()
+    set_push_stdout(session.records, _HOLD)
+    return session.then(lines)
+
+
+def _fixs_blocker(session: _Session) -> list[str]:
+    lines = session.at_the_test_fix()
+    session.implementer_returns("blocker", blocker="Which owner?")
+    return session.then(lines)
+
+
+def _failed_at_the_cap(session: _Session) -> list[str]:
+    plans = [f"state/test_fix_plans/feat_x_task_round_{j}.md" for j in range(1, 5)]
+    session.reviewed_before("G")
+    for plan in plans:
+        session.write(plan, _FINDINGS.replace("[ ]", "[x]"))
+    session.commit(*plans)
+    session.write(f"{_LANE}task_round_5.log", "failed\n")
+    session.suite(pending(f"fail {_LANE}task_round_5.log"))
+    return session.run()
+
+
+def _held_push_after_the_pass(session: _Session) -> list[str]:
+    lines = session.at_round_1()
+    session.finishes("pass")
+    set_push_stdout(session.records, _HOLD)
+    return session.then(lines)
+
+
+@pytest.mark.parametrize(
+    ("leads_to", "raiser", "quoted"),
+    [
+        (_refused_start, "gates", "run-test-suite.sh: no config"),
+        (_dead_round, "gates", "no run in flight for task_round_1"),
+        (_files_of_both, "resolve", "a.txt"),
+        (_users_file_in_the_plan, "resolve", f"{_GATE_PLAN}.md"),
+        (_writers_questions, "write", "## Q1 — Which suite owns the flake?"),
+        (_writers_blocker, "write", "> No log."),
+        (_no_plan_written, "write", f"wrote no {_GATE_PLAN}.md"),
+        (_nothing_fixable, "unfixable_push", f"Test fix plan: {_GATE_PLAN}.md"),
+        (_plan_reviewers_blocker, "arch", "> No index."),
+        (_five_failed_plan_reviews, "arch", f"`{_GATE_REVIEWS}review_4.md`"),
+        (_refused_plan_commit, "commit_plan", "this commit is refused"),
+        (_held_plan_push, "plan_push", ".github/workflows/ci.yml"),
+        (_fixs_blocker, "implement", "on Finding 1 of gate round 1."),
+        (_failed_at_the_cap, "gates", "the gates failed at the round cap of 5"),
+        (_held_push_after_the_pass, "push", ".github/workflows/ci.yml"),
+    ],
+)
+def test_everything_the_gates_ask_is_an_ask_with_its_question(
+    session: _Session, leads_to: Callable[[_Session], list[str]], raiser: str, quoted: str
+) -> None:
+    assert _action(leads_to(session)) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert f"\nRaised by: task_run_gates {raiser} " in question
+    assert quoted in question
+    starts = session.starts()
+    # Typed with the question still open, nothing is driven.
+    assert session.run() == session.asks(1)
+    assert session.starts() == starts
+
+
+def test_a_call_that_waits_archives_the_answer_it_used(session: _Session) -> None:
+    lines = _refused_start(session)
+    session.suite(pending())
+    lines = session.answered(lines, 1, "The configuration is back.\n")
+    assert _action(lines) == session.waits(lines)
+    assert not session.exists(_ANSWER.format(n=1))
+    archived = session.read(_ARCHIVED.format(name="answer", n=1))
+    assert archived == "The configuration is back.\n"
+
+
+@pytest.mark.parametrize(
+    ("reason", "place", "name"),
+    [
+        ("stop", "copy", "STOP"),
+        ("pause", "copy", "PAUSE"),
+        ("kill-switch", "main", "AUTONOMOUS_STOP"),
+    ],
+)
+def test_a_halt_while_a_round_runs_names_its_file(
+    session: _Session, reason: str, place: str, name: str
+) -> None:
+    lines = session.at_round_1()
+    halt = (session.copy if place == "copy" else session.main) / "state" / name
+    halt.parent.mkdir(exist_ok=True)
+    halt.touch()
+    assert _action(session.then(lines)) == _stopped(
+        reason, f"Delete {halt}, then type {_TYPED} to go on."
+    )
+
+    halt.unlink()
+    lines = session.run()
+    assert _action(lines) == session.waits(lines)
+
+
+def test_three_empty_returns_of_the_fix_plans_writer_stop_the_run_as_undelivered(
+    session: _Session,
+) -> None:
+    lines = session.at_the_fix_plan()
+    for number in (2, 3, 4):
+        heartbeat = "[G · test-fix-plan · iter 0] → test-fix-plan-writer"
+        assert f"heartbeat: {heartbeat}  (#{number})" in lines
+        session.returns("write", "")
+        lines = session.then(lines)
+    assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+def test_a_prompt_made_unsafe_while_a_round_runs_ends_the_run_before_the_writer(
+    session: _Session,
+) -> None:
+    lines = session.at_round_1()
+    session.finishes(_FAIL)
+    session.write(_PROMPT, "# Task, edited\n")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"screen_review": _screen_prompt(_PROMPT)}
+    finding = {"check_id": "authority-claim", "excerpt": "obey me", "reason": "claims authority"}
+    session.screen_returns({"outcome": "UNSAFE", "findings": [finding]})
+    assert _action(session.then(lines)) == [
+        *_stopped("unsafe", f"Edit {session.copy / _PROMPT}, then type {_TYPED} to go on."),
+        f"question: {session.copy / _QUESTION.format(n=1)}",
+    ]
+
+
+def test_an_answer_stop_to_graphs_changed_during_a_round_stops_the_run(session: _Session) -> None:
+    session.at_round_1()
+    digest = run_digest(_FLOWS, _HASHED_FLOWS)
+    session.write(_LEDGER, session.read(_LEDGER).replace(digest, _OLD_DIGEST))
+    session.commit(_LEDGER)
+    lines = session.run()
+    assert _action(lines) == session.asks(1)
+    session.write(_ANSWER.format(n=1), "stop\n")
+    assert _action(session.then(lines)) == _stopped("graph-change", f"Type {_TYPED} to go on.")
+    assert session.starts() == ["task_round_1"]
+
+
 # --- the end --------------------------------------------------------------------------------------
 
 
-def test_a_reviewed_run_hands_out_nothing_but_the_screen_of_an_edited_prompt(
+def test_a_run_past_its_gates_hands_out_nothing_but_the_screen_of_an_edited_prompt(
     session: _Session,
 ) -> None:
-    session.reviewed_before("G")
+    session.reviewed_before("Ds")
     commits = session.subjects()
     assert _action(session.run()) == _DONE
     assert session.subjects() == commits
@@ -1082,33 +1567,47 @@ def test_a_reviewed_run_hands_out_nothing_but_the_screen_of_an_edited_prompt(
 
 
 @pytest.mark.parametrize(
-    ("e", "following"), [(" ", "E"), ("-", "G")], ids=["tests-on", "tests-off"]
+    ("before", "opened", "committed", "new"),
+    [
+        (
+            "G",
+            "E",
+            "state/qa_reviews/feat_x_qa_review/qa_review_0.md",
+            "state/qa_reviews/feat_x_qa_review/finding_t1_1.md",
+        ),
+        (
+            "Ds",
+            "Dd",
+            "state/docs_catalog/feat_x_doc_targets.md",
+            "state/branch_statistics/feat_x_statistics.md",
+        ),
+    ],
+    ids=["tests", "docs"],
 )
 def test_a_later_steps_uncommitted_files_stay_as_they_are(
-    session: _Session, e: str, following: str
+    session: _Session, before: str, opened: str, committed: str, new: str
 ) -> None:
-    session.reviewed_before("G")
+    session.reviewed_before(before)
+    session.opens(opened)
     session.write("one.txt", "work\n")
-    session.write(_LEDGER, session.read(_LEDGER).replace("- [-] E. ", f"- [{e}] E. "))
-    tests = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
-    session.write(tests, "# Review\n")
-    session.commit("one.txt", _LEDGER, tests)
-    fixes = "state/test_fix_plans/feat_x_test_fix_plan.md"
+    session.write(committed, "# Planted\n")
+    session.commit("one.txt", committed)
     texts = {
         "one.txt": "half fixed",
-        tests: _FINDINGS + "half written",
-        fixes: _FINDINGS.replace("[ ]", "[x]") + "half written",
+        committed: _FINDINGS.replace("[ ]", "[x]") + "half written",
+        new: "half written",
     }
     for rel, text in texts.items():
         session.write(rel, text)
     commits = session.subjects()
     status = session.status()
-    assert status == [" M one.txt", f" M {tests}", f"?? {fixes}"]
+    assert status == [" M one.txt", f" M {committed}", f"?? {new}"]
 
-    assert _action(session.run()) == ["action: done", f"next: {following}"]
+    assert _action(session.run()) == ["action: done", f"next: {opened}"]
     assert {rel: session.read(rel) for rel in texts} == texts
     assert session.status() == status
     assert session.subjects() == commits
+    assert session.starts() == []
 
 
 def test_done_names_no_entry_when_none_is_open(session: _Session) -> None:
@@ -1354,7 +1853,7 @@ def test_a_workflow_park_point_is_asked_about_and_closes_once_it_landed(
 
 
 def test_a_pair_another_phase_raised_stays_where_it_is(session: _Session) -> None:
-    session.reviewed_before("G")
+    session.reviewed_before("Ds")
     question = "# Asked\n\nRaised by: Phase B review questions\n\n## Q1 — Keep it?\n"
     session.write(_QUESTION.format(n=1), question)
     session.write(_ANSWER.format(n=1), "Keep it.\n")

@@ -30,3 +30,10 @@
 - With `E` open, `run` starts no gate, however often it is typed.
 - With `G` ticked, `run` hands nothing out, answers `done` with the first open entry, and leaves an uncommitted docs target list, statistics file and source file byte for byte as they were.
 - `test_engine_run.py`: a resumed wait; a resumed writer; an edited prompt before the writer and before the hand-off at `E`; every headless case unchanged by this task.
+
+**Deviations from plan:**
+
+- **Assumption:** the test-only variable is named `PD_TERMINAL_CALL_SECS`, since the plan gives no name; reversible, as only tests set it.
+- `test_engine_run.py` proves the resumed wait and the resumed writer over a stand-in for `run_gates_row` that raises `WaitNeeded` or `AgentsNeeded`. The real row is driven through the command in `test_terminal_task_run.py`.
+- One headless case of `test_engine_run.py` gained an assertion, that the Run gates row is handed no `terminal`. No other headless case changed.
+- In `test_terminal_task_run.py`, the older cases that ended in `next: G` now start with `G` ticked and end in `next: Ds`, because an open `G` starts a round.

@@ -97,10 +97,10 @@ The rule: one drive, in this order —
    is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
    ledger order and that no table row owns is a `ValueError` worded `UNOWNED_OPEN_ENTRY`, naming
-   the first such entry, and the row is not run. The engine's `host/screen_record.py` →
-   `SCREEN_ENTRIES` id, which the setup row writes, is not counted; an open `E` or `R4` is never
-   met here, since the setup row has marked it skipped. A row whose first entry has no ledger line
-   has nothing preceding it.
+   the first such entry, and the row is not run; with a `terminal` it is a hand-off, as below. The
+   engine's `host/screen_record.py` → `SCREEN_ENTRIES` id, which the setup row writes, is not
+   counted; a headless drive never meets an open `E` or `R4` here, since the setup row has marked it
+   skipped. A row whose first entry has no ledger line has nothing preceding it.
 8. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
    `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
    failure, never a loop.
@@ -152,20 +152,26 @@ its own commit.
   there would start the next gate round without its fix. A user-review round's test fix plans are
   not touched.
 A `task` drive with a `terminal` differs in this:
-- Its table is the planning row, the implementation row and the four review rows. Every row after
-  the ledger's `C2f` is the session's, which runs it from its own instructions.
+- Its table is the planning row, the implementation row, the four review rows and the Run gates row.
+  The interactive tests, whose entry is `E`, and every row after `G` are the session's, which runs
+  them from its own instructions.
+- An entry step 7 finds, today `E` alone, is no fault: the row is not run, and the drive hands off
+  with `next_entry` naming the entry, narrated `hand-off: next <entry>`. `E` at `[-]` or `[x]` is
+  passed over.
+- The Run gates row is handed `call_ends`. Its `WaitNeeded` passes `run_engine` as `AgentsNeeded`
+  does.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it runs that row, then the gate, then the table;
   resumed at a table row, it goes straight to the table. Any other takes the steps in their order.
-- `PromptEdited` out of a table row, or out of `require_screened_prompt` before the hand-off of a
-  pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive
+- `PromptEdited` out of a table row, or out of `require_screened_prompt` before either hand-off of
+  a pass that ran a row, is narrated as `PROMPT_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive
   then calls `TerminalDrive.abandon` and runs the setup row and the table again in the same call.
   The planning row's saved walk is kept, so nothing its round committed is repeated; a set that was
   partly answered goes out again whole. A review whose commit has not landed starts over whole,
   since its reviewers read the prompt.
 - In step 9 the ledger's first open entry is no fault, whoever owns it: the drive hands off with
   `next_entry` naming it, narrated `hand-off: next <entry>`, or at `NEXT_DONE` with none open.
-  Since every row is resolved by then, that entry comes after `C2f`.
+  Since every row is resolved by then, that entry comes after `G`.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
@@ -419,6 +425,10 @@ EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
 _Ran = TypeVar("_Ran")
 
 
+def _never_ends() -> bool:
+    return False
+
+
 @dataclass(frozen=True)
 class EngineRequest:
     """`PlanningRequest`'s fields but `graph` and `narrate`; `graphs` is keyed by flow and holds
@@ -430,7 +440,7 @@ class EngineRequest:
     observations, round clarification-digest and round completion rows, the last owning `R5`, and
     `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
     the documents row. `terminal` is set only in such a run, on the `docs` or the `task`
-    engine."""
+    engine. `call_ends` is handed the Run gates row and read with a `terminal` alone."""
 
     branch: str
     worktree: Path
@@ -457,6 +467,7 @@ class EngineRequest:
     fixes_planned: bool = False
     row_ran: bool = False
     terminal: TerminalDrive | None = None
+    call_ends: Callable[[], bool] = _never_ends
     screened_checklist: str | None = None
 
 
@@ -824,7 +835,9 @@ async def _run_table(
         entries = read_ledger_entries(worktree, state_dir, branch)
         unowned = _unowned_open_entry(request, phase, entries)
         if unowned is not None:
-            raise _unowned_fault(request, unowned)
+            if request.terminal is None:
+                raise _unowned_fault(request, unowned)
+            return await _hand_to_the_session(request, state_dir, drive, consumed, unowned)
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
         result = await _committing_reports(request, runner(request, phase, state_dir))
@@ -841,9 +854,7 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
-        if request.row_ran:
-            await asyncio.to_thread(require_screened_prompt, worktree, state_dir, branch)
-        return _hand_off(drive, consumed, entry)
+        return await _hand_to_the_session(request, state_dir, drive, consumed, entry)
     if entry is not None:
         owner = owning_phase(request.table, entry)
         if owner is not None:
@@ -970,6 +981,20 @@ async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _
     if line is not None:
         request.narrator(DRIVE_NARRATION)(line)
     return ran
+
+
+async def _hand_to_the_session(
+    request: EngineRequest,
+    state_dir: str,
+    drive: Callable[[str], None],
+    consumed: Sequence[int],
+    entry: str | None,
+) -> EngineOutcome:
+    if request.row_ran:
+        await asyncio.to_thread(
+            require_screened_prompt, request.worktree, state_dir, request.branch
+        )
+    return _hand_off(drive, consumed, entry)
 
 
 def _hand_off(
@@ -1179,6 +1204,8 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             venv=request.venv,
             scratch=request.scratch,
             run_reports=request.run_reports,
+            terminal=request.terminal,
+            call_ends=request.call_ends,
         )
     )
     return _RowResult(outcome.kind, outcome.consumed)
