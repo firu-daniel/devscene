@@ -25,3 +25,9 @@
 - `test_gates_dispatch.py`: a reviewer that failed after writing `review_0.md` gets the same prompt from a restored builder; a revision's prompt from a restored memory equals the one of the same drive, byte for byte.
 - `test_fix_loop.py`: a fix with two layers, restored between them, commits with the clause the first layer returned; an entry picked before the restore and never ticked is refused as in one drive.
 - Every existing case of both files passes unchanged.
+
+**Deviations from plan:**
+
+- `host/loop_prompts.py`, not among the targets, changes too: `_state_unit` is now the public `state_unit`, so `fix_loop.py` decodes the picked entry with it instead of a further copy.
+- A malformed `EntryLoopExecutor.state` in the fix loop's state is refused by `GateFixLoop.executor`, not by `GateFixLoop.restored`, because only an executor can decode it. Task 7 words both as `BAD_ROW_STATE`.
+- **Assumption:** `GateFixLoop.restored` lets the `RecordError` of an index it cannot read propagate, as `resolve_gate_round` does; reversible, since nothing calls it before Task 7.

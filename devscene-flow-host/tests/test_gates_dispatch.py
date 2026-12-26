@@ -8,7 +8,12 @@ other than 1, an unknown dispatch node and a `revise` with no findings recorded;
 `GatesExecutor` narrates the graph's own heartbeat and maps the writer's and the gate's returns: a
 gate `PASS` or `FAIL` needs its saved file, and only a `FAIL`'s is recorded as findings; a writer's
 index is checked at its `gate_key`. Both pass an `implement` or `review` dispatch to what was
-injected for it, and refuse it by its node's name when nothing was.
+injected for it, and refuse it by its node's name when nothing was. A `GatesMemory` and a
+`GatesPromptBuilder` restored from their `state()` through JSON build the prompts of the same
+drive: a revision names the recorded findings, and a retried agent gets its text again, with no
+pair delivered twice, while any other dispatch is built anew; a state of another shape is a
+`ValueError` naming the wrong part. A `heartbeat` given to `GatesExecutor` takes the line from
+`narrate`.
 
 The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json`, or
 for a `review` dispatch `user_review_run_gates.graph.json`, and the core a minimal one carrying the
@@ -629,3 +634,175 @@ def test_the_heartbeat_is_the_graphs_own(tmp_path: Path) -> None:
         write_heartbeat="[planted · iter {iteration}] → writer",
     )
     assert planted == ["[planted · iter 3] → writer"]
+
+
+def test_a_given_heartbeat_takes_the_line_from_narrate(tmp_path: Path) -> None:
+    narrated: list[str] = []
+    heartbeats: list[str] = []
+    executor = GatesExecutor(
+        _Stub(Completed("blocker")),
+        graph=load_graph_file(_graph(tmp_path)),
+        repo_root=_repo(tmp_path),
+        state_dir=_STATE,
+        branch=_BRANCH,
+        memory=GatesMemory(),
+        documents=lambda node: None,
+        narrate=narrated.append,
+        heartbeat=heartbeats.append,
+    )
+    asyncio.run(executor.run(_dispatch("write", "test-fix-plan-writer", 0)))
+    assert heartbeats == ["[G · test-fix-plan · iter 0] → test-fix-plan-writer"]
+    assert narrated == []
+
+
+# --- the memory between two calls ---------------------------------------------------------------
+
+
+def test_a_restored_memory_builds_the_same_revision_prompt(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    memory = GatesMemory()
+    memory.record_findings(_REVIEW_0)
+    memory.record_questions(["q"])
+    memory.record_blocker("b")
+    state = json.loads(json.dumps(memory.state()))
+    assert state == "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/review_0.md"
+    restored = GatesMemory.restored(state)
+    assert restored.questions() == ()
+    assert restored.blocker() is None
+
+    revise = _dispatch("revise", "test-fix-plan-writer", 1)
+    prompt = _builder(tmp_path, root, restored)(revise)
+    assert prompt == (
+        "Revise the test fix plan at harness-runs/test_fix_plans/feat_x_task_round_1.md per "
+        "architecture findings: "
+        "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/review_0.md."
+    )
+    assert prompt == _builder(tmp_path, root, memory)(revise)
+
+
+def test_a_memory_with_no_findings_file_is_restored_empty() -> None:
+    assert GatesMemory().state() is None
+    assert GatesMemory.restored(None).findings() is None
+
+
+@pytest.mark.parametrize("state", ["", " ", 1, ["a"], {}])
+def test_a_memory_state_of_another_shape_is_a_value_error(state: object) -> None:
+    with pytest.raises(ValueError) as raised:
+        GatesMemory.restored(state)
+    assert str(raised.value) == "the gates memory's findings file is neither a path nor null"
+
+
+def _arch_prompt(iteration: int) -> str:
+    return (
+        "story_path: harness-runs/test_fix_plans/feat_x_task_round_1.md\n"
+        "task_files_dir: harness-runs/test_fix_plans/feat_x_task_round_1/\n"
+        "prompt_path: harness-runs/test_run_logs/feat_x/task_round_1.log\n"
+        "findings_folder: harness-runs/test_fix_plan_reviews/feat_x_task_round_1/\n"
+        f"iteration: {iteration}"
+    )
+
+
+def test_a_reviewer_that_failed_after_its_file_gets_the_same_prompt_when_restored(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    arch = _dispatch("arch", "architecture-reviewer", 0)
+    earlier = _builder(tmp_path, root, GatesMemory())
+    assert earlier(arch) == _arch_prompt(0)
+    state = json.loads(json.dumps(earlier.state()))
+    assert state == {
+        "node": "arch",
+        "counters": {"iteration": 0},
+        "round": 1,
+        "arm": "run",
+        "text": _arch_prompt(0),
+    }
+    _write(root, _REVIEW_0, "x\n")
+
+    restored = _builder(tmp_path, root, GatesMemory()).restored(state)
+    assert restored.state() == state
+    assert restored(arch) == _arch_prompt(0)
+    assert restored(arch) == _arch_prompt(0)
+    assert restored(_dispatch("arch", "architecture-reviewer", 1)) == _arch_prompt(1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"node": "write"}, {"counters": {"iteration": 1}}, {"round": 2}, {"arm": "answer"}],
+    ids=["node", "counters", "round", "arm"],
+)
+def test_a_restored_prompt_answers_no_other_dispatch(
+    tmp_path: Path, change: dict[str, object]
+) -> None:
+    root = _repo(tmp_path)
+    _write(root, _REVIEW_0, "x\n")
+    state = {
+        "node": "arch",
+        "counters": {"iteration": 0},
+        "round": 1,
+        "arm": "run",
+        "text": "earlier",
+        **change,
+    }
+    builder = _builder(tmp_path, root, GatesMemory()).restored(state)
+    assert builder(_dispatch("arch", "architecture-reviewer", 0)) == _arch_prompt(1)
+
+
+def test_a_restored_prompt_delivers_no_pair_again(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _answer_arm(root)
+    write = _dispatch("write", "test-fix-plan-writer", 0)
+    earlier = _builder(tmp_path, root, GatesMemory())
+    text = earlier(write)
+    pairs = _Pairs()
+    restored = _builder(tmp_path, root, GatesMemory(), pairs).restored(
+        json.loads(json.dumps(earlier.state()))
+    )
+    assert restored(write) == text
+    assert pairs.calls == 0
+
+
+def test_a_builder_that_built_nothing_is_restored_empty(tmp_path: Path) -> None:
+    builder = _builder(tmp_path, _repo(tmp_path), GatesMemory())
+    assert builder.state() is None
+    assert builder.restored(None).state() is None
+
+
+_PROMPT_STATE: Mapping[str, object] = {
+    "node": "arch",
+    "counters": {"iteration": 0},
+    "round": 1,
+    "arm": "run",
+    "text": "t",
+}
+_PROMPT_KEYS = "the last prompt's keys are not node, counters, round, arm and text"
+_PROMPT_COUNTERS = "the last prompt's counters are not whole numbers by name"
+_PROMPT_ROUND = "the last prompt's round is not a round number"
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        ("t", _PROMPT_KEYS),
+        ({"node": "arch"}, _PROMPT_KEYS),
+        ({**_PROMPT_STATE, "more": 1}, _PROMPT_KEYS),
+        ({**_PROMPT_STATE, "node": "implement"}, "the last prompt's node is unknown"),
+        ({**_PROMPT_STATE, "node": ["arch"]}, "the last prompt's node is unknown"),
+        ({**_PROMPT_STATE, "counters": [0]}, _PROMPT_COUNTERS),
+        ({**_PROMPT_STATE, "counters": {"iteration": True}}, _PROMPT_COUNTERS),
+        ({**_PROMPT_STATE, "counters": {"iteration": "0"}}, _PROMPT_COUNTERS),
+        ({**_PROMPT_STATE, "round": 0}, _PROMPT_ROUND),
+        ({**_PROMPT_STATE, "round": True}, _PROMPT_ROUND),
+        ({**_PROMPT_STATE, "round": "1"}, _PROMPT_ROUND),
+        ({**_PROMPT_STATE, "arm": "walk"}, "the last prompt's arm is unknown"),
+        ({**_PROMPT_STATE, "text": " "}, "the last prompt's text is blank or no string"),
+        ({**_PROMPT_STATE, "text": None}, "the last prompt's text is blank or no string"),
+    ],
+)
+def test_a_prompt_state_of_another_shape_is_a_value_error(
+    tmp_path: Path, state: object, message: str
+) -> None:
+    builder = _builder(tmp_path, _repo(tmp_path), GatesMemory())
+    with pytest.raises(ValueError) as raised:
+        builder.restored(state)
+    assert str(raised.value) == message

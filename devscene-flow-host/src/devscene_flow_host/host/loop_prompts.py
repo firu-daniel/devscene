@@ -562,11 +562,11 @@ class EntryLoopExecutor:
         if kept is not None:
             if not isinstance(kept, dict) or set(kept) != {_UNIT_KEY, _OUTCOME_KEY, _CLAUSE_KEY}:
                 raise ValueError("the kept clause's keys are not unit, outcome and clause")
-            clause_unit = (*_state_unit(kept[_UNIT_KEY], "the kept clause's unit"), generation)
+            clause_unit = (*state_unit(kept[_UNIT_KEY], "the kept clause's unit"), generation)
             clause = _state_clause(kept[_OUTCOME_KEY], kept[_CLAUSE_KEY])
         park_clause_unit: tuple[str, str, int] | None = None
         if park_point is not None:
-            park_clause_unit = (*_state_unit(park_point, "the park point's unit"), generation)
+            park_clause_unit = (*state_unit(park_point, "the park point's unit"), generation)
         executor = copy.copy(self)
         executor._clause_unit, executor._clause = clause_unit, clause
         executor._park_clause_unit = park_clause_unit
@@ -829,7 +829,7 @@ class EntryLoopExecutor:
             self._clause = (outcome, clause)
 
 
-def _state_unit(value: object, name: str) -> tuple[str, str]:
+def state_unit(value: object, name: str) -> tuple[str, str]:
     if isinstance(value, list) and len(value) == 2:
         word, unit_id = value
         if isinstance(word, str) and isinstance(unit_id, str):

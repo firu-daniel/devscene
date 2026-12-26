@@ -24,7 +24,15 @@ The rule:
   "never ticked" guard in the instance. `functions(j)` takes the round from its caller; `prompt`
   and the executor resolve it from the tree under `gate_key` on every dispatch. Every keyword
   parameter defaults to a task run's: `TASK_GATE_KEY`, `gate_fix_row`, and no `reviews`,
-  `on_picked` or `on_committed`.
+  `on_picked`, `on_committed` or `leave_out`. `leave_out` is each round's
+  `EntryLoopFunctions`'s, and `executor`'s `heartbeat` each round's `EntryLoopExecutor`'s.
+- `GateFixLoop.state` is, as JSON values, the round `functions`, `prompt` or the executor last
+  resolved, the entry picked last in it, `UnitNotes.state`, and the `EntryLoopExecutor.state` of
+  that round, `None` when it has no executor. `restored` is a copy of the loop, in a new process,
+  that goes on from such a state when its round is the tree's; with any other it starts afresh, and
+  the notes are checked for their shape alone. A value `state` does not write is a `ValueError`
+  naming the wrong part, raised by `restored`, or by `executor` for the clauses. A `RecordError`
+  from resolving the round propagates from `restored`.
 - With `reviews` given, round `j`'s `LayerReviews` is `reviews(row(j))`, built once and cached by
   `j`: the functions' `review_limit` is its `spent`, and it is the prompt builder's and the
   executor's `reviews`. `last_failed` is the `last_failed` of the round `functions`, `prompt` or
@@ -48,9 +56,12 @@ Deliberately not covered:
 - Building a round's answers, its `LayerReviews` factory and its open-fix record: the caller's.
 - Running the walk, and routing its dispatches and calls here: the Run gates row's executor,
   prompt builder and function host, which import this module, never the reverse.
+- Carrying `FindingsMemory` or a round's `LayerReviews` between two calls: `state` serves a task
+  run, whose fixes are unreviewed.
 """
 
 import asyncio
+import copy
 import re
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -77,6 +88,7 @@ from devscene_flow_host.host.loop_prompts import (
     EntryLoopExecutor,
     FindingsMemory,
     LoopPromptBuilder,
+    state_unit,
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.push_points import push_script_path
@@ -103,6 +115,10 @@ FIX_LOOP_NODES: Final = frozenset(
 REVIEWED_FIX_LOOP_NODES: Final = FIX_LOOP_NODES | {LIMIT_NODE, REVIEW_NODE}
 NO_OPEN_FINDING: Final = IMPLEMENT_NODE + ": round {gate_round} has no open finding"
 
+_ROUND_KEY: Final = "round"
+_PICKED_KEY: Final = "picked"
+_NOTES_KEY: Final = "notes"
+_CLAUSES_KEY: Final = "clauses"
 _STATE_DIR: Final = "{state_dir}"
 _BRANCH: Final = "{branch}"
 _REVIEW_PARK_LABEL: Final = "Finding {k} of gate round {j} of user-review round {number}"
@@ -191,6 +207,7 @@ class GateFixLoop:
         reviews: Callable[[LoopRow], LayerReviews] | None = None,
         on_picked: Callable[[str], None] | None = None,
         on_committed: Callable[[str], None] | None = None,
+        leave_out: Callable[[], str | None] = lambda: None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -204,12 +221,60 @@ class GateFixLoop:
         self._reviews_factory = reviews
         self._on_picked = on_picked
         self._on_committed = on_committed
+        self._leave_out = leave_out
+        self._start_afresh()
+
+    def _start_afresh(self) -> None:
         self._notes = UnitNotes()
         self._findings = FindingsMemory()
         self._functions: dict[int, EntryLoopFunctions] = {}
         self._builders: dict[int, LoopPromptBuilder] = {}
         self._reviews: dict[int, LayerReviews] = {}
+        self._executors: dict[int, EntryLoopExecutor] = {}
         self._last_round: int | None = None
+        self._restored_round: int | None = None
+        self._restored_pick: tuple[str, str] | None = None
+        self._restored_clauses: object = None
+
+    def state(self) -> dict[str, object]:
+        j = self._last_round
+        picked: tuple[str, str] | None = None
+        clauses: object = None
+        if j is not None:
+            functions, executor = self._functions.get(j), self._executors.get(j)
+            picked = self._pick_before(j) if functions is None else functions.picked
+            if executor is not None:
+                clauses = executor.state()
+            elif j == self._restored_round:
+                clauses = self._restored_clauses
+        return {
+            _ROUND_KEY: j,
+            _PICKED_KEY: None if picked is None else list(picked),
+            _NOTES_KEY: self._notes.state(),
+            _CLAUSES_KEY: clauses,
+        }
+
+    def restored(self, state: object) -> "GateFixLoop":
+        keys = {_ROUND_KEY, _PICKED_KEY, _NOTES_KEY, _CLAUSES_KEY}
+        if not isinstance(state, dict) or set(state) != keys:
+            raise ValueError("the fix loop's keys are not round, picked, notes and clauses")
+        j, picked = state[_ROUND_KEY], state[_PICKED_KEY]
+        if j is not None and (not isinstance(j, int) or isinstance(j, bool) or j < 1):
+            raise ValueError("the fix loop's round is neither a round number nor null")
+        notes = UnitNotes.restored(state[_NOTES_KEY])
+        loop = copy.copy(self)
+        loop._start_afresh()
+        if j is None or j != self._tree_round().number:
+            return loop
+        if picked is not None:
+            loop._restored_pick = state_unit(picked, "the fix loop's picked entry")
+        loop._notes = notes
+        loop._last_round = loop._restored_round = j
+        loop._restored_clauses = state[_CLAUSES_KEY]
+        return loop
+
+    def _pick_before(self, j: int) -> tuple[str, str] | None:
+        return self._restored_pick if j == self._restored_round else None
 
     @property
     def last_failed(self) -> FailedReview | None:
@@ -236,6 +301,8 @@ class GateFixLoop:
                 on_committed=self._committed,
                 on_picked=self._on_picked or (lambda _label: None),
                 review_limit=None if reviews is None else reviews.spent,
+                leave_out=self._leave_out,
+                picked=self._pick_before(j),
             )
             self._functions[j] = functions
         return functions
@@ -257,7 +324,11 @@ class GateFixLoop:
         return builder(dispatch)
 
     def executor(
-        self, inner: Executor, documents: Callable[[str], Mapping[str, object] | None]
+        self,
+        inner: Executor,
+        documents: Callable[[str], Mapping[str, object] | None],
+        *,
+        heartbeat: Callable[[str], None] | None = None,
     ) -> Executor:
         def build(j: int) -> EntryLoopExecutor:
             return EntryLoopExecutor(
@@ -271,14 +342,20 @@ class GateFixLoop:
                 documents=documents,
                 narrate=self._narrate,
                 reviews=self._round_reviews(j),
+                heartbeat=heartbeat,
             )
 
-        return _RoundExecutor(self._open_round, build)
+        self._executors = {}
+        restored = self._restored_round
+        if restored is not None and self._restored_clauses is not None:
+            self._executors[restored] = build(restored).restored(self._restored_clauses)
+        return _RoundExecutor(self._open_round, build, self._executors)
+
+    def _tree_round(self) -> GateRound:
+        return resolve_gate_round(self._repo_root, self._state_dir, self._branch, self._gate_key)
 
     def _open_round(self) -> int:
-        gate_round = resolve_gate_round(
-            self._repo_root, self._state_dir, self._branch, self._gate_key
-        )
+        gate_round = self._tree_round()
         if gate_round.arm != FIX_ARM:
             raise ValueError(NO_OPEN_FINDING.format(gate_round=gate_round.number))
         self._last_round = gate_round.number
@@ -300,11 +377,14 @@ class GateFixLoop:
 
 class _RoundExecutor:
     def __init__(
-        self, open_round: Callable[[], int], build: Callable[[int], EntryLoopExecutor]
+        self,
+        open_round: Callable[[], int],
+        build: Callable[[int], EntryLoopExecutor],
+        executors: dict[int, EntryLoopExecutor],
     ) -> None:
         self._open_round = open_round
         self._build = build
-        self._executors: dict[int, EntryLoopExecutor] = {}
+        self._executors = executors
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         try:

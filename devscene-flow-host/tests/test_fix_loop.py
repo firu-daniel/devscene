@@ -15,6 +15,14 @@ findings and no other round's.
 - A loop keyed by a user-review round's gate key spends its review limit at its factory's count,
   names the earlier failed review in an iteration-0 prompt, and its boundary waits at `limit` and
   `review` too.
+- A loop restored from another's `state()` through JSON commits a finding with the clause its first
+  layer returned before, and refuses an entry picked before and never ticked. A state of another
+  round than the tree's is dropped, its notes checked for their shape; a state of another shape is
+  a `ValueError` naming the wrong part.
+- `leave_out` reaches the commit, and `heartbeat` takes the executor's line from `narrate`.
+
+The commit wrapper is a fake under the planted repository's `bin/`: it logs its arguments, prints
+the lines of a landed commit without ticking the index, and exits as planted.
 
 Every repository is planted under `tmp_path` with `git init`, with the machine's `git` configuration
 shut out. The graph is the shipped `task_run_gates.graph.json`, read-only. Every expected value is a
@@ -28,7 +36,8 @@ Deliberately not covered:
 import asyncio
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -128,7 +137,11 @@ def _escalate(root: Path, index: int, node: str, unit: str) -> None:
     (directory / f"answer_{index}.md").write_text(f"Ruling {index}.\n", encoding="utf-8")
 
 
-def _loop(root: Path, narrated: list[str] | None = None) -> GateFixLoop:
+def _loop(
+    root: Path,
+    narrated: list[str] | None = None,
+    leave_out: Callable[[], str | None] = lambda: None,
+) -> GateFixLoop:
     lines: list[str] = [] if narrated is None else narrated
     return GateFixLoop(
         repo_root=root,
@@ -138,16 +151,18 @@ def _loop(root: Path, narrated: list[str] | None = None) -> GateFixLoop:
         observations=Observations(),
         narrate=lines.append,
         answers=fix_answers(read_answered_pairs(root, "state", "feat_x"), _GRAPH, repo_root=root),
+        leave_out=leave_out,
     )
 
 
 class _Inner:
-    def __init__(self) -> None:
+    def __init__(self, outcome: str = "implemented") -> None:
         self.dispatched: list[Dispatch] = []
+        self._outcome = outcome
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         self.dispatched.append(dispatch)
-        return Completed("implemented")
+        return Completed(self._outcome)
 
 
 class _InnerRule:
@@ -307,6 +322,189 @@ def test_a_rounds_functions_are_one_instance(tmp_path: Path) -> None:
     loop = _loop(_repo(tmp_path))
     assert loop.functions(1) is loop.functions(1)
     assert loop.functions(1) is not loop.functions(2)
+
+
+def _wrapper(root: Path, status: int = 0) -> Path:
+    """Answers the log the fake wrapper writes its arguments to."""
+    path = root / "bin" / "commit-on-branch.sh"
+    path.parent.mkdir()
+    path.write_text(
+        "#!/usr/bin/env bash\n"
+        'printf \'%s\\n\' "$*" >>"$(dirname "$0")/calls.log"\n'
+        f"[ {status} = 0 ] || exit {status}\n"
+        "echo 'commit_sha: abc123'\n"
+        "echo 'subject: fix: Test fix 1 — a'\n"
+        "echo 'plan_flipped: 1. [x] **Finding 1** — a _(layer: cli, general)_'\n",
+        encoding="utf-8",
+    )
+    return path.parent / "calls.log"
+
+
+def test_the_leave_out_list_reaches_the_commit(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli, general)_")
+    log = _wrapper(root)
+    functions = _loop(root, leave_out=lambda: "state/left").functions(1)
+    assert asyncio.run(functions.run(_call("pick", "pick_entry"))) == Completed("next")
+    assert asyncio.run(functions.run(_call("commit", "commit_entry"))) == Completed("committed")
+    assert log.read_text(encoding="utf-8") == (
+        f"--repo {root} --unit review_item --plan {_INDEX_1} --id 1 --leave-out state/left\n"
+    )
+
+
+# --- The memory between two calls ---------------------------------------------------------------
+
+
+_NOTES: Mapping[str, object] = {"clauses": [], "without_work": False}
+_FRESH: Mapping[str, object] = {"round": None, "picked": None, "notes": _NOTES, "clauses": None}
+
+
+def _through_json(loop: GateFixLoop) -> object:
+    return json.loads(json.dumps(loop.state()))
+
+
+def test_a_fix_of_two_layers_restored_between_them_commits_with_the_first_clause(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli, general)_")
+    log = _wrapper(root)
+    first = _loop(root)
+    assert asyncio.run(first.functions(1).run(_call("pick", "pick_entry"))) == Completed("next")
+    executor = first.executor(_Inner("prohibited"), lambda _node: {"cause": "refused"})
+    asyncio.run(executor.run(_IMPLEMENT))
+    state = _through_json(first)
+    assert state == {
+        "round": 1,
+        "picked": ["Finding", "1"],
+        "notes": {"clauses": ["dispositioned: refused"], "without_work": True},
+        "clauses": {
+            "kept": {
+                "unit": ["Finding", "1"],
+                "outcome": "prohibited",
+                "clause": "dispositioned: refused",
+            },
+            "park_point": None,
+        },
+    }
+
+    narrated: list[str] = []
+    second = _loop(root, narrated).restored(state)
+    assert second.state() == state
+    # Were the clause memory lost, the second layer would add an `already passing` clause.
+    executor = second.executor(_Inner("already_passing"), lambda _node: {"cause": "later"})
+    assert second.state() == state
+    asyncio.run(executor.run(replace(_IMPLEMENT, counters={"layer": 1, "iteration": 0})))
+    commit_call = _call("commit", "commit_entry", {"layer": 1})
+    assert asyncio.run(second.functions(1).run(commit_call)) == Completed("committed")
+    assert narrated == [
+        "[G · Item 1 · general · iter 0] → layer-implementer",
+        "Item 1 committed: abc123 fix: Test fix 1 — a; dispositioned: refused",
+    ]
+    assert log.read_text(encoding="utf-8") == (
+        f"--repo {root} --unit review_item --plan {_INDEX_1} --id 1\n"
+    )
+
+
+def test_an_entry_picked_before_the_restore_and_never_ticked_is_refused(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    _wrapper(root, status=3)
+    first = _loop(root)
+    asyncio.run(first.functions(1).run(_call("pick", "pick_entry")))
+
+    functions = _loop(root).restored(_through_json(first)).functions(1)
+    assert asyncio.run(functions.run(_call("commit", "commit_entry"))) == Completed("committed")
+    assert asyncio.run(functions.run(_call("pick", "pick_entry"))) == Failed(
+        "agent", "Item 1 is still [ ] after its commit: the entry never ticked"
+    )
+
+
+def test_a_loop_that_did_nothing_is_restored_afresh(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    state = _through_json(_loop(root))
+    assert state == _FRESH
+    assert _loop(root).restored(state).state() == _FRESH
+
+
+def test_a_state_of_another_round_is_dropped_but_for_its_notes_shape(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [x] **Finding 1** — a _(layer: cli)_")
+    _index(root, _INDEX_2, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    state = {
+        "round": 1,
+        "picked": ["Finding", "1"],
+        "notes": {"clauses": ["a flag"], "without_work": True},
+        "clauses": 1,
+    }
+    loop = _loop(root).restored(state)
+    assert loop.state() == _FRESH
+    loop.executor(_Inner(), lambda _node: None)
+    assert loop.functions(2).picked is None
+    with pytest.raises(ValueError) as raised:
+        _loop(root).restored({**state, "notes": None})
+    assert str(raised.value) == "the unit notes' keys are not clauses and without_work"
+
+
+_LOOP_STATE: Mapping[str, object] = {
+    "round": 1,
+    "picked": None,
+    "notes": _NOTES,
+    "clauses": None,
+}
+_LOOP_KEYS = "the fix loop's keys are not round, picked, notes and clauses"
+_LOOP_ROUND = "the fix loop's round is neither a round number nor null"
+_LOOP_PICKED = "the fix loop's picked entry is not a word and an id"
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        (None, _LOOP_KEYS),
+        ({"round": 1}, _LOOP_KEYS),
+        ({**_LOOP_STATE, "more": 1}, _LOOP_KEYS),
+        ({**_LOOP_STATE, "round": 0}, _LOOP_ROUND),
+        ({**_LOOP_STATE, "round": True}, _LOOP_ROUND),
+        ({**_LOOP_STATE, "round": "1"}, _LOOP_ROUND),
+        ({**_LOOP_STATE, "picked": "Finding 1"}, _LOOP_PICKED),
+        ({**_LOOP_STATE, "picked": ["Finding"]}, _LOOP_PICKED),
+        ({**_LOOP_STATE, "picked": ["Finding", 1]}, _LOOP_PICKED),
+        (
+            {**_LOOP_STATE, "notes": {"clauses": [], "without_work": 1}},
+            "the unit notes' without_work is not a boolean",
+        ),
+    ],
+)
+def test_a_loop_state_of_another_shape_is_a_value_error(
+    tmp_path: Path, state: object, message: str
+) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    with pytest.raises(ValueError) as raised:
+        _loop(root).restored(state)
+    assert str(raised.value) == message
+
+
+def test_clauses_of_another_shape_are_refused_when_the_executor_is_built(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    loop = _loop(root).restored({**_LOOP_STATE, "clauses": {"kept": None}})
+    with pytest.raises(ValueError) as raised:
+        loop.executor(_Inner(), lambda _node: None)
+    assert str(raised.value) == "the clause memory's keys are not kept and park_point"
+
+
+def test_a_given_heartbeat_takes_the_line_from_narrate(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    narrated: list[str] = []
+    heartbeats: list[str] = []
+    executor = _loop(root, narrated).executor(
+        _Inner(), lambda _node: None, heartbeat=heartbeats.append
+    )
+    asyncio.run(executor.run(_IMPLEMENT))
+    assert heartbeats == ["[G · Item 1 · cli · iter 0] → layer-implementer"]
+    assert narrated == []
 
 
 # --- The boundary -------------------------------------------------------------------------------
