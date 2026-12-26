@@ -22,3 +22,10 @@
 - `plugin/instructions/user_review_fix_plan_writing_instructions.md`, the supervised fork, still finds every binding, step and section it names.
 - `git grep -nE "Override [2-6]" -- plugin/instructions/plan_orchestration_instructions_autonomous.md plugin/instructions/task_plan_writing_instructions_autonomous.md` has no hit that names the fix-plan file.
 - `git diff` shows no change under `## Dispatch blocks`.
+
+**Deviations from plan:**
+
+- The plan words `cap_base` as the `fix_round` of the last writer dispatch. The core says the last step-5 or step-11 writer dispatch, and that step 8's revision dispatch leaves it as it is: that dispatch raises `fix_round` alone, and a `cap_base` that followed it would keep the five-round cap from ever being reached.
+- **Assumption:** step 11 now names step 4's **extend** outcome as its second way in, in place of the fork's resumability rule, because step 4 already sends **extend** there. Reversible: one clause.
+- The commit-point list lost its last `gate` marks with the merged points, so the sentence that explained the mark went too.
+- `claude plugin validate --strict plugin` was refused by the permission layer and did not run. That the manifest still validates rests on reading: this task changes three instruction files and no manifest or frontmatter.

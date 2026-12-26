@@ -25,7 +25,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 |---|---|---|
 | `<escalate>` | `## Flow` step 2 (no user-review file exists for this branch); `## Flow` step 6 (the writer returns an `outcome` of `blocker`, or fails the check a third time); step 8's round close, at the `fix_round` cap and on a held binding at the join | This flow's path for halting and reporting an **agent/flow blocker**. |
 | `<ask>` | `## Flow` step 6 (the writer returns an `outcome` of `questions`) — re-entered from step 8's round close and from step 11, each of which routes back through step 6 | This flow's clarification path — what to do when the flow **needs an answer before it can continue**. Distinct from `<escalate>`: an answer can bring the flow back. |
-| `<terminal_handoff>` | `## Flow` step 4's **stop** outcome; `## Convergence`; step 11 | What happens when both gates converge — present-and-stop, or emit-a-summary-and-fall-through — and, at step 4's stop outcome, what happens when there is nothing to converge. |
+| `<terminal_handoff>` | `## Flow` step 4's **stop** outcome; `## Convergence`; step 11 | What happens when both gates converge and, at step 4's stop outcome, what happens when there is nothing to converge. |
 | `<existing_artifact_decision>` | `## Flow` step 4 | How this flow decides what to do when a fix-plan index already exists at the round-matched output path. |
 | `<repo_root>` | `## Flow` steps 2–3 and both gate dispatch blocks — every `<state_dir>/…` path in this file is written relative and resolves against this anchor | Absolute root of the checkout this flow runs in. |
 
@@ -66,7 +66,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
    Then set `fix_round` to one past the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders (the `findings_folder:` lines under `## Dispatch blocks`), read with an `ls` (names only, never contents), or `0` when neither holds one; and set `cap_base = fix_round`.
 
-   **The round counters.** `fix_round` is the review round's index `<k>`: it names both gates' round files and the revision note. `cap_base` is `fix_round` at the last step-5 or step-11 writer dispatch, or at a fork's resume of this loop in a new session, which the fork sets. `fix_round − cap_base` alone drives the cap (step 8's round close) and `<review_mode>`; never derive it from round files. For the round under review:
+   **The round counters.** `fix_round` is the review round's index `<k>`: it names both gates' round files and the revision note. `cap_base` is the `fix_round` of the last step-5 or step-11 writer dispatch; step 8's revision dispatch leaves it as it is. `fix_round − cap_base` alone drives the cap (step 8's round close) and `<review_mode>`; never derive it from round files. For the round under review:
 
    - `<review_mode>` is `full` while `fix_round − cap_base < 2`, and `converging` from 2.
    - `<revision_note>` is `<state_dir>/plan_revisions/<branch>/fix_plan_<N>_revision_<fix_round>.md` — the note of the revision that feeds round `fix_round`.
@@ -115,11 +115,11 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
 **Steps 9–10 are `<terminal_handoff>`: your fork states them.**
 
-11. **When revision feedback arrives for an existing fix plan** — from `<terminal_handoff>`'s rejection-with-feedback branch, or from a fork's own resumability rule — **dispatch the writer in revision mode** with the **third** block of `## Dispatch blocks` → `### The writer's dispatch blocks`.
+11. **When revision feedback arrives for an existing fix plan** — from `<terminal_handoff>`'s rejection-with-feedback branch, or from step 4's **extend** outcome — **dispatch the writer in revision mode** with the **third** block of `## Dispatch blocks` → `### The writer's dispatch blocks`.
 
-    `<feedback>` travels between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`, its marked blocks following the `Revision note:` line, `<source>` being `live answer` for feedback typed in the session, or each appended file's repo-relative path when a fork's resumability rule enters here.
+    `<feedback>` travels between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`, its marked blocks following the `Revision note:` line, `<source>` being `live answer`.
 
-    Before dispatching, set `fix_round += 1` and then `cap_base = fix_round`; `<revision_note>` is step 5's path at that `fix_round`. Where this session has not set `fix_round` — step 4's **extend** outcome, or a fork's resumability rule that enters here — first set it to the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders, read with an `ls` (names only, never contents), or `-1` when neither holds one.
+    Before dispatching, set `fix_round += 1` and then `cap_base = fix_round`; `<revision_note>` is step 5's path at that `fix_round`. Where this session has not set `fix_round` — step 4's **extend** outcome — first set it to the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders, read with an `ls` (names only, never contents), or `-1` when neither holds one.
 
     Then go back to step 6: the revised plan goes through the round's set and the join before it is re-presented.
 

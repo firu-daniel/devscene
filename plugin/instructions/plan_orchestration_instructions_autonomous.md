@@ -151,7 +151,7 @@ These bind every entry:
 
 > **The run copy's working tree is clean at every engine checkpoint** — launch, planning convergence, and "branch ready for review." Each autonomous-fork commit point exists to keep that precondition honest.
 
-`gate` marks a point where a refusal stops the run. On any other point, the cited heading states what a refusal does.
+The heading a point cites states what a refusal does.
 
 **Task flow**, in run order:
 
@@ -161,15 +161,11 @@ These bind every entry:
 - The flip of `E`, this session's last commit — `## Override G`.
 - Everything after it, from the gates to the end-of-run fixes, the documentation phase, the closing steps and every later flip included: one point, made by the flow host. Commit none of it here.
 
-**User-review-fix flow**, in run order; the ledger's writes and the dispatch-additions record recur through the round:
+**User-review-fix flow**, in run order; the flips and the dispatch-additions record recur through the round:
 
-- A re-screened input edit, at launch before any other commit — `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4. `gate`
-- The flow-progress ledger: its creation, its re-seed and every flip — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
-- The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The lessons ledger, after each initial write of the fix plan — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 5 — commit the lessons ledger after the writer's initial write`.
-- Each fix-plan review round — the same file → `## Override 6 — commit each fix-plan review round`. `gate`
-- The round so far, before a fix-planning pause is honoured — the same file → `## Safety scaffolding (delta — the core states none)`. `gate`: a planning pause never honours a dirty tree.
-- The fix plan and the source review, at convergence — the same file → `## Override 3 — commit the fix plan + source review after the gates converge`.
+- The round's start and its fix planning, from a re-screened input edit and the ledger's creation to the committed fix plan and the flip of `R2`, every flip up to that one, the lessons ledger and each review round of the fix plan included: one point, made by the flow host before the session goes on. Commit none of it here.
+- Every flip from `R3` on — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
+- The dispatch-additions record, at the end of each phase that owes one and before that phase's flip — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
 - The QA.0 UI-test plan augment, before E.0 — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override L — commit the QA.0 UI-test plan augment (autonomous fork only)`.
 - The docs target list and the documents, in Phase D before the post-user-review statistics — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
 - The post-user-review statistics, in Phase D — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)`.
