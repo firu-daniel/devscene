@@ -21,3 +21,8 @@
 - `forbid_agent_cli` finds no call of an agent CLI in any typed case, and every agent of a typed case was printed in an `action: dispatch`.
 - A difference between the routes that must stay is a literal in the module docstring with its reason. The known ones are the improvement observations, the file a question names for a fresh gate run (the round's `.verdict` in a typed run, its `.commit` in a headless one) and, with the interactive tests on, the ledger's `E` and `remote-skipped:`.
 - Expected subjects and paths are literals, never taken from the code under test.
+
+**Deviations from plan:**
+
+- Two allowed differences are in the module docstring beside the known ones. A typed run asks no launcher, so a headless launcher's refusal is compared with the gate script's refusal in the terminal, and the question names the script that refused. With the interactive tests on, the session's tick of `E` is a commit of its own, which `with_qa_skipped` does not take out; the case asserts that commit and removes it before comparing.
+- **Assumption:** where the user deletes the round's file before answering, the stand-in session answers and types `run` again instead of the printed `then:`; reversible, in the new suite alone. The other questions are answered through `then:`.
