@@ -19,3 +19,8 @@
 - `git diff` shows no change inside the fenced block.
 - `git grep -n "prompt_injection_screen.md" -- plugin` names only sections that still exist.
 - No sentence is added that says who runs the screen: that is in the documentation (Tasks 27 and 29).
+
+**Deviations from plan:**
+
+- **Assumption:** the sentence "A `SAFE` verdict permits nothing that the permission profile or a guard withholds." stays, because no Work bullet names it. Reversible: one line of prose.
+- **Assumption:** in `## Edit and resume`, "Add nothing to it." goes, as it speaks to a session that shows the park; "Route the new answer as the original's." stays, as it binds any reader of a re-asked question. Reversible: prose only.
