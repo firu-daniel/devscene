@@ -26,3 +26,11 @@
 
 - `test_terminal_gates.py`, over real git repositories: an interrupted writer, reviewer and fix, each put back with its copy under the scratch folder; the user's source file untouched in each; a leftover finding file of an interrupted plan absent from the next plan's commit; the refusals at `resolve` and after a failed round, repeated until the file is committed or moved; a shared file asked about once at a plan's commit and at a fix's; an index with a change other than a tick refused at `pick`.
 - `test_run_gates.py`: the plan's commit call with and without a leave-out list, as literal arguments.
+
+**Deviations from plan:**
+
+- `host/gate_units.py` and `tests/test_gate_units.py` changed too: `plan_round(unit)` reads the round back out of a plan unit's name, so `prepare_gates` undoes the interrupted plan's own round, whatever round the tree is on by then.
+- `terminal_loop.py`'s `_put_back`, `_unchecked` and `_listed` lost their underscore, since `terminal_gates.py` imports them. `put_back` takes an optional `within`.
+- `GuardedGatesFunctions` takes the `UnitNotes` the fix loop commits with, as `GuardedLoopFunctions` does. `GateFixLoop` keeps its own private one, so the row (Task 7) has to share it.
+- **Assumption:** a `landed_wrong` of the plan's commit with `NOT_LANDED_REASON` made no commit, so it leaves the unit open; closed, the plan's files would count as the user's at the retry. Reversible: one condition in `terminal_gates.py`, with its own test case.
+- **Assumption:** at `resolve_gate_round` the user's files are checked before the call, over the round's arm, so a refused round is not narrated as running. Reversible: the order of two calls.

@@ -40,9 +40,10 @@ review folder is that key's.
   is still `j` and its index is a file — and no wrapper runs. Otherwise a missing index is
   `Failed("agent", "commit_test_fix_plan at '<node>': round <j> has no test fix plan at <path>")`
   before any effect, and an existing one is committed by `commit_review_file` with `plan` the
-  index, `extra` `test_fix_review_folder(…, j)` always and no flip, mapped by `commit_outcome`
-  over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit is the commit
-  already landed when the index is tracked and unmodified, and otherwise
+  index, `extra` `test_fix_review_folder(…, j)` always, `leave_out` the answer of the constructor's
+  `leave_out`, asked right before the wrapper call and `None` by default, and no flip, mapped by
+  `commit_outcome` over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit is
+  the commit already landed when the index is tracked and unmodified, and otherwise
   `Completed(LANDED_WRONG_OUTCOME, …)`. A landed index's text — read from the working file, which
   every landed path leaves equal to the commit — with no readiness entry and no `Park answer
   consumed:` line answers `Completed(UNFIXABLE_OUTCOME)`, any other `Completed(COMMITTED_OUTCOME)`;
@@ -211,6 +212,7 @@ class RunGatesFunctions:
         fix_loop: GateFixLoop | None = None,
         gate_key: str = TASK_GATE_KEY,
         entry: str = RUN_GATES_ENTRY,
+        leave_out: Callable[[], str | None] = lambda: None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -224,6 +226,7 @@ class RunGatesFunctions:
         self._fix_loop = fix_loop
         self._gate_key = gate_key
         self._entry = entry
+        self._leave_out = leave_out
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -332,6 +335,7 @@ class RunGatesFunctions:
             plan=plan,
             flip=None,
             extra=test_fix_review_folder(self._state_dir, self._branch, self._gate_key, j),
+            leave_out=self._leave_out(),
         )
         if not result.committed and not await asyncio.to_thread(self._unmodified_tracked, plan):
             return Completed(LANDED_WRONG_OUTCOME, NOT_LANDED_REASON.format(path=plan))

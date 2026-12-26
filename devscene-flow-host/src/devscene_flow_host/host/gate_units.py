@@ -1,6 +1,7 @@
 """The units of a task run's gate rounds, by which `host/task_files.py` → `TaskFiles` judges whose
 an uncommitted file is: `gate_units`, its `open_unit` for the Run gates flow; `plan_unit`, a plan's
-name; and `plan_paths`, the only places a plan's agents write.
+name, and `plan_round`, which reads the round back out of it; and `plan_paths`, the only places a
+plan's agents write.
 
 The rule:
 - A round is the one `resolve_gate_round(…, TASK_GATE_KEY)` gives. Its units are its test fix plan,
@@ -24,6 +25,7 @@ Deliberately not covered:
 - A `RecordError` of the round, of the committed index or of git: it propagates.
 """
 
+import re
 from pathlib import Path
 from typing import Final
 
@@ -47,12 +49,19 @@ from devscene_flow_host.records.test_fix_plans import (
 
 COMMIT_PLAN_NODE: Final = "commit_plan"
 PLAN_UNIT: Final = "the test fix plan of gate round {j}"
+_PLAN_UNIT_NAME: Final = re.compile(PLAN_UNIT.format(j="([0-9]+)"))
 _PLAN_NODES: Final = frozenset({WRITE_NODE, REVISE_NODE, ARCH_NODE, COMMIT_PLAN_NODE})
 _FIX_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
 
 
 def plan_unit(j: int) -> str:
     return PLAN_UNIT.format(j=j)
+
+
+def plan_round(unit: str) -> int | None:
+    """The round whose plan `unit` names, `None` for any other unit."""
+    match = _PLAN_UNIT_NAME.fullmatch(unit)
+    return None if match is None else int(match.group(1))
 
 
 def plan_paths(state_dir: str, branch: str, j: int) -> tuple[str, str, str]:

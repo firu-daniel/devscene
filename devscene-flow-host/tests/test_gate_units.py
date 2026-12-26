@@ -5,7 +5,8 @@
 - at `implement`, `advance` and `commit` the first entry open in `HEAD`'s copy of the round's index,
   named with its round, so two rounds' findings of one number differ;
 - at every other node none, whatever unit a record holds;
-and `plan_paths` is the round's index, findings folder and review folder.
+`plan_round` reads the round out of a plan's name and out of no other unit's; and `plan_paths` is
+the round's index, findings folder and review folder.
 
 Every repository is planted under `tmp_path`, with the machine's `git` configuration shut out. The
 graph is read-only, and only for the names of its nodes. Every expected value is a literal written
@@ -23,7 +24,7 @@ from typing import Final
 import pytest
 from graphscene import load_graph_file
 
-from devscene_flow_host.host.gate_units import gate_units, plan_paths, plan_unit
+from devscene_flow_host.host.gate_units import gate_units, plan_paths, plan_round, plan_unit
 from round_fixtures import commit, git, init_repo
 
 _GRAPH: Final = (
@@ -188,6 +189,8 @@ def test_a_recorded_unit_opens_nothing_by_itself(root: Path) -> None:
 
 def test_a_plans_name_and_paths_are_its_rounds() -> None:
     assert plan_unit(2) == "the test fix plan of gate round 2"
+    assert plan_round("the test fix plan of gate round 12") == 12
+    assert plan_round("Finding 3 of gate round 2") is None
     assert plan_paths("state", "feat_x", 2) == (
         "state/test_fix_plans/feat_x_task_round_2.md",
         "state/test_fix_plans/feat_x_task_round_2/",
