@@ -517,16 +517,7 @@ export function checkCitations(files, schemas) {
   return { seen, problems };
 }
 
-/**
- * The one file the roster may list while it does not name the module: Task 26 of
- * `feat_terminal_review_round_planning_on_graphs` removes its citation, and Task 29 its roster entry.
- */
-const OPTIONAL_CITER = 'plugin/instructions/prompt_injection_screen.md';
-
-/**
- * The plugin files naming the module, the module excluded, equal its roster in `ROSTER_DOC`, which
- * may also list `OPTIONAL_CITER`.
- */
+/** The plugin files naming the module, the module excluded, equal its roster in `ROSTER_DOC`. */
 export function checkRoster(rosterDocText, files) {
   const citers = sorted(
     files.filter((f) => f.path !== MODULE && f.text.includes('agent_return_contract.md')).map((f) => f.path),
@@ -534,9 +525,7 @@ export function checkRoster(rosterDocText, files) {
   const listed = sorted(roster(rosterDocText));
   const problems = [];
   for (const c of citers) if (!listed.includes(c)) problems.push(`${c} names the module but is not on its roster`);
-  for (const l of listed) {
-    if (!citers.includes(l) && l !== OPTIONAL_CITER) problems.push(`${l} is on the roster but does not name the module`);
-  }
+  for (const l of listed) if (!citers.includes(l)) problems.push(`${l} is on the roster but does not name the module`);
   return problems;
 }
 
@@ -1018,35 +1007,6 @@ test('bad samples: a roster that differs from the citing files is rejected', () 
   const fewer = pluginMarkdown.filter((f) => f.path !== roster(rosterDocText)[0]);
   assert.match(checkRoster(rosterDocText, fewer).join('\n'), /is on the roster but does not name the module/);
 });
-
-const SAMPLE_CITER = 'plugin/instructions/sample.md';
-
-for (const [what, listed, naming, problems] of [
-  ['the screen listed and naming the module', [SAMPLE_CITER, OPTIONAL_CITER], [SAMPLE_CITER, OPTIONAL_CITER], []],
-  ['the screen listed without naming the module', [SAMPLE_CITER, OPTIONAL_CITER], [SAMPLE_CITER], []],
-  ['the screen neither listed nor naming the module', [SAMPLE_CITER], [SAMPLE_CITER], []],
-  [
-    'the screen naming the module without being listed',
-    [SAMPLE_CITER],
-    [SAMPLE_CITER, OPTIONAL_CITER],
-    [`${OPTIONAL_CITER} names the module but is not on its roster`],
-  ],
-  [
-    'a second file listed without naming the module',
-    [SAMPLE_CITER, OPTIONAL_CITER],
-    [OPTIONAL_CITER],
-    [`${SAMPLE_CITER} is on the roster but does not name the module`],
-  ],
-]) {
-  test(`the roster check ${problems.length === 0 ? 'accepts' : 'rejects'} ${what}`, () => {
-    const doc = [ROSTER_HEADING, '', ...listed.map((path) => `- \`${path}\``), ''].join('\n');
-    const files = [SAMPLE_CITER, OPTIONAL_CITER].map((path) => ({
-      path,
-      text: naming.includes(path) ? 'see agent_return_contract.md' : 'Other.',
-    }));
-    assert.deepEqual(checkRoster(doc, files), problems);
-  });
-}
 
 const stalenessSample = (undescribed = 'one per directory, created or found.') =>
   [

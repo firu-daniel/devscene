@@ -198,8 +198,6 @@ This list is not closed, and a new citer still joins it. It leaves out this docu
 - `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
 - `cli/templates/scripts/flows/user_review_setup.graph.json` and its copy `scripts/flows/user_review_setup.graph.json` — the `screen_review` node, the same way
 - `cli/templates/scripts/flows/docs_catalog_setup.graph.json` and its copy `scripts/flows/docs_catalog_setup.graph.json` — the `screen_review` node, the same way
-- `cli/test/main-repo-resolution-corpus.test.mjs` — `inheritedRowFiles`, which names the file and no heading
-- `cli/test/agent-return-schemas.test.mjs` — `OPTIONAL_CITER`, which names the file and no heading
 - `README.md` — `## Scope and limits`
 - `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
 - `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`

@@ -17,7 +17,7 @@ No fault was found in the behaviour of the flow host's code, by reading its sour
 
 1. [x] **Finding 1** — State the resume rule and the skip rule of the fixes fork once _(layer: plugin)_
 2. [x] **Finding 3** — Stop counting the screen's script among those a session runs _(layer: cli, general)_
-3. [ ] **Finding 2** — Make the four loosened corpus checks strict again _(layer: cli, general)_
+3. [x] **Finding 2** — Make the four loosened corpus checks strict again _(layer: cli, general)_
 
 ---
 

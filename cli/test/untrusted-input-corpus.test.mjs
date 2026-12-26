@@ -62,8 +62,6 @@ const READER_SIGNAL =
  */
 const OPTIONAL_CITERS = [
   'plugin/instructions/task_plan_writing_instructions_autonomous.md',
-  // Task 25 of `feat_terminal_review_round_planning_on_graphs` removes its citation; Task 29 its roster entry.
-  'plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md',
 ];
 
 /**
