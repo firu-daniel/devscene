@@ -142,7 +142,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 **The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For Phase QA, that is before the `R4` flip, or before the `RU` flip where `R4` is `[-]`, because the phase then ends at QA.0. For Phase D, commit it after the statistics step and before `Override I`, and so before the `R5` flip.
 
-**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7. When the ledger's first `[ ]` entry is before `R3`, run nothing and return to the calling command. Otherwise go to the first `[ ]` `## Fixing` entry, and skip every `[x]` and every `[-]` phase. Within Phase A and the QA run, resume from the phase's own index, the fix-plan index or the UI-test index; at `RU`, run QA.0 from its start; within Phase D, start at its first open closing entry and run no resolved step again.
+**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7. Within Phase A and the QA run, resume from the phase's own index, the fix-plan index or the UI-test index; at `RU`, run QA.0 from its start; within Phase D, start at its first open closing entry and run no resolved step again.
 
 **Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session).
 
@@ -180,7 +180,6 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 - **Best-effort — never a gate.** Log any failure and go on.
 - **Nothing from before the hand-off.** Add no entry for it, a `note:` line of the planning calls included. The fix plan's round count, **(a)** below, is the one exception: the flow host makes no entry for it.
 - **One write per round** by this session, at this single point.
-- **Skip the rest of the step when this session observed nothing and the intake file is not on disk**, flipping `R5o` alone. With the file on disk, tracked or not, still enter it.
 - **Each dispositioned item is one observation**, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. Never re-derive an earlier task run's dispositions as this round's. This fork supplies its two inputs:
   - **the detail-file roots** — `<fix_finding_dir>finding_<K>.md`, and the per-test files under `<ui_test_files_dir>`;
   - **the readiness index and item token** — `<fix_plan_path>` with `Finding K`; `<ui_test_index>` with `Test K`.
