@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine user_review` and
-`returned --engine user_review` drive a user-review round up to its passed gates, and print the
-actions a task run gets.
+`returned --engine user_review` drive a user-review round through its documentation phase, and print
+the actions a task run gets.
 
 - The screen's reviewer goes out first, then the fix plan's writer, then the round's gate. The call
   that commits the plan hands out the first fix's implementer. Each fix's implementer and reviewer
@@ -10,20 +10,28 @@ actions a task run gets.
   commits the update ends in `R4` with no gate round started. A fixed round typed again hands the
   writer out in one call, with nothing asked. Once the session has ticked `R4`, the command typed
   again starts the gates.
-- A gate round is waited for over any number of calls and started once. Its pass ends in the first
-  open entry after `RG`. Its fail hands out the test fix plan's writer, the plan's reviewer and each
-  test fix's implementer and reviewer one by one, and the next gate round follows.
+- A gate round is waited for over any number of calls and started once. With `phases.docs` off, its
+  pass ends in the first open entry after `R5d`. Its fail hands out the test fix plan's writer, the
+  plan's reviewer and each test fix's implementer and reviewer one by one, and the next gate round
+  follows.
+- With `phases.docs` on, the call that sees the gates pass hands the documentation survey out. The
+  writer, the reviewer and the reviser of a document and the writer of the index go out one by one,
+  and the last call ends in the first open entry after `R5d`, as does the one that takes a survey
+  with nothing to write. A failed survey, a skipped document and a document whose commit is refused
+  are each a note with the cause, and the round goes on.
 - A planned round typed again hands out its first implementer in one call, and one past its gates
   ends in its first open entry. A finished one says that it was finished, and names the run summary
   only when `HEAD` holds the active round's section. No end-of-run check runs.
 - A missing review file, a modified source file, an implementer's blocker, the update writer's
-  questions, a test fix plan with nothing to fix on the branch, a gate round that does not start and
-  a fifth failed one are asked about, and an answer goes on in the same round.
+  questions, a test fix plan with nothing to fix on the branch, a gate round that does not start, a
+  fifth failed one, a documentation phase found off, a refused tick of `R5d`, a held push and the
+  user's change of the target list are asked about, and an answer goes on in the same round.
 - `unsafe` names every file the park names, and the active round's review file when it names none.
   Every other `stopped` reason names the file to delete, if any, and the command to type.
 - A call archives only the answered pairs it used: a fix's answer once that fix is committed, the
-  update writer's once the update is, the test fix plan writer's once that plan is, and one about a
-  gate round once the call that goes on from it has run.
+  update writer's once the update is, the test fix plan writer's once that plan is, one about a gate
+  round once the call that goes on from it has run, and one about the documentation phase found off
+  once the phase acted on it.
 - `returned` with the token of an earlier step exits `1` and changes nothing.
 - What the drive noticed is kept in the observations' record, and the branch's file is not written.
 - No call starts an agent session.
@@ -45,6 +53,8 @@ Deliberately not covered:
 - What the fix row does with each kind of return: `test_terminal_fixes.py`.
 - What the update's row does with each kind of return: `test_terminal_ui_test_plan.py`.
 - What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
+- What the docs row does with each kind of return, and each agent's whole prompt:
+  `test_terminal_review_docs_row.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -64,9 +74,12 @@ import pytest
 
 import fake_launcher
 from devscene_flow_host.commands.flow_walker import main
+from docs_drive_run import GUIDE_TARGET, SETUP_TARGET, surveys, writes
+from drive_scripts import pushed, set_push_stdout
 from fake_launcher import LauncherStep, ends, refuse, runs_on
 from fix_item_drive_run import APP, Fix, plan_files
 from fix_plan_drive_run import LEDGER, REVIEW, FixPlanRun
+from review_docs_drive_run import reviews
 from round_fixtures import PASS_BODY, git
 from session_events import return_block
 
@@ -166,6 +179,24 @@ _TEST_PLAN_HEARTBEAT: Final = "[G · test-fix-plan · iter 0] → test-fix-plan-
 _TEST_PLAN_COMMITTED: Final = "chore: add code review for feat_x"
 _TEST_FIX: Final = "fix: Test fix 1 — Mend the test."
 _GATES_PASSED: Final = "chore: Flow progress RG for feat_x"
+_DOCS_LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
+_GUIDE_DOC: Final = "docs/guide.md"
+_INDEX_DOC: Final = "docs/INDEX.md"
+_LIST_COMMITTED: Final = "chore: Record docs targets for feat_x"
+_DOCS_TICKED: Final = "chore: Flow progress R5d for feat_x"
+_HOLD: Final = (
+    "push-branch.sh: holding the push: the commits to send change a file under "
+    ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
+    "push-branch.sh: held workflow path: .github/workflows/ci.yml\n"
+)
+# The planted wrapper takes every subject from the artifact table, which has none for a document.
+_PATHS_ANCHOR: Final = 'paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"} ${given[@]+"${given[@]}"})\n'
+_DOCUMENT_SUBJECT: Final = (
+    'if [ "$kind" = docs-document ]; then\n'
+    '  word=new; if git cat-file -e "HEAD:${given[0]}" 2>/dev/null; then word=update; fi\n'
+    '  ucl_document_subject "$word" "${given[0]}" "${given[0]}" || refuse "no document title"\n'
+    "fi\n"
+)
 # A `run` walks the setup again; a `returned` that goes on with a later step does not.
 _SETUP_PASSED: Final = "note: setup: passed"
 # The rows before the gates, as each call that finds them done notes them.
@@ -232,10 +263,19 @@ class _Session:
         shutil.copy(_SCRIPTS / "commit-on-branch.sh", real)
         wrapper = self.main / "bin" / "commit-on-branch.sh"
         artifacts = wrapper.rename(wrapper.with_name("commit-artifact.sh"))
+        text = artifacts.read_text(encoding="utf-8")
+        assert text.count(_PATHS_ANCHOR) == 1
+        text = text.replace(_PATHS_ANCHOR, _PATHS_ANCHOR + _DOCUMENT_SUBJECT)
+        artifacts.write_text(text, encoding="utf-8")
+        planted = f"bash {shlex.quote(str(artifacts))}"
         wrapper.write_text(
             "#!/usr/bin/env bash\n"
             f'if [ "$3" = --unit ]; then exec bash {shlex.quote(str(real))} "$@"; fi\n'
-            f'exec bash {shlex.quote(str(artifacts))} "$@"\n',
+            f"cases={shlex.quote(str(wrapper.parent))}\n"
+            'if [ -f "$cases/refuse-$4" ]; then echo "error: this commit is refused"; exit 1; fi\n'
+            f'if [ ! -f "$cases/holds-pushes" ]; then exec {planted} "$@"; fi\n'
+            "set -o pipefail\n"
+            f'{planted} "$@" | sed "s/^pushed: yes$/pushed: held/"\n',
             encoding="utf-8",
         )
         wrapper.chmod(0o755)
@@ -248,6 +288,39 @@ class _Session:
             document["phases"]["qa"] = True
             config.write_text(json.dumps(document), encoding="utf-8")
         self.round.commit("devscene.config.json")
+
+    def turns_docs_on(self) -> None:
+        """Before the first call, over a branch that is cut from a `main` with a documentation
+        index and changes one source file."""
+        self.round.write(_INDEX_DOC, "# Index\n")
+        self.round.commit(_INDEX_DOC)
+        git(self.copy, "branch", "main")
+        self.round.write("src/b.py", "b = 1\n")
+        self.round.commit("src/b.py")
+        self.switches_docs(True)
+
+    def switches_docs(self, on: bool) -> None:
+        for root in (self.copy, self.main):
+            config = root / "devscene.config.json"
+            document = json.loads(config.read_text(encoding="utf-8"))
+            document["phases"]["docs"] = on
+            document["docs"] = {"root": "docs"}
+            config.write_text(json.dumps(document), encoding="utf-8")
+        self.round.commit("devscene.config.json")
+
+    def refuses(self, kind: str) -> Path:
+        """The file that has the commit wrapper refuse every commit of `kind` while it exists."""
+        path = self.main / "bin" / f"refuse-{kind}"
+        path.touch()
+        return path
+
+    def holds_pushes(self, held: bool) -> None:
+        mark = self.main / "bin" / "holds-pushes"
+        if held:
+            mark.touch()
+        else:
+            mark.unlink()
+        set_push_stdout(self.main.parent / "records", _HOLD if held else pushed("feat_x"))
 
     def _script(self, path: Path, mark: Path) -> None:
         path.write_text(f"#!/usr/bin/env bash\ntouch {shlex.quote(str(mark))}\n", encoding="utf-8")
@@ -391,6 +464,14 @@ class _Session:
         document = {"outcome": "PASS", "findings_file": _TEST_FIX_REVIEW}
         self.returns("review", return_block(document))
 
+    def plays(self, node: str, entry: dict[str, object]) -> None:
+        """An agent of the documentation phase writes its files and returns."""
+        document, files = entry["return"], entry["writes"]
+        assert isinstance(document, dict) and isinstance(files, dict)
+        for rel, text in files.items():
+            self.round.write(rel, text)
+        self.returns(node, return_block(document))
+
     # --- a round up to one of its steps -----------------------------------------------------------
 
     def screened(self, lines: list[str], *files: str) -> list[str]:
@@ -452,6 +533,33 @@ class _Session:
         self.finishes("fail")
         lines = self.then(lines)
         assert _prompt(lines, "write") == _TEST_PLAN_PROMPT
+        return lines
+
+    def at_the_survey(self) -> list[str]:
+        """The lines of the call that sees the gates pass, over a plan with no finding."""
+        self.turns_docs_on()
+        self.gates(runs_on())
+        lines = self.planned(())
+        self.waits(lines)
+        self.finishes("pass")
+        lines = self.then(lines)
+        assert _prompt(lines, "survey").startswith("mode: survey\n")
+        return lines
+
+    def at_the_document(self, *targets: dict[str, object]) -> list[str]:
+        """The lines that hand out the writer of the first of `targets`."""
+        lines = self.at_the_survey()
+        self.plays("survey", surveys(*targets))
+        lines = self.then(lines)
+        assert _prompt(lines, "write") != ""
+        return lines
+
+    def at_the_documents_review(self) -> list[str]:
+        """The lines that hand out the reviewer of `guide`, the one target."""
+        lines = self.at_the_document(GUIDE_TARGET)
+        self.plays("write", writes(_GUIDE_DOC, "# Guide\n"))
+        lines = self.then(lines)
+        assert _prompt(lines, "review") != ""
         return lines
 
     def resolves(self, *entries: str) -> None:
@@ -880,6 +988,7 @@ def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Ses
         f"note: G: ledger entry RG ticked: {session.head().strip()} {_GATES_PASSED}",
         *_BEFORE_THE_GATES,
         "note: phase user_review_run_gates: resolved",
+        "note: phase user_review_docs_survey: resolved",
         "note: hand-off: next R5s",
         "action: done",
         "next: R5s",
@@ -1068,6 +1177,228 @@ def test_a_halt_between_two_calls_of_a_running_gate_round_names_its_file(
     session.waits(session.run())
     assert session.starts() == ["review_1_round_1"]
     assert session.subjects(head) == []
+
+
+# --- the documentation phase ----------------------------------------------------------------------
+
+
+def test_the_call_that_sees_the_gates_pass_goes_on_through_the_documentation_phase(
+    session: _Session,
+) -> None:
+    lines = session.at_the_survey()
+    head = session.head()
+    heartbeat = "[D · docs survey · iter 0] → docs-writer  (#1)"
+    session.handed_out(lines, "survey", "docs-writer", heartbeat)
+    assert session.round.marks("HEAD")["RG"] == "x"
+
+    session.plays("survey", surveys(GUIDE_TARGET))
+    lines = session.then(lines)
+    heartbeat = "[D · docs write · iter 0] → docs-writer  (#2)"
+    session.handed_out(lines, "write", "docs-writer", heartbeat)
+
+    session.plays("write", writes(_GUIDE_DOC, "# Guide\n"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs review · iter 0] → docs-reviewer  (#3)"
+    session.handed_out(lines, "review", "docs-reviewer", heartbeat)
+
+    session.plays("review", reviews("guide", outcome="FAIL", summary="a wrong flag"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs revise · iter 0] → docs-writer  (#4)"
+    session.handed_out(lines, "revise", "docs-writer", heartbeat)
+
+    session.plays("revise", writes(_GUIDE_DOC, "# Guide\n\nRevised.\n"))
+    lines = session.then(lines)
+    heartbeat = "[D · docs review · iter 1] → docs-reviewer  (#5)"
+    session.handed_out(lines, "review", "docs-reviewer", heartbeat)
+
+    session.plays("review", reviews("guide", 1))
+    lines = session.then(lines)
+    heartbeat = "[D · docs index · iter 0] → docs-writer  (#6)"
+    session.handed_out(lines, "index", "docs-writer", heartbeat)
+
+    session.plays("index", writes(_INDEX_DOC, "# Index\n\n- guide\n"))
+    lines = session.then(lines)
+    assert "note: D: docs phase: 2 written, 0 skipped, 0 open" in lines
+    assert _notes(lines)[-1] == "note: hand-off: next R5s"
+    assert _action(lines) == ["action: done", "next: R5s"]
+    assert session.subjects(head) == [
+        _LIST_COMMITTED,
+        "docs: new Guide",
+        "docs: update Index",
+        _DOCS_TICKED,
+    ]
+    assert git(session.copy, "show", f"HEAD:{_GUIDE_DOC}") == "# Guide\n\nRevised.\n"
+    assert session.round.marks("HEAD")["R5d"] == "x"
+    assert session.starts() == ["review_1_round_1"]
+
+
+def test_a_survey_with_nothing_to_write_ends_the_phase_in_the_call_that_takes_its_return(
+    session: _Session,
+) -> None:
+    lines = session.at_the_survey()
+    document = {"outcome": "targets_none", "reason": "no reader is affected"}
+    session.returns("survey", return_block(document))
+    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    assert session.round.marks("HEAD")["R5d"] == "x"
+
+
+def test_a_failed_survey_is_a_note_and_the_round_goes_on(session: _Session) -> None:
+    lines = session.at_the_survey()
+    for number in (1, 2, 3):
+        heartbeat = f"[D · docs survey · iter 0] → docs-writer  (#{number})"
+        session.handed_out(lines, "survey", "docs-writer", heartbeat)
+        session.returns("survey", "I could not finish.")
+        lines = session.then(lines)
+    assert "note: D: the docs survey failed: the result carries no return block" in lines
+    assert _action(lines) == ["action: done", "next: R5s"]
+    assert session.round.marks("HEAD")["R5d"] == "x"
+
+
+def test_a_skipped_document_is_a_note_and_the_round_goes_on(session: _Session) -> None:
+    lines = session.at_the_document(GUIDE_TARGET, SETUP_TARGET)
+    session.returns("write", return_block({"outcome": "blocker", "blocker": "No command."}))
+    lines = session.then(lines)
+    assert "note: D: docs target guide skipped: No command." in lines
+    assert _prompt(lines, "write").startswith(
+        "mode: update\nTarget: action: update, doc_slug: setup,"
+    )
+
+    session.returns("write", return_block({"outcome": "blocker", "blocker": "No flag."}))
+    lines = session.then(lines)
+    assert "note: D: docs target setup skipped: No flag." in lines
+    assert _action(lines) == ["action: done", "next: R5s"]
+
+
+def test_a_refused_commit_of_a_document_is_a_note_and_the_round_goes_on(
+    session: _Session,
+) -> None:
+    lines = session.at_the_documents_review()
+    session.plays("review", reviews("guide"))
+    session.refuses("docs-document")
+    lines = session.then(lines)
+    [skipped] = [line for line in lines if line.startswith("note: D: docs target guide skipped: ")]
+    assert "commit refused — " in skipped
+    assert "this commit is refused" in skipped
+    assert _action(lines) == ["action: done", "next: R5s"]
+    assert not session.exists(_GUIDE_DOC)
+
+
+def test_returned_with_the_token_of_an_earlier_docs_agent_is_refused_and_changes_nothing(
+    session: _Session,
+) -> None:
+    earlier = session.at_the_survey()
+    session.plays("survey", surveys(GUIDE_TARGET))
+    lines = session.then(earlier)
+    session.plays("write", writes(_GUIDE_DOC, "# Guide\n"))
+    head, files = session.head(), session.files()
+    step = _then(earlier)[-1]
+    assert session.then_answers(earlier) == (
+        1,
+        "",
+        f"flow-walker: step {step} is not the one handed out last; type {_TYPED} again\n",
+    )
+    assert (session.head(), session.files()) == (head, files)
+    # The step handed out last still goes on.
+    assert _prompt(session.then(lines), "review") != ""
+
+
+@pytest.mark.parametrize("on", [True, False], ids=["on", "off"])
+def test_a_documentation_phase_found_off_is_asked_about_and_goes_by_the_configuration(
+    session: _Session, on: bool
+) -> None:
+    session.at_the_survey()
+    session.switches_docs(False)
+    lines = session.run()
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert question.startswith("# The docs phase was found off at switched_off\n")
+    assert "\nRaised by: user_review_docs_survey switched_off (" in question
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    if on:
+        session.switches_docs(True)
+    session.round.answer(1, "Done.\n")
+    lines = session.then(lines)
+    assert not session.exists("state/clarifications/feat_x/answered")
+    lines = session.screened(lines, _ANSWER.format(n=1))
+    if on:
+        assert _prompt(lines, "survey").startswith("mode: survey\n")
+    else:
+        assert _action(lines) == ["action: done", "next: R5s"]
+        assert session.round.marks("HEAD")["R5d"] == "-"
+    session.is_archived(question, "Done.\n")
+
+
+def test_a_refused_tick_of_r5d_is_asked_about_and_made_after_the_answer(
+    session: _Session,
+) -> None:
+    lines = session.at_the_survey()
+    session.returns("survey", return_block({"outcome": "blocker", "blocker": "No diff."}))
+    refusal = session.refuses("ledger-flip")
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert question.startswith("# A call failed at tick (tick_docs_survey)\n")
+    assert "\nRaised by: user_review_docs_survey tick (" in question
+    assert "this commit is refused" in question
+    assert session.round.marks("HEAD")["R5d"] == " "
+
+    refusal.unlink()
+    session.round.answer(1, "Try again.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    assert _action(lines) == ["action: done", "next: R5s"]
+    assert session.round.marks("HEAD")["R5d"] == "x"
+    session.is_archived(question, "Try again.\n")
+
+
+def test_a_held_push_of_the_documentation_phase_is_asked_about_and_the_phase_goes_on(
+    session: _Session,
+) -> None:
+    lines = session.at_the_survey()
+    head = session.head()
+    session.plays("survey", surveys(GUIDE_TARGET))
+    session.holds_pushes(True)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert question.startswith("# Commits that change a workflow file need a push by hand\n")
+    assert "\nRaised by: held-push " in question
+    assert session.subjects(head) == [_LIST_COMMITTED]
+
+    session.holds_pushes(False)
+    session.round.answer(1, "Pushed.\n")
+    # The start's check uses the answer before the screen, so its archived copy is screened too.
+    archived = _ARCHIVED.format(name="answer", n=1)
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1), archived)
+    assert _prompt(lines, "write").startswith("mode: update\n")
+    session.is_archived(question, "Pushed.\n")
+
+
+def test_the_users_change_of_the_target_list_is_asked_about_and_the_phase_goes_on(
+    session: _Session,
+) -> None:
+    lines = session.at_the_documents_review()
+    session.plays("review", reviews("guide"))
+    listed = session.round.read(_DOCS_LIST)
+    mine = listed.replace("a new command", "my reason")
+    assert mine != listed
+    session.round.write(_DOCS_LIST, mine)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert question.startswith("# A call failed at save (commit_docs_document)\n")
+    assert "\nRaised by: user_review_docs_survey save (" in question
+    assert (
+        f"you have uncommitted changes in files this run would put back or commit: {_DOCS_LIST}."
+    ) in question
+    assert session.round.read(_DOCS_LIST) == mine
+
+    session.round.write(_DOCS_LIST, listed)
+    session.round.answer(1, "Put back.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    assert _prompt(lines, "index").startswith("mode: update\n")
+    session.is_archived(question, "Put back.\n")
 
 
 # --- what is asked --------------------------------------------------------------------------------

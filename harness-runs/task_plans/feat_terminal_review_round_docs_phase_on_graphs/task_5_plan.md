@@ -24,3 +24,7 @@
 - Every heartbeat, `next:` value, question title and `note:` is a literal.
 - `returned` with the token of an earlier step exits `1` during the documentation phase and changes nothing.
 - `git grep -nE "passed gates|after .?RG" -- devscene-flow-host/src/devscene_flow_host/commands`: each hit agrees with the hand-over after `R5d`.
+
+**Deviations from plan:**
+
+- No case of `test_terminal_review_round.py` ended in `next: R5d`: its planted round has `phases.docs` off, so `R5d` is `[-]` and those cases end in `next: R5s`, as before. The one expectation that changed is the whole output of a passed round, which now also has `note: phase user_review_docs_survey: resolved`.
