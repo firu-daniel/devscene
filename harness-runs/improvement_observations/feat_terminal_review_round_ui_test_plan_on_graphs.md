@@ -32,4 +32,21 @@
 - **evidence:** architecture-reviewer: 3 call(s) in 1 session(s); branch-reviewer: 4 call(s) in 1 session(s); layer-implementer: 42 call(s) in 20 session(s); review-plan-reviewer: 1 call(s) in 1 session(s); skeptic-reviewer: 2 call(s) in 1 session(s)
 - **cost this run:** 52 refused tool call(s)
 
+# Run driver — 2026-12-27T10:11:44Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 37 write statistics-plan-writer 1/3 written 27s 0.3432924
+- **cost this run:** 1 agent session(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the architecture review; the meta-review of the code review; the skeptic review
+- **cost this run:** 3 phase(s) or reviewer(s) that changed nothing
+
 # Task run (Phase D)
