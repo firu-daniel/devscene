@@ -69,7 +69,7 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
 
 With `LoopRequest.terminal` set, in a run typed in a terminal whose session starts the agents, these
-differ, for a row with a `generator` as for one without. `fix_items` with it is a `ValueError`.
+differ, for a row with a `generator`, for one without and for a round's fixes.
 - One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk.
 - Where step 5 runs `clear_stale_review`, which would discard the user's edits,
   `TerminalLoop.prepare_review` runs instead. What it refuses is `kind="users_files"` with the text
@@ -85,6 +85,12 @@ differ, for a row with a `generator` as for one without. `fix_items` with it is 
   drive. `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
   `kind="kill_switch"`.
 - `GuardedLoopFunctions` stands before `EntryLoopFunctions`.
+- With `fix_items` too, its `round_number` is `TerminalLoop`'s `fix_round`, and `None` there is a
+  `ValueError`. `FixItems.unfinished` is not read: `publish_landed` alone is the start, since
+  `start_fix_drive`'s restore would remove the user's files, and `GuardedLoopFunctions` puts an
+  interrupted fix back at `pick`. The `StartLoop(PICK_NODE)` in place of a `ContinueLoop` at `limit`
+  or `advance` holds here too. `TerminalLoop.fix_answers` gives the `FixItemAnswers`;
+  `LayerReviews`, the open-fix callbacks and `failed_review` are as above.
 - `AgentsNeeded` passes after `TerminalLoop.hold`; every other end, an exception included, is
   `TerminalLoop.end`. `consumed` is `TerminalLoop.consumed`, the review pairs a landed commit used
   among them, which goes to `TerminalDrive.note_consumed` where `AgentsNeeded` or another exception
@@ -197,17 +203,19 @@ from devscene_flow_host.records.review_park import ReviewParkPair, pending_revie
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "users_files", "run"]
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
-NOT_IN_A_TERMINAL: Final = "row {row}: fix items do not run in a terminal"
+NO_ROUND_NUMBER: Final = "row {row}: fix items in a terminal need their round's number"
 _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
 @dataclass(frozen=True)
 class FixItems:
     """`unfinished` is whether an earlier drive started a fix that has not landed;
-    `planned_in_this_drive` is whether this drive ran the round's fix planning."""
+    `planned_in_this_drive` is whether this drive ran the round's fix planning; `round_number` is
+    the user-review round's, required in a run typed in a terminal."""
 
     unfinished: bool
     planned_in_this_drive: bool = False
+    round_number: int | None = None
 
 
 @dataclass(frozen=True)
@@ -237,8 +245,9 @@ class LoopRequest:
     terminal: TerminalDrive | None = None
 
     def __post_init__(self) -> None:
-        if self.terminal is not None and self.fix_items is not None:
-            raise ValueError(NOT_IN_A_TERMINAL.format(row=self.row.row))
+        fix_items = self.fix_items
+        if self.terminal is not None and fix_items is not None and fix_items.round_number is None:
+            raise ValueError(NO_ROUND_NUMBER.format(row=self.row.row))
 
 
 @dataclass(frozen=True)
@@ -269,6 +278,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         repo_root=worktree,
         state_dir=read_config(worktree).state_dir,
         branch=request.branch,
+        fix_round=None if request.fix_items is None else request.fix_items.round_number,
     )
     try:
         outcome = await _run_walk(request, call)
@@ -311,6 +321,8 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
     rerun_whole = False
     if call is not None:
         if not resuming:
+            if request.fix_items is not None:
+                rerun_whole = _answered_park_node(request, walker, state_dir) in _RERUN_WHOLE_NODES
             await publish_landed(push_script, worktree, request.narrate, request.observations)
     elif request.fix_items is None:
         await prepare_drive(
@@ -356,14 +368,19 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
     notes = UnitNotes() if call is None else call.notes
     answers: UnitAnswers | FixItemAnswers
     reviews: LayerReviews | None = None
-    if call is not None:
-        answers = call.answers(read_answered_pairs(worktree, state_dir, branch))
-    elif request.fix_items is None:
-        answers = UnitAnswers(
-            read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
+    if request.fix_items is None:
+        pairs = read_answered_pairs(worktree, state_dir, branch)
+        answers = (
+            UnitAnswers(pairs, graph, row.row, repo_root=worktree)
+            if call is None
+            else call.answers(pairs)
         )
     else:
-        answers = FixItemAnswers(graph, row, repo_root=worktree, state_dir=state_dir, branch=branch)
+        answers = (
+            FixItemAnswers(graph, row, repo_root=worktree, state_dir=state_dir, branch=branch)
+            if call is None
+            else call.fix_answers()
+        )
         reviews = LayerReviews(
             row,
             repo_root=worktree,
@@ -580,8 +597,7 @@ async def _start_fix_items(
     request: LoopRequest, fix_items: FixItems, walker: Walker, state_dir: str
 ) -> bool:
     """`True` when the saved walk is an answered park whose fix must run again whole."""
-    parked = answered_park(walker, request.worktree, state_dir, request.branch)
-    parked_node = parked.node if parked is not None else None
+    parked_node = _answered_park_node(request, walker, state_dir)
     await start_fix_drive(
         parked_node=parked_node,
         unfinished=fix_items.unfinished,
@@ -594,6 +610,11 @@ async def _start_fix_items(
         observations=request.observations,
     )
     return parked_node in _RERUN_WHOLE_NODES
+
+
+def _answered_park_node(request: LoopRequest, walker: Walker, state_dir: str) -> str | None:
+    parked = answered_park(walker, request.worktree, state_dir, request.branch)
+    return None if parked is None else parked.node
 
 
 async def start_fix_drive(

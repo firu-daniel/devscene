@@ -41,6 +41,7 @@ Deliberately not covered:
 - Attempts and overloads over a drive: `test_terminal_drive.py`.
 - The setup row, the screening of an edited prompt and the printed actions: the engine's suites.
 - The drive without a terminal, but for one case of an index left on disk: `test_loop_run.py`.
+- `run_entry_loop` over a round's fixes: `test_terminal_fixes.py`.
 """
 
 import asyncio
@@ -77,7 +78,7 @@ from devscene_flow_host.host.loop_rows import (
     SKEPTIC_REVIEW_ROW,
     TASK_ROW,
 )
-from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
+from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore, loop_units
@@ -821,13 +822,6 @@ def test_a_state_that_does_not_decode_is_refused_naming_the_flow(
     assert str(raised.value) == (
         f"the terminal record's state of 'task_implementation' does not decode: {cause}"
     )
-
-
-def test_fix_items_are_refused_with_a_terminal(run: _Run) -> None:
-    request = run.request()
-    for row, name in ((TASK_ROW, "A"), (ARCHITECTURE_ROW, "A2")):
-        with pytest.raises(ValueError, match=f"^row {name}: fix items do not run in a terminal$"):
-            replace(request, row=row, fix_items=FixItems(unfinished=False))
 
 
 class _NeverRun:
