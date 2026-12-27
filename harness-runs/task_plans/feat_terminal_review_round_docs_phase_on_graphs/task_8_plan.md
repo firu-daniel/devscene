@@ -27,3 +27,10 @@
   - a document no target names that an agent changed, which a headless round puts back at the end of the phase and a typed one leaves on disk, uncommitted;
   - an older round's answer about the switched-off phase, which a headless round takes and a typed one does not;
   - the second screen of an answer to a held push.
+
+**Deviations from plan:**
+
+- The cases of `**Work:**` bullet 2 run from all three starting points. The failures and the questions run from the first round after a task run that did not document the branch, but for the failed survey, which also runs from the second round, and the older round's answer, which needs the second one.
+- **Assumption:** `round_planning_run.py` has no commit that lands wrong and no push that fails, and it is not a target. The new suite puts a small script in front of the planted commit wrapper that changes one line of one answer. Reversible: the helper is local to the suite and can move to `round_planning_run.py` if a later task needs it.
+- After a tick that landed wrong, `R5d` is ticked at `HEAD`, so the headless drive that takes the answer would go on to the statistics. The case stops it by a `STOP` at the commit of the answer's screen, before the docs row. The headless row's own use of that answer is not covered, and the module docstring says so.
+- A document's commit that is refused once has no `note:` about the refusal: the flow host tries again and says nothing. The case asserts the note of the commit that landed.
