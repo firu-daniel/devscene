@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/plugin.md → ## Cores, forks and the single-owner rule, the bullet opening 'A commit step is `<commit_call>`': it says that the session of a user-review round typed in a terminal commits each docs-phase document through the wrapper's subject form, and that the flow host commits only up to the tick of `RG`. The flow host now makes every commit up to the tick of `R5d` except those of the interactive tests. The bullet also cites plugin/instructions/commit_calls.md, which this branch deletes, and docs_phase_instructions.md → ## Commit mechanics, which it removes. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Errors, the bullet opening 'A rendered line a caller parses': it says that `run` and `returned` drive the user_review engine only up to its passed gates and hand over at the first open entry after `RG`, and that `observations` covers the round only through its gates. They now drive the round through its documentation phase and hand over at the first open entry after `R5d`, and `observations` covers that phase too. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule`, the commit-step bullet, says the docs phase of a user-review round typed in a terminal is the exception whose session commits each document through the wrapper's subject form, cites `plugin/instructions/docs_phase_instructions.md` → `## Commit mechanics` and `plugin/instructions/commit_calls.md`, and says the session makes the commits after `RG`. This branch gives that phase to the flow host, removes that section and deletes `commit_calls.md`. Restatement: no session commits through the subject form; in a typed round the flow host makes every commit up to the tick of `R5d` except those of the interactive tests, the tick of `R4` included, and the session makes those after `R5d`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
