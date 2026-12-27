@@ -10,7 +10,7 @@
   - screened: harness-runs/task_prompts/feat_terminal_review_round_docs_phase_on_graphs_task_prompt.md sha256=8c892a2a1552ff312067342a47ee9d3cde67f017fcd179199f4d2422277700c3
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
