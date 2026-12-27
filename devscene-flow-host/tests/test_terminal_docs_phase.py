@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: in a docs phase typed in a terminal, no function node runs
 over a change of the user's that it would put back or commit, and every other one runs; and no agent
-goes out over a task prompt that was not screened, while a return that is owed is always taken.
+goes out over an input file that was not screened, a round's review file included, while a return
+that is owed is always taken.
 
 `GuardedDocsFunctions` stands over an inner host that records its calls, and `ScreenedExecutor` over
 the real `DocsDocumentsExecutor` and `TerminalExecutor`. Every repository is planted under
@@ -14,6 +15,7 @@ Deliberately not covered:
 import asyncio
 import json
 import os
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -27,7 +29,11 @@ from devscene_flow_host.host.docs_documents_dispatch import (
 )
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.screened_prompt import PromptEdited
+from devscene_flow_host.host.screened_prompt import (
+    PromptEdited,
+    require_screened_fixes,
+    require_screened_prompt,
+)
 from devscene_flow_host.host.terminal_docs_phase import GuardedDocsFunctions, ScreenedExecutor
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalDrive, TerminalExecutor
 from devscene_flow_host.records.docs_targets import DocsTarget
@@ -44,6 +50,7 @@ _REGISTER: Final = "state/docs_catalog/needs_review.md"
 _GUIDE: Final = "docs/guide.md"
 _CONFIG: Final = "devscene.config.json"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
+_REVIEW: Final = "state/user_reviews/feat_x_review.md"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _RETURN: Final = "state/scratch/flow-walker-feat_x/write.md"
 # The SHA-256 test vector FIPS 180-2 publishes for `abc`.
@@ -276,12 +283,18 @@ class _Returns:
 
 
 class _Typed:
-    """The copy with a screened prompt and `guide` at its first step; `call` starts one process."""
+    """The copy with a screened prompt and `guide` at its first step; `call` starts one process.
+    With `of_round` the check is round 1's, whose review file is screened too."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, *, of_round: bool = False) -> None:
         self.copy = _Copy(tmp_path)
-        self.copy.write(_PROMPT, "abc")
-        screened = f"  - screened: {_PROMPT} sha256={_ABC_SHA}\n"
+        self.require_screened = (
+            partial(require_screened_fixes, number=1) if of_round else require_screened_prompt
+        )
+        screened = ""
+        for rel in (_PROMPT, _REVIEW) if of_round else (_PROMPT,):
+            self.copy.write(rel, "abc")
+            screened += f"  - screened: {rel} sha256={_ABC_SHA}\n"
         self.copy.write(_LEDGER, f"# Flow progress\n\n## Planning\n{screened}")
         self.progress = DocsProgressStore(self.copy.root, "state", "feat_x")
         self.progress.write(_AT_OPEN)
@@ -314,7 +327,12 @@ class _Typed:
         )
         self.executor = self.drive.wrap(
             ScreenedExecutor(
-                documents, drive=self.drive, repo_root=root, state_dir="state", branch="feat_x"
+                documents,
+                drive=self.drive,
+                repo_root=root,
+                state_dir="state",
+                branch="feat_x",
+                require_screened=self.require_screened,
             )
         )
 
@@ -361,6 +379,29 @@ def test_an_owed_return_is_taken_over_an_edited_prompt(tmp_path: Path) -> None:
     record = typed.progress.read()
     assert record is not None
     assert (record.step, record.digest) == ("written", _ABC_SHA)
+
+
+def test_no_agent_of_a_round_goes_out_over_an_edited_review(tmp_path: Path) -> None:
+    typed = _Typed(tmp_path, of_round=True)
+    typed.copy.write(_REVIEW, "abc, and more")
+    before = typed.record_bytes()
+    with pytest.raises(PromptEdited) as raised:
+        typed.run()
+    assert str(raised.value) == (
+        "the review file state/user_reviews/feat_x_review.md was not screened as it is now"
+    )
+    assert typed.record_bytes() == before
+    assert typed.drive.pending() == ()
+
+
+def test_an_owed_return_of_a_round_is_taken_over_an_edited_review(tmp_path: Path) -> None:
+    typed = _Typed(tmp_path, of_round=True)
+    typed.hands_out()
+    typed.copy.write(_GUIDE, "abc")
+    typed.copy.write(_RETURN, return_block({"outcome": "written", "doc_path": _GUIDE}))
+    typed.copy.write(_REVIEW, "abc, and more")
+    typed.call()
+    assert typed.run() == Completed("written")
 
 
 def test_an_attempt_repeated_in_the_same_call_is_screened_again(tmp_path: Path) -> None:

@@ -5,9 +5,10 @@ The rule:
 - An answer is an answered pair on disk raised by exactly `<flow> <SWITCHED_OFF_NODE>` +
   `RAISED_BY_SUFFIX`, read at each call; `raised_at_switched_off` is the one test of that origin. It
   is unused until its index is in `used_answers`, so one answer settles the phase once per drive: an
-  agent that reports the phase off again asks again. It answers the docs-phase question only when
-  its question's first line is `# ` + `PHASE_OFF_TITLE`; a pair answering another park of the node,
-  a failed call's or a wrong commit's, never skips the entry.
+  agent that reports the phase off again asks again. The indices given as `used_answers` are used
+  from the start. An answer answers the docs-phase question only when its question's first line is
+  `# ` + `PHASE_OFF_TITLE`; a pair answering another park of the node, a failed call's or a wrong
+  commit's, never skips the entry.
 - `settle` does the first of these that holds:
   1. The ledger has `entry` skipped: commit it, `SKIPPED_OUTCOME`.
   2. The run copy's configuration cannot be read: `commit_failure`'s result.
@@ -24,13 +25,14 @@ The rule:
   that did not land `report_push`'s, a held one noted on `latch`.
 
 Deliberately not covered:
-- The park's title and body, and which pairs the drive reports as consumed: the row's.
+- The park's title and body, which pairs were used before the drive, and which the drive reports as
+  consumed: the row's.
 - Finding the phase off: `host/docs_survey_step.py`'s, `host/docs_next_target.py`'s and the survey
   agent's.
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from pathlib import Path
 from typing import Final
 
@@ -96,6 +98,7 @@ class DocsPhaseOff:
         narrate: Callable[[str], None],
         observations: Observations,
         latch: HeldPushLatch,
+        used_answers: Iterable[int] = (),
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -107,7 +110,7 @@ class DocsPhaseOff:
         self._narrate = narrate
         self._observations = observations
         self._latch = latch
-        self._used: set[int] = set()
+        self._used = set(used_answers)
 
     @property
     def used_answers(self) -> tuple[int, ...]:

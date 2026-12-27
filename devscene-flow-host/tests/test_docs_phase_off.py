@@ -3,9 +3,9 @@ unused answer, and acts once on each answer raised at its own flow's `switched_o
 `phase_on`; the phase off marks the entry `[-]`, records `docs=false` and commits, so the completion
 check passes, but only for an answer to the docs-phase question: an answer to a failed call's park
 asks it; a value that is neither asks again. A refused commit is a `Failed` and the next call
-commits without a new answer. `used_answers` names exactly the pairs a call acted on, and none after
-an unreadable record or beside another node's pair. What the docs step left is put back before the
-entry is marked.
+commits without a new answer. `used_answers` names exactly the pairs given as used and those a call
+acted on, and no more after an unreadable record or beside another node's pair; one given as used
+settles nothing. What the docs step left is put back before the entry is marked.
 
 The run copy and the main checkout are planted under `tmp_path`; the main checkout carries the
 commit wrapper, a bash script that logs its argv, prints a planted return block and exits with a
@@ -125,7 +125,7 @@ class _Run:
         self.ledger.write_text(engine.ledger() if ledger is None else ledger, encoding="utf-8")
         self.new_drive()
 
-    def new_drive(self) -> None:
+    def new_drive(self, *, used: Sequence[int] = ()) -> None:
         self.off = DocsPhaseOff(
             repo_root=self.copy,
             main_repo=self.main,
@@ -137,6 +137,7 @@ class _Run:
             narrate=self.lines.append,
             observations=self.observations,
             latch=HeldPushLatch(),
+            used_answers=used,
         )
 
     async def _put_back(self) -> None:
@@ -313,6 +314,24 @@ def test_a_used_answer_does_not_skip_the_entry_later_in_the_drive(tmp_path: Path
     run.docs(False)
     assert run.settle() == run.asks("true", "false")
     assert run.text == _TASK.ledger()
+
+
+@_both
+@pytest.mark.parametrize(("docs", "live"), [(False, "false"), (True, "true")], ids=["off", "on"])
+def test_an_answer_given_as_used_settles_nothing_and_a_new_one_does(
+    tmp_path: Path, engine: _Engine, docs: bool, live: str
+) -> None:
+    run = _Run(tmp_path, engine, [_landed(engine)], docs=docs)
+    run.answer(1)
+    run.new_drive(used=[1])
+    assert run.settle() == run.asks("true", live)
+    assert run.used() == (1,)
+    assert run.text == engine.ledger()
+    assert run.wrapper_calls == []
+
+    run.answer(2)
+    assert run.settle() == Completed("phase_on" if docs else "skipped")
+    assert run.used() == (1, 2)
 
 
 # --- the phase off ------------------------------------------------------------------------------

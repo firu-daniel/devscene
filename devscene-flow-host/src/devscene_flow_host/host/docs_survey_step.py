@@ -62,7 +62,7 @@ found off and a ledger entry that could not be committed park.
 - The list is put back by `host/docs_files.py` → `put_back`. A failure is `NOT_PUT_BACK_LINE` and
   changes no outcome; one to unstage the list leaves it on disk.
 - `settle_docs_phase_off` is `host/docs_phase_off.py` → `DocsPhaseOff`, whose `used_answers` is
-  `used_phase_off_answers`.
+  `used_phase_off_answers`; the ones given to `DocsSurveyFunctions` are used from the start.
 - `next_docs_target` is `host/docs_next_target.py` → `NextDocsTarget`; `commit_docs_document`,
   `close_docs_target` and `finish_docs_list` are `host/docs_document_commits.py` →
   `DocsDocumentCommits`' `save`, `close` and `finish`.
@@ -80,7 +80,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -214,6 +214,7 @@ class DocsSurveyFunctions:
         flow: str = DOCS_SURVEY_PHASE.flow,
         leave_clean: bool = False,
         users_checkout: bool = False,
+        used_phase_off_answers: Iterable[int] = (),
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -263,6 +264,7 @@ class DocsSurveyFunctions:
             narrate=narrate,
             observations=observations,
             latch=latch,
+            used_answers=used_phase_off_answers,
         )
 
     @property

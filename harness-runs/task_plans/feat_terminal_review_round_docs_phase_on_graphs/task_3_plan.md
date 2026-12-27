@@ -34,3 +34,9 @@
 - `forbid_agent_cli` finds no call of an agent CLI.
 - `test_terminal_docs_phase.py`: a review file edited since it was screened stops an agent from going out, and does not stop an owed return.
 - Without a `terminal`, `run_review_docs_row` is still called with `worked_in_this_drive` alone and behaves as before. `run_docs_survey_row` keeps its signature, and a headless task run behaves as before.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/test_docs_survey_step.py`, not a target, passes `used_phase_off_answers=()` explicitly: with the new parameter of `DocsSurveyFunctions`, `mypy` refused the `**` argument of its fixture.
+- That a headless round and a headless task run behave as before rests on reading: their suites, `test_review_docs_run.py` and `test_docs_survey_run.py`, are not edited here and are deferred to the Run gates phase.
+- **Assumption:** a round killed after its walk reached `switched_off` and before its question was written counts an older round's pair still on disk, since the saved walk stands at `switched_off`. This is the rule as the Work states it; the docstring of `review_docs_run.py` names it, and it is reversible by a narrower test of the saved walk.

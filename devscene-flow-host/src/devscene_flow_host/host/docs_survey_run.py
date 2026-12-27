@@ -4,10 +4,11 @@
 
 The rule:
 - `run_docs_row` is given what differs between a task run and a user-review round: `run`, whose
-  section of the target list is worked on; `entry`, the ledger entry; `leave_clean`, which
-  `DocsSurveyFunctions` takes; and `reentry_command` and `worked_in_this_drive`, which
-  `run_single_row` takes. `run_docs_survey_row` gives `TASK_RUN`, `DOCS_ENTRY`,
-  `REENTRY_COMMANDS[TASK_ENGINE]` and both flags false.
+  section of the target list is worked on; `entry`, the ledger entry; `leave_clean` and
+  `used_phase_off_answers`, which `DocsSurveyFunctions` takes; `require_screened`, which
+  `ScreenedExecutor` takes; and `reentry_command` and `worked_in_this_drive`, which `run_single_row`
+  takes. `run_docs_survey_row` gives `TASK_RUN`, `DOCS_ENTRY`, `require_screened_prompt`,
+  `REENTRY_COMMANDS[TASK_ENGINE]`, both flags false and no used answer.
 - The walk's entry, the run and the exits are `run_single_row`'s, with `DocsSurveyFunctions`, the
   phase `DOCS_SURVEY_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at a
   function node is continued there.
@@ -21,14 +22,15 @@ The rule:
 - The outcome is `run_single_row`'s but for `consumed`: every pair raised at the row's
   `switched_off` (`host/docs_phase_off.py` → `raised_at_switched_off`) is taken out, then
   `DocsSurveyFunctions.used_phase_off_answers` is added, ascending and without duplicates. So a pair
-  raised there is consumed only by a drive in which `settle_docs_phase_off` acted on it, and a drive
-  that ends before that leaves it where the next one reads it. An error reading the pairs
-  propagates. A pair consumed is archived, so an agent that reports the phase off later asks again.
+  raised there is consumed only by a drive that was given it as used or in which
+  `settle_docs_phase_off` acted on it, and any other drive leaves it where the next one reads it. An
+  error reading the pairs propagates. A pair consumed is archived, so an agent that reports the
+  phase off later asks again.
 - With a `terminal`, over the same graph, functions and prompt builders:
   - one `TerminalExecutor` stands where the `ClaudeExecutor` does, its heartbeat
     `host/docs_documents_dispatch.py` → `agent_heartbeat`, and no agent flag, MCP file or session
     environment is built. `ScreenedExecutor` goes outside the executor chosen by node, and
-    `GuardedDocsFunctions` before the functions.
+    `GuardedDocsFunctions` before the functions, which get `users_checkout`.
   - A drive that `resumes` the graph's flow has both states rebuilt from its `row_state()` before
     anything runs; a state that does not decode is `restored_docs_row`'s `ValueError`. The record's
     `users_paths`, read before the walk goes on, are the paths a refused answer never puts back.
@@ -77,14 +79,18 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
-from devscene_flow_host.host.screened_prompt import PromptEdited
+from devscene_flow_host.host.screened_prompt import PromptEdited, require_screened_prompt
 from devscene_flow_host.host.single_row import (
     RowOutcome,
     RowRequest,
     own_answered_pairs,
     run_single_row,
 )
-from devscene_flow_host.host.terminal_docs_phase import GuardedDocsFunctions, ScreenedExecutor
+from devscene_flow_host.host.terminal_docs_phase import (
+    GuardedDocsFunctions,
+    RequireScreened,
+    ScreenedExecutor,
+)
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalExecutor
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.records.clarifications import read_answered_pairs
@@ -128,6 +134,7 @@ def _executor(
     users_paths: tuple[str, ...],
     *,
     run: str,
+    require_screened: RequireScreened,
 ) -> Executor:
     graph = request.graph
     worktree = request.worktree
@@ -218,6 +225,7 @@ def _executor(
         repo_root=worktree,
         state_dir=request.state_dir,
         branch=request.branch,
+        require_screened=require_screened,
     )
 
 
@@ -229,6 +237,8 @@ async def run_docs_survey_row(request: RowRequest) -> RowOutcome:
         reentry_command=REENTRY_COMMANDS[TASK_ENGINE],
         worked_in_this_drive=False,
         leave_clean=False,
+        require_screened=require_screened_prompt,
+        used_phase_off_answers=(),
     )
 
 
@@ -240,6 +250,8 @@ async def run_docs_row(
     reentry_command: str,
     worked_in_this_drive: bool,
     leave_clean: bool,
+    require_screened: RequireScreened,
+    used_phase_off_answers: tuple[int, ...],
 ) -> RowOutcome:
     flow = request.graph.flow
     terminal = request.terminal
@@ -269,6 +281,8 @@ async def run_docs_row(
         entry=entry,
         flow=flow,
         leave_clean=leave_clean,
+        users_checkout=terminal is not None,
+        used_phase_off_answers=used_phase_off_answers,
     )
     guarded = GuardedDocsFunctions(
         functions,
@@ -295,7 +309,14 @@ async def run_docs_row(
             latch=latch,
             functions=functions if terminal is None else guarded,
             executor=lambda sessions: _executor(
-                request, survey, documents, progress, sessions, users_paths, run=run
+                request,
+                survey,
+                documents,
+                progress,
+                sessions,
+                users_paths,
+                run=run,
+                require_screened=require_screened,
             ),
             pause_phase=DOCS_SURVEY_PAUSE_PHASE,
             already_parked=ALREADY_PARKED_NARRATION,

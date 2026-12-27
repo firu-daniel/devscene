@@ -274,6 +274,7 @@ class _Run:
             entry=entry,
             leave_clean=leave_clean,
             users_checkout=users_checkout,
+            used_phase_off_answers=(),
             # A task run's functions take their default flow.
             **({} if flow == "task_docs_survey" else {"flow": flow}),
         )

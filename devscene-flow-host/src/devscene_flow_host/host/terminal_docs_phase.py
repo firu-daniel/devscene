@@ -1,6 +1,6 @@
 """What stands around a docs row's own parts in a run typed in a terminal: `GuardedDocsFunctions`, a
 `FunctionHost` that keeps the function nodes off the user's files, and `ScreenedExecutor`, a
-`graphscene.Executor` that lets no agent out over a task prompt that was not screened.
+`graphscene.Executor` that lets no agent out over an input file that was not screened.
 
 The rule:
 - `GuardedDocsFunctions` asks `host/docs_phase_changes.py` → `docs_phase_changes` before the inner
@@ -8,24 +8,27 @@ The rule:
   `Failed("agent", …)` worded `USERS_CHANGES_CAUSE`, and an error of the check is one worded
   `NOT_CHECKED_CAUSE`; the inner function has then not run. The graph asks and resumes at the same
   node, so the answer has the files checked again.
-- `settle_docs_phase_off` and `tick_docs_survey` are not guarded, since they commit the ledger
-  alone, and neither is `check_docs_survey` while `phases.docs` is not `True` or the configuration
-  cannot be read, since it then touches nothing.
-- `ScreenedExecutor` asks `require_screened_prompt` before each dispatch whose return the drive does
-  not owe, and `PromptEdited` passes. An owed return is taken whatever the prompt holds. It goes
-  outside `DocsDocumentsExecutor`, which records that an agent is out before it calls its inner one,
-  and inside `TerminalDrive.wrap`, which gives back a stored result without asking.
+- `settle_docs_phase_off` and `tick_docs_survey` are not guarded: they commit the ledger alone, and
+  a user-review round's clean-up before that puts back only what `host/docs_phase_changes.py` →
+  `runs_docs_changes` names. Neither is `check_docs_survey` while `phases.docs` is not `True` or the
+  configuration cannot be read, since it then touches nothing.
+- `ScreenedExecutor` asks `require_screened`, by default `require_screened_prompt`, before each
+  dispatch whose return the drive does not owe, and `PromptEdited` passes. An owed return is taken
+  whatever the input files hold. It goes outside `DocsDocumentsExecutor`, which records that an
+  agent is out before it calls its inner one, and inside `TerminalDrive.wrap`, which gives back a
+  stored result without asking.
 
 Deliberately not covered:
 - A user's edit made while a guarded function is running, between its check and its commit.
-- What `leave_clean` puts back in a user-review round: no such round is typed through this row.
+- An edit of the user's that `runs_docs_changes` cannot tell from the run's: a user-review round's
+  clean-up puts it back without asking.
 """
 
 import asyncio
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final
+from typing import Final, TypeAlias
 
 from graphscene import Call, Dispatch, Executor, Failed, FunctionHost, NodeResult
 
@@ -44,6 +47,9 @@ from devscene_flow_host.host.users_changes import NOT_CHECKED_CAUSE, USERS_CHANG
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.text import encodable_line
+
+# Called with the run copy, the state directory and the branch; raises `PromptEdited`.
+RequireScreened: TypeAlias = Callable[[Path, str, str], None]
 
 
 def _the_list(changes: DocsPhaseChanges) -> tuple[str, ...]:
@@ -137,14 +143,16 @@ class ScreenedExecutor:
         repo_root: Path,
         state_dir: str,
         branch: str,
+        require_screened: RequireScreened = require_screened_prompt,
     ) -> None:
         self._inner = inner
         self._drive = drive
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
+        self._require_screened = require_screened
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         if self._drive.owed_return(dispatch.node) is None:
-            require_screened_prompt(self._repo_root, self._state_dir, self._branch)
+            self._require_screened(self._repo_root, self._state_dir, self._branch)
         return await self._inner.run(dispatch)
