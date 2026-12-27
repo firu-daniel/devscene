@@ -21,3 +21,8 @@
 - Every case Task 12's suite asserts as not told apart is in the list, and no other.
 - Every command an operator types stands in a fenced block, one command per line.
 - `docs/config.md` needs no change: it already says that a round typed in a terminal gets no end-of-run checks.
+
+**Deviations from plan:**
+
+- The plan says that a newer review file waits until the command is typed again. The document adds that answering a question starts the newer round too, and that the older round's open fixes are then not made. After an answer the session issues the `run` command (`commands/terminal_run.py`, `action: ask`), and a `run` goes by the newest review file (`host/engine_run.py` → `_ledger_is_this_drives`). This rests on reading the code: no case of Task 12's suite answers a question with a newer review file on disk.
+- The advice to commit your files before the plan is finished became advice to do so before the last fix is committed, because the session's own fix commits after `R3` pass no `--leave-out` list.
