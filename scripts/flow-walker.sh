@@ -37,13 +37,14 @@
 #   `run` and `returned` are called by the session of a run typed in a terminal —
 #   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
 #   end-of-run checks included, or a user-review round (`user_review`), up to
-#   its committed fix plan — and by nothing else: the main checkout's copy of
+#   its implemented fixes — and by nothing else: the main checkout's copy of
 #   this script, from the root of the checkout the run is in. A task run is
 #   driven through its last ledger entry, `D`, and handed to the session once at
 #   most: at `E`, when that entry is open after the reviews, for the interactive
 #   tests, after which the session ticks `E` and issues `run` again. A
-#   user-review round is handed to the session at its first open entry, `R3`
-#   after a fresh plan, and the rest of the round is the session's. `run`
+#   user-review round is handed to the session at its first open entry after
+#   `R3`, `RU` once the fixes are in, or `RG` with `phases.qa` off, and the rest
+#   of the round is the session's. `run`
 #   starts the run, or goes on from the files on disk. `returned` goes on once
 #   every agent of the last `action: dispatch` has answered and each answer is
 #   in its `return_file:`, or at once after an `action: wait`, for which no
@@ -52,8 +53,9 @@
 #
 #   `observations` is called by the session of a user-review round, at the
 #   round's observations step, from the same copy and the same root. It writes
-#   what the flow host noticed during the round's planning into the branch's
-#   observations file and commits nothing: the session commits that file.
+#   what the flow host noticed during the round's planning and its fixes into
+#   the branch's observations file and commits nothing: the session commits
+#   that file.
 #
 #   Every flag is required, and no value may carry a `$`.
 #
@@ -181,9 +183,11 @@
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
 #   done      action: done / next: <entry> when the run is handed over: for
-#             `task`, E; for `user_review`, the first open entry, any from R3
-#             on. Otherwise no entry is open, and summary: <path> follows when
-#             `HEAD` holds the section of the run or the round
+#             `task`, E; for `user_review`, the first open entry after R3: RU
+#             once the fixes are in, or RG with `phases.qa` off, and a later one
+#             when the session has ticked those. Otherwise no entry is open, and
+#             summary: <path> follows when `HEAD` holds the section of the run
+#             or the round
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.
