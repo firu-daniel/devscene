@@ -26,3 +26,8 @@
 - Every override the core's Phases QA to D need is still there, and each cited heading exists. `R5`'s completion check, the Done summary's rules and the two detail-file roots of the dispositioned units are unchanged.
 - `git grep -nE "Phase A|UR-A" -- plugin/instructions/user_review_fixes_instructions_autonomous.md`: each hit says that the phase is not the session's, or names files it left.
 - Every sentence left in the changed passages tells the session what to do or gives a fact it needs for that.
+
+**Deviations from plan:**
+
+- The plan names three exceptions the session derives from committed files. `## Override I` names a fourth, a fix's index-only commit: the flow host derives that condition only in a headless round's closing step (`host/round_closing_observations.py` → `INDEX_ONLY_PROBLEM`), so in a typed round it would be recorded nowhere.
+- **Assumption:** the fixes' review files, dispositions and index-only commits are limited to this round by the round's own ledger commit, because `<per_item_findings_root>` and the `Finding K` tokens are shared by every round of a branch and the session no longer sees the fixes made. It is reversible: it is wording in `## Override I` alone.

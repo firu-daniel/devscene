@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_f
 14. [x] **Task 14** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 15. [x] **Task 15** — Document the typed fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 16. [x] **Task 16** — Take a round's fixes out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
-17. [ ] **Task 17** — Start the round's instructions after the fixes _(layer: plugin)_ _(points: 20)_
+17. [x] **Task 17** — Start the round's instructions after the fixes _(layer: plugin)_ _(points: 20)_
 18. [ ] **Task 18** — Send the round's command on after the fixes _(layer: plugin)_ _(points: 10)_
 19. [ ] **Task 19** — Say in the plugin's flow documents who makes a round's fixes _(layer: plugin)_ _(points: 10)_
 20. [ ] **Task 20** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
