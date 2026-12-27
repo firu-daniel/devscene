@@ -21,12 +21,17 @@ shared, and the answer survives the end of a call:
   `fix_round`, every review file of the branch is the user's, and another round's recorded fix is
   not open;
 - in the Run gates flow the units are those of `gate_units`, and an undo kept within a test fix
-  plan's paths names nothing outside them.
+  plan's paths names nothing outside them;
+- in the gates of a user-review round, whose scope tells which recorded unit counts, the review
+  files and the task prompt are the user's, what the implementer or the reviewer changed is the
+  run's, and a unit of the task run, of another round or of the `user_review_fixes` flow is not
+  open, though its record still names the user's files.
 
 Every repository is planted under `tmp_path`, with the machine's `git` configuration shut out. The
 graphs are the shipped `task_implementation`, `task_branch_review`, `task_architecture_review`,
-`task_skeptic_review`, `task_run_gates` and `user_review_fixes`, read-only, and every saved walk is
-made by the real `Walker`. Every expected value is a literal written from the task plan's rules.
+`task_skeptic_review`, `task_run_gates`, `user_review_fixes` and `user_review_run_gates`, read-only,
+and every saved walk is made by the real `Walker`. Every expected value is a literal written from
+the task plan's rules.
 
 Deliberately not covered:
 - Two calls at once: the caller's call lock keeps them apart.
@@ -47,7 +52,7 @@ from graphscene import Walker, load_graph_file
 
 from devscene_flow_host.host.entry_loop import LoopRow
 from devscene_flow_host.host.fix_item_row import fix_item_row
-from devscene_flow_host.host.gate_units import gate_units, plan_paths
+from devscene_flow_host.host.gate_units import gate_units, plan_paths, round_gates
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_ROW,
     CODE_REVIEW_ROW,
@@ -76,6 +81,7 @@ _ARCH_GRAPH: Final = _GRAPHS / "task_architecture_review.graph.json"
 _SKEPTIC_GRAPH: Final = _GRAPHS / "task_skeptic_review.graph.json"
 _GATES_GRAPH: Final = _GRAPHS / "task_run_gates.graph.json"
 _FIXES_GRAPH: Final = _GRAPHS / "user_review_fixes.graph.json"
+_ROUND_GATES_GRAPH: Final = _GRAPHS / "user_review_run_gates.graph.json"
 _CODE_INDEX: Final = "state/code_reviews/feat_x_code_review.md"
 _CODE_FOLDER: Final = "state/code_reviews/feat_x_code_review/"
 _META_FOLDER: Final = "state/review_plan_reviews/feat_x/"
@@ -159,6 +165,10 @@ class _Run:
     def turn_to_gates(self) -> None:
         self._open(_GATES_GRAPH, gate_units(self.root, "state", "feat_x"))
 
+    def turn_to_round_gates(self, number: int) -> None:
+        units = gate_units(self.root, "state", "feat_x", round_gates(number))
+        self._open(_ROUND_GATES_GRAPH, units)
+
     def _open(self, graph: Path, units: OpenUnit) -> None:
         self.walker: Walker = open_walker(self.root, "feat_x", load_graph_file(graph))
         self.units = units
@@ -180,6 +190,18 @@ class _Run:
             self.units,
             resumes=resumes,
             fix_round=fix_round,
+        )
+
+    def gate_files(self, number: int, *, resumes: bool = False) -> TaskFiles:
+        return TaskFiles(
+            self.root,
+            "state",
+            "feat_x",
+            self.walker,
+            self.units,
+            resumes=resumes,
+            fix_round=number,
+            own_unit=round_gates(number).names,
         )
 
     def walk_to(self, node: str) -> None:
@@ -1317,3 +1339,120 @@ def test_a_shared_file_of_a_fix_done_again_stays_shared_past_the_next_return(
     assert files.for_commit(_FIX_PLAN_2) == CommitFiles((), ("review.md",), False)
     files.ask(("review.md",))
     assert files.for_commit(_FIX_PLAN_2) == CommitFiles(("review.md",), (), False)
+
+
+# --- the gates of a user-review round ------------------------------------------------------------
+
+_ROUND_PLAN: Final = "state/test_fix_plans/feat_x_review_2_round_1.md"
+_ROUND_PLAN_UNIT: Final = "the test fix plan of gate round 1 of user-review round 2"
+_ROUND_FIX: Final = "Finding 2 of gate round 1 of user-review round 2"
+_ROUND_REVIEW: Final = "state/test_fix_point_reviews/feat_x_review_2_round_1/item_1/review_0.md"
+# The outcomes that lead from `resolve` to each node an agent of a fix is out at.
+_TO_ROUND_FIX: Final = {
+    "implement": ("fix", "next", "within"),
+    "review": ("fix", "next", "within", "implemented"),
+}
+
+
+def _round_gates(run: _Run) -> None:
+    """Turns to the gates of round 2, whose committed test fix plan has two open findings."""
+    run.write(_REVIEW, "- a finding\n")
+    run.write(_REVIEW_2, "- another finding\n")
+    run.write(_ROUND_PLAN, _review_text(" ", " "))
+    run.commit(_REVIEW, _REVIEW_2, _ROUND_PLAN)
+    run.turn_to_round_gates(2)
+
+
+@pytest.mark.parametrize("resumes", [True, False], ids=["returned", "session_ended"])
+@pytest.mark.parametrize("node", list(_TO_ROUND_FIX))
+def test_in_a_rounds_gates_its_inputs_are_the_users_and_the_agents_files_the_runs(
+    run: _Run, node: str, resumes: bool
+) -> None:
+    _round_gates(run)
+    run.write("a.txt", "mine\n")
+    files = run.gate_files(2)
+    run.walk("resolve", *_TO_ROUND_FIX[node], node=node)
+    files.hand_out(_ROUND_FIX)
+    files.save()
+    run.write(_PROMPT, "build more\n")
+    run.write(_REVIEW_2, "- mine\n")
+    run.write(_REVIEW_3, "- a new round\n")
+    run.write("b.txt", "agent\n")
+    run.write(_ROUND_REVIEW, "reviewed\n")
+    files = run.gate_files(2, resumes=resumes)
+    if resumes:
+        files.returned()
+    assert files.unit == _ROUND_FIX
+    assert files.to_undo() == UndoFiles(("b.txt", _ROUND_REVIEW), ())
+    assert files.for_commit(_ROUND_PLAN) == CommitFiles(("b.txt", _ROUND_REVIEW), (), False)
+    assert files.leave_out_file() == _LEAVE_OUT
+    left_out = f"a.txt\0{_PROMPT}\0{_REVIEW_2}\0{_REVIEW_3}\0"
+    assert (run.root / _LEAVE_OUT).read_bytes() == left_out.encode()
+
+
+def test_a_call_killed_at_the_start_of_a_rounds_gates_keeps_the_interrupted_plan(
+    run: _Run,
+) -> None:
+    run.turn_to_round_gates(2)
+    files = run.gate_files(2)
+    run.walk("resolve", "run", "failed", node="write")
+    files.hand_out(_ROUND_PLAN_UNIT)
+    files.save()
+    run.write(_ROUND_PLAN, _review_text(" ", " "))
+    run.walk("resolve", node="resolve")
+    killed = run.gate_files(2)
+    assert killed.unit == _ROUND_PLAN_UNIT
+    assert killed.to_undo() == UndoFiles((_ROUND_PLAN,), ())
+
+
+@pytest.mark.parametrize("walk", ["held", "gone", "restarted"])
+@pytest.mark.parametrize(
+    "unit",
+    [
+        "Finding 2 of gate round 1",
+        "Finding 2 of gate round 1 of user-review round 1",
+        "the test fix plan of gate round 1 of user-review round 1",
+        "Finding 2 of user-review round 2",
+    ],
+)
+def test_a_unit_not_the_rounds_is_not_open_in_its_gates(run: _Run, unit: str, walk: str) -> None:
+    _round_gates(run)
+    files = run.gate_files(2)
+    run.walk("resolve", *_TO_ROUND_FIX["implement"], node="implement")
+    files.hand_out(unit)
+    files.save()
+    run.write("b.txt", "another unit's agent\n")
+    if walk == "gone":
+        (run.root / "state/.flow_walker_state/user_review_run_gates/feat_x.json").unlink()
+    if walk == "restarted":
+        run.walk("resolve", node="resolve")
+    files = run.gate_files(2)
+    assert files.unit is None
+    assert files.to_undo() == _NOTHING
+    assert files.users_under(("b.txt",)) == ("b.txt",)
+
+
+@pytest.mark.parametrize(
+    ("graph", "unit"),
+    [
+        (_GATES_GRAPH, "Finding 2 of gate round 1"),
+        (_ROUND_GATES_GRAPH, "Finding 2 of gate round 1 of user-review round 1"),
+        (_FIXES_GRAPH, "Finding 2 of user-review round 2"),
+    ],
+    ids=["task_run", "older_round", "review_fixes"],
+)
+def test_a_record_of_a_unit_not_the_rounds_still_names_the_users_files(
+    run: _Run, graph: Path, unit: str
+) -> None:
+    run.write("a.txt", "mine\n")
+    run.turn_to(graph, TASK_ROW)
+    files = run.files()
+    files.hand_out(unit)
+    files.save()
+
+    _round_gates(run)
+    run.walk("resolve", *_TO_ROUND_FIX["review"], node="review")
+    run.write("b.txt", "round 2's agent\n")
+    files = run.gate_files(2)
+    assert files.unit == _ROUND_FIX
+    assert files.to_undo() == UndoFiles(("b.txt",), ())
