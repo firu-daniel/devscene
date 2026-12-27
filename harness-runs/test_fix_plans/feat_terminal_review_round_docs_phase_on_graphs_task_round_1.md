@@ -12,7 +12,7 @@
 
 **This list is the single source of truth for the fix loop.** `[ ]` markers anywhere else are informational only.
 
-1. [ ] **Finding 1** — Accept and forward `round_number` in the `signalled` stand-in of `test_user_review_docs_interruptions.py`. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Accept and forward `round_number` in the `signalled` stand-in of `test_user_review_docs_interruptions.py`. _(layer: devscene-flow-host)_
 
 ---
 
