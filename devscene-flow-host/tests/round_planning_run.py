@@ -39,7 +39,7 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   outside the state directory back to `HEAD` and removes the untracked ones there.
 - `plant_finished_task` and `plant_finished_round` commit what a finished run leaves, with an older
   graphs' hash in its ledger, and put its saved walks beside it, each at its graph's own end. With
-  `typed` it is what a session leaves: a round has no walk after fix planning, and with `qa` the
+  `typed` it is what a session leaves: a round has no walk after the fixes', and with `qa` the
   tests are ticked and not skipped. Either returns the texts it committed by path.
 - With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
   the configuration.
@@ -84,7 +84,7 @@ from graphscene import End, WalkState
 
 from devscene_flow_host.commands.flow_walker import main as flow_walker
 from devscene_flow_host.host.ledger_creation import render_ledger
-from devscene_flow_host.host.phases import FIX_PLANNING_PHASE, PHASE_TABLES, SETUP_TABLES
+from devscene_flow_host.host.phases import FIX_ITEMS_PHASE, PHASE_TABLES, SETUP_TABLES
 from devscene_flow_host.host.store import walk_state_path, walk_store
 from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
 from docs_catalog_drive_run import FLOWS, SCREEN_REVIEWER, Session
@@ -411,7 +411,7 @@ class RoundPlanningRun(FixPlanRun):
         self.commit(*planted)
         table = PHASE_TABLES[engine]
         if typed and number is not None:
-            table = table[: table.index(FIX_PLANNING_PHASE) + 1]
+            table = table[: table.index(FIX_ITEMS_PHASE) + 1]
         for phase in SETUP_TABLES[engine] + table:
             walk_store(self.copy, "state", "feat_x", phase.flow).write(_ended_walk(phase.flow))
         return planted

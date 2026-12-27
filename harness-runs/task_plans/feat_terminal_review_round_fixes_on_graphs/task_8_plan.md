@@ -20,3 +20,9 @@
 
 - Commits, ledger marks, prompts and files are compared with literals.
 - An agent CLI first on `PATH` fails a case when the typed route calls it.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/round_planning_run.py` is edited too: `plant_finished_round(typed=True)` now leaves the saved walk of the fixes as well, since a typed round runs them. Only this suite calls it.
+- The case in which a headless run takes the new round over is kept, though the plan does not list it. Its plan now has an open fix, and the session ends where the implementer is handed out.
+- The uncommitted fix of an older round holds a changed tracked file and a new one. The new round asks about the tracked file before it plans, and the case puts it back. The new file stays uncommitted without a question.
