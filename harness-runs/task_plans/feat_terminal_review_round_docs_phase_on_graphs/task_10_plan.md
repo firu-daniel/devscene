@@ -29,3 +29,12 @@
 - A file's bytes, mode and index state are compared, not only its presence.
 - In every asked case the question names the path, and no commit was made between the question and the answer.
 - A failure of a rule in the source is fixed in `host/docs_phase_changes.py` or `host/open_docs_step.py` and reported as a deviation.
+
+**Deviations from plan:**
+
+- No rule failed, so `host/docs_phase_changes.py` and `host/open_docs_step.py` are unchanged.
+- Added to the listed work: edits of the phase's own files (a target's document, the `INDEX`, the register, a review folder and the list) at the ends where the phase no longer touches them. Nothing asks about them there, so the clean-up alone decides what happens to them. The list is left out after a survey with nothing to write, whose commit asks about it.
+- Over a list that does not parse no agent goes out and nothing is asked, so there is no point between two calls: the changes there are made before the phase only.
+- A target whose commit was refused twice, killed before the commit of the skip, ends with other commits than in a task run, for the reason Task 9 records: the round starts again at `check`. The next document's commit carries the mark, and the review file left over is committed at the end. With a tick set by hand the target is closed in a commit of its own.
+- **Assumption:** the model's cases of a tick set by hand at the ledger's docs entry are left out, since the plan does not list them and the ledger is the run's own record. Reversible: cases can be added to this file.
+- **Assumption:** the round at work is the second one, so that an older section and an earlier review file exist. A list `HEAD` does not hold is left to the task run's suite. Reversible: a case can plant the round with no section.
