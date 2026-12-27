@@ -22,3 +22,11 @@
 - Every case ends with the fixes' files, the ticks, the ledger marks and the commit subjects of the uninterrupted round. An added commit is asserted as a literal where it occurs.
 - No fix's subject and no `chore: Flow progress R3 for feat_x` appears twice in any case.
 - In no case does a fix's commit hold a path that another fix's scripted answer wrote.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` is edited too: `set_aside_copies` now takes any `RecordedRun`, so this suite reads a round's kept copies with it.
+- `round_planning_run.py` had no kill between a fix's commit and its push, and none for `R3`'s commit alone. It gained `kill_at_push_after(k)` and the kind `ledger-flip-<entry>` of `kill_at_commit`.
+- "Every case ends with the fixes' files … of the uninterrupted round" holds for the work files. A fix interrupted after a review file was written keeps that file, so its commit holds one review file more. Each case states that count as a literal.
+- A headless drive that finds `R3` committed goes on to the gates, which refuse to run in the planted run, so that case ends in the gates' park with nothing more committed.
+- **Assumption:** "a workflow change" is the workflow park point, an implementer's `blocker` answered until the change is on the branch, since the plan names a held push beside it. Reversible: one test case.

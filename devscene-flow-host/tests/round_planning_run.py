@@ -47,7 +47,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind or one finding's
   number, counted from then on, end the process that made it with `SIGKILL`, once: before anything
   is ticked or staged, with `ticked` once a finding's tick is made and nothing staged, or right
-  after the commit landed.
+  after the commit landed. The kind `ledger-flip-<entry>` is that entry's own `ledger-flip` alone.
+- `kill_at_push_after` ends the process that asks for the first push after one finding's landed
+  commit the same way, with nothing pushed.
 - `refuse_commit_of` makes the wrapper refuse one finding's commit, with nothing ticked or staged,
   until `take_commits`; such a refusal is none `assert_no_refused_commit` finds.
 - `hold_push_after` and `lose_branch_after` make every push from one finding's landed commit on
@@ -95,6 +97,7 @@ from devscene_flow_host.host.store import walk_state_path, walk_store
 from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
 from docs_catalog_drive_run import FLOWS, SCREEN_REVIEWER, Session
 from drive_scripts import (
+    PUSH_SCRIPT,
     RESTORE_SCRIPT,
     push_stdout_path,
     pushed,
@@ -175,19 +178,18 @@ _KILL_BEFORE: Final = "before"
 _KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
 # Put in front of the planted wrapper, which stays the process the driver started. The file `kills`
-# holds when to kill, the kind or `finding-<k>`, and how many of its calls are left up to the one
-# meant.
+# holds when to kill, the kind, `ledger-flip-<entry>` or `finding-<k>`, and how many of its calls
+# are left up to the one meant.
 _AROUND_THE_COMMIT: Final = (
     'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"; killed=""\n'
     'if [ "$3 ${7-}" = "--unit --id" ]; then made="finding-$8"; fi\n'
     'ends_fixes=no; if [ "$made ${6-}" = "ledger-flip R3" ]; then ends_fixes=yes; fi\n'
     'if [ -e "$kills" ]; then\n'
     '  read -r when named left <"$kills"\n'
-    '  if [ "$named" = "$made" ] && [ "$left" -gt 1 ]; then\n'
-    '    echo "$when $named $((left - 1))" >"$kills"\n'
-    '  elif [ "$named" = "$made" ]; then\n'
-    '    rm "$kills"; killed="$when"\n'
-    "  fi\n"
+    '  case "$named" in "$made" | "$made-${6-}")\n'
+    '    if [ "$left" -gt 1 ]; then echo "$when $named $((left - 1))" >"$kills"\n'
+    '    else rm "$kills"; killed="$when"; fi ;;\n'
+    "  esac\n"
     "fi\n"
     f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
     'if [ "$(cat "$refuses" 2>/dev/null)" = "$made" ]; then\n'
@@ -198,6 +200,9 @@ _AROUND_THE_COMMIT: Final = (
     '  case "$status" in 0 | 3 | 5) ;; *) echo "$called" >>"$refused" ;; esac\n'
     '  if [ "$status" -eq 0 ] && [ -e "$push_next.$made" ]; then\n'
     '    mv "$push_next.$made" "$push_answer"\n'
+    "  fi\n"
+    '  if [ "$status" -eq 0 ] && [ -e "$kills_push.$made" ]; then\n'
+    '    mv "$kills_push.$made" "$kills_push"\n'
     "  fi\n"
     '  if [ "$status" -eq 0 ] && [ "$ends_fixes" = yes ] && [ -e "$stops" ]; then\n'
     '    : >"$stop_file"\n'
@@ -320,6 +325,7 @@ class RoundPlanningRun(FixPlanRun):
         self._restores = root / "restore-at-start"
         self._refuses = root / "refuse-commit"
         self._push_next = root / "push-next"
+        self._kills_push = root / "kill-at-push"
         self._records = root / "records"
         self._layers = layers
         # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
@@ -343,6 +349,7 @@ class RoundPlanningRun(FixPlanRun):
                 ("kills", self._kills),
                 ("refuses", self._refuses),
                 ("push_next", self._push_next),
+                ("kills_push", self._kills_push),
                 ("push_answer", push_stdout_path(self._records)),
                 ("lib", FLOWS.parent / "lib" / "unit-commit-lib.sh"),
                 ("staging", root / "fix-commit.stage"),
@@ -352,6 +359,11 @@ class RoundPlanningRun(FixPlanRun):
         wrapper.write_text(
             _SHEBANG + settings + around + planted.removeprefix(_SHEBANG), encoding="utf-8"
         )
+        pusher = self._main / _SCRIPTS_DIR / PUSH_SCRIPT
+        kills_push = shlex.quote(str(self._kills_push))
+        ends = f'if [ -e {kills_push} ]; then rm {kills_push}; kill -9 "$PPID"; exit 1; fi\n'
+        pushes = pusher.read_text(encoding="utf-8").removeprefix(_SHEBANG)
+        pusher.write_text(_SHEBANG + ends + pushes, encoding="utf-8")
         restores = f"restores={shlex.quote(str(self._restores))}\n"
         restorer = self._main / _SCRIPTS_DIR / RESTORE_SCRIPT
         restorer.write_text(_SHEBANG + restores + RESTORER, encoding="utf-8")
@@ -503,11 +515,15 @@ class RoundPlanningRun(FixPlanRun):
     def kill_at_commit(
         self, kind: str | int, nth: int = 1, *, landed: bool, ticked: bool = False
     ) -> None:
-        """`kind` is an artifact's, or a finding's number, which alone takes `ticked`."""
+        """`kind` is an artifact's, `ledger-flip-<entry>`, or a finding's number, which alone takes
+        `ticked`."""
         assert not ticked or (isinstance(kind, int) and not landed)
         named = f"finding-{kind}" if isinstance(kind, int) else kind
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kills.write_text(f"{when} {named} {nth}\n", encoding="utf-8")
+
+    def kill_at_push_after(self, k: int) -> None:
+        Path(f"{self._kills_push}.finding-{k}").touch()
 
     def drive_until_killed(self, cut: Cut | None = None) -> None:
         argv, _ = self._planted(

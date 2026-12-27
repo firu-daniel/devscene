@@ -127,7 +127,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   outcome with the ledger a headless run has when the QA phase is on: `E` at `[-]` and
   `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once the tests passed, and
   says `none`. It fails when either line is not there once. A user-review round's `entry` is `R4`.
-- `set_aside_copies` is what a session kept of the interrupted tasks it put back.
+- `set_aside_copies` is what a session kept of the interrupted tasks or fixes it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
@@ -1425,7 +1425,7 @@ def _as_headless(ledger: str, entry: str) -> str:
     return ledger
 
 
-def set_aside_copies(run: TaskPlanningRun) -> dict[str, str]:
+def set_aside_copies(run: RecordedRun) -> dict[str, str]:
     """Every file set aside, by its path in the run copy."""
     folder = run.copy / _SET_ASIDE
     return {
