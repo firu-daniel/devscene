@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, the bullet opening \"A rendered line a caller parses\": it says `run` and `returned` drive the user_review engine \"only up to its implemented fixes\", handing over at the first open entry after `R3`, and that `observations` hands over the round's planning and fixes. The branch drives the round up to the tick of `RU`, hands over at the first open entry after `RU`, and hands over the UI-test plan update's observations too. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule`, the bullet opening \"A commit step is `<commit_call>`\": it says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R3` and the session those after it. The flow host now also commits the UI-test plan update, up to the tick of `RU`. Follow-up: `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md — `## Errors`, the bullet on a rendered line a caller parses, says that `run` and `returned` drive the user_review engine only up to its implemented fixes, handing over at the ledger's first open entry after `R3`, and that `observations` hands over the observations of the round's planning and fixes. After this branch they drive it up to its updated UI-test plan and hand over at the first open entry after `RU`, and `observations` covers the update too. Restate by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
