@@ -22,3 +22,10 @@
 - Prompts are compared by their whole text, and each case states its commit subjects, files and ledger marks as literals too, so two equal wrong runs do not pass.
 - An agent CLI first on `PATH` fails the case when the typed route calls it.
 - One byte more in one prompt fails the comparison.
+
+**Deviations from plan:**
+
+- The plan lists a deleted remote branch among the questions answered on both routes. The update has no such question on either route: `host/entry_ticks.py` → `report_push` only narrates `pushed: gone`, and the graph has no push node. The case asserts that both routes report the push after the questions' edit and after the update, and go on with no question of its own.
+- The plan names two differences. A third was found and is asserted, not fixed: a typed run screens the answer to a held push at its archived path, a second time when the screen's agent was already out for that answer, and its ledger names that path. It comes from the start that every typed engine shares, `commands/terminal_run.py` → `archive_answered` over the pair `host/engine_run.py` consumes before the setup row, not from the update. `test_terminal_docs_phase_agreement.py` and `test_terminal_closing_agreement.py` already allow and assert it, and the task prompt keeps the other typed runs as they are.
+- **Assumption:** the shared planted run may let a headless drive go on past a held push of `RU`'s commit and end the next drive at the screened answer's commit, since its `STOP` file would otherwise come before the question. Reversible: it is test support alone, and applies only while that push is held.
+- The other suites that share `round_planning_run.py` were not run by this unit; they are deferred to the Run gates phase.

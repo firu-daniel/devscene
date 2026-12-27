@@ -16,6 +16,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   without it `R3`. The file is gone when `drive_headless` returns. The pairs on the drive's
   `consumed:` line are then archived, as the watcher does. Outside `drive_headless` the wrapper
   writes no such file, and a drive that finds that entry ticked at `HEAD` is not stopped.
+- When the push of the commit that ticks the last entry is held, the drive is not ended there, so
+  that it asks for the push. The next one ends once the screened answer's commit landed.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
   so each route finds the observations the other left.
 - `started` is every session in launch order, the screen's included; a stand-in that plays the
@@ -39,6 +41,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `plant_fixed` commits a round whose fixes are done: the files of `plant_planned`, with every
   finding `[x]` and `R3` ticked too, and `ui_tests`, the branch's UI-test plan by path. No fix's
   work or review is in it. Its ledger is a headless round's or a session's as `plant_planned`'s is.
+  With a `number` above 1 it is that round's, and the first round's review and plan are there too.
+- `await_push_of_a_workflow` commits a workflow file that `origin/feat_x` lacks, without which the
+  flow host asks for no push by hand.
 - An artifact's commit leaves a file staged before the call out, as the real wrapper's does.
 - For `--unit review_item` the wrapper commits every change but those `--leave-out` lists, the
   observations and the run reports, deletions included, with the subject, the body record and the
@@ -179,6 +184,8 @@ _GATE_FOLDERS: Final[Mapping[str, str]] = {
     PARITY_REVIEWER: "state/business_parity_user_review_reviews/feat_x/user_review_{number}",
     ARCHITECTURE_REVIEWER: "state/architecture_user_review_reviews/feat_x/user_review_{number}",
 }
+_WORKFLOW: Final = ".github/workflows/ci.yml"
+_LATER_REVIEW: Final = "state/user_reviews/feat_x_review_{number}.md"
 _FIX_REVIEW: Final = FIX_ITEM_REVIEWS + "item_{k}/review_{n}.md"
 _LAYERS: Final = (
     {"name": APP, "path": "src", "conventions": "app.md"},
@@ -254,8 +261,12 @@ _AROUND_THE_COMMIT: Final = (
     f'      else rm "$kills_push.$name"; killed={_KILL_AFTER}; fi\n'
     "    done\n"
     "  fi\n"
-    '  if [ "$status" -eq 0 ] && [ "$ends_drive" = yes ] && [ -e "$stops" ]; then\n'
-    '    : >"$stop_file"\n'
+    '  if [ "$status" -eq 0 ] && [ -e "$stops" ]; then\n'
+    '    if [ "$ends_drive" = yes ] && [ "${pushed-}" = held ]; then : >"$stops_later"\n'
+    '    elif [ "$ends_drive" = yes ]; then : >"$stop_file"\n'
+    '    elif [ "$ticking" = ledger-flip-R0 ] && [ -e "$stops_later" ]; then\n'
+    '      rm "$stops_later"; : >"$stop_file"\n'
+    "    fi\n"
     "  fi\n"
     f'  if [ "$status" -eq 0 ] && [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; fi\n'
     "}\n"
@@ -446,6 +457,7 @@ class RoundPlanningRun(FixPlanRun):
         self._launched_read = 0
         self._refused = root / "refused-commits.log"
         self._stops = root / "stop-after-last"
+        self._stops_later = root / "stop-after-answer"
         self._kills = root / "kill-at-commit"
         self._restores = root / "restore-at-start"
         self._refuses = root / "refuse-commit"
@@ -474,6 +486,7 @@ class RoundPlanningRun(FixPlanRun):
             for name, path in (
                 ("refused", self._refused),
                 ("stops", self._stops),
+                ("stops_later", self._stops_later),
                 ("kills", self._kills),
                 ("refuses", self._refuses),
                 ("push_next", self._push_next),
@@ -536,6 +549,11 @@ class RoundPlanningRun(FixPlanRun):
     def lose_branch_after(self, kind: str | int) -> None:
         self._answer_push_after(kind, _GONE)
 
+    def await_push_of_a_workflow(self) -> None:
+        git(self.copy, "update-ref", "refs/remotes/origin/feat_x", "HEAD")
+        self.write(_WORKFLOW, "on: push\n")
+        self.commit(_WORKFLOW)
+
     def _answer_push_after(self, kind: str | int, text: str) -> None:
         Path(f"{self._push_next}.{_commit_name(kind)}").write_text(text, encoding="utf-8")
 
@@ -557,26 +575,38 @@ class RoundPlanningRun(FixPlanRun):
         typed: bool = False,
         prompt: str | None = None,
         ui_tests: Mapping[str, str] | None = None,
+        number: int = 1,
     ) -> None:
         """`fixes` is in plan order; without any the plan lists one finding."""
-        plan = dict(writes_round_plan(fixes=fixes).writes)
-        plan[INDEX] = plan[INDEX].replace(". [ ] **", ". [x] **")
-        self._plant_round({**plan, **(ui_tests or {})}, _FIXED, typed=typed, prompt=prompt)
+        index = round_index(number)
+        plan = dict(writes_round_plan(fixes=fixes, number=number).writes)
+        plan[index] = plan[index].replace(". [ ] **", ". [x] **")
+        earlier = {} if number == 1 else writes_round_plan().writes
+        files = {**earlier, **plan, **(ui_tests or {})}
+        self._plant_round(files, _FIXED, typed=typed, prompt=prompt, number=number)
 
     def _plant_round(
-        self, files: Mapping[str, str], ticked: Sequence[str], *, typed: bool, prompt: str | None
+        self,
+        files: Mapping[str, str],
+        ticked: Sequence[str],
+        *,
+        typed: bool,
+        prompt: str | None,
+        number: int = 1,
     ) -> None:
         inputs = {**({} if prompt is None else {PROMPT: prompt}), REVIEW: self.read(REVIEW)}
+        if number > 1:
+            inputs[_LATER_REVIEW.format(number=number)] = "1. The label is cut\n"
         planted = {**inputs, **files}
         for agent in (ARCHITECTURE_REVIEWER, *([PARITY_REVIEWER] if self._parity else [])):
-            planted |= gate(agent).writes
+            planted |= gate(agent, number=number).writes
         ledger = render_ledger(
             "user_review",
             "feat_x",
             phases={"parity": self._parity, "qa": self._qa, "docs": False},
             remote_skipped=("qa",) if self._qa and not typed else (),
             digest=run_digest(FLOWS, _ROUND_FLOWS),
-            round_number=1,
+            round_number=number,
             screened=[screened_line(path, text) for path, text in inputs.items()],
         )
         for entry in ticked:
