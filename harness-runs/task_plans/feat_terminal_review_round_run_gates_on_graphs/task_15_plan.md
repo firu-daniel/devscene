@@ -29,3 +29,8 @@
 - `git grep -nE "\bRG\b|Phase G|after .?RU|UI-test plan update" --` over the four files: every hit agrees with the facts above.
 - `git grep -n "stopped, re-launched" -- plugin`: no remaining text sends a reader to the paragraph that went.
 - Headings, wire literals and commit subjects quoted in these files are byte-identical. The supervised and semi-autonomous flows read none of the changed passages.
+
+**Deviations from plan:**
+
+- The first verification command, run as written, printed no line for `RG`, because this machine's `git grep -E` does not take `\b` as a word boundary. `git grep -nw "RG"` over the same four files covered those hits.
+- The commit points listed the dispatch-additions record once for every phase. It is now two points, the interactive tests' before the flip of `R4` and Phase D's after the statistics, because the flow host's second point stands between them.

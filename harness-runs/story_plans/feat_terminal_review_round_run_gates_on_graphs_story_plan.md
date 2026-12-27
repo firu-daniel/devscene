@@ -44,7 +44,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_r
 12. [x] **Task 12** — Prove the gates' observations reach the round once _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Bring the shipped texts and one check in line _(layer: cli)_ _(points: 15)_
 14. [x] **Task 14** — Document a round's typed gates in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-15. [ ] **Task 15** — Take the gates out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
+15. [x] **Task 15** — Take the gates out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 16** — Take the gates out of the round's instructions _(layer: plugin)_ _(points: 20)_
 17. [ ] **Task 17** — Send the round's command back to the flow host after the tests _(layer: plugin)_ _(points: 10)_
 18. [ ] **Task 18** — Say in the plugin's flow documents who runs a typed round's gates _(layer: plugin)_ _(points: 10)_
