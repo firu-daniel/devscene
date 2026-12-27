@@ -22,3 +22,8 @@
 - An older round's update under way, with a newer review file there: the typed `run` finishes that update up to `RU` with the older round's ledger, and the newer round starts with the next `run`.
 - Where the ledger is already the newer round's, because a headless run started it, the older round's unfinished update is not gone on with, and what it left in the plan's files is in no commit of the newer round.
 - An agent CLI first on `PATH` fails a case when the typed route calls it.
+
+**Deviations from plan:**
+
+- **Assumption:** in the case where a headless run already started the newer round, that run is killed right after its ledger commit, and the branch had no UI-test plan before, so what the older update left is two untracked files. The typed run then asks about them before round 2's writer, and the user moves them away. Reversible: it is the set-up of one test case.
+- Two files that are not the run's stay uncommitted at a hand-off and are named in their cases: the newer review file while the older round finishes, and the killed headless run's observations.

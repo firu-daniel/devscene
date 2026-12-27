@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_u
 3. [x] **Task 3** — Drive a round's update from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Show in the command what a typed round does up to its update _(layer: devscene-flow-host)_ _(points: 10)_
 5. [x] **Task 5** — Let the shared planted round update its UI-test plan _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Prove that an updated round goes straight on _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 6** — Prove that an updated round goes straight on _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Hold a typed update equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Prove interruptions, stops and changes of route in the update _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Prove the user's changes survive the update _(layer: devscene-flow-host)_ _(points: 20)_
