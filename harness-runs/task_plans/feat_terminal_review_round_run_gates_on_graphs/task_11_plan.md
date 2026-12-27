@@ -30,3 +30,8 @@
 - A file's bytes, mode and index state are compared, not only its presence.
 - Each case the documentation lists as one the run cannot tell apart has a test that shows what happens to the edit: made while an agent is out, after a session ended with one out, after a call was killed just before one went out, and before a session takes over from a headless run.
 - A verdict is kept over the user's uncommitted files while nothing outside the state directory changed since the round started, and not otherwise.
+
+**Deviations from plan:**
+
+- **Assumption:** every case runs as the branch's second user-review round, so that this round's review file, an earlier one and a newer one are told apart in one planted run. Reversible: it is one constant and the literals beside it.
+- Added beyond the work list, because Task 21 documents it: what a headless run does with the user's edits when it takes over the gates. Over an unfinished fix it discards them, but for a new file under the state directory. Over an unfinished test fix plan it asks about a modified tracked file, and new files go into its next commits, one outside the state directory into the first fix's commit.
