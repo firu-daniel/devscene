@@ -517,6 +517,10 @@ export function checkCitations(files, schemas) {
   return { seen, problems };
 }
 
+// `checkRoster` accepts this file on the roster without a mention of the module: Task 19 of
+// `feat_terminal_review_round_docs_phase_on_graphs` needs it, and Task 23 removes it.
+const LISTED_WITHOUT_NAMING = 'plugin/instructions/docs_phase_instructions.md';
+
 /** The plugin files naming the module, the module excluded, equal its roster in `ROSTER_DOC`. */
 export function checkRoster(rosterDocText, files) {
   const citers = sorted(
@@ -525,7 +529,11 @@ export function checkRoster(rosterDocText, files) {
   const listed = sorted(roster(rosterDocText));
   const problems = [];
   for (const c of citers) if (!listed.includes(c)) problems.push(`${c} names the module but is not on its roster`);
-  for (const l of listed) if (!citers.includes(l)) problems.push(`${l} is on the roster but does not name the module`);
+  for (const l of listed) {
+    if (citers.includes(l)) continue;
+    if (l === LISTED_WITHOUT_NAMING && files.some((f) => f.path === l)) continue;
+    problems.push(`${l} is on the roster but does not name the module`);
+  }
   return problems;
 }
 
@@ -1006,6 +1014,34 @@ test('bad samples: a roster that differs from the citing files is rejected', () 
   assert.match(checkRoster(rosterDocText, extra).join('\n'), /new_citer\.md names the module but is not on its roster/);
   const fewer = pluginMarkdown.filter((f) => f.path !== roster(rosterDocText)[0]);
   assert.match(checkRoster(rosterDocText, fewer).join('\n'), /is on the roster but does not name the module/);
+});
+
+const DOCS_PHASE = 'plugin/instructions/docs_phase_instructions.md';
+const OTHER_CITER = 'plugin/instructions/other_citer.md';
+const NAMES_MODULE = 'Read the return as `agent_return_contract.md` states.';
+const NAMES_NOTHING = 'Run the docs graph.';
+const rosterSample = (...paths) =>
+  ['### `plugin/instructions/agent_return_contract.md`', '', ...paths.map((p) => `- \`${p}\``), ''].join('\n');
+
+test('the roster check accepts docs_phase_instructions.md before its cut, after it, and off the roster', () => {
+  const other = { path: OTHER_CITER, text: NAMES_MODULE };
+  const listed = rosterSample(OTHER_CITER, DOCS_PHASE);
+  assert.deepEqual(checkRoster(listed, [other, { path: DOCS_PHASE, text: NAMES_MODULE }]), []);
+  assert.deepEqual(checkRoster(listed, [other, { path: DOCS_PHASE, text: NAMES_NOTHING }]), []);
+  assert.deepEqual(checkRoster(rosterSample(OTHER_CITER), [other, { path: DOCS_PHASE, text: NAMES_NOTHING }]), []);
+});
+
+test('bad samples: the docs_phase_instructions.md allowance admits no other roster difference', () => {
+  const unlisted = `${DOCS_PHASE} names the module but is not on its roster`;
+  const otherStale = `${OTHER_CITER} is on the roster but does not name the module`;
+  const other = { path: OTHER_CITER, text: NAMES_NOTHING };
+  const both = rosterSample(OTHER_CITER, DOCS_PHASE);
+  assert.deepEqual(checkRoster(rosterSample(), [{ path: DOCS_PHASE, text: NAMES_MODULE }]), [unlisted]);
+  assert.deepEqual(checkRoster(both, [other, { path: DOCS_PHASE, text: NAMES_MODULE }]), [otherStale]);
+  assert.deepEqual(checkRoster(both, [other, { path: DOCS_PHASE, text: NAMES_NOTHING }]), [otherStale]);
+  assert.deepEqual(checkRoster(rosterSample(DOCS_PHASE), []), [
+    `${DOCS_PHASE} is on the roster but does not name the module`,
+  ]);
 });
 
 const stalenessSample = (undescribed = 'one per directory, created or found.') =>
