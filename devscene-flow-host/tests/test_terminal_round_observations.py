@@ -1,19 +1,24 @@
-"""The rule this file exists to enforce: what went wrong in the planning and in the fixes of a
-user-review round is in the branch's observations file once the round's own observations step is
-over, on either route and after any change of route, and nothing is there twice.
+"""The rule this file exists to enforce: what went wrong in the planning, in the fixes and in the
+UI-test plan update of a user-review round is in the branch's observations file once the round's own
+observations step is over, on either route and after any change of route, and nothing is there
+twice.
 
 - One case per kind of entry a headless drive makes up to the plan: an agent that failed and went
   out again, one that ended in error, an overloaded return, a push that failed, a park, and work
   redone after a resume. One more per kind the fixes make: the first four again, a blocker, the
-  review limit, a refused commit, a held push, a STOP and a PAUSE. A typed round's entries are
-  literals, and a headless drive over the same answers leaves the same ones.
-- An entry from the planning and one from the fixes are handed over by one call, in order.
+  review limit, a refused commit, a held push, a STOP and a PAUSE. One more per kind the update
+  makes: the first four again, questions, a blocker, the redo limit, a refused commit, a held push,
+  a STOP and a PAUSE, which stops the update only at a writer that goes out again and has no entry
+  of its own there. A typed round's entries are literals, and a headless drive over the same answers
+  leaves the same ones.
+- An entry from the planning, one from the fixes and one from the update are handed over by one
+  call, in order.
 - One typed start that noticed something is one section, however often the round is typed again.
 - A round that changed its route has its entries from the headless run's step or from the session's
   call, never from both.
 - The flow host makes no entry for a fix closed as `prohibited`, nor for one that took three
   reviews: the session's own block has those.
-- The file is in no fix's commit.
+- The file is in no fix's commit and in none of the update's.
 - A finished round's entries are not written again by the next round, also when a person took them
   out of the file. A step whose commit was refused loses them.
 - No typed call commits the file: only the session's step or a headless drive does.
@@ -22,16 +27,18 @@ These differences between the routes are allowed, and each is asserted:
 - a session's duration and cost, `-` in a typed round, and its refused calls, which have no entry
   there;
 - the number of a session, which a headless run counts on across its drives;
-- the `STOP` file by which `round_planning_run.py` ends a headless drive after the fixes, which is
-  an entry of that drive.
+- the `STOP` file by which `round_planning_run.py` ends a headless drive after the fixes or the
+  update, which is an entry of that drive;
+- the answer to a held push of the update, which a typed round screens twice, so its session table
+  has one row more.
 
 The runs and the session's step at `R5o` are `round_planning_run.py`'s, and the session up to the
-end of the fixes is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
+end of the update is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
 from the graphs, the entry's form and the hosts' problem texts, never taken from the output of the
 code under test.
 
 Deliberately not covered:
-- What follows the fixes: its ledger entries are ticked by hand.
+- What follows the update: the ledger entries after `RU` are still ticked by hand.
 - An interrupted fix that left files, which a headless drive notes as restored and a session does
   not: `tests/test_terminal_observations_agreement.py`. The ones interrupted here left none.
 - A change of the user's own in the file before the step, and a hand-over that cannot be written:
@@ -57,21 +64,28 @@ from round_planning_run import (
     LAYER_REVIEWER,
     ROUND_WRITER,
     RoundPlanningRun,
+    asks_about_ui_tests,
     gate,
     reviews_fix,
+    updates_ui_tests,
     writes_round_plan,
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
     IMPLEMENTER,
     OBSERVATIONS,
+    UI_INDEX,
+    UI_TEST,
+    UI_WRITER,
     AgentAnswer,
     Script,
     answers_in_a_terminal,
     asks,
+    blocks,
     implements,
+    marked,
 )
-from terminal_docs_run import SessionCut, drive_session, overload
+from terminal_docs_run import Action, SessionCut, drive_session, overload
 
 _REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
 _PUSH_STDOUT: Final = "../records/push-branch.out"
@@ -99,6 +113,7 @@ _ESCALATED: Final = "## A walker escalation parked script-driven planning"
 _REDONE: Final = "## Work was redone after a resume"
 _REFUSED_CALLS: Final = "## Agent sessions had refused tool calls"
 _STOPPED: Final = "## A STOP file ended the A loop"
+_RUN_STOPPED: Final = "## A STOP file ended the run"
 _NONE: Final = "observations: none\n"
 
 
@@ -159,10 +174,11 @@ def _sections(run: RoundPlanningRun) -> list[_Section]:
 
 
 def _as_typed(sections: Sequence[_Section]) -> list[_Section]:
-    """`_unmeasured`, without the entry of the `STOP` file that ended the last drive."""
+    """`_unmeasured`, without the entry of the `STOP` file that ended the last drive, whose section
+    goes too when it held nothing else."""
     *earlier, last = sections
-    assert last[-1].heading == _STOPPED, last
-    return _unmeasured([*earlier, last[:-1]])
+    assert last[-1].heading in (_STOPPED, _RUN_STOPPED), last
+    return _unmeasured([*earlier, last[:-1]] if last[:-1] else earlier)
 
 
 def _unmeasured(sections: Sequence[_Section]) -> list[_Section]:
@@ -220,7 +236,7 @@ class _Overloaded(AgentAnswer):
     """The API refused the agent as overloaded."""
 
     def for_a_session(self) -> dict[str, object]:
-        return {"overloaded": True}
+        return {"overloaded": True, "writes": dict(self.writes)}
 
 
 class _WithRefusedCalls(AgentAnswer):
@@ -255,7 +271,7 @@ def _answers(script: Script) -> dict[str, list[ScriptedAnswer]]:
     for agent, scripted in script.items():
         for n, each in enumerate(scripted):
             if isinstance(each, _Overloaded):
-                answers[agent][n] = overload()
+                answers[agent][n] = overload(each.writes)
     return answers
 
 
@@ -274,11 +290,17 @@ def _typed(
     )
     assert _commits(run) == commits
     if cut is None:
-        assert (action.kind, action.next_entry) == ("done", "RG"), action
+        _assert_handed_over(run, action)
+
+
+def _assert_handed_over(run: RoundPlanningRun, action: Action) -> None:
+    """At the interactive tests, or past them where the ledger has them skipped."""
+    after = "R4" if "R4" in marked(run.read(LEDGER), " ") else "RG"
+    assert (action.kind, action.next_entry) == ("done", after), action
 
 
 def _headless(run: RoundPlanningRun, script: Script) -> None:
-    """One drive, up to the tick of `R3`."""
+    """One drive, up to the tick of `R3`, or with `phases.qa` on of `RU`."""
     run.script(script)
     status, out, err = run.drive_headless()
     assert (status, out.splitlines()[0], err) == (3, "stopped: stop", "")
@@ -296,7 +318,8 @@ def _tick(run: RoundPlanningRun, *entries: str) -> None:
 
 def _closes(run: RoundPlanningRun, number: int = 1, *, refused: bool = False) -> str:
     """The session's step at `R5o`. What the call for the entries said."""
-    _tick(run, "RG", "R5s")
+    tests = ["R4"] if "R4" in marked(run.read(LEDGER), " ") else []
+    _tick(run, *tests, "RG", "R5s")
     commits = _commits(run)
     answer = run.close_observations(number, refused=refused)
     assert len(_commits(run)) == len(commits) + (not refused)
@@ -492,9 +515,10 @@ def test_each_kind_of_entry_is_in_the_rounds_file_once(
     assert _as_typed(_sections(headless)) == _overload_reason(kind.sections, "API Error: 529")
 
 
-def _planted(root: Path, monkeypatch: pytest.MonkeyPatch) -> RoundPlanningRun:
+def _planted(root: Path, monkeypatch: pytest.MonkeyPatch, *, qa: bool = False) -> RoundPlanningRun:
+    """With `qa` the round updates its UI-test plan."""
     root.mkdir(exist_ok=True)
-    return RoundPlanningRun(root, monkeypatch, layers=True)
+    return RoundPlanningRun(root, monkeypatch, qa=qa, layers=True)
 
 
 def _redone(session: str) -> _Entry:
@@ -601,20 +625,22 @@ def _does_nothing(_run: RoundPlanningRun) -> None:
 @dataclass(frozen=True)
 class _FixKind:
     """A round at its committed plan. `arms` plants what goes wrong. A round that asks is answered
-    with `reply` once `remedy` was applied. One that an agent's `signal` file stopped goes on once
-    the file is gone."""
+    with `reply` as often as there are `remedies`, each applied before its answer. One that an
+    agent's `signal` file stopped goes on once the file is gone."""
 
     script: Script
     sections: Sequence[_Section]
     fixes: Sequence[Fix] = (_FIX,)
     arms: Callable[[RoundPlanningRun], None] = _does_nothing
-    remedy: Callable[[RoundPlanningRun], None] = _does_nothing
+    remedies: Sequence[Callable[[RoundPlanningRun], None]] = (_does_nothing,)
     reply: str | None = None
     signal: str | None = None
 
-    def plant(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> RoundPlanningRun:
+    def plant(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool = False
+    ) -> RoundPlanningRun:
         run = _planted(root, monkeypatch)
-        run.plant_planned(*self.fixes)
+        run.plant_planned(*self.fixes, typed=typed)
         run.restore_at_start()
         self.arms(run)
         return run
@@ -632,14 +658,18 @@ class _FixKind:
             action = drive_session(run, "user_review", answers)
             assert (action.kind, action.reason) == ("stopped", self.signal.lower()), action
             run.remove(f"state/{self.signal}")
+
+        def acts(remedy: Callable[[RoundPlanningRun], None]) -> Callable[[], None]:
+            return lambda: remedy(run)
+
         action = drive_session(
             run,
             "user_review",
             answers,
-            replies=[] if self.reply is None else [self.reply],
-            before_reply={1: lambda: self.remedy(run)},
+            replies=[] if self.reply is None else [self.reply] * len(self.remedies),
+            before_reply={n: acts(each) for n, each in enumerate(self.remedies, start=1)},
         )
-        assert (action.kind, action.next_entry) == ("done", "RG"), action
+        _assert_handed_over(run, action)
 
     def headless(self, run: RoundPlanningRun) -> None:
         run.script(self.script)
@@ -650,10 +680,11 @@ class _FixKind:
             if run.exists(f"state/{self.signal}"):
                 run.remove(f"state/{self.signal}")
         elif self.reply is not None:
-            assert run.drive_headless() == (3, "stopped: park\n", "")
-            self.remedy(run)
-            run.answer(1, self.reply)
-            consumed = "consumed: 1\n"
+            for n, remedy in enumerate(self.remedies, start=1):
+                assert run.drive_headless() == (3, f"stopped: park\n{consumed}", "")
+                remedy(run)
+                run.answer(n, self.reply)
+                consumed = f"consumed: {n}\n"
         assert run.drive_headless() == (3, f"stopped: stop\n{consumed}", "")
 
 
@@ -763,7 +794,7 @@ _FIX_KINDS: Final = {
             (_table(_SCREENED),),
         ],
         arms=lambda run: run.refuse_commit_of(1),
-        remedy=RoundPlanningRun.take_commits,
+        remedies=[RoundPlanningRun.take_commits],
         reply=_REPLY,
     ),
     "held-push": _FixKind(
@@ -776,7 +807,7 @@ _FIX_KINDS: Final = {
             (_table(_SCREENED),),
         ],
         arms=lambda run: run.hold_push_after(1),
-        remedy=RoundPlanningRun.take_pushes,
+        remedies=[RoundPlanningRun.take_pushes],
         reply=_REPLY,
     ),
     "stop": _FixKind(
@@ -878,7 +909,241 @@ def test_what_the_session_reads_in_the_committed_files_has_no_entry_of_the_flow_
     _assert_in_no_fixs_commit(run)
 
 
-# --- the planning and the fixes together ----------------------------------------------------------
+# --- each kind of entry the update makes ----------------------------------------------------------
+
+_UI_PLAN: Final = {UI_INDEX: "# UI tests\n\nOne test.\n", UI_TEST: "### One\n"}
+_UPDATES: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nThe button, centred.\n"})
+_DRAFT: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nDraft.\n"})
+_NEXT_DRAFT: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nAnother draft.\n"})
+_UPDATER_ROW: Final = "ui_tests_writer ui-tests-plan-writer {} - -"
+_UPDATER_OUT: Final = "ui_tests_writer ui-tests-plan-writer running"
+_UPDATED: Final = _UPDATER_ROW.format("1/3 returned")
+_UPDATER: Final = "ui-tests-plan-writer at ui_tests_writer"
+# The planted wrapper pushes to this folder once it exists, and it is no repository.
+_BROKEN_REMOTE: Final = "../remote.git/down"
+_CALL_FAILED: Final = "## A failed function call parked script-driven planning"
+_COMMIT_REFUSED: Final = _parked(_CALL_FAILED, "commit_ui_test_update at commit_update")
+_WRITER_OVERLOADED: Final = _Entry(
+    _UNDELIVERED,
+    "flow-efficiency",
+    "nodes: ui_tests_writer; consecutive undelivered sets: 1; reason: {overloaded}",
+    "one re-dispatch per node",
+)
+
+
+def _update_tried_again(number: int, attempt: int) -> _Entry:
+    """`number` is the session's in its drive."""
+    who = f"#{number} ui_tests_writer (ui-tests-plan-writer)"
+    return _Entry(
+        _REDISPATCHED,
+        "flow-efficiency",
+        f"{who}: attempt {attempt} of 3: {_BAD_REASON}",
+        "one re-dispatch of ui_tests_writer",
+    )
+
+
+@dataclass(frozen=True)
+class _UpdateKind(_FixKind):
+    """A round whose fixes are committed. With `ends_quietly` its last drive notices nothing, so a
+    headless one has the entry of the `STOP` file that ended it alone. `typed_last` is a typed
+    round's last section where it is not the headless one's."""
+
+    ends_quietly: bool = False
+    typed_last: _Section | None = None
+
+    def typed_sections(self) -> list[_Section]:
+        if self.typed_last is None:
+            return list(self.sections)
+        return [*self.sections[:-1], self.typed_last]
+
+    def plant(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool = False
+    ) -> RoundPlanningRun:
+        run = _planted_at_the_update(root, monkeypatch, typed=typed)
+        self.arms(run)
+        return run
+
+
+def _planted_at_the_update(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool
+) -> RoundPlanningRun:
+    """`typed` says whose ledger the round has."""
+    run = _planted(root, monkeypatch, qa=True)
+    run.plant_fixed(typed=typed, ui_tests=_UI_PLAN)
+    run.restore_at_start()
+    return run
+
+
+def _holds_the_updates_push(run: RoundPlanningRun) -> None:
+    run.await_push_of_a_workflow()
+    run.hold_push_after("ui-test-plan-RU")
+
+
+def _commits_the_draft(run: RoundPlanningRun) -> None:
+    run.commit(UI_INDEX)
+
+
+_UPDATE_KINDS: Final = {
+    "failed-and-went-out-again": _UpdateKind(
+        {UI_WRITER: [_BAD, _UPDATES]},
+        [
+            (
+                _table(_UPDATER_ROW.format("1/3 failed"), _UPDATER_ROW.format("2/3 returned")),
+                _update_tried_again(1, 1),
+            )
+        ],
+    ),
+    "ended-in-error": _UpdateKind(
+        {UI_WRITER: [_BAD, _BAD, _BAD, _UPDATES]},
+        [
+            (
+                _table(*(_UPDATER_ROW.format(f"{n}/3 failed") for n in (1, 2, 3))),
+                _update_tried_again(1, 1),
+                _update_tried_again(2, 2),
+                _Entry(
+                    _ERROR,
+                    "silent-failure",
+                    f"#3 ui_tests_writer (ui-tests-plan-writer): {_BAD_REASON}",
+                    "one dispatch recorded as error",
+                ),
+                _parked(_ESCALATED, _UPDATER),
+            ),
+            (_table(_SCREENED, _UPDATED),),
+        ],
+        reply=_REPLY,
+    ),
+    "overloaded": _UpdateKind(
+        {UI_WRITER: [_Overloaded({}), _UPDATES]},
+        [(_table(_UPDATER_ROW.format("1/3 failed"), _UPDATED), _WRITER_OVERLOADED)],
+    ),
+    "push-failed": _UpdateKind(
+        {UI_WRITER: [replace(_UPDATES, writes={**_UPDATES.writes, _BROKEN_REMOTE: ""})]},
+        [
+            (
+                _table(_UPDATED),
+                _Entry(
+                    "## A UI-test plan commit could not be pushed",
+                    "silent-failure",
+                    "pushed: failed",
+                    "the landed commit stays unpushed until the next push",
+                ),
+            )
+        ],
+    ),
+    "questions": _UpdateKind(
+        {UI_WRITER: [asks_about_ui_tests("Which screen is meant?"), _UPDATES]},
+        [
+            (_table(_UPDATER_ROW.format("1/3 questions")), _parked(_ASKED, _UPDATER)),
+            (_table(_SCREENED, _UPDATED),),
+        ],
+        reply=_REPLY,
+    ),
+    "blocker": _UpdateKind(
+        {UI_WRITER: [blocks("docs/ui.md: permission denied"), _UPDATES]},
+        [
+            (_table(_UPDATER_ROW.format("1/3 blocker")), _parked(_ESCALATED, _UPDATER)),
+            (_table(_SCREENED, _UPDATED),),
+        ],
+        reply=_REPLY,
+    ),
+    # The user commits each refused draft by hand, so the files are not what the writer left.
+    "redo-limit": _UpdateKind(
+        {UI_WRITER: [_DRAFT, _NEXT_DRAFT, _UPDATES]},
+        [
+            (_table(_UPDATED), _COMMIT_REFUSED),
+            (_table(_SCREENED, _UPDATED), _COMMIT_REFUSED),
+            (
+                _table(_SCREENED),
+                _parked(_ESCALATED, "binding <escalate> at commit_update, reason plan_changed"),
+            ),
+            (_table(_SCREENED, _UPDATED),),
+        ],
+        arms=lambda run: run.refuse_commit_of("ui-test-plan-RU"),
+        remedies=[_commits_the_draft, _commits_the_draft, RoundPlanningRun.take_commits],
+        reply=_REPLY,
+    ),
+    "refused-commit": _UpdateKind(
+        {UI_WRITER: [_UPDATES]},
+        [(_table(_UPDATED), _COMMIT_REFUSED), (_table(_SCREENED),)],
+        arms=lambda run: run.refuse_commit_of("ui-test-plan-RU"),
+        remedies=[RoundPlanningRun.take_commits],
+        reply=_REPLY,
+    ),
+    "held-push": _UpdateKind(
+        {UI_WRITER: [_UPDATES]},
+        [
+            (
+                _table(_UPDATED),
+                _Entry(
+                    "## A held push parked the run",
+                    "flow-efficiency",
+                    ".github/workflows/ci.yml",
+                    "run parked",
+                ),
+            ),
+            (_table(_SCREENED),),
+        ],
+        arms=_holds_the_updates_push,
+        remedies=[RoundPlanningRun.take_pushes],
+        reply=_REPLY,
+        typed_last=(_table(_SCREENED, _SCREENED),),
+    ),
+    "stop": _UpdateKind(
+        {UI_WRITER: [replace(_UPDATES, writes={**_UPDATES.writes, "state/STOP": ""})]},
+        [
+            (
+                _table(_UPDATED),
+                _Entry(
+                    _RUN_STOPPED, "flow-efficiency", "state/STOP present", "no further dispatch"
+                ),
+            )
+        ],
+        signal="STOP",
+        ends_quietly=True,
+    ),
+    "pause": _UpdateKind(
+        {UI_WRITER: [_Overloaded({}, {"state/PAUSE": ""}), _UPDATES]},
+        [
+            (_table(_UPDATER_ROW.format("1/3 failed")), _WRITER_OVERLOADED),
+            (_table(_UPDATED),),
+        ],
+        signal="PAUSE",
+    ),
+}
+
+
+def _assert_in_no_commit_of_the_update(run: RoundPlanningRun) -> None:
+    """One commit has the update and the tick of `RU`."""
+    pattern = "--grep=^chore: Add UI-test plan for feat_x$"
+    (sha,) = git(run.copy, "log", "--format=%H", pattern).split()
+    files = git(run.copy, "show", "--format=", "--name-only", sha).splitlines()
+    assert sorted(files) == [LEDGER, UI_INDEX]
+
+
+@pytest.mark.parametrize("kind", _UPDATE_KINDS.values(), ids=_UPDATE_KINDS.keys())
+def test_each_kind_of_entry_the_update_makes_is_in_the_rounds_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: _UpdateKind
+) -> None:
+    run = kind.plant(tmp_path / "terminal", monkeypatch, typed=True)
+    kind.typed(run)
+    assert not run.exists(OBSERVATIONS)
+
+    assert _closes(run) == _added(sum(len(section) for section in kind.sections))
+
+    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
+    assert _sections(run) == _overload_reason(kind.typed_sections(), "API Error: 529 Overloaded")
+    _assert_in_no_commit_of_the_update(run)
+    _assert_nothing_left(run)
+
+    headless = kind.plant(tmp_path / "headless", monkeypatch)
+    kind.headless(headless)
+    last = [_DRIVE, _RUN_STOPPED] if kind.ends_quietly else [_RUN_STOPPED]
+    assert _headings(headless) == [*kind.headings(), *last]
+    assert _as_typed(_sections(headless)) == _overload_reason(kind.sections, "API Error: 529")
+    _assert_in_no_commit_of_the_update(headless)
+
+
+# --- the planning, the fixes and the update together ----------------------------------------------
 
 _PLANNED_ROWS: Final = (
     _SCREENED,
@@ -932,6 +1197,48 @@ def test_one_call_hands_over_the_entries_of_the_planning_and_of_the_fixes(
     assert _sections(run) == expected
     assert _headings(run)[-2:] == [_ROUND_1, _OWN]
     _assert_in_no_fixs_commit(run)
+    _assert_nothing_left(run)
+
+
+_UPDATED_AGAIN_ROWS: Final = (
+    _UPDATER_ROW.format("1/3 failed"),
+    _UPDATER_ROW.format("2/3 returned"),
+)
+_UPDATED_AGAIN: Final[Script] = {UI_WRITER: [_BAD, _UPDATES]}
+# What a start leaves that takes up an update whose writer was out.
+_AFTER_A_CUT_UPDATE: Final[_Section] = (
+    _redone("ui_tests_writer (ui-tests-plan-writer)"),
+    _table(*_UPDATED_AGAIN_ROWS),
+    _update_tried_again(1, 1),
+)
+
+
+@pytest.mark.parametrize("sessions", [1, 2])
+def test_one_call_hands_over_the_entries_of_the_planning_the_fixes_and_the_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sessions: int
+) -> None:
+    run = _planted(tmp_path, monkeypatch, qa=True)
+    up_to_the_update = {**_script([_BAD, writes_round_plan(fixes=[_FIX])]), **_FIXED_AGAIN}
+    rows = (*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS)
+    noticed = (_tried_again(1), _fix_tried_again(5, 1))
+    expected: list[_Section]
+    if sessions == 1:
+        _typed(run, {**up_to_the_update, **_UPDATED_AGAIN})
+        expected = [(_table(*rows, *_UPDATED_AGAIN_ROWS), *noticed, _update_tried_again(8, 1))]
+    else:
+        # The eighth agent is the update's writer.
+        _typed(run, up_to_the_update, cut=SessionCut(8, wrote=False))
+        _typed(run, _UPDATED_AGAIN)
+        expected = [(_table(*rows, _UPDATER_OUT), *noticed), _AFTER_A_CUT_UPDATE]
+
+    assert run.take_over_observations() == _added(sum(len(section) for section in expected))
+    assert run.take_over_observations() == _NONE
+    assert _closes(run) == _NONE
+
+    assert _sections(run) == expected
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_fixs_commit(run)
+    _assert_in_no_commit_of_the_update(run)
     _assert_nothing_left(run)
 
 
@@ -1102,6 +1409,53 @@ def test_a_session_that_takes_over_during_the_fixes_adds_its_own_entries(
     assert typed == _AFTER_A_CUT
     assert _headings(run)[-2:] == [_ROUND_1, _OWN]
     _assert_in_no_fixs_commit(run)
+    _assert_nothing_left(run)
+
+
+_CUT_AT_THE_UPDATER: Final[_Section] = (
+    _table(_UPDATER_ROW.format("1/3 failed"), _UPDATER_OUT),
+    _update_tried_again(1, 1),
+)
+
+
+def test_a_headless_run_that_takes_over_during_the_update_writes_every_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_update(tmp_path, monkeypatch, typed=True)
+    _typed(run, {UI_WRITER: [_BAD]}, cut=SessionCut(2, wrote=False))
+    _headless(run, _UPDATED_AGAIN)
+    assert len(_commits(run)) == 1
+
+    # The session is back after the update. The headless run has written everything.
+    _typed(run, {})
+    assert _closes(run) == _NONE
+
+    typed, headless = _sections(run)
+    assert typed == _CUT_AT_THE_UPDATER
+    assert _as_typed([headless]) == [_AFTER_A_CUT_UPDATE]
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_commit_of_the_update(run)
+    _assert_nothing_left(run)
+
+
+def test_a_session_that_takes_over_during_the_update_adds_its_own_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_update(tmp_path, monkeypatch, typed=False)
+    run.script(_UPDATED_AGAIN)
+    run.drive_until_killed(Cut("ui-tests-plan-writer", 2))
+    # A killed drive leaves its file uncommitted.
+    assert run.exists(OBSERVATIONS)
+    _typed(run, _UPDATED_AGAIN)
+
+    # The killed drive's entries are in the file already.
+    assert _closes(run) == _added(len(_AFTER_A_CUT_UPDATE))
+
+    headless, typed = _sections(run)
+    assert _unmeasured([headless]) == [_CUT_AT_THE_UPDATER]
+    assert typed == _AFTER_A_CUT_UPDATE
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_commit_of_the_update(run)
     _assert_nothing_left(run)
 
 

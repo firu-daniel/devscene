@@ -21,3 +21,8 @@
 - The file at `HEAD` is read whole: any line no expected entry explains fails the case.
 - The improvement observations file is in no commit of the update.
 - The docstring says that the entries after `RU` are still ticked by hand.
+
+**Deviations from plan:**
+
+- The plan allows only the differences the docstring already listed. A held push of the update adds one: a typed round screens its answer twice, so its session table has one row more. `test_terminal_ui_test_plan_agreement.py` already allows that second screen; the docstring now lists it and the case asserts both tables.
+- A PAUSE makes no entry of its own in the update, unlike in the fixes: the row's halt writes the pause files alone (`host/row_walk.py` → `act_on_halt`), and it takes effect only before a writer goes out again. The PAUSE case is therefore an overloaded writer that left the file, and it asserts that the overload's entry is the only one beside the session tables.
