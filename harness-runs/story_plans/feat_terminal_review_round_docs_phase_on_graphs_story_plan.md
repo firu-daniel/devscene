@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_d
 6. [x] **Task 6** — Carry the shared planted round on to its docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Prove which round is at work and where it goes on _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Hold a round's typed docs phase equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Prove interruptions, stops and changes of route in a round's docs phase _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Prove interruptions, stops and changes of route in a round's docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Prove the user's changes survive a round's docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove the docs phase's observations reach the round once _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Name the target list's owner in the run report _(layer: devscene-run-report)_ _(points: 5)_
