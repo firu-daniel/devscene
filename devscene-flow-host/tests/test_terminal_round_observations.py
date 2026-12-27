@@ -27,10 +27,12 @@ These differences between the routes are allowed, and each is asserted:
 - a session's duration and cost, `-` in a typed round, and its refused calls, which have no entry
   there;
 - the number of a session, which a headless run counts on across its drives;
-- the `STOP` file by which `round_planning_run.py` ends a headless drive after the fixes or the
-  update, which is an entry of that drive;
 - the answer to a held push of the update, which a typed round screens twice, so its session table
   has one row more.
+
+The `STOP` file by which `round_planning_run.py` ends a drive before the gates is an entry of that
+drive. A typed round has none where it ends by itself at its interactive tests, nor where it is
+typed again with nothing left before the gates, which then pass.
 
 The runs and the session's step at `R5o` are `round_planning_run.py`'s, and the session up to the
 end of the update is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
@@ -38,7 +40,8 @@ from the graphs, the entry's form and the hosts' problem texts, never taken from
 code under test.
 
 Deliberately not covered:
-- What follows the update: the ledger entries after `RU` are still ticked by hand.
+- What the gates notice, and what follows them: `R4`, `RG` and the later entries are ticked by hand
+  where no gate round ran.
 - An interrupted fix that left files, which a headless drive notes as restored and a session does
   not: `tests/test_terminal_observations_agreement.py`. The ones interrupted here left none.
 - A change of the user's own in the file before the step, and a hand-over that cannot be written:
@@ -56,6 +59,7 @@ import pytest
 
 from docs_catalog_drive_run import ScriptedAnswer
 from drive_scripts import pushed
+from fake_launcher import ends
 from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, Cut
 from round_fixtures import git
@@ -85,7 +89,7 @@ from task_planning_run import (
     implements,
     marked,
 )
-from terminal_docs_run import Action, SessionCut, drive_session, overload
+from terminal_docs_run import SessionCut, drive_session, overload
 
 _REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
 _PUSH_STDOUT: Final = "../records/push-branch.out"
@@ -171,6 +175,13 @@ def _sections(run: RoundPlanningRun) -> list[_Section]:
         assert "".join(each[0] for each in found) == body, body
         sections.append(tuple(_Entry(**each.groupdict()) for each in found))
     return sections
+
+
+def _until_the_stop(sections: Sequence[_Section], heading: str = _STOPPED) -> list[_Section]:
+    """`sections` of a typed round whose last drive a `STOP` file ended before the gates."""
+    *earlier, last = sections
+    stop = _Entry(heading, "flow-efficiency", "state/STOP present", "no further dispatch")
+    return [*earlier, (*last, stop)]
 
 
 def _as_typed(sections: Sequence[_Section]) -> list[_Section]:
@@ -283,20 +294,29 @@ def _typed(
     replies: Sequence[str] = (),
     before_reply: Mapping[int, Callable[[], None]] | None = None,
 ) -> None:
-    """One session, up to its cut or to the hand-off. It leaves the file alone."""
+    """One session, up to its cut or to the gates. It leaves the file alone."""
     commits = _commits(run)
-    action = drive_session(
-        run, "user_review", _answers(script), cut=cut, replies=replies, before_reply=before_reply
-    )
+    with run.stops_before_gates():
+        action = drive_session(
+            run,
+            "user_review",
+            _answers(script),
+            cut=cut,
+            replies=replies,
+            before_reply=before_reply,
+        )
     assert _commits(run) == commits
     if cut is None:
-        _assert_handed_over(run, action)
+        run.assert_ended_before_gates(action)
 
 
-def _assert_handed_over(run: RoundPlanningRun, action: Action) -> None:
-    """At the interactive tests, or past them where the ledger has them skipped."""
-    after = "R4" if "R4" in marked(run.read(LEDGER), " ") else "RG"
-    assert (action.kind, action.next_entry) == ("done", after), action
+def _typed_with_nothing_left(run: RoundPlanningRun) -> None:
+    """One session of a round that has only its gates left. They pass."""
+    commits = _commits(run)
+    run.gates(ends("pass"))
+    action = drive_session(run, "user_review", {})
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert _commits(run) == commits
 
 
 def _headless(run: RoundPlanningRun, script: Script) -> None:
@@ -318,8 +338,8 @@ def _tick(run: RoundPlanningRun, *entries: str) -> None:
 
 def _closes(run: RoundPlanningRun, number: int = 1, *, refused: bool = False) -> str:
     """The session's step at `R5o`. What the call for the entries said."""
-    tests = ["R4"] if "R4" in marked(run.read(LEDGER), " ") else []
-    _tick(run, *tests, "RG", "R5s")
+    still_open = marked(run.read(LEDGER), " ")
+    _tick(run, *(entry for entry in ("R4", "RG", "R5s") if entry in still_open))
     commits = _commits(run)
     answer = run.close_observations(number, refused=refused)
     assert len(_commits(run)) == len(commits) + (not refused)
@@ -496,10 +516,11 @@ def test_each_kind_of_entry_is_in_the_rounds_file_once(
     assert not run.exists(OBSERVATIONS)
     entries = sum(each.startswith("## ") for each in kind.headings)
 
-    assert _closes(run) == _added(entries)
+    assert _closes(run) == _added(entries + 1)
 
-    assert _headings(run) == [*kind.headings, _ROUND_1, _OWN]
-    assert _sections(run) == _overload_reason(kind.sections, "API Error: 529 Overloaded")
+    assert _headings(run) == [*kind.headings, _STOPPED, _ROUND_1, _OWN]
+    sections = _until_the_stop(kind.sections)
+    assert _sections(run) == _overload_reason(sections, "API Error: 529 Overloaded")
     _assert_nothing_left(run)
 
     headless = _planted(tmp_path / "headless", monkeypatch)
@@ -551,9 +572,9 @@ def test_work_redone_after_a_resume_is_in_the_rounds_file_once(
     run = _planted(tmp_path / "terminal", monkeypatch)
     _typed(run, {}, cut=SessionCut(2, wrote=False))
     _typed(run, _script())
-    assert _closes(run) == _added(3)
-    assert _headings(run) == [*_CUT_AT_THE_WRITER, _ROUND_1, _OWN]
-    assert _sections(run) == _AT_THE_WRITER
+    assert _closes(run) == _added(4)
+    assert _headings(run) == [*_CUT_AT_THE_WRITER, _STOPPED, _ROUND_1, _OWN]
+    assert _sections(run) == _until_the_stop(_AT_THE_WRITER)
 
     headless = _planted(tmp_path / "headless", monkeypatch)
     _kill_at_the_writer(headless)
@@ -567,9 +588,9 @@ def test_what_only_a_sessions_stream_says(tmp_path: Path, monkeypatch: pytest.Mo
     script = _script(reviewer=[_WithRefusedCalls(passing.document, passing.writes)])
     run = _planted(tmp_path / "terminal", monkeypatch)
     _typed(run, script)
-    assert _closes(run) == _added(1)
-    assert _headings(run) == [_DRIVE, _SESSIONS, _ROUND_1, _OWN]
-    assert _sections(run) == [(_table(_SCREENED, _WRITTEN, _PASSED),)]
+    assert _closes(run) == _added(2)
+    assert _headings(run) == [_DRIVE, _SESSIONS, _STOPPED, _ROUND_1, _OWN]
+    assert _sections(run) == _until_the_stop([(_table(_SCREENED, _WRITTEN, _PASSED),)])
 
     headless = _planted(tmp_path / "headless", monkeypatch)
     _headless(headless, script)
@@ -662,14 +683,15 @@ class _FixKind:
         def acts(remedy: Callable[[RoundPlanningRun], None]) -> Callable[[], None]:
             return lambda: remedy(run)
 
-        action = drive_session(
-            run,
-            "user_review",
-            answers,
-            replies=[] if self.reply is None else [self.reply] * len(self.remedies),
-            before_reply={n: acts(each) for n, each in enumerate(self.remedies, start=1)},
-        )
-        _assert_handed_over(run, action)
+        with run.stops_before_gates():
+            action = drive_session(
+                run,
+                "user_review",
+                answers,
+                replies=[] if self.reply is None else [self.reply] * len(self.remedies),
+                before_reply={n: acts(each) for n, each in enumerate(self.remedies, start=1)},
+            )
+        run.assert_ended_before_gates(action)
 
     def headless(self, run: RoundPlanningRun) -> None:
         run.script(self.script)
@@ -860,10 +882,11 @@ def test_each_kind_of_entry_the_fixes_make_is_in_the_rounds_file_once(
     kind.typed(run)
     assert not run.exists(OBSERVATIONS)
 
-    assert _closes(run) == _added(sum(len(section) for section in kind.sections))
+    sections = _until_the_stop(kind.sections)
+    assert _closes(run) == _added(sum(len(section) for section in sections))
 
-    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
-    assert _sections(run) == _overload_reason(kind.sections, "API Error: 529 Overloaded")
+    assert _headings(run) == [*kind.headings(), _STOPPED, _ROUND_1, _OWN]
+    assert _sections(run) == _overload_reason(sections, "API Error: 529 Overloaded")
     _assert_in_no_fixs_commit(run, len(kind.fixes))
     _assert_nothing_left(run)
 
@@ -903,9 +926,9 @@ def test_what_the_session_reads_in_the_committed_files_has_no_entry_of_the_flow_
     run = _planted(tmp_path, monkeypatch)
     run.plant_planned(_FIX)
     _typed(run, script)
-    assert _closes(run) == _added(1)
-    assert _headings(run) == [_DRIVE, _SESSIONS, _ROUND_1, _OWN]
-    assert _sections(run) == [(_table(*rows),)]
+    assert _closes(run) == _added(2)
+    assert _headings(run) == [_DRIVE, _SESSIONS, _STOPPED, _ROUND_1, _OWN]
+    assert _sections(run) == _until_the_stop([(_table(*rows),)])
     _assert_in_no_fixs_commit(run)
 
 
@@ -1189,6 +1212,7 @@ def test_one_call_hands_over_the_entries_of_the_planning_and_of_the_fixes(
             (_table(*_PLANNED_ROWS, _FIXER_OUT), _tried_again(1)),
             _AFTER_A_CUT,
         ]
+    expected = _until_the_stop(expected)
 
     assert run.take_over_observations() == _added(sum(len(section) for section in expected))
     assert run.take_over_observations() == _NONE
@@ -1253,22 +1277,24 @@ def test_a_round_interrupted_and_typed_again_twice(
     _typed(run, _script(reviewer=[]), cut=SessionCut(2, wrote=False))
     _typed(run, _script(writer=[]))
 
-    assert _closes(run) == _added(5)
+    assert _closes(run) == _added(6)
 
     assert _headings(run) == [
         *(_DRIVE, _SESSIONS),
         *(_DRIVE, _REDONE, _SESSIONS),
-        *(_DRIVE, _REDONE, _SESSIONS),
+        *(_DRIVE, _REDONE, _SESSIONS, _STOPPED),
         *(_ROUND_1, _OWN),
     ]
-    assert _sections(run) == [
-        (_table(_SCREENED, _WRITER_OUT),),
-        (
-            _redone("fix_plan_writer (user-review-fix-plan-writer)"),
-            _table(_WRITTEN, _GATE_OUT),
-        ),
-        (_redone("architecture_review (architecture-reviewer)"), _table(_PASSED)),
-    ]
+    assert _sections(run) == _until_the_stop(
+        [
+            (_table(_SCREENED, _WRITER_OUT),),
+            (
+                _redone("fix_plan_writer (user-review-fix-plan-writer)"),
+                _table(_WRITTEN, _GATE_OUT),
+            ),
+            (_redone("architecture_review (architecture-reviewer)"), _table(_PASSED)),
+        ]
+    )
 
 
 def test_a_round_typed_again_during_the_fixes(
@@ -1282,14 +1308,15 @@ def test_a_round_typed_again_during_the_fixes(
     answers = _answers(kind.script)
     for _ in range(2):
         assert drive_session(run, "user_review", answers).kind == "ask"
-    action = drive_session(run, "user_review", answers, replies=[_REPLY])
-    assert (action.kind, action.next_entry) == ("done", "RG"), action
-    _typed(run, {})
+    with run.stops_before_gates():
+        action = drive_session(run, "user_review", answers, replies=[_REPLY])
+    run.assert_ended_before_gates(action)
+    _typed_with_nothing_left(run)
 
-    assert _closes(run) == _added(3)
+    assert _closes(run) == _added(4)
 
-    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
-    assert _sections(run) == kind.sections
+    assert _headings(run) == [*kind.headings(), _STOPPED, _ROUND_1, _OWN]
+    assert _sections(run) == _until_the_stop(kind.sections)
 
 
 # --- changes of route -----------------------------------------------------------------------------
@@ -1312,7 +1339,7 @@ def test_a_headless_run_that_takes_over_after_the_fixes_writes_the_entries(
     _headless_step(run)
 
     assert len(_commits(run)) == 1
-    assert _headings(run) == [_DRIVE, _SESSIONS, _REDISPATCHED]
+    assert _headings(run) == [_DRIVE, _SESSIONS, _REDISPATCHED, _STOPPED]
     _assert_nothing_left(run)
 
 
@@ -1322,12 +1349,12 @@ def test_a_headless_run_that_takes_over_after_the_call_writes_nothing_twice(
     """The session ended between the call and its commit."""
     run = _planted(tmp_path, monkeypatch)
     _typed(run, _script([_BAD, writes_round_plan()]))
-    assert run.take_over_observations() == _added(2)
+    assert run.take_over_observations() == _added(3)
     assert run.take_over_observations() == _NONE
 
     _headless_step(run)
 
-    assert _headings(run) == [_DRIVE, _SESSIONS, _REDISPATCHED]
+    assert _headings(run) == [_DRIVE, _SESSIONS, _REDISPATCHED, _STOPPED]
 
 
 def test_a_headless_run_that_takes_over_the_planning_writes_the_sessions_entries(
@@ -1340,7 +1367,7 @@ def test_a_headless_run_that_takes_over_the_planning_writes_the_sessions_entries
     assert _headings(run) == [*_CUT_AT_THE_WRITER, _STOPPED]
 
     # The session is back after the fixes. The headless run has written everything.
-    _typed(run, {})
+    _typed_with_nothing_left(run)
     assert _closes(run) == _NONE
 
     assert _headings(run) == [*_CUT_AT_THE_WRITER, _STOPPED, _ROUND_1, _OWN]
@@ -1356,9 +1383,9 @@ def test_a_session_that_takes_over_from_a_killed_headless_run_writes_its_entries
     _typed(run, _script())
 
     # The killed drive's one entry is in the file already.
-    assert _closes(run) == _added(2)
+    assert _closes(run) == _added(3)
 
-    assert _headings(run) == [*_CUT_AT_THE_WRITER, _ROUND_1, _OWN]
+    assert _headings(run) == [*_CUT_AT_THE_WRITER, _STOPPED, _ROUND_1, _OWN]
     _assert_nothing_left(run)
 
 
@@ -1379,7 +1406,7 @@ def test_a_headless_run_that_takes_over_during_the_fixes_writes_every_entry(
     assert len(_commits(run)) == 1
 
     # The session is back after the fixes. The headless run has written everything.
-    _typed(run, {})
+    _typed_with_nothing_left(run)
     assert _closes(run) == _NONE
 
     typed, headless = _sections(run)
@@ -1402,11 +1429,11 @@ def test_a_session_that_takes_over_during_the_fixes_adds_its_own_entries(
     _typed(run, _FIXED_AGAIN)
 
     # The killed drive's entries are in the file already.
-    assert _closes(run) == _added(len(_AFTER_A_CUT))
+    assert _closes(run) == _added(len(_AFTER_A_CUT) + 1)
 
     headless, typed = _sections(run)
     assert _unmeasured([headless]) == [_CUT_AT_THE_FIXER]
-    assert typed == _AFTER_A_CUT
+    assert [typed] == _until_the_stop([_AFTER_A_CUT])
     assert _headings(run)[-2:] == [_ROUND_1, _OWN]
     _assert_in_no_fixs_commit(run)
     _assert_nothing_left(run)
@@ -1427,7 +1454,7 @@ def test_a_headless_run_that_takes_over_during_the_update_writes_every_entry(
     assert len(_commits(run)) == 1
 
     # The session is back after the update. The headless run has written everything.
-    _typed(run, {})
+    _typed_with_nothing_left(run)
     assert _closes(run) == _NONE
 
     typed, headless = _sections(run)
@@ -1449,11 +1476,11 @@ def test_a_session_that_takes_over_during_the_update_adds_its_own_entries(
     _typed(run, _UPDATED_AGAIN)
 
     # The killed drive's entries are in the file already.
-    assert _closes(run) == _added(len(_AFTER_A_CUT_UPDATE))
+    assert _closes(run) == _added(len(_AFTER_A_CUT_UPDATE) + 1)
 
     headless, typed = _sections(run)
     assert _unmeasured([headless]) == [_CUT_AT_THE_UPDATER]
-    assert typed == _AFTER_A_CUT_UPDATE
+    assert [typed] == _until_the_stop([_AFTER_A_CUT_UPDATE], _RUN_STOPPED)
     assert _headings(run)[-2:] == [_ROUND_1, _OWN]
     _assert_in_no_commit_of_the_update(run)
     _assert_nothing_left(run)
@@ -1473,7 +1500,7 @@ def _next_round(run: RoundPlanningRun, *, typed: bool) -> list[str]:
     before = _headings(run)
     if typed:
         _typed(run, script)
-        assert _closes(run, 2) == _added(1)
+        assert _closes(run, 2) == _added(2)
     else:
         _headless(run, script)
     after = _headings(run)
@@ -1483,7 +1510,7 @@ def _next_round(run: RoundPlanningRun, *, typed: bool) -> list[str]:
 
 _NEXT: Final = pytest.mark.parametrize("typed", [False, True], ids=["headless", "typed"])
 _ROUND_2_ALONE: Final = {
-    True: [_DRIVE, _SESSIONS, _ROUND_2, _OWN],
+    True: [_DRIVE, _SESSIONS, _STOPPED, _ROUND_2, _OWN],
     False: [_DRIVE, _SESSIONS, _STOPPED],
 }
 
@@ -1495,8 +1522,8 @@ def test_the_next_round_gains_nothing_of_the_finished_one(
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
     _typed(run, _script([_BAD, writes_round_plan()]))
-    assert _closes(run) == _added(2)
-    kept = [_DRIVE, _SESSIONS, _REDISPATCHED, _ROUND_1, _OWN]
+    assert _closes(run) == _added(3)
+    kept = [_DRIVE, _SESSIONS, _REDISPATCHED, _STOPPED, _ROUND_1, _OWN]
     if taken_out:
         text = _committed(run)
         run.write(OBSERVATIONS, text[text.index(_ROUND_1) :])
@@ -1514,7 +1541,7 @@ def test_a_round_whose_step_failed_at_its_commit_loses_its_entries(
     run = _planted(tmp_path, monkeypatch)
     run.plant_finished_task(typed=True)
     _typed(run, _script([_BAD, writes_round_plan()]))
-    assert _closes(run, refused=True) == _added(2)
+    assert _closes(run, refused=True) == _added(3)
     assert _headings(run) == [_TASK_RUN]
 
     assert _next_round(run, typed=typed) == _ROUND_2_ALONE[typed]

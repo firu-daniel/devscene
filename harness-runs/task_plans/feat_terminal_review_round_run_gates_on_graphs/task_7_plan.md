@@ -33,3 +33,11 @@
 - Each older suite this task edits passes. A case whose expectation moved for any reason but the run's end, or Task 5's rule on a newer review file, is reported as a deviation.
 - The newer-review-file cases of the two suites assert the round in the ledger's first line after the next `run`: round 1 while `RG` is open in `HEAD`, round 2 once it is resolved there.
 - The module docstring of `round_planning_run.py` says where a drive stops with each option and what `plant_updated` commits.
+
+**Deviations from plan:**
+
+- `test_terminal_round_observations.py`: the `STOP` that ends a typed drive before the gates is an entry of that drive, as it already was of a headless one, so the typed cases without open interactive tests expect one entry more. Where a round is typed again with `R3` or `RU` already committed, no commit writes that `STOP`; those cases let the gates pass instead, which adds no entry, so their expected `observations: none` stays.
+- The interruption suites, for the same reason: a round taken up with the last entry before the gates already committed goes on to the gates, whose unscripted script refuses, and the typed cases expect that question, as the headless ones already expected that park.
+- With `RG` open, a newer review file dropped during the fixes is screened by the next `run`, which stays with round 1. The case in `test_terminal_fixes_users_changes.py` expects that one screen.
+- **Assumption:** the shared run hides its planted gate script from git by the run copy's `core.excludesFile`, not `info/exclude` as `task_planning_run.py` does, because a case of `test_terminal_ui_test_plan_users_changes.py` writes that file. Reversible: it is one setting of the planted copy.
+- `test_task_planning_run.py` and the other suites that import `task_planning_run.py` or `terminal_docs_run.py`, whose helpers gained a `gate_key` with the old value as default and the `R4` hand-over, were not run: this task edits none of them. Deferred to the Run gates phase. `test_terminal_round_starts.py`, which ends at `next: RG`, is Task 8's, was not run either, and is expected to fail until then.

@@ -290,9 +290,10 @@ class _Round:
         replies: Sequence[str] = (),
         while_out: Mapping[int, Callable[[], None]] | None = None,
     ) -> Action:
-        return drive_session(
-            self.run, "user_review", self.answers, replies=replies, while_out=while_out
-        )
+        with self.run.stops_before_gates():
+            return drive_session(
+                self.run, "user_review", self.answers, replies=replies, while_out=while_out
+            )
 
     def drive_with_an_edit(self, path: str, moment: str) -> Action:
         """The action the round ends in once the user wrote `path` at `moment`."""
@@ -397,7 +398,7 @@ class _Round:
     ) -> None:
         """`files` are those that differ from `_FILES`, and `mine_in` the commits that add the
         user's text."""
-        assert (action.kind, action.next_entry) == ("done", "RG"), action
+        self.run.assert_ended_before_gates(action)
         assert self.agents() == list(agents)
         assert self.commits() == list(commits)
         assert self.added_in(_MARK) == list(mine_in)

@@ -173,11 +173,17 @@ def _typed_again(
     replies: Mapping[int, str],
     _consumed: str,
 ) -> None:
+    updated = any(_ticks(each) for each in _landed(run))
     answers = answers_in_a_terminal({UI_WRITER: writer})
-    action = drive_session(run, "user_review", answers, replies=list(replies.values()))
     # A headless round's ledger has the interactive tests skipped.
-    next_entry = "R4" if "R4" in marked(run.read(LEDGER), " ") else "RG"
-    assert (action.kind, action.next_entry) == ("done", next_entry), action
+    with run.stops_before_gates():
+        action = drive_session(run, "user_review", answers, replies=list(replies.values()))
+    if updated and "R4" in marked(run.read(LEDGER), "-"):
+        # As for a headless drive below, whose park is a question here.
+        assert action.kind == "ask", action
+        assert "\nRaised by: user_review_run_gates gates (" in run.question(1)
+        return
+    run.assert_ended_before_gates(action)
 
 
 def _headless(

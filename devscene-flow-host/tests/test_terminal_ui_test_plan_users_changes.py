@@ -14,8 +14,9 @@ are committed and its update is not started. The user has:
   the user committed the file, or moved a new one away;
 - an edited review file or task prompt, before the writer goes out and while it is out, found safe,
   and found unsafe, which ends the round;
-- a newer review file, while the writer is out and while a question is open: its round starts with
-  the next `run` after the older round's update.
+- a newer review file, while the writer is out and while a question is open: the next `run` stays
+  with the older round while its interactive tests and gates are open, and starts the newer one once
+  a commit has both resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit of the plan made while the writer is out goes into the update's commit, with no copy:
@@ -270,7 +271,6 @@ class _Round:
         self.run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, main_checkout=main_checkout)
         assert (self.run.main_repo == self.run.copy) == main_checkout
         self.run.restore_at_start()
-        self._next = "R4" if typed else "RG"
         work = {**_WORK, **({OBSERVATIONS: "# Seen before\n"} if observed else {})}
         for relative, text in work.items():
             self.run.write(relative, text)
@@ -299,15 +299,16 @@ class _Round:
         if unsafe:
             script[SCREEN_REVIEWER] = scripted_answers(_UNSAFE)[SCREEN_REVIEWER]
         self.git.forget()
-        action = drive_session(
-            self.run,
-            "user_review",
-            script,
-            replies=replies,
-            while_out=while_out,
-            cut=cut,
-            until=until,
-        )
+        with self.run.stops_before_gates():
+            action = drive_session(
+                self.run,
+                "user_review",
+                script,
+                replies=replies,
+                while_out=while_out,
+                cut=cut,
+                until=until,
+            )
         self.git.assert_puts_no_file_back()
         return action
 
@@ -317,9 +318,9 @@ class _Round:
         replies: Sequence[str] = (),
         while_out: Mapping[int, Callable[[], None]] | None = None,
     ) -> None:
-        """Up to the hand-off, with `RU` ticked."""
+        """Up to the step after the update, with `RU` ticked."""
         action = self.drive(writer, replies=replies, while_out=while_out)
-        assert (action.kind, action.next_entry) == ("done", self._next), action
+        self.run.assert_ended_before_gates(action)
         self.assert_ticked()
 
     def is_refused_its_commit(self) -> None:
@@ -679,15 +680,38 @@ _ROUND_1: Final = "# Flow progress — feat_x   (engine: user_review, round 1)"
 _ROUND_2: Final = "# Flow progress — feat_x   (engine: user_review, round 2)"
 
 
-def _assert_updated_and_the_next_run_starts_the_newer_round(
-    round_: _Round, commits: Sequence[_Commit]
-) -> None:
+def _assert_updated_beside_the_newer_file(round_: _Round, commits: Sequence[_Commit]) -> None:
     round_.assert_left(
         commits=commits,
         files={**_DONE, _REVIEW_2: _REVIEW_2_TEXT},
         status=[f"?? {_REVIEW_2}"],
     )
     assert round_.header() == _ROUND_1
+
+
+def _assert_updated_and_the_next_run_stays_with_the_older_round(
+    round_: _Round, commits: Sequence[_Commit]
+) -> None:
+    _assert_updated_beside_the_newer_file(round_, commits)
+    agents = round_.agents()
+
+    action = round_.drive()
+
+    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    assert round_.agents() == agents
+    _assert_updated_beside_the_newer_file(round_, commits)
+
+
+def _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(
+    round_: _Round, commits: Sequence[_Commit]
+) -> None:
+    _assert_updated_beside_the_newer_file(round_, commits)
+    ledger = round_.run.read(LEDGER)
+    for entry in ("R4", "RG"):
+        assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+        ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+    round_.run.write(LEDGER, ledger)
+    round_.run.commit(LEDGER)
 
     action = round_.drive(until="fix_plan_writer")
 
@@ -697,7 +721,7 @@ def _assert_updated_and_the_next_run_starts_the_newer_round(
 
 
 @_in_every_checkout
-def test_a_newer_review_file_dropped_while_the_writer_is_out_waits_for_the_next_run(
+def test_a_newer_review_file_dropped_while_the_writer_is_out_waits_for_the_older_rounds_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
 ) -> None:
     round_ = _Round(tmp_path, monkeypatch, main_checkout)
@@ -707,7 +731,7 @@ def test_a_newer_review_file_dropped_while_the_writer_is_out_waits_for_the_next_
     assert round_.agents() == [UI_WRITER]
     assert round_.prompts() == [_PROMPT]
     assert round_.questions() == []
-    _assert_updated_and_the_next_run_starts_the_newer_round(round_, [_UPDATED])
+    _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(round_, [_UPDATED])
 
 
 @_in_every_checkout
@@ -742,7 +766,7 @@ def test_a_newer_review_file_dropped_at_a_question_waits_for_the_older_rounds_up
         assert prompt.count(_TOLD) == 1
     assert len(later) == (1 if asked == "blocker" else 0)
     assert round_.questions() == ["question_1.md"]
-    _assert_updated_and_the_next_run_starts_the_newer_round(
+    _assert_updated_and_the_next_run_stays_with_the_older_round(
         round_, [*before, _SCREENED, _SCREENED, _UPDATED]
     )
 
