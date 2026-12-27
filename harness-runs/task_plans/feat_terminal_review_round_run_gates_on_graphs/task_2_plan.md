@@ -18,7 +18,7 @@
 
 **Work:**
 
-- [ ] `TerminalGates`, `prepare_gates` and `GuardedGatesFunctions` take a `GateScope`, `TASK_GATES` by default. Every round they resolve, plan path, unit name and row comes from it.
+- [ ] `TerminalGates`, `prepare_gates` and `GuardedGatesFunctions` take a `GateScope`, `TASK_GATES` by default. Every round they resolve, plan path, unit name and row comes from it. `TerminalGates._unit_at` names the scope's first open fix at `implement` and at `review` (`entry_loop.REVIEW_NODE`), where a round's layer reviewer goes out, and the plan only at the plan's own nodes, `write`, `revise` and `arch`. Under the plan's name, `TaskFiles.hand_out` would open a new unit at the reviewer's hand-out and count the implementer's files as the user's.
 - [ ] `TerminalGates.screened`: with a round's scope no prompt is built over an input that `require_screened_fixes` refuses for that round's number. A task run keeps `require_screened_prompt`. A return that is owed is taken before either check, as today.
 - [ ] An interrupted fix of a round: `prepare_gates` puts back and copies aside everything the fix changed except the files in its own findings folder. Those stay on disk as the run's, so that `LayerReviews` counts them and the fix's commit takes them. One that holds changes of both stays shared and is asked about before that commit. Take this out of `_before_pick` into one function both callers use.
 - [ ] `GuardedGatesFunctions` gives its per-round `GuardedLoopFunctions` the scope's `row(j)` where the row has a findings folder, so that `pick_entry` follows the same rule. For the task run it passes none, as now.
@@ -27,6 +27,7 @@
 **Verification:**
 
 - `test_terminal_gates.py`, with a round's scope: the three ends of a call; a state that does not decode; a user's change in the plan's own files before the round and after it failed; the plan's commit leaving the user's files out; an interrupted plan and an interrupted fix put back.
+- `test_terminal_gates.py`, with a round's scope: an implementer changes a source file and returns, then the layer reviewer is handed out through `screened` and `hold`, writes its review file and returns. The open unit is that fix throughout, and `for_commit` lists the source file and the review file as the run's. The plan's writer, reviser and reviewer are each recorded under the plan's name.
 - An interrupted fix with two failed reviews: its source files are put back with a copy, both review files stay, `LayerReviews.spent` counts both, and the next commit's file list holds them.
 - `test_fix_loop.py`: a loop with `reviews`, saved after an implementer went out again over a failed review and restored in a new object, builds the same next prompt as one that was never saved.
 - The cases for a task run pass unchanged in both suites.
