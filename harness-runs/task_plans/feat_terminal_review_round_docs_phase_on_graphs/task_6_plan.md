@@ -32,3 +32,11 @@
 - `test_round_planning_run.py`: each new wrapper form against the real library, a refused document that is no regular file, a kill before and after a document's commit, and the planted sections read back by `records/docs_targets.py`.
 - Each older suite this task edits passes. A case whose expectation moved for any reason but the run's end is reported as a deviation.
 - The module docstring of `round_planning_run.py` says where a drive stops with each option and what `plant_gated` commits.
+
+**Deviations from plan:**
+
+- `task_planning_run.py` is unchanged: its docs answers name no run and no round, so a round's suites import them as they are.
+- `test_terminal_round_starts.py` → `test_one_command_goes_from_the_review_file_to_the_step_after_the_gates`: the four cases with the docs phase on expected `next: R5d`. They now run inside `stops_after("RG")` and expect `action: stopped`, `reason: stop`, because the run's end moved. No other expectation changed.
+- **Assumption:** `refuse_commit_of` also takes `times`, since the docs phase tries a refused document again inside one call, so a refusal lifted by `take_commits` cannot be a single one. Reversible: an optional argument of a test helper.
+- A push that finds the branch deleted is not asked about after a docs commit, unlike after a fix's: the flow host logs `D: the push did not land: gone` and goes on. The new case asserts that line.
+- **Evidence downgrade:** the other round suites that import `round_planning_run.py` were not run over the change, since this task edits none of them. That they stay green rests on their runs planting `docs=False`, and is deferred to the Run gates phase. A run of them started before the edits did not finish and counts as no evidence.

@@ -3,9 +3,9 @@ whatever the branch's earlier runs left, goes on from the first thing still open
 work until its gates have passed, and at each hand-off leaves the session all it needs for the steps
 that follow.
 
-- One command goes from the review file to the first open entry after `RG`, `R5d` or with the docs
-  phase off `R5s`: with interactive tests that ran, with `phases.qa` off, with `R4` skipped by a
-  headless run, and with a branch that has no UI-test plan.
+- One command goes from the review file through the gates, to `R5s` with the docs phase off, and
+  with it on up to a `STOP` at the tick of `RG`: with interactive tests that ran, with `phases.qa`
+  off, with `R4` skipped by a headless run, and with a branch that has no UI-test plan.
 - While `R4` is open no gate round starts, also when the session ticked it and could not commit.
 - A newer review file dropped during the interactive tests, while a gate round runs, while an agent
   of the gates is out or beside an open question changes nothing in the call that follows or in a
@@ -55,7 +55,7 @@ Deliberately not covered:
   the gates.
 """
 
-import json
+import contextlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Final
@@ -1253,24 +1253,20 @@ def test_a_second_rounds_gates_hold_nothing_of_the_task_runs_or_of_the_first_rou
 # --- one command from the review file to the step after the gates ---------------------------------
 
 
-def _turn_docs_on(run: RoundPlanningRun) -> None:
-    for checkout in (run.copy, run.main_repo):
-        path = checkout / "devscene.config.json"
-        config = json.loads(path.read_text(encoding="utf-8"))
-        config["phases"]["docs"] = True
-        config["docs"] = {"root": "docs"}
-        path.write_text(json.dumps(config), encoding="utf-8")
-    run.commit("devscene.config.json")
-
-
-@pytest.mark.parametrize(("docs", "next_entry"), [(True, "R5d"), (False, "R5s")])
+@pytest.mark.parametrize(
+    ("docs", "ended"),
+    [(True, ("stopped", "stop", None)), (False, ("done", None, "R5s"))],
+    ids=["docs-on", "docs-off"],
+)
 @pytest.mark.parametrize("tests", ["played", "no-ui", "skipped", "qa-off"])
 def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: str, docs: bool, next_entry: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tests: str,
+    docs: bool,
+    ended: tuple[str, str | None, str | None],
 ) -> None:
-    run = RoundPlanningRun(tmp_path, monkeypatch, qa=tests != "qa-off", layers=True)
-    if docs:
-        _turn_docs_on(run)
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=tests != "qa-off", layers=True, docs=docs)
     before = _head(run)
     if tests == "skipped":
         # A headless run writes the ledger, whose `R4` it skips, and ends.
@@ -1293,9 +1289,10 @@ def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
             run.commit(UI_INDEX)
         run.tests_pass()
 
-    action = _type(run, script, tests=play)
+    with run.stops_after("RG") if docs else contextlib.nullcontext():
+        action = _type(run, script, tests=play)
 
-    assert (action.kind, action.next_entry) == ("done", next_entry), action
+    assert (action.kind, action.reason, action.next_entry) == ended, action
     in_session = tests in ("played", "no-ui")
     assert begun_by_the_tests == ([[]] if in_session else [])
     assert run.questions() == []
