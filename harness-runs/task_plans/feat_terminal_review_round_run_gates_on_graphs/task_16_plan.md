@@ -25,3 +25,10 @@
 - Every override the core's QA.1+ and Phase D need is still there, and each cited heading exists. A binding is stated for every one the core declares.
 - `git grep -nE "Phase G|G\.[0-5]|\bRG\b|run-test-suite" -- plugin/instructions/user_review_fixes_instructions_autonomous.md`: each hit says that the step is not the session's, or names what it left.
 - Every sentence left in the changed passages tells the session what to do or gives a fact it needs for that.
+
+**Deviations from plan:**
+
+- The second verification command, run as written, printed no line for `RG`, because this machine's `git grep -E` does not take `\b` as a word boundary. `git grep -nw "RG"` over the same file covered those hits.
+- The paragraph **On resume** told the session to continue the interactive tests on every resume. It now points at `## Override G` → **Resume-from-ledger.**, because a resume after the gates starts at Phase D.
+- `## Override I` also names `<test_fix_review_folder>`, where the failed reviews of a test fix plan are, and has the session name a test fix `Test fix <K>` with its gate round, because its commit's body line reads `Finding <K>` like a fix's.
+- `cli/test/run-gates-park-answer.test.mjs`, which reads this file, was not run: this unit does not edit it and it is no tree guard. That it accepts the file rests on reading: the lookup row holds `none`, and the no-read sentence is unchanged. The Run gates phase runs it.
