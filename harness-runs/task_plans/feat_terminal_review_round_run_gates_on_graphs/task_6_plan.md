@@ -24,3 +24,8 @@
 - Each printed action is compared whole, with its `note:` lines, `waiting_for:`, `then:` and `next:` as literals written from the module's grammar.
 - A `returned` with an old step's token exits `1` and changes nothing.
 - A question about the gates is archived once its answer was used and not before.
+
+**Deviations from plan:**
+
+- The gate script is planted with `fake_launcher.py` → `plant_rounds`, not with `plant_suite` as `test_terminal_task_run.py` does. `plant_suite` writes to `scripts/` in the gated tree, and this suite's `scriptsDir` is `bin`; `plant_rounds` takes the directory and keeps its record outside the checkout.
+- No case showed the command still assuming that a round ends at `RU`, so only the two modules' docstrings changed.

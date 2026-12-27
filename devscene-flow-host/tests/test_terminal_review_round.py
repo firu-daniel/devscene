@@ -1,23 +1,29 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine user_review` and
-`returned --engine user_review` drive a user-review round up to its updated UI-test plan, and print
-the actions a task run gets.
+`returned --engine user_review` drive a user-review round up to its passed gates, and print the
+actions a task run gets.
 
 - The screen's reviewer goes out first, then the fix plan's writer, then the round's gate. The call
   that commits the plan hands out the first fix's implementer. Each fix's implementer and reviewer
-  go out one by one. With `phases.qa` off, the call that commits the last fix ends in the first open
-  entry after `R3`, as the one that commits a plan with no finding does.
+  go out one by one. With `phases.qa` off, the call that commits the last fix starts the first gate
+  round, as the one that commits a plan with no finding does.
 - With `phases.qa` on, that call hands out the writer of the UI-test plan update, and the call that
-  commits the update ends in the first open entry after `RU`. A fixed round typed again hands the
-  writer out in one call, with nothing asked.
-- A planned round typed again hands out its first implementer in one call, and a fixed one ends in
-  its first open entry. A finished one says that it was finished, and names the run summary only
-  when `HEAD` holds the active round's section. No end-of-run check runs.
-- A missing review file, a modified source file, an implementer's blocker and the update writer's
-  questions are asked about, and an answer goes on in the same round.
+  commits the update ends in `R4` with no gate round started. A fixed round typed again hands the
+  writer out in one call, with nothing asked. Once the session has ticked `R4`, the command typed
+  again starts the gates.
+- A gate round is waited for over any number of calls and started once. Its pass ends in the first
+  open entry after `RG`. Its fail hands out the test fix plan's writer, the plan's reviewer and each
+  test fix's implementer and reviewer one by one, and the next gate round follows.
+- A planned round typed again hands out its first implementer in one call, and one past its gates
+  ends in its first open entry. A finished one says that it was finished, and names the run summary
+  only when `HEAD` holds the active round's section. No end-of-run check runs.
+- A missing review file, a modified source file, an implementer's blocker, the update writer's
+  questions, a test fix plan with nothing to fix on the branch, a gate round that does not start and
+  a fifth failed one are asked about, and an answer goes on in the same round.
 - `unsafe` names every file the park names, and the active round's review file when it names none.
   Every other `stopped` reason names the file to delete, if any, and the command to type.
-- A call archives only the answered pairs it used: a fix's answer once that fix is committed, and
-  the update writer's once the update is.
+- A call archives only the answered pairs it used: a fix's answer once that fix is committed, the
+  update writer's once the update is, the test fix plan writer's once that plan is, and one about a
+  gate round once the call that goes on from it has run.
 - `returned` with the token of an earlier step exits `1` and changes nothing.
 - What the drive noticed is kept in the observations' record, and the branch's file is not written.
 - No call starts an agent session.
@@ -25,8 +31,9 @@ the actions a task run gets.
 Each case runs over the run `fix_plan_drive_run.py` plants under `tmp_path`, with the real graphs,
 `plugin/` and screen script, and a `claude` first on `PATH` that leaves a mark when it is started.
 A fix is committed by a copy of the real `commit-on-branch.sh` inside the round's own checkout,
-since that script takes the checkout it sits in for the main one; every other commit is that run's
-wrapper's.
+since that script takes the checkout it sits in for the main one, and so is a test fix plan; every
+other commit is that run's wrapper's. The checkout's `run-test-suite.sh` is `fake_launcher.py`'s,
+and a call's time is up at once, so one that finds its gate round running waits.
 The test is the session: it writes an agent's files and its return file, and calls the command's
 `main` in this process, adding the `--main-repo` and `--flows` that `flow-walker.sh` adds. A random
 step or token is read from the output and its form asserted. Every other expected value is a literal
@@ -37,6 +44,7 @@ Deliberately not covered:
   `test_terminal_fix_planning.py`.
 - What the fix row does with each kind of return: `test_terminal_fixes.py`.
 - What the update's row does with each kind of return: `test_terminal_ui_test_plan.py`.
+- What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -54,7 +62,9 @@ from typing import Final
 
 import pytest
 
+import fake_launcher
 from devscene_flow_host.commands.flow_walker import main
+from fake_launcher import LauncherStep, ends, refuse, runs_on
 from fix_item_drive_run import APP, Fix, plan_files
 from fix_plan_drive_run import LEDGER, REVIEW, FixPlanRun
 from round_fixtures import PASS_BODY, git
@@ -114,10 +124,60 @@ _UPDATE_PROMPT: Final = (
 )
 _UPDATE_HEARTBEAT: Final = "[QA · ui-test-augment · iter 0] → ui-tests-plan-writer"
 _UPDATED: Final = "chore: Add UI-test plan for feat_x"
+_GATE_LOG: Final = "state/test_run_logs/feat_x/review_1_round_{j}.log"
+_TEST_PLAN: Final = "state/test_fix_plans/feat_x_review_1_round_{j}"
+_TEST_PLAN_REVIEW: Final = "state/test_fix_plan_reviews/feat_x_review_1_round_1/review_0.md"
+_TEST_FIX_REVIEW: Final = "state/test_fix_point_reviews/feat_x_review_1_round_1/item_1/review_0.md"
+_TEST_FIX_INDEX: Final = (
+    "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [{mark}] **Finding 1** — Mend the test. _(layer: app)_\n\n"
+    "## Must Fix\n\n### 1. Mend the test\n"
+)
+_NOTHING_FIXABLE: Final = (
+    "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "## Not fixable on this branch\n\n- a\n"
+)
+_TEST_PLAN_PROMPT: Final = (
+    "Write the test fix plan. Branch: feat_x. Test log: "
+    "state/test_run_logs/feat_x/review_1_round_1.log. Earlier logs: none. Output: "
+    "state/test_fix_plans/feat_x_review_1_round_1.md."
+)
+_TEST_PLAN_REVIEW_PROMPT: Final = (
+    "story_path: state/test_fix_plans/feat_x_review_1_round_1.md\n"
+    "task_files_dir: state/test_fix_plans/feat_x_review_1_round_1/\n"
+    "prompt_path: state/test_run_logs/feat_x/review_1_round_1.log\n"
+    "findings_folder: state/test_fix_plan_reviews/feat_x_review_1_round_1/\n"
+    "iteration: 0"
+)
+_TEST_FIX_PROMPT: Final = (
+    "Implement 1. Mend the test from "
+    "state/test_fix_plans/feat_x_review_1_round_1/finding_1.md.\n"
+    "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
+)
+_TEST_FIX_REVIEW_PROMPT: Final = (
+    "Review the in-progress review item.\n"
+    "task_file: state/test_fix_plans/feat_x_review_1_round_1/finding_1.md\n"
+    "task_heading: 1. Mend the test\n"
+    "findings_folder: state/test_fix_point_reviews/feat_x_review_1_round_1/item_1/\n"
+    "iteration: 0\n"
+    "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
+)
+_TEST_PLAN_HEARTBEAT: Final = "[G · test-fix-plan · iter 0] → test-fix-plan-writer"
+_TEST_PLAN_COMMITTED: Final = "chore: add code review for feat_x"
+_TEST_FIX: Final = "fix: Test fix 1 — Mend the test."
+_GATES_PASSED: Final = "chore: Flow progress RG for feat_x"
+# A `run` walks the setup again; a `returned` that goes on with a later step does not.
+_SETUP_PASSED: Final = "note: setup: passed"
+# The rows before the gates, as each call that finds them done notes them.
+_BEFORE_THE_GATES: Final = (
+    "note: phase user_review_fix_planning: resolved",
+    "note: phase user_review_fixes: resolved",
+    "note: phase user_review_ui_test_plan: resolved",
+)
 # The state directory's run files, and the scripts planted in the checkout.
 _IGNORED: Final = (
     "/bin/\nstate/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\n"
-    "state/scratch/\nstate/STOP\nstate/PAUSE\n"
+    "state/scratch/\nstate/test_run_logs/\nstate/STOP\nstate/PAUSE\n"
 )
 _OLD_DIGEST: Final = "sha256:" + "0" * 64
 _HIDDEN: Final = "Text <!-- hidden -->\n"
@@ -143,9 +203,12 @@ class _Session:
         self.record = self.main / "state/autonomous_logs/feat_x.planning/observations.json"
         self.started = root / "claude-started"
         self.checked = root / "check-ran"
+        self._gate_play = root / "gate-play"
         cli = root / "agent-cli" / "claude"
         cli.parent.mkdir()
         self._script(cli, self.started)
+        monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
+        monkeypatch.setenv("PD_TERMINAL_CALL_SECS", "0")
         monkeypatch.setenv("PATH", f"{cli.parent}{os.pathsep}{os.environ['PATH']}")
         config = self.main / "devscene.config.json"
         document = json.loads(config.read_text(encoding="utf-8"))
@@ -158,6 +221,7 @@ class _Session:
         config.write_text(json.dumps(document), encoding="utf-8")
         self._script(self.main / "bin" / "check.sh", self.checked)
         self._plant_fix_commits()
+        self.gates(ends("pass"))
 
     def _plant_fix_commits(self) -> None:
         (self.copy / ".git" / "info" / "exclude").write_text(_IGNORED, encoding="utf-8")
@@ -207,6 +271,22 @@ class _Session:
             for path in self.copy.rglob("*")
             if path.is_file() and path.relative_to(self.copy).parts[0] != ".git"
         }
+
+    # --- the gate script --------------------------------------------------------------------------
+
+    def gates(self, *steps: LauncherStep) -> None:
+        """What the next gate rounds do, in place of what was planted before."""
+        self._starts = fake_launcher.plant_rounds(
+            self.copy / "bin", self._gate_play, self.copy, "state", "feat_x", steps
+        )
+
+    def starts(self) -> list[str]:
+        """The label of every gate round started."""
+        return self._starts.read_text(encoding="utf-8").splitlines()
+
+    def finishes(self, verdict: fake_launcher.Verdict) -> None:
+        """Gate round 1, left running, ends."""
+        fake_launcher.finish_round(self._starts, "review_1_round_1", verdict)
 
     # --- the calls --------------------------------------------------------------------------------
 
@@ -282,6 +362,35 @@ class _Session:
         }
         self.returns("ui_tests_writer", return_block(document))
 
+    def test_plan_returns(self) -> None:
+        self.round.write(f"{_TEST_PLAN.format(j=1)}/finding_1.md", "### 1. Mend the test\n")
+        self._test_plan_returns(_TEST_FIX_INDEX.format(mark=" "), fixable=1)
+
+    def test_plan_finds_nothing_fixable(self) -> None:
+        self._test_plan_returns(_NOTHING_FIXABLE, fixable=0)
+
+    def _test_plan_returns(self, index: str, *, fixable: int) -> None:
+        plan = _TEST_PLAN.format(j=1)
+        self.round.write(f"{plan}.md", index)
+        document = {
+            "outcome": "returned",
+            "fix_plan_file": f"{plan}.md",
+            "fix_plan_dir": f"{plan}/",
+            "fixable": fixable,
+            "not_fixable": 1 - fixable,
+        }
+        self.returns("write", return_block(document))
+
+    def test_plan_reviewed(self) -> None:
+        self.round.write(_TEST_PLAN_REVIEW, PASS_BODY)
+        document = {"outcome": "PASS", "findings_file": _TEST_PLAN_REVIEW}
+        self.returns("arch", return_block(document))
+
+    def test_fix_reviewed(self) -> None:
+        self.round.write(_TEST_FIX_REVIEW, "# app review\n\nNo Must Fix.\n")
+        document = {"outcome": "PASS", "findings_file": _TEST_FIX_REVIEW}
+        self.returns("review", return_block(document))
+
     # --- a round up to one of its steps -----------------------------------------------------------
 
     def screened(self, lines: list[str], *files: str) -> list[str]:
@@ -322,6 +431,29 @@ class _Session:
         self.updates_writer_is_out(lines, 1)
         return lines
 
+    def at_r4(self) -> list[str]:
+        """The lines of the call that commits the update."""
+        lines = self.at_the_update()
+        self.update_returns()
+        return self.then(lines)
+
+    def at_round_1(self) -> list[str]:
+        """The lines of the call that leaves gate round 1 running, the interactive tests done."""
+        self.at_r4()
+        self.resolves("R4")
+        self.gates(runs_on())
+        lines = self.run()
+        self.waits(lines)
+        return lines
+
+    def at_the_test_plan(self) -> list[str]:
+        """The lines that hand out the writer of gate round 1's test fix plan."""
+        lines = self.at_round_1()
+        self.finishes("fail")
+        lines = self.then(lines)
+        assert _prompt(lines, "write") == _TEST_PLAN_PROMPT
+        return lines
+
     def resolves(self, *entries: str) -> None:
         """Commits the ledger with `entries` ticked, or every open entry when none is given."""
         ledger = self.round.read(LEDGER)
@@ -343,12 +475,24 @@ class _Session:
             f"heartbeat: {heartbeat}",
             f"return_file: {self.copy}/state/scratch/flow-walker-feat_x/{node}.md",
         ]
+        assert lines[-1] == self.returned_command(lines)
+
+    def returned_command(self, lines: list[str]) -> str:
+        """The last line of a call that is gone on from, with the step read from `lines`."""
         found = re.search(r" --step ([0-9a-f]{8})$", lines[-1])
         assert found is not None, lines[-1]
-        assert lines[-1] == (
+        return (
             f"then: bash {_WALKER} returned --engine user_review --branch feat_x "
             f"--plugin-dir '{self.plugin}' --step {found.group(1)}"
         )
+
+    def waits(self, lines: list[str]) -> None:
+        """`lines` wait for gate round 1."""
+        assert _action(lines) == [
+            "action: wait",
+            "waiting_for: review_1_round_1 is still running",
+            self.returned_command(lines),
+        ]
 
     def updates_writer_is_out(self, lines: list[str], number: int) -> None:
         """`lines` hand out the update's writer as dispatch `number`, its prompt with no answer."""
@@ -364,6 +508,13 @@ class _Session:
             f"then: bash {_WALKER} run --engine user_review --branch feat_x "
             f"--plugin-dir '{self.plugin}'",
         ]
+
+    def is_archived(self, question: str, answer: str) -> None:
+        """Pair 1 was moved, unchanged, to the used ones."""
+        assert not self.exists(_QUESTION.format(n=1))
+        assert not self.exists(_ANSWER.format(n=1))
+        assert self.round.read(_ARCHIVED.format(name="question", n=1)) == question
+        assert self.round.read(_ARCHIVED.format(name="answer", n=1)) == answer
 
     def unsafe(self, n: int, *files: str) -> list[str]:
         named = ", ".join(f"{self.copy}/{file}" for file in files)
@@ -462,9 +613,10 @@ def test_the_reviewer_the_writer_and_the_gate_go_out_and_the_plan_starts_its_fir
     assert [marks[entry] for entry in ("R0", "R1", "R2", "R3")] == ["x", "x", "x", " "]
 
 
-def test_each_fix_is_implemented_and_reviewed_and_the_last_ends_in_the_entry_after_r3(
+def test_each_fix_is_implemented_and_reviewed_and_the_last_goes_on_to_the_gates(
     session: _Session,
 ) -> None:
+    session.gates(runs_on())
     lines = session.planned()
     planned = session.head()
     session.implementer_returns()
@@ -486,14 +638,24 @@ def test_each_fix_is_implemented_and_reviewed_and_the_last_ends_in_the_entry_aft
     assert _prompt(lines, "implement") == _IMPLEMENT_2
     assert session.subjects(planned) == [_FIX_1]
 
-    assert _action(session.fixed(lines, 2)) == ["action: done", "next: RG"]
+    lines = session.fixed(lines, 2)
+    session.waits(lines)
     assert session.subjects(planned) == [_FIX_1, _FIX_2, _FIXES_CLOSED]
     marks = session.round.marks("HEAD")
-    assert [marks[entry] for entry in ("R3", "RU", "RG")] == ["x", "-", " "]
+    assert [marks[entry] for entry in ("R3", "RU", "R4", "RG")] == ["x", "-", "-", " "]
+
+    session.finishes("pass")
+    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    assert session.subjects(planned) == [_FIX_1, _FIX_2, _FIXES_CLOSED, _GATES_PASSED]
+    assert session.starts() == ["review_1_round_1"]
 
 
-def test_a_round_with_no_findings_ends_in_the_entry_after_r3(session: _Session) -> None:
-    assert _action(session.planned(())) == ["action: done", "next: RG"]
+def test_a_round_with_no_findings_goes_through_its_gates_in_the_same_call(
+    session: _Session,
+) -> None:
+    assert _action(session.planned(())) == ["action: done", "next: R5s"]
+    assert session.starts() == ["review_1_round_1"]
+    assert session.round.marks("HEAD")["RG"] == "x"
 
 
 def test_a_planned_round_typed_again_hands_out_its_first_implementer_in_one_call(
@@ -507,16 +669,17 @@ def test_a_planned_round_typed_again_hands_out_its_first_implementer_in_one_call
     assert session.head() == head
 
 
-def test_a_fixed_round_typed_again_ends_in_its_first_open_entry_in_one_call(
+def test_a_round_past_its_gates_typed_again_ends_in_its_first_open_entry_in_one_call(
     session: _Session,
 ) -> None:
     session.planned(())
     head = session.head()
-    assert _action(session.run()) == ["action: done", "next: RG"]
+    assert _action(session.run()) == ["action: done", "next: R5s"]
     assert session.head() == head
 
-    session.resolves("RG")
-    assert _action(session.run()) == ["action: done", "next: R5s"]
+    session.resolves("R5s")
+    assert _action(session.run()) == ["action: done", "next: R5o"]
+    assert session.starts() == ["review_1_round_1"]
 
 
 def test_returned_with_the_token_of_an_earlier_step_is_refused_and_changes_nothing(
@@ -564,7 +727,7 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
 # --- the UI-test plan update ----------------------------------------------------------------------
 
 
-def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_the_entry_after_ru(
+def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_r4(
     session: _Session,
 ) -> None:
     session.turns_qa_on()
@@ -594,6 +757,7 @@ def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_the_en
     assert git(session.copy, "show", f"HEAD:{_UI_INDEX}") == "updated\n"
     marks = session.round.marks("HEAD")
     assert [marks[entry] for entry in ("R3", "RU", "R4")] == ["x", "x", " "]
+    assert session.starts() == []
 
 
 def test_a_fixed_round_typed_again_hands_out_the_updates_writer_in_one_call(
@@ -656,6 +820,254 @@ def test_the_updates_questions_are_asked_and_their_answer_is_archived_once_it_is
     assert not session.exists(_ANSWER.format(n=1))
     assert session.round.read(_ARCHIVED.format(name="question", n=1)) == question
     assert session.round.read(_ARCHIVED.format(name="answer", n=1)) == "The start screen.\n"
+
+
+# --- the gates ------------------------------------------------------------------------------------
+
+
+def test_the_round_is_handed_over_at_r4_until_the_session_ticks_it_and_then_starts_the_gates(
+    session: _Session,
+) -> None:
+    session.gates(runs_on())
+    assert _action(session.at_r4()) == ["action: done", "next: R4"]
+    head = session.head()
+    handed_over = [
+        _SETUP_PASSED,
+        *_BEFORE_THE_GATES,
+        "note: hand-off: next R4",
+        "action: done",
+        "next: R4",
+    ]
+    assert session.run() == handed_over
+    assert session.run() == handed_over
+    assert session.head() == head
+    assert session.starts() == []
+
+    session.resolves("R4")
+    session.waits(session.run())
+    assert session.starts() == ["review_1_round_1"]
+
+
+def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Session) -> None:
+    session.at_r4()
+    session.resolves("R4")
+    session.gates(runs_on())
+    head = session.head()
+    first = session.run()
+    waiting = ["action: wait", "waiting_for: review_1_round_1 is still running"]
+    assert first == [
+        _SETUP_PASSED,
+        *_BEFORE_THE_GATES,
+        "note: G: round 1 runs its gates",
+        "note: [G · gates · round 1] → run-test-suite.sh",
+        "note: G: the run is typed in a terminal; review_1_round_1 runs unsandboxed",
+        *waiting,
+        session.returned_command(first),
+    ]
+    lines = session.then(first)
+    assert lines == [*_BEFORE_THE_GATES, *waiting, session.returned_command(lines)]
+    assert lines[-1] != first[-1]
+    # Typed again in place of `then:`, the command waits for the same round.
+    lines = session.run()
+    session.waits(lines)
+    assert session.subjects(head) == []
+
+    session.finishes("pass")
+    lines = session.then(lines)
+    assert lines == [
+        *_BEFORE_THE_GATES,
+        "note: [G · gates · round 1] pass",
+        f"note: G: ledger entry RG ticked: {session.head().strip()} {_GATES_PASSED}",
+        *_BEFORE_THE_GATES,
+        "note: phase user_review_run_gates: resolved",
+        "note: hand-off: next R5s",
+        "action: done",
+        "next: R5s",
+    ]
+    assert session.subjects(head) == [_GATES_PASSED]
+    assert session.starts() == ["review_1_round_1"]
+
+
+def test_the_whole_output_of_the_call_that_hands_out_the_test_fix_plans_writer(
+    session: _Session,
+) -> None:
+    lines = session.at_round_1()
+    session.finishes("fail")
+    lines = session.then(lines)
+    opened = re.fullmatch(r"prompt: <<([0-9a-f]{16})", lines[9])
+    assert opened is not None, lines
+    token = opened.group(1)
+    assert lines == [
+        *_BEFORE_THE_GATES,
+        f"note: [G · gates · round 1] fail {_GATE_LOG.format(j=1)}",
+        "action: dispatch",
+        "node: write",
+        "agent: devscene:test-fix-plan-writer",
+        f"heartbeat: {_TEST_PLAN_HEARTBEAT}  (#2)",
+        f"return_file: {session.copy}/state/scratch/flow-walker-feat_x/write.md",
+        f"prompt: <<{token}",
+        _TEST_PLAN_PROMPT,
+        token,
+        session.returned_command(lines),
+    ]
+
+
+def test_a_failed_rounds_agents_go_out_one_by_one_and_the_next_gate_round_passes(
+    session: _Session,
+) -> None:
+    lines = session.at_the_test_plan()
+    session.gates(ends("pass"))
+    head = session.head()
+    session.test_plan_returns()
+    lines = session.then(lines)
+    heartbeat = "[G · test-fix-plan · arch · iter 0] → architecture-reviewer  (#3)"
+    session.handed_out(lines, "arch", "architecture-reviewer", heartbeat)
+    assert _prompt(lines, "arch") == _TEST_PLAN_REVIEW_PROMPT
+    assert session.subjects(head) == []
+
+    session.test_plan_reviewed()
+    lines = session.then(lines)
+    heartbeat = "[G · Item 1 · app · iter 0] → layer-implementer  (#4)"
+    session.handed_out(lines, "implement", "layer-implementer", heartbeat)
+    assert _prompt(lines, "implement") == _TEST_FIX_PROMPT
+    assert session.subjects(head) == [_TEST_PLAN_COMMITTED]
+
+    session.implementer_returns("a = 9\n")
+    lines = session.then(lines)
+    heartbeat = "[G · Item 1 · app · iter 0] → layer-reviewer  (#5)"
+    session.handed_out(lines, "review", "layer-reviewer", heartbeat)
+    assert _prompt(lines, "review") == _TEST_FIX_REVIEW_PROMPT
+
+    session.test_fix_reviewed()
+    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    assert session.subjects(head) == [_TEST_PLAN_COMMITTED, _TEST_FIX, _GATES_PASSED]
+    assert session.round.read(f"{_TEST_PLAN.format(j=1)}.md") == _TEST_FIX_INDEX.format(mark="x")
+    assert session.starts() == ["review_1_round_1", "review_1_round_2"]
+
+
+def test_returned_with_the_token_of_an_earlier_wait_is_refused_and_changes_nothing(
+    session: _Session,
+) -> None:
+    earlier = session.at_round_1()
+    lines = session.then(earlier)
+    session.finishes("pass")
+    head, files = session.head(), session.files()
+    step = _then(earlier)[-1]
+    assert session.then_answers(earlier) == (
+        1,
+        "",
+        f"flow-walker: step {step} is not the one handed out last; type {_TYPED} again\n",
+    )
+    assert (session.head(), session.files()) == (head, files)
+    # The step handed out last still goes on.
+    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+
+
+def test_a_gate_rounds_refused_start_is_asked_about_and_the_call_that_waits_archives_the_answer(
+    session: _Session,
+) -> None:
+    session.at_r4()
+    session.resolves("R4")
+    session.gates(refuse("no config"), runs_on())
+    lines = session.run()
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert "\nRaised by: user_review_run_gates gates (" in question
+    assert "run-test-suite.sh: no config" in question
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+    assert session.starts() == []
+
+    session.round.answer(1, "The configuration is back.\n")
+    lines = session.then(lines)
+    assert _prompt(lines, "screen_review") == _screen_prompt(_ANSWER.format(n=1))
+    assert session.round.question(1) == question
+    assert not session.exists("state/clarifications/feat_x/answered")
+    session.screen_returns()
+    session.waits(session.then(lines))
+    session.is_archived(question, "The configuration is back.\n")
+
+
+def test_the_test_fix_plan_writers_answer_is_archived_once_that_plan_is_committed(
+    session: _Session,
+) -> None:
+    lines = session.at_the_test_plan()
+    session.test_plan_finds_nothing_fixable()
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert "\nRaised by: user_review_run_gates unfixable_push (" in question
+    assert f"\nTest fix plan: {_TEST_PLAN.format(j=1)}.md\n" in question
+
+    session.round.answer(1, "The app suite.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    assert _prompt(lines, "write") == (
+        f"{_TEST_PLAN_PROMPT} Park answer: state/clarifications/feat_x/question_1.md + "
+        "state/clarifications/feat_x/answer_1.md."
+    )
+    session.test_plan_returns()
+    lines = session.then(lines)
+    assert _prompt(lines, "arch") == _TEST_PLAN_REVIEW_PROMPT
+    assert session.round.question(1) == question
+    assert not session.exists("state/clarifications/feat_x/answered")
+
+    session.test_plan_reviewed()
+    assert _prompt(session.then(lines), "implement") == _TEST_FIX_PROMPT
+    session.is_archived(question, "The app suite.\n")
+
+
+def test_a_fifth_failed_gate_round_is_asked_about_and_its_answer_runs_that_round_again(
+    session: _Session,
+) -> None:
+    session.at_r4()
+    session.resolves("R4")
+    plans = [f"{_TEST_PLAN.format(j=j)}.md" for j in range(1, 5)]
+    for plan in plans:
+        session.round.write(plan, _TEST_FIX_INDEX.format(mark="x"))
+    session.round.commit(*plans)
+    session.gates(ends("fail"), ends("pass"))
+    lines = session.run()
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert question.startswith("# Phase G round 5: the gates failed at the round cap of 5\n")
+    assert "\nRaised by: user_review_run_gates gates (" in question
+    assert session.then(lines) == session.asks(1)
+    assert session.starts() == ["review_1_round_5"]
+
+    # The gates run again only over a commit made since.
+    session.round.write(_SOURCE, "a = 9\n")
+    session.round.commit(_SOURCE)
+    session.round.answer(1, "Mended by hand.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    assert _action(lines) == ["action: done", "next: R5s"]
+    assert session.starts() == ["review_1_round_5", "review_1_round_5"]
+    session.is_archived(question, "Mended by hand.\n")
+
+
+@pytest.mark.parametrize(
+    ("checkout", "file", "reason"),
+    [
+        ("copy", "state/STOP", "stop"),
+        ("copy", "state/PAUSE", "pause"),
+        ("main", "state/AUTONOMOUS_STOP", "kill-switch"),
+    ],
+    ids=["stop", "pause", "kill-switch"],
+)
+def test_a_halt_between_two_calls_of_a_running_gate_round_names_its_file(
+    session: _Session, checkout: str, file: str, reason: str
+) -> None:
+    lines = session.at_round_1()
+    head = session.head()
+    path = {"copy": session.copy, "main": session.main}[checkout] / file
+    path.touch()
+    assert _action(session.then(lines)) == _stopped(
+        reason, f"Delete {path}, then type {_TYPED} to go on."
+    )
+
+    path.unlink()
+    session.waits(session.run())
+    assert session.starts() == ["review_1_round_1"]
+    assert session.subjects(head) == []
 
 
 # --- what is asked --------------------------------------------------------------------------------
@@ -733,6 +1145,7 @@ def test_an_implementers_blocker_is_asked_about_and_its_answer_goes_on_in_the_sa
 def test_an_answer_of_the_fixes_reaches_the_fix_it_names_and_is_archived_once_that_is_committed(
     session: _Session,
 ) -> None:
+    session.gates(runs_on())
     session.planned()
     # As a headless drive of the round leaves it.
     question = (
@@ -753,7 +1166,7 @@ def test_an_answer_of_the_fixes_reaches_the_fix_it_names_and_is_archived_once_th
     assert session.round.read(_ANSWER.format(n=1)) == "The shared cache.\n"
     assert not session.exists("state/clarifications/feat_x/answered")
 
-    assert _action(session.fixed(lines, 2)) == ["action: done", "next: RG"]
+    session.waits(session.fixed(lines, 2))
     assert not session.exists(_QUESTION.format(n=1))
     assert not session.exists(_ANSWER.format(n=1))
     assert session.round.read(_ARCHIVED.format(name="question", n=1)) == question
@@ -959,7 +1372,7 @@ def test_a_pause_while_the_updates_writer_is_out_waits_for_the_updates_commit(
     head = session.head()
     session.update_returns()
     session.round.write("state/PAUSE", "")
-    # The drive's part ends with that commit, so nothing is left to pause.
+    # The session's interactive tests come next, so nothing is left to pause.
     assert _action(session.then(lines)) == ["action: done", "next: R4"]
     assert session.subjects(head) == [_UPDATED]
 
