@@ -47,9 +47,8 @@ The rule:
     refuses. With a unit open, what it left is put back and copied aside, and it is closed. Where
     the pick follows a commit of this call that found no work, nothing is put back and the unit
     stays open, as in a headless drive.
-  - At `pick_entry` on a row with a `findings_folder`, the open fix's files under its own findings
-    folder stay on disk, where `LayerReviews` counts them. With one left the fix stays open, so that
-    its commit takes them; one that holds changes of both is asked about before that commit.
+  - At `pick_entry` on a row with a `findings_folder`, the open fix's own reviews stay, as
+    `undo_unit` leaves them.
   - At `commit_entry` the user's files are left out. Where the user committed a file they were asked
     about, the commit does not demand work: the unit's work may be in their commit.
   - At `commit_review` and `commit_questions` the user's files are left out, and only the index, the
@@ -58,14 +57,18 @@ The rule:
     `pick_entry` as the user's, at a commit as the unit's. At `pick_entry` so does a file of the
     unit's with a git filter, which `set_aside` cannot put back.
   - A commit that landed, right or wrong, closes the unit.
+- `undo_unit` puts an interrupted unit back and closes it. On a row with a `findings_folder`, the
+  open fix's files under its own findings folder stay on disk, where `LayerReviews` counts them.
+  With one left the fix stays open, so that its commit takes them; one that holds changes of both is
+  asked about before that commit.
 
 Deliberately not covered:
 - Whose a file is, and what cannot be told apart: `host/task_files.py`.
 - Composing the drive, calling `prepare_review` and asking what it refuses: `host/loop_run.py`.
 - Counting a fix's failed reviews: `host/layer_reviews.py`.
 - Asking the user, printing the agents and archiving the used pairs: the caller's.
-- The Run gates row's own steps: `host/terminal_gates.py`, which applies `GuardedLoopFunctions` to
-  its fixes.
+- The Run gates row's own steps: `host/terminal_gates.py`, which applies `GuardedLoopFunctions` and
+  `undo_unit` to its fixes.
 """
 
 import asyncio
@@ -481,43 +484,14 @@ class GuardedLoopFunctions:
         unit = files.unit
         if unit is None or redoes:
             return None
-        reviews = self._reviews_of(unit)
-        refusal, _ = put_back(
+        return undo_unit(
             files,
             unit,
-            but=reviews,
+            self._row,
             repo_root=root,
             state_dir=self._state_dir,
             branch=self._branch,
             narrate=self._narrate,
-        )
-        if refusal is not None:
-            return refusal
-        if reviews is not None:
-            left = files.for_commit(self._index, (reviews,))
-            kept = [rel for rel in left.runs if PurePosixPath(rel).is_relative_to(reviews)]
-            if kept or left.shared:
-                files.restarted(kept, left.shared)
-                return None
-        files.closed()
-        return None
-
-    def _reviews_of(self, unit: str) -> str | None:
-        """The findings folder of `unit`, `None` when the row has none or `unit` has landed."""
-        row = self._row
-        if row is None or row.findings_folder is None:
-            return None
-        entry = open_unit(
-            row, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
-        )
-        if entry is None or park_unit(row, entry) != unit:
-            return None
-        return loop_path(
-            row.findings_folder,
-            state_dir=self._state_dir,
-            branch=self._branch,
-            k=entry.id,
-            n=str(entry.position),
         )
 
     def _before_commit(self) -> str | None:
@@ -546,6 +520,56 @@ class GuardedLoopFunctions:
             return None
         files.ask(shared)
         return COMMIT_SHARED_CAUSE.format(unit=generator.label, paths=listed(shared))
+
+
+def undo_unit(
+    files: TaskFiles,
+    unit: str,
+    row: LoopRow | None,
+    *,
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    narrate: Callable[[str], None],
+) -> str | None:
+    """`row` is the one `unit` is an entry of. With none, or one without a findings folder, the unit
+    is put back whole. Answers the refusal, with which nothing is put back and the unit stays
+    open."""
+    reviews = _reviews_of(unit, row, repo_root=repo_root, state_dir=state_dir, branch=branch)
+    refusal, _ = put_back(
+        files,
+        unit,
+        but=reviews,
+        repo_root=repo_root,
+        state_dir=state_dir,
+        branch=branch,
+        narrate=narrate,
+    )
+    if refusal is not None:
+        return refusal
+    if row is not None and reviews is not None:
+        index = loop_path(row.index, state_dir=state_dir, branch=branch)
+        left = files.for_commit(index, (reviews,))
+        kept = [rel for rel in left.runs if PurePosixPath(rel).is_relative_to(reviews)]
+        if kept or left.shared:
+            files.restarted(kept, left.shared)
+            return None
+    files.closed()
+    return None
+
+
+def _reviews_of(
+    unit: str, row: LoopRow | None, *, repo_root: Path, state_dir: str, branch: str
+) -> str | None:
+    """The findings folder of `unit`, `None` when the row has none or `unit` has landed."""
+    if row is None or row.findings_folder is None:
+        return None
+    entry = open_unit(row, repo_root=repo_root, state_dir=state_dir, branch=branch)
+    if entry is None or park_unit(row, entry) != unit:
+        return None
+    return loop_path(
+        row.findings_folder, state_dir=state_dir, branch=branch, k=entry.id, n=str(entry.position)
+    )
 
 
 def put_back(

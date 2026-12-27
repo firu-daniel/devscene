@@ -24,8 +24,8 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything up to the updated UI-test plan** is the flow host's: the fix plan, each fix with its reviews and its commit, and the UI-test plan update. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The interactive tests and everything after them** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Everything up to the passed gates but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, and the gates with their fixes. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The interactive tests with their fixes**, between the UI-test plan update and the gates, and **the documentation phase and the closing steps**, after the gates, are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -41,7 +41,11 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run the rest of the round**, from the entry `next:` named. First read what `## Retaining improvement observations` below names. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it to its end, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Where it returns you to this command because `RU` or an earlier entry is open, go back to step 5 at once and issue the first command again.
+6. **Run your part of the round**, from the entry `next:` named. First read what `## Retaining improvement observations` below names, unless this session has read it. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved:
+   - **`next: R4`** — run the interactive tests alone. Once the flip of `R4` is committed, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where the tests halt with `R4` still open, end as that file states and do not go back.
+   - **Any later `next:`** — run the rest of the round, to that file's end.
+
+   Where that file returns you to this command because `RG`, `RU` or an earlier entry is open, go back to step 5 at once and issue the first command again.
 
 ## Hard boundary
 
@@ -53,4 +57,4 @@ The flow **does** push its own **non-protected** run/feature branch to its upstr
 
 Read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here: `Override I` of step 6's instruction file sends you to it at Phase D.
 
-Both passages bind you from the hand-off, the `next:` line, on. Note nothing from before it: the flow host records what went wrong there. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
+Both passages bind you in the parts you run yourself: the interactive tests, and everything after the gates. Keep what you noted of the tests while the gates run. Note nothing about the gates or any other part the flow host runs: it records what went wrong there. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.

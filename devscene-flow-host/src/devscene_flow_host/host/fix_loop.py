@@ -13,7 +13,8 @@ The rule:
   findings folder `test_fix_findings_root(…) + "item_{n}/"`, keyed by the walk position as the row
   keys its units, and the `park_label` `Finding {k} of gate round <j> of user-review round
   <number>`. `names_review_gate_fix(number)` fullmatches that label for round `number`, any gate
-  round and any `{k}` of `[A-Za-z0-9.]+`, and nothing else.
+  round and any `{k}` of `[A-Za-z0-9.]+`, and nothing else; `names_gate_fix` does the same for a
+  task run's label.
 - `fix_answers` keeps the parks of the loop's function nodes too, under row `G`. `open_fix_units`
   is the `park_unit` of every open entry of `row(j)`'s index on the `fix` arm, and empty on any
   other; a kept pair naming no such unit is read by no agent. It is `None` when the index's
@@ -56,8 +57,10 @@ Deliberately not covered:
 - Building a round's answers, its `LayerReviews` factory and its open-fix record: the caller's.
 - Running the walk, and routing its dispatches and calls here: the Run gates row's executor,
   prompt builder and function host, which import this module, never the reverse.
-- Carrying `FindingsMemory` or a round's `LayerReviews` between two calls: `state` serves a task
-  run, whose fixes are unreviewed.
+- Carrying `FindingsMemory` or a round's `LayerReviews` between two calls. `state` serves a
+  user-review round without them: `restored` keeps the `reviews` factory, each call reads the
+  reviews from their files, and a fix prompt whose findings file the call does not remember takes
+  `LayerReviews.latest`'s.
 """
 
 import asyncio
@@ -121,12 +124,15 @@ _NOTES_KEY: Final = "notes"
 _CLAUSES_KEY: Final = "clauses"
 _STATE_DIR: Final = "{state_dir}"
 _BRANCH: Final = "{branch}"
-_REVIEW_PARK_LABEL: Final = "Finding {k} of gate round {j} of user-review round {number}"
+_PARK_LABEL: Final = "Finding {k} of gate round {j}"
+_REVIEW_PARK_LABEL: Final = _PARK_LABEL + " of user-review round {number}"
+_FINDING_ID: Final = "[A-Za-z0-9.]+"
+_GATE_ROUND: Final = "[0-9]+"
 
 
 def gate_fix_row(j: int) -> LoopRow:
     return _gate_row(
-        TASK_GATE_KEY, j, findings_folder=None, park_label=f"Finding {{k}} of gate round {j}"
+        TASK_GATE_KEY, j, findings_folder=None, park_label=_PARK_LABEL.format(k="{k}", j=j)
     )
 
 
@@ -140,9 +146,13 @@ def review_gate_fix_row(number: int, j: int) -> LoopRow:
     )
 
 
+def names_gate_fix(unit: str) -> bool:
+    return re.fullmatch(_PARK_LABEL.format(k=_FINDING_ID, j=_GATE_ROUND), unit) is not None
+
+
 def names_review_gate_fix(number: int) -> Callable[[str], bool]:
     name = re.compile(
-        _REVIEW_PARK_LABEL.format(k="[A-Za-z0-9.]+", j="[0-9]+", number=re.escape(str(number)))
+        _REVIEW_PARK_LABEL.format(k=_FINDING_ID, j=_GATE_ROUND, number=re.escape(str(number)))
     )
     return lambda unit: name.fullmatch(unit) is not None
 

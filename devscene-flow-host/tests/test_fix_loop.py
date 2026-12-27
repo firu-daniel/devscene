@@ -11,7 +11,8 @@ findings and no other round's.
 - `open_fix_units` is `None`, not an error, for an index with no readiness heading.
 - `review_gate_fix_row(number, j)` renders the user-review round's index, finding files and
   per-item findings folder, and names its fixes `Finding <K> of gate round <j> of user-review round
-  <number>`; `names_review_gate_fix(number)` accepts that label alone.
+  <number>`; `names_review_gate_fix(number)` accepts that label alone, and `names_gate_fix` a task
+  run's alone.
 - A loop keyed by a user-review round's gate key spends its review limit at its factory's count,
   names the earlier failed review in an iteration-0 prompt, and its boundary waits at `limit` and
   `review` too.
@@ -19,6 +20,8 @@ findings and no other round's.
   layer returned before, and refuses an entry picked before and never ticked. A state of another
   round than the tree's is dropped, its notes checked for their shape; a state of another shape is
   a `ValueError` naming the wrong part.
+- A restored loop with `reviews` builds the prompts one that was never saved builds, the failed
+  review named again, and still counts the reviews on disk.
 - `leave_out` reaches the commit, and `heartbeat` takes the executor's line from `narrate`.
 
 The commit wrapper is a fake under the planted repository's `bin/`: it logs its arguments, prints
@@ -51,6 +54,7 @@ from devscene_flow_host.host.fix_loop import (
     GateFixLoop,
     fix_answers,
     gate_fix_row,
+    names_gate_fix,
     names_review_gate_fix,
     open_fix_units,
     review_gate_fix_row,
@@ -600,6 +604,14 @@ def test_names_review_gate_fix_accepts_its_own_rounds_labels_alone() -> None:
     assert not names("Finding 1 of gate round 1 of user-review round 22")
 
 
+def test_names_gate_fix_accepts_a_task_runs_labels_alone() -> None:
+    assert names_gate_fix("Finding 3 of gate round 1")
+    assert names_gate_fix("Finding 1.2a of gate round 11")
+    assert not names_gate_fix("Finding 3 of gate round 1 of user-review round 2")
+    assert not names_gate_fix("the test fix plan of gate round 1")
+    assert not names_gate_fix("Finding 3 of gate round 1, and more")
+
+
 def test_a_review_rounds_limit_is_spent_at_the_factorys_count(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
@@ -634,6 +646,46 @@ def test_a_review_rounds_first_prompt_names_the_earlier_failed_review(tmp_path: 
         "layers[].path: cli\n"
         "layers[].conventions: c.md"
     )
+
+
+class _FailsReviews:
+    """A layer reviewer whose review file is already on disk."""
+
+    def __init__(self, file: str) -> None:
+        self._file = file
+
+    async def run(self, _dispatch: Dispatch) -> NodeResult:
+        return Completed("FAIL", self._file)
+
+
+def test_a_restored_review_loop_goes_on_from_its_failed_review(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    review = replace(_IMPLEMENT, node="review", agent="layer-reviewer")
+    again = replace(_IMPLEMENT, counters=MappingProxyType({"layer": 0, "iteration": 1}))
+    review_again = replace(review, counters=again.counters)
+    plant_review(root / _REVIEW_FOLDER_1, 0, _FAILED_REVIEW.format(n=0))
+    unsaved = _review_loop(root)
+    failed = f"{_REVIEW_FOLDER_1}/review_0.md"
+    executor = unsaved.executor(_FailsReviews(failed), lambda _node: None)
+    assert asyncio.run(executor.run(review)) == Completed("FAIL", failed)
+    fix = unsaved.prompt(again)
+    assert fix == (
+        f"Fix 1. a per {failed} from {_REVIEW_DETAIL_1}finding_1.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+    restored = _review_loop(root).restored(_through_json(unsaved))
+    assert restored.prompt(again) == fix
+    assert restored.prompt(review_again) == unsaved.prompt(review_again)
+
+    plant_review(root / _REVIEW_FOLDER_1, 1, _FAILED_REVIEW.format(n=1))
+    limit = _call("limit", "check_review_limit", {"layer": 0})
+    spent = asyncio.run(restored.functions(1).run(limit))
+    assert isinstance(spent, Completed), spent
+    assert spent.outcome == "spent"
 
 
 def test_a_review_rounds_boundary_waits_at_limit_and_review(tmp_path: Path) -> None:

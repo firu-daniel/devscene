@@ -203,8 +203,9 @@ def _files(run: RoundPlanningRun) -> dict[str, bytes]:
 
 def _typed_again(run: RoundPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
     answers = answers_in_a_terminal(_script(left))
-    action = drive_session(run, "user_review", answers, replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "RG"), action
+    with run.stops_before_gates():
+        action = drive_session(run, "user_review", answers, replies=replies)
+    run.assert_ended_before_gates(action)
 
 
 def _headless(run: RoundPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:

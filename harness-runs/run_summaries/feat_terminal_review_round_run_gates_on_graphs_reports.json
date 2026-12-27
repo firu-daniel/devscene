@@ -1,0 +1,29 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — `.claude/context/devscene-flow-host.md`: under `## Errors`, the bullet on rendered lines says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan, handing over at the ledger's first open entry after `RU`, and that `observations` hands over the observations of the round's planning, fixes and UI-test plan update. After this branch they hand over at an open `R4`, then drive the gates and hand over at the first open entry after `RG`, and `observations` covers the gates too. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule — `.claude/context/plugin.md`: under `## Cores, forks and the single-owner rule`, the bullet on commit steps says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `RU`, and the session those after it. After this branch the flow host also makes every commit of the round's gates up to the tick of `RG`, and the session makes those of the interactive tests, the tick of `R4` included, and those after `RG`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule`: it says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `RU`, and the session those after it. The flow host now also makes the commits of the gates, up to the tick of `RG`, and the session those of the interactive tests at `R4` and those after `RG`. Follow-up: `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule — `.claude/context/devscene-flow-host.md` → `## Errors`: it says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan and hand over at the first open entry after `RU`, and that `observations` hands over those of the planning, fixes and UI-test plan update. They now drive it through its gates, handing over at an open `R4` and then at the first open entry after `RG`, and `observations` covers the gates too. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — `.claude/context/devscene-flow-host.md`: under `## Errors`, the bullet on rendered lines says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan, handing over at the ledger's first open entry after `RU`, and that `observations` hands over the observations of the round's planning, fixes and UI-test plan update. After this branch they drive it through the round's gates, handing over at an open `R4` and then at the first open entry after `RG`, and `observations` covers the gates too. The provenance line's closing clause names the UI-test plan update as the last hand edit. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule — `.claude/context/plugin.md`: under `## Cores, forks and the single-owner rule`, the bullet on commit steps says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `RU` and the session those after it. After this branch the flow host also makes every commit of the round's gates, up to the tick of `RG`; the session commits only for the interactive tests, the flip of `R4` included, and from the first open entry after `RG` on. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` — the rule on rendered lines says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan and hand over at the first open entry after `RU`, and that `observations` hands over those of the planning, fixes and UI-test plan update. After this branch they hand over at an open `R4`, then drive the gates and hand over at the first open entry after `RG`, and `observations` covers the gates too. Restate it by a supervised `/devscene:analyze` re-run on that document or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` — the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `RU` and the session those after it. After this branch the flow host also makes the gates' commits up to the tick of `RG`, and the session makes those of the interactive tests at `R4` and those after `RG`. Restate it by a supervised `/devscene:analyze` re-run on that document or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the rendered-line rule says `run` and `returned` drive the user_review engine only up to its updated UI-test plan, handing over at the ledger's first open entry after `RU`, and that `observations` hands over those of the round's planning, fixes and UI-test plan update. The restatement: they drive it up to `RG`, handing over at `R4` for the interactive tests and again after `RG`, and `observations` covers the gates too. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `RU`, and the session those after it. The restatement: the flow host also makes the commits of the round's gates, up to the tick of `RG`, and the session makes those of the interactive tests (`R4`) and those after `RG`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

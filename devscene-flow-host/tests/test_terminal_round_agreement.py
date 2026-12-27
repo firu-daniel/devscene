@@ -165,14 +165,15 @@ class _Case:
         def writes(reply: _Reply) -> Callable[[], None]:
             return lambda: _write_all(run, reply.writes)
 
-        action = drive_session(
-            run,
-            "user_review",
-            answers_in_a_terminal(self.script),
-            replies=[each.text for each in self.replies],
-            before_reply={n: writes(each) for n, each in enumerate(self.replies, start=1)},
-            until=until,
-        )
+        with run.stops_before_gates():
+            action = drive_session(
+                run,
+                "user_review",
+                answers_in_a_terminal(self.script),
+                replies=[each.text for each in self.replies],
+                before_reply={n: writes(each) for n, each in enumerate(self.replies, start=1)},
+                until=until,
+            )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
 
@@ -201,7 +202,7 @@ def _agreed(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "R4" if case.qa else "RG")
+    terminal_run.assert_ended_before_gates(action)
 
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()

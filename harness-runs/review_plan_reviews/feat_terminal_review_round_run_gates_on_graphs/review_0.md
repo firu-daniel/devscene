@@ -1,0 +1,6 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **Finding 1 leaves out a third docstring that cites the removed lookup** — refers to review finding #1. File: `harness-runs/code_reviews/feat_terminal_review_round_run_gates_on_graphs_code_review/finding_1.md`.
+   The module docstring of `devscene-flow-host/tests/test_clarifications.py` says `pairs_naming` selects questions "as the `<park_answer_lookup>` row's `grep -rlF` selects them". This branch set the last row that held that command to `none`, so no fork's row holds a `grep -rlF` any more. The finding lists only the two `records/` docstrings and closes on "Change no code and no test.", which keeps the implementer from correcting this one. Confirmed by reading the docstring, a search for `park_answer_lookup` over the tree, and the row on `origin/dev`. It is a docstring only, so no behaviour is wrong.
+   **Fix:** in `finding_1.md`, add the test module's docstring as a third site, and a third step that replaces "whose answer sits beside it, as the `<park_answer_lookup>` row's `grep -rlF` selects them;" with "whose answer sits beside it;". Change the closing line to "Change no code and no test case." In the index, change "two docstrings" in the readiness entry and "a pair of docstrings" in the Context to cover all three, and widen the finding's title in both files.

@@ -229,11 +229,17 @@ reviewer; resumed there it runs the setup row, then the gate, then fix planning;
 fix-planning row, at the fix row or at the UI-test plan row it takes no gate, setup or publish step.
 The call that commits the plan hands the first implementer out, or the UI-test plan's writer with
 nothing to fix, as the call that commits the last fix does; with `phases.qa` off no writer goes out.
-The writer's return is committed and the drive hands off at `R4`, or at `RG` with `R4` `[-]`. With
-`RU` ticked it hands off at the first open entry, or at none, and runs no later row; a file left
-modified or untracked is then neither asked about nor changed, with a walk still saved at the
-update's commit or its tick too, a killed test fix's and end-of-run fix's included, and a killed
-fix's file is not asked about either. A new round leaves no older walk of any
+The writer's return is committed and the drive hands off at `R4`, a walk of the gates still saved
+included. With `R4` `[x]` or `[-]` it runs the round Run gates row, handed the drive, `call_ends`
+and the ledger's round, then hands off at the first open entry, `R5d`, or `R5s` with `R5d` `[-]`, or
+at none, and runs no later row. A gate round that runs on passes as `WaitNeeded`, and the next call
+goes straight to that row, with no held-push check, gate or setup row. With `R4` open or `RG`
+resolved, a file left modified or untracked is neither asked about nor changed, with a walk still
+saved at the update's commit or its tick too; nor is one a killed test fix or end-of-run fix left,
+and a killed fix's file is not asked about either. While `RG` is open, a tick that no commit holds
+in the round's own test fix plan is taken back before the graph-change gate; another round's and the
+task run's stay, as all do with `RG` resolved or in a headless drive. A new round leaves no older
+walk of any
 row, and a resumed setup row keeps the walk the new round saved, is handed no `restart`, and is
 handed the paths of an interrupted drive only when the ledger is the active round's: `(".",)` with
 `R2` ticked, and `()` while no fix-planning walk is saved. A review file or the task prompt edited,
@@ -241,12 +247,15 @@ or a newer review file dropped, while an agent of the planning is out is narrate
 start taken again, before the fixes start and after a resumed setup row too; the newer file starts
 its own round. Once a fix has begun, a newer file changes nothing, and an edit is screened with the
 ledger, the committed fixes and the round kept, whether the newer file comes before that screen or
-during it; only the next `run` starts the newer round. The same holds while the UI-test plan's
-writer is out: its return is committed, and an edited task prompt is screened with no second writer
-sent out. A fresh `run` finishes the older round's update before a newer file's round starts, once
-for each sign that the update is under way: a question of it open, answered or archived, its record,
-one that cannot be decoded included, or its saved walk. With no sign, with `R3` open, with `RU`
-resolved or in a headless drive the newer round starts at once. An `R4`, `R5s` or `R5o` ticked on
+during it; only the next `run` after the gates passed starts the newer round. The same holds while
+the UI-test plan's writer is out: its return is committed, and an edited task prompt is screened
+with no second writer sent out. A fresh `run` finishes the older round's update before a newer
+file's round starts, once for each sign that the update is under way: a question of it open,
+answered or archived, its record, one that cannot be decoded included, or its saved walk. With `RU`
+resolved and `RG` open in `HEAD` it goes on with the older round with no other sign, the file
+dropped while `R4` is open, while a gate round runs or while a question of the gates is open. With
+no sign of an open update, with `R3` open, with `RG` resolved in `HEAD` or in a headless drive the
+newer round starts at once. An `R4`, `R5s` or `R5o` ticked on
 disk alone is open again, in no commit, its artifact as it was.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
@@ -363,7 +372,7 @@ from devscene_flow_host.host.phases import (
 )
 from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest
 from devscene_flow_host.host.run_exits import StopKind
-from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
+from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest, never_ends
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
@@ -2011,9 +2020,11 @@ def _indices_at_the_gate(
     typed: bool,
     at_head: dict[str, str],
     on_disk: dict[str, str],
+    of_round: bool = False,
 ) -> dict[str, str]:
     """Commits `at_head` with the ledger, writes `on_disk` over it and drives up to the Run gates
-    row, a fake that stops: the indices' text as the graph-change gate finds it."""
+    row, the round's own when `of_round`, a fake that stops: the indices' text as the graph-change
+    gate finds it."""
     for rel, text in at_head.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
@@ -2031,8 +2042,9 @@ def _indices_at_the_gate(
 
     monkeypatch.setattr(engine_run, "_gate", gate)
     _fake_gates(monkeypatch, RunGatesOutcome("stop"))
-    request = _gates_request(tmp_path, root, [])
-    _run(replace(request, terminal=_terminal(root)) if typed else request)
+    _fake_round_gates(monkeypatch, RowOutcome("stop"))
+    request = (_round_request if of_round else _gates_request)(tmp_path, root, [])
+    _run(_typed(request, root) if typed else request)
     [found] = seen
     # Nothing after the gate changes them either.
     assert {rel: (root / rel).read_text(encoding="utf-8") for rel in at_head} == found
@@ -3169,12 +3181,19 @@ def _fake_round_gates(
 ) -> list[tuple[RowRequest, bool]]:
     """Replaces the round Run gates row's runner, recording each request with its
     `worked_in_this_drive`, and its `fix_unfinished` in `unfinished` when given: with no
-    `outcome` it ticks `RG` and hands off."""
+    `outcome` it ticks `RG` and hands off. A headless drive names no round and no end of a call."""
     calls: list[tuple[RowRequest, bool]] = []
 
     async def fake(
-        request: RowRequest, *, worked_in_this_drive: bool, fix_unfinished: bool = False
+        request: RowRequest,
+        *,
+        worked_in_this_drive: bool,
+        fix_unfinished: bool,
+        round_number: int | None,
+        call_ends: Callable[[], bool],
     ) -> RowOutcome:
+        assert round_number == (None if request.terminal is None else 1)
+        assert (call_ends is never_ends) == (request.terminal is None)
         calls.append((request, worked_in_this_drive))
         if unfinished is not None:
             unfinished.append(fix_unfinished)
@@ -6284,9 +6303,13 @@ def test_a_terminal_drive_passes_a_resolved_e_and_hands_the_gates_row_its_drive(
     assert passed.call_ends is ends
 
 
-def _waiting_terminal(root: Path) -> TerminalDrive:
-    """A drive over a record of a gate round left running, with no agent out."""
-    _terminal(root, _GATES_FLOW)
+def _typed(request: EngineRequest, root: Path) -> EngineRequest:
+    return replace(request, terminal=_terminal(root), call_ends=lambda: False)
+
+
+def _waiting_terminal(root: Path, flow: str = _GATES_FLOW) -> TerminalDrive:
+    """A drive over a record of a gate round of `flow` left running, with no agent out."""
+    _terminal(root, flow)
     store = TerminalRecordStore(root, "state", _BRANCH)
     record = store.read()
     assert record is not None
@@ -6693,7 +6716,9 @@ _ROUND_CHANGED: Final = (
     "[run-drive] a review file or the task prompt changed since it was screened; it is screened "
     "again before the run goes on"
 )
-_HANDOFF_RG: Final = "[run-drive] hand-off: next RG"
+_HANDOFF_R5S: Final = "[run-drive] hand-off: next R5s"
+_GATED: Final = [_FIX_RESOLVED, _FIXES_RESOLVED, _UPDATE_RESOLVED, _ROUND_GATES_RESOLVED]
+_FLIPPED_RG: Final = "chore: Flow progress RG for feat_x"
 _ROUND_PUBLISHED: Final = "[fixplan-drive] publish: pushed"
 _FIXES_PUBLISHED: Final = "[fixes-drive] publish: pushed"
 _FIX_1: Final = Fix(1, "Centre the button", layers=("general",))
@@ -6718,7 +6743,9 @@ _TABLE_WALKS: Final = tuple(
 
 class _RoundRun(_TaskRun):
     """`_TaskRun` for a user-review round: the engine's whole table and one committed review file.
-    `calls_until` answers every file the screen's reviewer is asked about with `SAFE`."""
+    `calls_until` answers every file the screen's reviewer is asked about with `SAFE`. The round
+    Run gates row is a fake: it takes its end from `gate_ends`, and with none left it passes, `RG`
+    ticked and committed. `gated_rounds` holds the round each of its calls was handed."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         super().__init__(tmp_path, monkeypatch)
@@ -6727,6 +6754,34 @@ class _RoundRun(_TaskRun):
         self.write(".gitignore", self.read(".gitignore") + "state/clarifications/\n")
         planted = [self.root / rel for rel in (_REVIEW, ".gitignore")]
         commit(self.root, planted, "fixture: the review")
+        self.gate_ends: list[RowOutcome | Exception] = []
+        self.gated_rounds: list[int | None] = []
+        monkeypatch.setattr(engine_run, "run_review_gates_row", self._gates)
+
+    async def _gates(
+        self,
+        request: RowRequest,
+        *,
+        worked_in_this_drive: bool,
+        fix_unfinished: bool,
+        round_number: int | None,
+        call_ends: Callable[[], bool],
+    ) -> RowOutcome:
+        assert request.terminal is self.drive
+        self.steps.append("round gates")
+        self.gated_rounds.append(round_number)
+        if self.gate_ends:
+            end = self.gate_ends.pop(0)
+            if isinstance(end, Exception):
+                raise end
+            return end
+        self.passes("RG")
+        return RowOutcome("handed_off")
+
+    def passes(self, entry: str) -> None:
+        """`entry` is ticked in a commit of its own."""
+        self.ticks_on_disk(entry)
+        commit(self.root, [self.root / _LEDGER], f"chore: Flow progress {entry} for feat_x")
 
     def _engine_request(self) -> EngineRequest:
         return _round_request(self._tmp_path, self.root, self.log)
@@ -6854,20 +6909,22 @@ def test_a_terminal_round_with_nothing_to_fix_hands_off_in_the_call_that_commits
     assert _ROUND_PUBLISHED not in round_run.log
 
     round_run.gate_returns("architecture_review")
-    assert round_run.call() == EngineOutcome("handed_off", next_entry="RG")
+    assert round_run.call() == EngineOutcome("handed_off", next_entry="R5s")
     assert round_run.steps == [
         "fix planning",
         "held-push check",
         "implementation",
         "held-push check",
+        "round gates",
+        "held-push check",
     ]
-    assert round_run.log[-4:] == [_FIX_RESOLVED, _FIXES_RESOLVED, _UPDATE_RESOLVED, _HANDOFF_RG]
+    assert round_run.log[-5:] == [*_GATED, _HANDOFF_R5S]
     ledger = git(round_run.root, "show", f"HEAD:{_LEDGER}")
     for entry in ("R1", "R2", "R3"):
         assert f"- [x] {entry}. " in ledger
 
-    # Typed again, the round goes on past its fixes with no agent.
-    assert round_run.call() == EngineOutcome("handed_off", next_entry="RG")
+    # Typed again, the round goes on past its gates with no agent.
+    assert round_run.call() == EngineOutcome("handed_off", next_entry="R5s")
     assert round_run.steps == ["held-push check", "gate", "setup", "held-push check"]
 
 
@@ -6904,21 +6961,22 @@ def test_a_terminal_round_goes_from_its_last_gate_through_its_fixes_to_its_updat
         assert round_run.log[-2:] == [_FIX_RESOLVED, _FIXES_RESOLVED]
         assert _PLAN_INDEX in round_run.handed_out()
     else:
-        assert answer == EngineOutcome("handed_off", next_entry="RG")
-        assert round_run.steps == ["implementation", "held-push check"]
-        assert round_run.log[-4:] == [
-            _FIX_RESOLVED,
-            _FIXES_RESOLVED,
-            _UPDATE_RESOLVED,
-            _HANDOFF_RG,
+        assert answer == EngineOutcome("handed_off", next_entry="R5s")
+        assert round_run.steps == [
+            "implementation",
+            "held-push check",
+            "round gates",
+            "held-push check",
         ]
+        assert round_run.log[-5:] == [*_GATED, _HANDOFF_R5S]
     fixes = [line for line in round_run.subjects()[before:] if "run-reports" not in line]
-    assert fixes == [_FIX_1_LANDED, _FIX_2_LANDED, _FLIPPED_R3]
+    gated = [] if qa else [_FLIPPED_RG]
+    assert fixes == [_FIX_1_LANDED, _FIX_2_LANDED, _FLIPPED_R3, *gated]
 
 
-@pytest.mark.parametrize(("r4", "entry"), [(" ", "R4"), ("-", "RG")], ids=["r4-open", "r4-skipped"])
-def test_the_updates_writer_goes_out_after_the_fixes_and_its_return_ends_the_drives_part(
-    round_run: _RoundRun, r4: str, entry: str
+@pytest.mark.parametrize("r4", [" ", "-"], ids=["r4-open", "r4-skipped"])
+def test_the_updates_writer_goes_out_after_the_fixes_and_its_return_leads_to_r4_or_the_gates(
+    round_run: _RoundRun, r4: str
 ) -> None:
     round_run.at_the_update()
     assert round_run.steps == [
@@ -6934,16 +6992,17 @@ def test_the_updates_writer_goes_out_after_the_fixes_and_its_return_ends_the_dri
         commit(round_run.root, [round_run.root / _LEDGER], "fixture: no interactive tests")
 
     round_run.plan_updated()
-    assert round_run.call() == EngineOutcome("handed_off", next_entry=entry)
-    # Resumed at the row: no gate, no setup row and no publish step.
-    assert round_run.steps == ["update", "held-push check"]
+    answer = round_run.call()
     assert _FIXES_PUBLISHED not in round_run.log
-    assert round_run.log[-4:] == [
-        _FIX_RESOLVED,
-        _FIXES_RESOLVED,
-        _UPDATE_RESOLVED,
-        f"[run-drive] hand-off: next {entry}",
-    ]
+    # Resumed at the row: no gate, no setup row and no publish step.
+    if r4 == " ":
+        assert answer == EngineOutcome("handed_off", next_entry="R4")
+        assert round_run.steps == ["update", "held-push check"]
+        assert round_run.log[-4:] == [*_GATED[:3], "[run-drive] hand-off: next R4"]
+    else:
+        assert answer == EngineOutcome("handed_off", next_entry="R5s")
+        assert round_run.steps == ["update", "held-push check", "round gates", "held-push check"]
+        assert round_run.log[-5:] == [*_GATED, _HANDOFF_R5S]
     assert round_run.subjects().count(_UPDATE_COMMIT) == 1
     assert git(round_run.root, "show", f"HEAD:{_UI_TEST_INDEX}") == "updated\n"
     assert "- [x] RU. " in git(round_run.root, "show", f"HEAD:{_LEDGER}")
@@ -6978,10 +7037,10 @@ def test_a_terminal_round_commits_the_report_an_earlier_call_recorded(
     ("resolved", "expected", "last_line"),
     [
         (5, EngineOutcome("handed_off", next_entry="R4"), "[run-drive] hand-off: next R4"),
-        (6, EngineOutcome("handed_off", next_entry="RG"), _HANDOFF_RG),
+        (7, EngineOutcome("handed_off", next_entry="R5d"), "[run-drive] hand-off: next R5d"),
         (12, EngineOutcome("handed_off", already_finished=True), _HANDOFF_DONE),
     ],
-    ids=["r4-open", "rg-open", "none-open"],
+    ids=["r4-open", "rg-resolved", "none-open"],
 )
 def test_a_fixed_round_hands_off_at_its_first_open_entry_in_a_terminal(
     tmp_path: Path,
@@ -6999,20 +7058,23 @@ def test_a_fixed_round_hands_off_at_its_first_open_entry_in_a_terminal(
     log: list[str] = []
     request = replace(_round_request(tmp_path, root, log), terminal=_terminal(root))
     assert _run(request) == expected
-    assert log == [_SETUP_PASSED, _FIX_RESOLVED, _FIXES_RESOLVED, _UPDATE_RESOLVED, last_line]
+    assert log == [_SETUP_PASSED, *(_GATED[:3] if resolved == 5 else _GATED), last_line]
     assert (planning, fixes, updates, round_gates) == ([], [], [], [])
     _the_sessions_files_are_kept(root, left)
 
 
 def _leave_the_sessions_files(root: Path) -> dict[str, str]:
     """What the session's own steps left: a source file and the UI-test index changed, and in no
-    commit a file, an interactive test's review and a gate round's."""
+    commit a file, an interactive test's review, a gate round's, a statistics file and a
+    document."""
     for rel in ("src/a.txt", _UI_TEST_INDEX):
         _edit_tracked(root, rel)
     left = {
         "notes.txt": "mine\n",
         "state/qa_reviews/feat_x/qa_review_0.md": "a test's review\n",
         "state/test_fix_point_reviews/feat_x_review_1_round_1/item_1/review_0.md": "a review\n",
+        _ROUND_STATISTICS_FILE: "# Statistics\n",
+        _DOCUMENT: "# Guide\n",
     }
     for rel, text in left.items():
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -7026,6 +7088,20 @@ def _the_sessions_files_are_kept(root: Path, left: dict[str, str]) -> None:
     assert git(root, "ls-files", "--", *left).splitlines() == ["src/a.txt", _UI_TEST_INDEX]
     for rel in ("src/a.txt", _UI_TEST_INDEX):
         assert git(root, "show", f"HEAD:{rel}") == "committed\n"
+
+
+def _plant_screened_round(tmp_path: Path, ledger: str) -> Path:
+    """`_plant_fixed_round` whose committed ledger names its input files as screened, which a
+    hand-off after a row asks for."""
+    root = _plant_fixed_round(tmp_path, ledger)
+    screened = "".join(
+        f"  - screened: {rel} sha256={hashlib.sha256((root / rel).read_bytes()).hexdigest()}\n"
+        for rel in (_REVIEW, _PROMPT)
+    )
+    path = root / _LEDGER
+    path.write_text(ledger + screened, encoding="utf-8")
+    commit(root, [path], "fixture: the screened files")
+    return root
 
 
 def _save_update_walk(root: Path, *outcomes: str) -> None:
@@ -7042,14 +7118,7 @@ def _save_update_walk(root: Path, *outcomes: str) -> None:
 def test_an_updated_round_with_a_walk_still_saved_keeps_the_sessions_files(
     tmp_path: Path, outcomes: tuple[str, ...]
 ) -> None:
-    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=5))
-    screened = "".join(
-        f"  - screened: {rel} sha256={hashlib.sha256((root / rel).read_bytes()).hexdigest()}\n"
-        for rel in (_REVIEW, _PROMPT)
-    )
-    ledger = root / _LEDGER
-    ledger.write_text(ledger.read_text(encoding="utf-8") + screened, encoding="utf-8")
-    commit(root, [ledger], "fixture: the screened files")
+    root = _plant_screened_round(tmp_path, _round_ledger(1, _round_digest(), resolved=5))
     left = _leave_the_sessions_files(root)
     _save_update_walk(root, *outcomes)
     head = git(root, "rev-parse", "HEAD")
@@ -7057,6 +7126,128 @@ def test_an_updated_round_with_a_walk_still_saved_keeps_the_sessions_files(
     assert _run(request) == EngineOutcome("handed_off", next_entry="R4")
     _the_sessions_files_are_kept(root, left)
     assert git(root, "rev-parse", "HEAD") == head
+
+
+@pytest.mark.parametrize(
+    ("r5d", "next_entry"), [(" ", "R5d"), ("-", "R5s")], ids=["r5d-open", "r5d-skipped"]
+)
+@pytest.mark.parametrize("r4", ["x", "-"], ids=["r4-ticked", "r4-skipped"])
+def test_a_typed_round_past_r4_runs_its_gates_and_hands_off_at_the_next_open_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r4: str, r5d: str, next_entry: str
+) -> None:
+    ledger = (
+        _round_ledger(1, _round_digest(), resolved=5)
+        .replace("- [ ] R4. ", f"- [{r4}] R4. ")
+        .replace("- [ ] R5d. ", f"- [{r5d}] R5d. ")
+    )
+    root = _plant_screened_round(tmp_path, ledger)
+    round_gates = _fake_round_gates(monkeypatch)
+    log: list[str] = []
+    request = _typed(_round_request(tmp_path, root, log), root)
+    assert _run(request) == EngineOutcome("handed_off", next_entry=next_entry)
+    [(passed, worked)] = round_gates
+    assert (passed.terminal is request.terminal, worked) == (True, False)
+    assert log == [
+        _SETUP_PASSED,
+        *_GATED[:3],
+        _ROUND_GATES_NARRATED,
+        *_GATED,
+        f"[run-drive] hand-off: next {next_entry}",
+    ]
+
+
+@pytest.mark.parametrize("saved", [False, True], ids=["no-walk", "saved-walk"])
+def test_an_open_r4_starts_no_gate_round_in_a_terminal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, saved: bool
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=5))
+    if saved:
+        _save_round_gates_walk(root, parked=False)
+    round_gates = _fake_round_gates(monkeypatch)
+    request = _typed(_round_request(tmp_path, root, []), root)
+    assert _run(request) == EngineOutcome("handed_off", next_entry="R4")
+    assert round_gates == []
+
+
+def test_a_running_round_of_the_gates_passes_the_engine_and_the_next_call_goes_straight_to_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=6))
+    needed = WaitNeeded("review_1_round_1 is still running")
+    order: list[str] = []
+
+    def ends() -> bool:
+        return True
+
+    async def gates(
+        request: RowRequest, *, round_number: int | None, call_ends: Callable[[], bool], **_: bool
+    ) -> RowOutcome:
+        assert request.terminal is not None
+        assert (round_number, call_ends) == (1, ends)
+        order.append(f"gates, resumed: {request.terminal.resumes(_ROUND_GATES_FLOW)}")
+        raise needed
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        order.append("setup")
+        return SetupOutcome("passed")
+
+    async def no_held_push(*_: object, confirm: bool = False) -> tuple[str, ...]:
+        order.append("held-push check")
+        return ()
+
+    async def gate(*_: object) -> None:
+        order.append("graph-change gate")
+
+    monkeypatch.setattr(engine_run, "run_review_gates_row", gates)
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "held_push_paths", no_held_push)
+    monkeypatch.setattr(engine_run, "_gate", gate)
+    commits = _fake_row_commits(monkeypatch)
+
+    def call(drive: TerminalDrive) -> list[str]:
+        order.clear()
+        request = replace(_round_request(tmp_path, root, []), terminal=drive, call_ends=ends)
+        with pytest.raises(WaitNeeded) as caught:
+            _run(request)
+        assert caught.value is needed
+        return list(order)
+
+    assert call(_terminal(root)) == [
+        "held-push check",
+        "graph-change gate",
+        "setup",
+        "held-push check",
+        "gates, resumed: False",
+    ]
+    assert call(_waiting_terminal(root, _ROUND_GATES_FLOW)) == ["gates, resumed: True"]
+    assert commits == _RowCommits([], [])
+
+
+_OTHER_ROUNDS_INDEX: Final = "state/test_fix_plans/feat_x_review_2_round_1.md"
+
+
+@pytest.mark.parametrize(
+    ("resolved", "typed", "reopened"),
+    [(6, True, True), (7, True, False), (6, False, False)],
+    ids=["rg-open", "rg-resolved", "headless"],
+)
+def test_only_a_typed_round_takes_back_its_own_test_fixs_tick_while_rg_is_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, typed: bool, reopened: bool
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=resolved))
+    indices = (_GATE_INDEX, _OTHER_ROUNDS_INDEX, _GATES_INDEX)
+    at_head = dict.fromkeys(indices, _test_fix_plan("x", " "))
+    on_disk = dict.fromkeys(indices, _test_fix_plan("x", "x"))
+    found = _indices_at_the_gate(
+        tmp_path,
+        monkeypatch,
+        root,
+        typed=typed,
+        at_head=at_head,
+        on_disk=on_disk,
+        of_round=True,
+    )
+    assert found == ({**on_disk, _GATE_INDEX: at_head[_GATE_INDEX]} if reopened else on_disk)
 
 
 @pytest.mark.parametrize(
@@ -7209,7 +7400,7 @@ def test_a_terminal_round_does_not_ask_about_the_file_a_killed_headless_fix_chan
     [
         (
             lambda tmp_path: _plant_started_test_fix(tmp_path, resolved=6, started=True),
-            EngineOutcome("handed_off", next_entry="RG"),
+            EngineOutcome("pause"),
         ),
         (
             lambda tmp_path: _plant_owed_end_of_run_fix(tmp_path)[0],
@@ -7219,12 +7410,18 @@ def test_a_terminal_round_does_not_ask_about_the_file_a_killed_headless_fix_chan
     ids=["test-fix", "end-of-run-fix"],
 )
 def test_a_fixed_terminal_round_neither_asks_about_nor_changes_what_a_killed_later_fix_left(
-    tmp_path: Path, plant: Callable[[Path], Path], expected: EngineOutcome
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    plant: Callable[[Path], Path],
+    expected: EngineOutcome,
 ) -> None:
     root = plant(tmp_path)
+    unfinished: list[bool] = []
+    _fake_round_gates(monkeypatch, RowOutcome("pause"), unfinished=unfinished)
     before = git(root, "status", "--porcelain", "--untracked-files=all", "--", "src")
-    request = replace(_round_request(tmp_path, root, []), terminal=_terminal(root))
-    assert _run(request) == expected
+    assert _run(_typed(_round_request(tmp_path, root, []), root)) == expected
+    # The row finds a killed test fix out itself.
+    assert unfinished == ([False] if expected.kind == "pause" else [])
     assert _questions(root) == []
     assert (root / "src/a.txt").read_text(encoding="utf-8") == "edited\n"
     assert git(root, "status", "--porcelain", "--untracked-files=all", "--", "src") == before
@@ -7294,8 +7491,16 @@ def test_a_newer_review_file_dropped_while_the_plans_gate_is_out_starts_its_own_
     assert round_run.saved_walks() == []
 
 
+def _finishes_the_gates_from_r4(round_run: _RoundRun) -> None:
+    """The older round's, with a newer review file on disk."""
+    round_run.passes("R4")
+    assert round_run.past_the_screen() == EngineOutcome("handed_off", next_entry="R5s")
+    assert round_run.gated_rounds == [1]
+    assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
+
+
 def _starts_the_newer_round(round_run: _RoundRun) -> None:
-    """The next `run`, with round 1's fixes done."""
+    """The next `run`, with round 1's gates passed."""
     answer = round_run.call()
     if answer == ["screen_review"]:
         round_run.calls_until("fix_plan_writer")
@@ -7318,7 +7523,8 @@ def test_a_newer_review_file_dropped_while_an_implementer_is_out_waits_for_the_n
     round_run.implemented()
     assert round_run.call() == ["review"]
     round_run.fix_passes(2)
-    assert round_run.call() == EngineOutcome("handed_off", next_entry="RG")
+    assert round_run.call() == EngineOutcome("handed_off", next_entry="R5s")
+    assert round_run.gated_rounds == [1]
     assert _ROUND_CHANGED not in round_run.log
     assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
 
@@ -7355,12 +7561,13 @@ def test_a_prompt_edited_during_the_fixes_keeps_the_round_although_a_newer_revie
     round_run.implemented()
     assert round_run.call() == ["review"]
     round_run.fix_passes(2)
-    assert round_run.call() == EngineOutcome("handed_off", next_entry="RG")
+    assert round_run.call() == EngineOutcome("handed_off", next_entry="R5s")
+    assert round_run.gated_rounds == [1]
     assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
     _starts_the_newer_round(round_run)
 
 
-def test_a_prompt_edited_before_the_hand_off_after_the_fixes_hands_off_in_the_same_round(
+def test_a_prompt_edited_before_the_hand_off_after_the_gates_hands_off_in_the_same_round(
     round_run: _RoundRun,
 ) -> None:
     round_run.at_the_first_fix(_FIX_1)
@@ -7370,7 +7577,14 @@ def test_a_prompt_edited_before_the_hand_off_after_the_fixes_hands_off_in_the_sa
     round_run.write(_PROMPT, "# Task prompt, edited\n")
     round_run.write(_REVIEW_2, "1. The colour is wrong\n")
     assert round_run.call() == ["screen_review"]
-    assert round_run.steps == ["implementation", "held-push check", "gate", "setup"]
+    assert round_run.steps == [
+        "implementation",
+        "held-push check",
+        "round gates",
+        "held-push check",
+        "gate",
+        "setup",
+    ]
     assert _ROUND_CHANGED in round_run.log
     assert "- [x] R3. " in git(round_run.root, "show", f"HEAD:{_LEDGER}")
 
@@ -7380,14 +7594,15 @@ def test_a_prompt_edited_before_the_hand_off_after_the_fixes_hands_off_in_the_sa
             break
         round_run.is_screened()
         answer = round_run.call()
-    assert answer == EngineOutcome("handed_off", next_entry="RG")
+    assert answer == EngineOutcome("handed_off", next_entry="R5s")
     assert "implementation" not in round_run.steps
+    assert round_run.gated_rounds == [1]
     assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
     assert git(round_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
     _starts_the_newer_round(round_run)
 
 
-def test_a_newer_review_file_dropped_while_the_updates_writer_is_out_waits_for_the_next_run(
+def test_a_newer_review_file_dropped_while_the_updates_writer_is_out_waits_for_the_gates(
     round_run: _RoundRun,
 ) -> None:
     round_run.at_the_update()
@@ -7400,11 +7615,12 @@ def test_a_newer_review_file_dropped_while_the_updates_writer_is_out_waits_for_t
     assert ledger.splitlines()[0] == _ROUND_HEADER.format(number=1)
     assert "- [x] RU. " in ledger
 
+    _finishes_the_gates_from_r4(round_run)
     _starts_the_newer_round(round_run)
 
 
 @pytest.mark.parametrize("sign", ["answered", "open", "record", "walk-at-the-tick"])
-def test_a_newer_review_file_dropped_during_an_update_waits_until_a_fresh_run_finished_it(
+def test_a_newer_review_file_dropped_during_an_update_waits_for_fresh_runs_to_pass_the_gates(
     round_run: _RoundRun, sign: str
 ) -> None:
     round_run.at_the_update()
@@ -7447,6 +7663,64 @@ def test_a_newer_review_file_dropped_during_an_update_waits_until_a_fresh_run_fi
     assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
     assert "- [x] RU. " in git(root, "show", f"HEAD:{_LEDGER}")
 
+    _finishes_the_gates_from_r4(round_run)
+    _starts_the_newer_round(round_run)
+
+
+def test_a_newer_review_file_dropped_while_r4_is_open_waits_for_the_gates(
+    round_run: _RoundRun,
+) -> None:
+    round_run.at_the_update()
+    round_run.plan_updated()
+    assert round_run.call() == EngineOutcome("handed_off", next_entry="R4")
+
+    round_run.write(_REVIEW_2, "1. The colour is wrong\n")
+    assert round_run.call() == ["screen_review"]
+    round_run.is_screened()
+    assert round_run.past_the_screen() == EngineOutcome("handed_off", next_entry="R4")
+    assert round_run.gated_rounds == []
+    assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
+
+    _finishes_the_gates_from_r4(round_run)
+    _starts_the_newer_round(round_run)
+
+
+@pytest.mark.parametrize("asks", [False, True], ids=["round-running", "question-open"])
+def test_a_newer_review_file_dropped_during_the_gates_waits_until_they_passed(
+    round_run: _RoundRun, asks: bool
+) -> None:
+    round_run.at_the_gate()
+    round_run.gate_returns("architecture_review")
+    if asks:
+        round_run.gate_ends = [RowOutcome("park"), RowOutcome("park")]
+        assert round_run.call() == EngineOutcome("park")
+        round_run.write(
+            f"{_CLARIFICATIONS}/question_1.md",
+            f"# Q\n\nRaised by: {_ROUND_GATES_FLOW} write (script-driven planning)\n\n"
+            "Run gates: user-review round 1\n\n## Q1 — Which?\n",
+        )
+    else:
+        round_run.gate_ends = [WaitNeeded("the round runs"), WaitNeeded("the round runs")]
+        with pytest.raises(WaitNeeded):
+            round_run.call()
+        # The session ended with the round running.
+        TerminalRecordStore(round_run.root, "state", _BRANCH).clear()
+
+    round_run.write(_REVIEW_2, "1. The colour is wrong\n")
+    assert round_run.call() == ["screen_review"]
+    round_run.is_screened()
+    if asks:
+        assert round_run.call() == EngineOutcome("park")
+        round_run.write(f"{_CLARIFICATIONS}/answer_1.md", "The first.\n")
+    else:
+        with pytest.raises(WaitNeeded):
+            round_run.call()
+        TerminalRecordStore(round_run.root, "state", _BRANCH).clear()
+    assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
+
+    assert round_run.past_the_screen() == EngineOutcome("handed_off", next_entry="R5s")
+    assert round_run.gated_rounds == [1, 1, 1]
+    assert round_run.ledger_header() == _ROUND_HEADER.format(number=1)
     _starts_the_newer_round(round_run)
 
 
@@ -7479,6 +7753,10 @@ def _plant_unreadable_update(root: Path) -> None:
     path.write_text("{", encoding="utf-8")
 
 
+def _tick_rg_on_disk(root: Path) -> None:
+    _replace_on_disk(root, _LEDGER, "- [ ] RG. ", "- [x] RG. ")
+
+
 _OLDER_ROUND_GOES_ON: Final = (False, 1)
 _NEWER_ROUND_STARTS: Final = (True, None)
 
@@ -7500,9 +7778,13 @@ _NEWER_ROUND_STARTS: Final = (True, None)
         (4, True, lambda root: None, _NEWER_ROUND_STARTS),
         (4, True, _plant_update_of_another_round, _NEWER_ROUND_STARTS),
         (3, True, _plant_answered_update, _NEWER_ROUND_STARTS),
-        (5, True, _plant_answered_update, _NEWER_ROUND_STARTS),
-        (5, True, lambda root: _save_update_walk(root, "no_ui"), _NEWER_ROUND_STARTS),
+        (5, True, lambda root: None, _OLDER_ROUND_GOES_ON),
+        (6, True, lambda root: None, _OLDER_ROUND_GOES_ON),
+        (6, True, _tick_rg_on_disk, _OLDER_ROUND_GOES_ON),
+        (7, True, _plant_answered_update, _NEWER_ROUND_STARTS),
+        (7, True, lambda root: _save_update_walk(root, "no_ui"), _NEWER_ROUND_STARTS),
         (4, False, _plant_answered_update, _NEWER_ROUND_STARTS),
+        (6, False, lambda root: None, _NEWER_ROUND_STARTS),
     ],
     ids=[
         "open-question",
@@ -7514,12 +7796,16 @@ _NEWER_ROUND_STARTS: Final = (True, None)
         "no-sign",
         "another-rounds-pair",
         "r3-open",
-        "ru-resolved",
-        "ru-resolved-walk",
-        "headless",
+        "r4-open",
+        "rg-open",
+        "rg-ticked-on-disk-alone",
+        "rg-resolved",
+        "rg-resolved-walk",
+        "headless-update",
+        "headless-gates",
     ],
 )
-def test_a_fresh_run_with_a_newer_review_file_goes_by_the_older_round_only_while_it_updates(
+def test_a_fresh_run_with_a_newer_review_file_goes_by_the_older_round_until_its_gates_passed(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     resolved: int,

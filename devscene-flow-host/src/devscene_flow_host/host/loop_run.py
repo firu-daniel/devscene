@@ -204,7 +204,7 @@ LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "use
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
 NO_ROUND_NUMBER: Final = "row {row}: fix items in a terminal need their round's number"
-_RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
+RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
 @dataclass(frozen=True)
@@ -322,7 +322,7 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
     if call is not None:
         if not resuming:
             if request.fix_items is not None:
-                rerun_whole = _answered_park_node(request, walker, state_dir) in _RERUN_WHOLE_NODES
+                rerun_whole = _answered_park_node(request, walker, state_dir) in RERUN_WHOLE_NODES
             await publish_landed(push_script, worktree, request.narrate, request.observations)
     elif request.fix_items is None:
         await prepare_drive(
@@ -609,7 +609,7 @@ async def _start_fix_items(
         narrate=request.narrate,
         observations=request.observations,
     )
-    return parked_node in _RERUN_WHOLE_NODES
+    return parked_node in RERUN_WHOLE_NODES
 
 
 def _answered_park_node(request: LoopRequest, walker: Walker, state_dir: str) -> str | None:
@@ -631,7 +631,7 @@ async def start_fix_drive(
 ) -> bool:
     """`parked_node` is the answered park's node, `None` when there is none."""
     push_script = push_script_path(main_repo)
-    rerun_whole = parked_node in _RERUN_WHOLE_NODES
+    rerun_whole = parked_node in RERUN_WHOLE_NODES
     if rerun_whole or (parked_node is None and unfinished):
         await prepare_drive(
             push_script=push_script,

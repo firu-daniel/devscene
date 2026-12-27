@@ -40,7 +40,8 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   scripted is refused. `finish_round` ends a round that runs on, and `starts` is the label of each
   round started. Git ignores the gate script and its lane, so neither is in a commit or a status.
 - `writes_fix_plan` is the test fix plan writer's answer, with findings or with none to fix;
-  `asks` its questions, `checks_fix_plan` its reviewer's, and `blocks` any agent's blocker.
+  `asks` its questions, `checks_fix_plan` its reviewer's, and `blocks` any agent's blocker. The
+  plan and its reviews are a task run's, or with a `gate_key` those of that key's gate rounds.
 - `surveys_documents` and `surveys_nothing` are the survey's answer, `writes_document` a writer's
   and a reviser's, and `reviews_document` a document's reviewer's: passed, or failed with its
   findings, and with the documents it `missed`. `finds_docs_off` is any of them that reports the
@@ -239,9 +240,10 @@ _CHECK_FOLDERS: Final[Mapping[str, str]] = {
 _REVIEW_KINDS: Final = ("parity_review", "arch_review", "code_review", "skeptic_review")
 _FIX_PLAN_KIND: Final = "test_fix"
 # A gate round's label, its test fix plan without `.md`, and the folder of that plan's reviews.
-ROUND: Final = "task_round_{j}"
-_FIX_PLAN: Final = "state/test_fix_plans/feat_x_task_round_{j}"
-_FIX_PLAN_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_{j}"
+ROUND: Final = "{gate_key}_round_{j}"
+_TASK_GATES: Final = "task"
+_FIX_PLAN: Final = f"state/test_fix_plans/feat_x_{ROUND}"
+_FIX_PLAN_REVIEWS: Final = f"state/test_fix_plan_reviews/feat_x_{ROUND}"
 _GATES: Final = (PARITY_REVIEWER, ARCHITECTURE_REVIEWER, PLAN_REVIEWER)
 _LIST_HEADING: Final = "\n## Phase 2 Readiness — Ordered Fix List\n\n"
 # How the story index of a plan with nothing left to implement ends.
@@ -758,39 +760,47 @@ def checks(reviewer: str, n: int = 0, *, passed: bool = True) -> AgentAnswer:
     return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})
 
 
-def fix_plan(j: int = 1) -> str:
+def fix_plan(j: int = 1, *, gate_key: str = _TASK_GATES) -> str:
     """The index of gate round `j`'s test fix plan."""
-    return f"{_FIX_PLAN.format(j=j)}.md"
+    return f"{_FIX_PLAN.format(gate_key=gate_key, j=j)}.md"
 
 
-def fix_plan_finding(k: int, *, j: int = 1) -> str:
-    return f"{_FIX_PLAN.format(j=j)}/finding_{k}.md"
+def fix_plan_finding(k: int, *, j: int = 1, gate_key: str = _TASK_GATES) -> str:
+    return f"{_FIX_PLAN.format(gate_key=gate_key, j=j)}/finding_{k}.md"
 
 
-def fix_plan_review(n: int = 0, *, j: int = 1) -> str:
-    return f"{_FIX_PLAN_REVIEWS.format(j=j)}/review_{n}.md"
+def fix_plan_review(n: int = 0, *, j: int = 1, gate_key: str = _TASK_GATES) -> str:
+    return f"{_FIX_PLAN_REVIEWS.format(gate_key=gate_key, j=j)}/review_{n}.md"
 
 
 def writes_fix_plan(
-    findings: Sequence[Finding] = (), *, j: int = 1, draft: int = 0, used: Sequence[int] = ()
+    findings: Sequence[Finding] = (),
+    *,
+    j: int = 1,
+    draft: int = 0,
+    used: Sequence[int] = (),
+    gate_key: str = _TASK_GATES,
 ) -> AgentAnswer:
     """`FIX_PLAN_WRITER`'s plan for gate round `j`. With no `findings` nothing is the branch's to
     fix. A plan written again with an answer names those it `used`."""
+    index = fix_plan(j, gate_key=gate_key)
     consumed = [f"{PAIRS}/question_{n}.md + {PAIRS}/answer_{n}.md" for n in used]
-    writes = index_and_findings(fix_plan(j), "Test fixes", findings, draft, consumed)
+    writes = index_and_findings(index, "Test fixes", findings, draft, consumed)
     document = {
         "outcome": "returned",
-        "fix_plan_file": fix_plan(j),
-        "fix_plan_dir": f"{_FIX_PLAN.format(j=j)}/",
+        "fix_plan_file": index,
+        "fix_plan_dir": f"{index.removesuffix('.md')}/",
         "fixable": len(findings),
         "not_fixable": 0 if findings else 1,
     }
     return AgentAnswer(document, writes)
 
 
-def checks_fix_plan(n: int = 0, *, j: int = 1, passed: bool = True) -> AgentAnswer:
+def checks_fix_plan(
+    n: int = 0, *, j: int = 1, passed: bool = True, gate_key: str = _TASK_GATES
+) -> AgentAnswer:
     """`ARCHITECTURE_REVIEWER`'s answer about gate round `j`'s plan, `n` its iteration."""
-    findings = fix_plan_review(n, j=j)
+    findings = fix_plan_review(n, j=j, gate_key=gate_key)
     document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
     if not passed:
         document |= {"outcome": "FAIL", "must_fix_count": 1}
@@ -1145,7 +1155,8 @@ class TaskPlanningRun:
         )
 
     def finish_round(self, verdict: Verdict, *, j: int = 1) -> None:
-        fake_launcher.finish_round(self._rounds, ROUND.format(j=j), verdict)
+        label = ROUND.format(gate_key=_TASK_GATES, j=j)
+        fake_launcher.finish_round(self._rounds, label, verdict)
 
     def starts(self) -> list[str]:
         """In order, over every script `gates` was given."""

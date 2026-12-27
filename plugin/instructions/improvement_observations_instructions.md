@@ -33,12 +33,12 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes and UI-test plan update the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
+The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes, UI-test plan update and gates the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
 
 In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes and UI-test plan update the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
+- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes, UI-test plan update and gates the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
 
 ## What the orchestrator may log — rules
 
@@ -50,8 +50,6 @@ In a user-review-fix round's session, `R5o`, the ledger entry the activating Ove
 6. **Use the returns you already receive.** Take observations from every sub-agent's return object, `` `docs-writer.notes` `` and `` `docs-reviewer.summary` `` included. Never ask a sub-agent to write this file.
 7. **Measured, never invented.** An optimization observation is a **count or a comparison over this run's own dispatches**, backed by files on disk. Otherwise do not log it.
 8. **Never propose a structural change**, such as splitting an agent, reordering phases, dropping a reviewer or rewriting a prompt. Say what happened. Add at most one line of hypothesis, labelled as one.
-
-**A gate run stopped, re-launched or lost is always noted.** When this session sees one of the three events the Run gates phase's Done-summary bullet names (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### D.2 Done summary`) — **stopped**, **re-launched** or **lost** — note it when it happens, with rule 2's evidence: the command, the round, and the notification text or refusal line verbatim. A resumed session's first run form for a label is never a re-launch. At Phase D, write one `## <one-line problem statement>` entry per event, `category: silent-failure`, whose `cost this run:` names the round and whether its verdict was eventually read. These entries do not count towards rule 3's cap of 5.
 
 ## Optimization observations — trip-wires, not reflection
 

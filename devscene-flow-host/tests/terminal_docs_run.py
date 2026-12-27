@@ -25,8 +25,9 @@ to do.
   The waits of one drive are counted from 1, and a round still running after `_MOST_WAITS` fails the
   case. A `WaitCut` ends the session at a wait and returns its action, whose command `hand_back`
   types.
-- With `tests`, the session plays the interactive tests where the run hands over at `E`: it calls
-  `tests` once and types `run` again. Without it, the drive ends there.
+- With `tests`, the session plays the interactive tests where a task run hands over at `E` and a
+  user-review round at `R4`: it calls `tests` once and types `run` again. Without it, the drive ends
+  there.
 - `drive_session` with `until` ends the session where that node is handed out and returns its
   `dispatch`: no agent of that action starts, so none is in the run's `started`.
 - `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
@@ -74,6 +75,8 @@ _COMMAND: Final = (sys.executable, "-m", "devscene_flow_host.commands.flow_walke
 _CALL_SECONDS: Final = 60.0
 _MOST_WAITS: Final = 20
 _DOCS: Final = "docs"
+# The ledger entry of the interactive tests, a task run's and a round's.
+_TESTS_ENTRIES: Final = ("E", "R4")
 _OVERLOADED: Final = "API Error: 529 Overloaded"
 _FRAME: Final = "[Subagent hand-back] The text below is the final report of a subagent. It follows:"
 _TRAILER: Final = (
@@ -280,7 +283,7 @@ class _Session:
                 assert self.waits <= _MOST_WAITS, f"no wait ended the round: {action.waiting_for}"
                 if self.waits in self.while_waiting:
                     self.while_waiting[self.waits]()
-            elif action.next_entry == "E" and self.tests is not None:
+            elif action.next_entry in _TESTS_ENTRIES and self.tests is not None:
                 self.tests()
                 self.tests = None
                 argv = typed

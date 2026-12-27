@@ -1,6 +1,13 @@
 # Autonomous user-review fix loop
 
-Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md` Phase QA from its **QA.1+** on, then Phases **G → D**, verbatim by reference, with the bindings below and the overrides that follow them. The core's Phase A and QA.0 are the flow host's: run no part of either.
+Autonomous variant. Run two parts of `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md`, verbatim by reference, with the bindings below and the overrides that follow them. The ledger's first `[ ]` entry says which, as `## Override G` → **Resume-from-ledger.** states:
+
+- **Phase QA from its QA.1+ on.** Where the core sends Phase QA on to Phase G, flip `R4` as `## Override G` states and return to the calling command, whose steps start the flow host again.
+- **Phase D**, when the calling command sends you here after the gates.
+
+The core's Phase A, QA.0 and Phase G are the flow host's: run no part of them.
+
+Run the core's `## Setup (once per session)` once per session: a later entry in the same session goes on with the values and the dispatch counter of the first run of it.
 
 ---
 
@@ -30,7 +37,7 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 |---|---|
 | `<escalate>` | **Surface the blocker live.** Stated in full in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
 | `<ask>` | **Surface the questions live**, as the same subsection below states for `<escalate>`. |
-| `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
+| `<park_answer_lookup>` | `none` |
 | `<repo_root>` | The **current run copy** root, never the main checkout, resolved as `## Resolved values` above states. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step, and its convergence cap applies with it. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`. |
@@ -44,15 +51,13 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 
 **First apply the ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`), with one exception: a failed Phase-D completion check (`## Override G` below) always goes to the user. For that check, and when the policy says *ask*, **tear down the Phase QA dev server if it is running**, then stop and surface every blocker or question to the user **live** and verbatim. Name the phase, and for each blocker or question the item or finding it arose on, the latest findings-file path where applicable, and the concrete decision needed. Write no file. Once they reply, go on from the point that stopped.
 
-**On resume**, continue the QA run (QA.1+) from the `[ ]` entries of its readiness index. First read **every** top-level answered pair whose `question_<n>.md` names a Phase `QA`/`D` origin, and **append each question file and its answer to the next dispatch prompt for the blocked item or phase**, each file between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Never append a pair whose question file names a Phase `G` origin to an item or QA dispatch: `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** states which of those pairs are used. Never append a pair whose question opens `Raised by: user_review_run_gates`, `Raised by: user_review_docs_survey`, `Raised by: user_review_branch_statistics`, `Raised by: user_review_improvement_observations`, `Raised by: user_review_clarification_digest` or `Raised by: user_review_run_complete` to any dispatch. A pair whose question opens `Raised by: user_review_setup`, `Raised by: user_review_fix_planning`, `Raised by: user_review_fixes` or `Raised by: user_review_ui_test_plan` is the flow host's: on a resume, never read its answer and never append the pair to any dispatch. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Leave every pair where it is.
-
-**The Phase G answer lookup.** It finds only a park the run driver raised; with none, G.0 takes its other arms. Such a park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks the cited `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for.
+**On resume**, go on as `## Override G` → **Resume-from-ledger.** states. Before any work, read **every** top-level answered pair whose `question_<n>.md` names a Phase `QA`/`D` origin, and **append each question file and its answer to the next dispatch prompt for the blocked item or phase**, each file between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Never append a pair whose question opens `Raised by: user_review_docs_survey`, `Raised by: user_review_branch_statistics`, `Raised by: user_review_improvement_observations`, `Raised by: user_review_clarification_digest` or `Raised by: user_review_run_complete` to any dispatch. A pair whose question opens `Raised by: user_review_setup`, `Raised by: user_review_fix_planning`, `Raised by: user_review_fixes`, `Raised by: user_review_ui_test_plan` or `Raised by: user_review_run_gates`, or names an origin that opens `Phase G`, is the flow host's: on a resume, never read its answer and never append the pair to any dispatch. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Leave every pair where it is.
 
 **Neither binding reaches a STOP-file halt.**
 
 ### `<commit_call>` — the main checkout's wrapper, with `--push`
 
-**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call (rows `E.3` and `G.4`), the core's `--unit ui_test_pass` and G.3 `--unit review_plan_file` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override M).
+**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call (row `E.3`), the `--unit review_plan_file` and `--unit ui_test_pass` commits of the QA run, and this fork's own `--artifact` commits (Override D, Override G, Override M).
 
 - **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
@@ -117,17 +122,18 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below. The ledger already exists on entry: never create it.
 
-**Flip the `## Fixing` entries from `R4` on** — each flip an edit of the ledger, then **one** call, issued once, alone, in the form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives it. Every entry is flipped alone except `R5s`, `R5o`, `R5c` and `R5`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
+**Flip `R4` and the `## Fixing` entries after `RG`, never `RG` itself** — each flip an edit of the ledger, then **one** call, issued once, alone, in the form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives it. Every entry is flipped alone except `R5s`, `R5o`, `R5c` and `R5`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push
 ```
 
-`<entry-id>` is the flipped entry's id (`R4`, `RG`, `R5d`, `R5s`, `R5o`, `R5c`, `R5`), and every placeholder is written as the text it resolves to. Flip:
+`<entry-id>` is the flipped entry's id (`R4`, `R5d`, `R5s`, `R5o`, `R5c`, `R5`), and every placeholder is written as the text it resolves to. Flip:
 - `R4` — after the QA run (QA.1+) passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS); or on `no_ui`, which is no `<ui_test_index>` on disk.
 
   Never flip an `R4` seeded `[-]`, in either direction.
-- `RG` — once the cited Phase G's wrapper prints `pass`. A Phase G escalation leaves it `[ ]`, and a resume re-enters Phase G at its `### G.0`.
+
+  Once this flip is committed, return to the calling command at once: ask the user nothing and start no gate. Where Phase QA halts with `R4` still `[ ]`, end there: do not flip it and do not return to the calling command.
 - **Phase D's five closing entries, in this order.**
   - `R5d` — alone, when **Override H**'s docs phase ends, whichever way it ended, the end where nothing needed a survey included. Never flip an `R5d` seeded `[-]`.
   - `R5s` — as **Override D** states.
@@ -137,7 +143,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 **The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For Phase QA, that is before the `R4` flip; where `R4` is `[-]`, the phase dispatched nothing and owes no record. For Phase D, commit it after the statistics step and before `Override I`, and so before the `R5` flip.
 
-**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7. When the first `[ ]` entry is `RU` or an earlier one, run nothing and return to the calling command. Within the QA run, resume from the UI-test index; within Phase D, start at its first open closing entry and run no resolved step again.
+**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7. When the first `[ ]` entry is `RG`, or is `RU` or an earlier one, run nothing and return to the calling command. When it is `R4`, run the QA run, resuming from the UI-test index. When it is a later one than `RG`, run Phase D: start at its first open closing entry and run no resolved step again.
 
 **Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session).
 
@@ -160,7 +166,7 @@ At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, r
 
 **Skip this override whole when the ledger's `R5o` is already resolved**, except its **D.2 Done summary.** rule: go on to Override J. With `R5o` open, everything below applies, at **Phase D**, after the statistics step and **before** Override J and Override G's `R5` completion check.
 
-**First, the flow host's entries.** The flow host drove the round until `RU` was resolved, **the hand-off** below, and holds what it noticed up to there. Issue this call once, as one plain foreground command, from `<repo_root>`, every placeholder spelled as the text it resolves to:
+**First, the flow host's entries.** The flow host drove the round until `RG` was resolved, less the interactive tests, and holds what it noticed in the parts it drove. Issue this call once, as one plain foreground command, from `<repo_root>`, every placeholder spelled as the text it resolves to:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
@@ -170,29 +176,32 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 - `observations: none` — it added none.
 - A non-zero exit — log its `flow-walker: ` line and go on with the step.
 
-**Then the session's own.** Record the harness / workflow / architecture problems this session met from the hand-off on: read `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, and follow it with these values:
+**Then the session's own.** Record the harness / workflow / architecture problems this session met in **its own parts**, the interactive tests and everything from the hand-over after `RG` on: read `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, and follow it with these values:
 
 - **Best-effort — never a gate.** Log any failure and go on.
-- **Nothing from before the hand-off.** Add no entry for it, a `note:` line of the flow host's calls included. The flow host makes no entry for the exceptions below, so derive them from committed files. For the last two, take only commits after `<ledger_hash>`, which step 1 of **D.2 Done summary.** below finds.
+- **Nothing from the flow host's parts, the gates included.** Add no entry for them, a `note:` line of the flow host's calls included. The flow host makes no entry for the exceptions below, so derive them from committed files. For the last two, take only commits after `<ledger_hash>`, which step 1 of **D.2 Done summary.** below finds.
   - the fix plan's round count, **(a)** below;
   - the fixes' review rounds, **Per-unit layer-reviewer rounds of the fixes** below;
-  - each finding closed without a fix, **Each dispositioned item is one observation** below;
-  - each fix's commit that the module's **Index-only commit** trip-wire matches.
+  - a test fix plan or a test fix with three or more failed reviews, **Test-fix rounds** below;
+  - three or more failed gate rounds, **Test-fix rounds** below;
+  - each finding and each test fix closed without a fix, **Each dispositioned item is one observation** below;
+  - each commit of a fix or of a test fix that the module's **Index-only commit** trip-wire matches.
+- **A test fix's commit is not the fix's of the same number.** A body line of either names the unit `Finding <K>`. A test fix's subject opens `fix: Test fix <K>` and the commit changes a `<test_fix_plan_path>`; a fix's changes `<fix_plan_path>`. Name a test fix `Test fix <K>` with its `<gate_round>`, in the entry and in what you hand D.2.
 - **One write per round** by this session, at this single point.
 - **Each dispositioned item is one observation**, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. Never re-derive an earlier task run's dispositions as this round's. This fork supplies its two inputs:
-  - **the detail-file roots** — `<fix_finding_dir>finding_<K>.md`, and the per-test files under `<ui_test_files_dir>`;
-  - **the readiness index and item token** — `<fix_plan_path>` with `Finding K`; `<ui_test_index>` with `Test K`.
+  - **the detail-file roots** — `<fix_finding_dir>finding_<K>.md`, the per-test files under `<ui_test_files_dir>`, and `<test_fix_findings_dir>finding_<K>.md` of every gate round of this round's `<gate_key>`;
+  - **the readiness index and item token** — `<fix_plan_path>` with `Finding K`; `<ui_test_index>` with `Test K`; the `<test_fix_plan_path>` of each of those gate rounds with `Finding K`.
 
   Hand D.2 the count `N` and, per item, its token and one-line cause.
 
-**This fork's units and review artifacts (for the trip-wire diff).** A **unit** is the fix plan, a fix-plan finding or a UI test (Phase QA). The roots are named by placeholder, or by the steps that own them; resolve each there, and never spell one out as a `<state_dir>/…` path.
+**This fork's units and review artifacts (for the trip-wire diff).** A **unit** is the fix plan, a fix-plan finding, a UI test (Phase QA), a test fix plan, a test fix or the round's Run gates. The roots are named by placeholder, or by the steps that own them; resolve each there, and never spell one out as a `<state_dir>/…` path.
 
 - **(a) Fix-plan convergence gates** — the two gate findings folders that `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Dispatch blocks` names in the `findings_folder:` lines of the business-parity gate's block (gated on `phases.parity`) and the architecture gate's block. This cycle's rounds are the `review_<k>.md` files under its own `user_review_<N>/` in both. The fix plan's round count is the number of distinct `<k>` across the two, never a file count (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`). A failed round is one whose files carry a `verdict: FAIL` line.
 - **The fixes** — the index at `<fix_plan_path>`, each finding's detail under `<fix_finding_dir>` (`finding_<K>.md`).
 - **Per-unit layer-reviewer rounds of the fixes** — `<per_item_findings_root>` (`item_<K>/review_<i>.md`). Count only the files `git log --diff-filter=A --format= --name-only <ledger_hash>..HEAD -- <per_item_findings_root>` prints.
 - **QA rounds (Phase QA)** — `<qa_review_findings_dir>`, with the per-item reviewer findings under `<qa_fix_findings_root>` (`item_<N>/`). Count round folders as the module's **round-suffixed folder** text states, and only those this cycle created: from the `<round>` QA.1+ resolved onward, and none where the QA run was skipped.
-- **Test-fix rounds (Phase G)** — the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>` and the per-item reviewer findings under `<test_fix_findings_root>` (`item_<N>/`). Count only this cycle's `<gate_key>`.
-- **Rework after resume** — the ledger and pause log `## Override G` names, counting only work redone from the hand-off on.
+- **Test-fix rounds** — the flow host's, read here from its committed files: the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>`, the reviews of that plan under `<test_fix_review_folder>` (`review_<n>.md`) and the reviews of its test fixes under `<test_fix_findings_root>` (`item_<N>/`). Each gate round's plan is its own unit, and so is each test fix in it. The round's Run gates are one more unit, with one round per committed `<test_fix_plan_path>` of this cycle, also one whose readiness list has no entry. Count only this cycle's `<gate_key>`.
+- **Rework after resume** — the ledger and pause log `## Override G` names, counting only work redone in the session's own parts.
 
 This fork binds `<per_unit_review>` **`on`**, so **Reviewer overlap** and **Zero-yield phase** measure its per-unit `layer-reviewer` too.
 
@@ -264,7 +273,6 @@ This override replaces the core's `### D.2 Done summary` bullet list. Run it onc
 
 **The closing message** is the section step 1 printed after its `written:` / `unchanged:` line, verbatim, followed only by what this session alone knows:
 
-- the gate runs this session saw go uncollected, worded as the core's `### D.2 Done summary` → **Run gates** bullet words them;
 - where the QA run ran in this session, the confirmation that its dev server has been torn down, and `liveness unverified` with its reason where the core's **QA (Phase QA)** bullet calls for it;
 - where this session holds it, the cause of a blocked test, or of a statistics, observations or digest step that wrote or committed nothing;
 - an assumption this session made that the section does not list;
@@ -272,10 +280,10 @@ This override replaces the core's `### D.2 Done summary` bullet list. Run it onc
 
 Then close with `<next_step_note>`, and stop.
 
-**The fallback arm** is the core's `### D.2 Done summary` bullets, with this fork's own rules for them, after one line naming the failure and quoting step 1's `run-summary: <cause>` stderr line.
+**The fallback arm** is the core's `### D.2 Done summary` bullets, with this fork's own rules for them, after one line naming the failure and quoting step 1's `run-summary: <cause>` stderr line. Leave the report of gate runs that went uncollected out of the core's **Run gates** bullet.
 
 ---
 
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Seven changes apply: the core's Phase A and QA.0 are not run, Override G's PAUSE check follows the STOP check, Override M replaces D.2's bullet list, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.
+Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Eight changes apply: the core's Phase A, QA.0 and Phase G are not run, Phase QA ends at the flip of `R4` and the return to the calling command, Override G's PAUSE check follows the STOP check, Override M replaces D.2's bullet list, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.

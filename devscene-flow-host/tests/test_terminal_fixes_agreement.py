@@ -240,14 +240,15 @@ class _Case:
         def acts(reply: _Reply) -> Callable[[], None]:
             return lambda: reply.before(run)
 
-        action = drive_session(
-            run,
-            "user_review",
-            answers_in_a_terminal(self.script),
-            replies=[each.text for each in self.replies],
-            before_reply={n: acts(each) for n, each in enumerate(self.replies, start=1)},
-            while_out=while_out(run),
-        )
+        with run.stops_before_gates():
+            action = drive_session(
+                run,
+                "user_review",
+                answers_in_a_terminal(self.script),
+                replies=[each.text for each in self.replies],
+                before_reply={n: acts(each) for n, each in enumerate(self.replies, start=1)},
+                while_out=while_out(run),
+            )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action
 
@@ -277,7 +278,7 @@ def _driven(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "R4" if case.qa else "RG"), action
+    terminal_run.assert_ended_before_gates(action)
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)

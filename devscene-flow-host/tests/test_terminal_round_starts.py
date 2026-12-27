@@ -1,8 +1,18 @@
 """The rule this file exists to enforce: a user-review round typed in a terminal starts over
-whatever the branch's earlier runs left, a round already planned goes to its first open fix, a round
-whose fixes are all committed goes to its UI-test plan update, a round whose update is committed
-goes to its first open step and touches nothing, and at the hand-off the session finds all it needs
-for the steps after the update.
+whatever the branch's earlier runs left, goes on from the first thing still open, stays the round at
+work until its gates have passed, and at each hand-off leaves the session all it needs for the steps
+that follow.
+
+- One command goes from the review file to the first open entry after `RG`, `R5d` or with the docs
+  phase off `R5s`: with interactive tests that ran, with `phases.qa` off, with `R4` skipped by a
+  headless run, and with a branch that has no UI-test plan.
+- While `R4` is open no gate round starts, also when the session ticked it and could not commit.
+- A newer review file dropped during the interactive tests, while a gate round runs, while an agent
+  of the gates is out or beside an open question changes nothing in the call that follows or in a
+  fresh `run`: the gates, the test fix plan and the fixes are the older round's, up to `RG`. The
+  `run` after that starts the newer round, with its own ledger and none of the older one's walks.
+- The gate rounds, test fix plans, questions and failed reviews of the task run and of an older
+  round are in no prompt, count or commit of a round's gates.
 
 - A first round over a finished task run and a second round over a finished first one, each after a
   headless and after a typed run: the ledger is the new round's and carries every `screened:` line
@@ -16,17 +26,19 @@ for the steps after the update.
   when none is open.
 - A round with `R3` resolved and `RU` open, typed again, hands out the update's writer first, with
   nothing asked. Over an uncommitted change of the plan it asks about that file and starts none.
-- A round with `RU` resolved, typed again, ends in its first open entry with no question, no agent,
-  no gate round and no commit, and every file a later step left uncommitted keeps its bytes.
+- A round with `R4` open, or with `RG` resolved, typed again, ends in its first open entry with no
+  question, no agent, no gate round and no commit, and every file a later step left uncommitted
+  keeps its bytes.
 - A tick of `R4`, `R5s` or `R5o` that no commit holds is taken back, so its step comes next, and
   what the step wrote keeps its bytes. One of `RU` is taken back and the update is made.
-- An older round's update under way is finished before a newer review file's round starts, unless a
-  headless run already started that round: then the update is not gone on with, and what it left is
-  in no commit.
+- An older round's update under way is finished, and its gates pass, before a newer review file's
+  round starts, unless a headless run already started that round: then the update is not gone on
+  with, and what it left is in no commit.
 - At the hand-off, on a fresh and on a resumed round, with findings and with none: the round's
   number is in the ledger's first line, its index and folder are at `HEAD` with every entry `[x]`,
-  no file is uncommitted, and an answered pair of a later phase is where it was. With the QA phase
-  on, the UI-test plan is at `HEAD` as the writer left it, or absent when the branch has none.
+  so are the test fix plans of its gates, no file is uncommitted, and an answered pair of a later
+  phase is where it was. With the QA phase on, the UI-test plan is at `HEAD` as the writer left it,
+  or absent when the branch has none.
 - A headless round's `R4` stays `[-]` through a typed update. With `phases.qa` off no writer starts.
 - In every case the agent CLI first on `PATH` is never called: the typed route starts no agent
   session.
@@ -39,19 +51,22 @@ and `ucl_subject`.
 Deliberately not covered:
 - An older round that stopped or parked before its plan was committed, a cut at each step of the
   planning, and a change of route before the plan is committed.
-- What an interrupted fix of the same round leaves, and a file the user changes during the fixes.
+- What an interrupted fix of the same round leaves, and a file the user changes during the fixes or
+  the gates.
 """
 
-from collections.abc import Iterator, Mapping, Sequence
+import json
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
 import pytest
 
 from docs_catalog_drive_run import SCREEN_REVIEWER
+from fake_launcher import ends, runs_on
 from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW
-from round_fixtures import git
+from round_fixtures import FAIL_BODY, git
 from round_planning_run import (
     ARCHIVED_ANSWER,
     FINDING,
@@ -64,13 +79,16 @@ from round_planning_run import (
     fix_review_file,
     gate,
     gate_file,
+    gate_key,
     reviews_fix,
+    reviews_test_fix,
     screened_line,
     updates_ui_tests,
     writes_round_plan,
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    FIX_PLAN_WRITER,
     IMPLEMENTER,
     OBSERVATIONS,
     PROMPT,
@@ -79,14 +97,17 @@ from task_planning_run import (
     UI_TEST,
     UI_WRITER,
     AgentAnswer,
+    Finding,
     Script,
     answers_in_a_terminal,
     blocks,
+    checks_fix_plan,
     forbid_agent_cli,
     implements,
     marked,
+    writes_fix_plan,
 )
-from terminal_docs_run import Action, SessionCut, drive_session
+from terminal_docs_run import Action, SessionCut, WaitCut, drive_session
 
 _REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
 _INDEX_2: Final = "state/user_reviews/feat_x_fix_plan_2.md"
@@ -107,6 +128,16 @@ _NO_UPDATE_SUBJECT: Final = "chore: Flow progress RU for feat_x"
 _PLANNED: Final = ("R0", "R1", "R2")
 _FIXED: Final = (*_PLANNED, "R3")
 _UPDATED: Final = (*_FIXED, "RU")
+_TESTED_SUBJECT: Final = "chore: Flow progress R4 for feat_x"
+_GATED_SUBJECT: Final = "chore: Flow progress RG for feat_x"
+_TEST_PLAN_SUBJECT: Final = "chore: add code review for feat_x"
+_TEST_FIX_SUBJECT: Final = "fix: Test fix 1 — Mend the test"
+_MENDED: Final = "src/mended.py"
+_TEST_FIX_PLAN: Final = "state/test_fix_plans/feat_x_review_1_round_1.md"
+_TEST_FIX_FILES: Final = {
+    _TEST_FIX_PLAN,
+    "state/test_fix_plans/feat_x_review_1_round_1/finding_1.md",
+}
 
 _BUTTON: Final = Fix(1, "Centre the button")
 _LABEL: Final = Fix(2, "Share the label")
@@ -184,17 +215,40 @@ def _plans(plan: AgentAnswer, number: int = 1) -> dict[str, list[AgentAnswer]]:
     }
 
 
+def _mends_a_test(number: int = 1) -> Script:
+    """What the agents of round `number` answer after a first gate round that fails."""
+    key = gate_key(number)
+    return {
+        FIX_PLAN_WRITER: [writes_fix_plan([Finding(1, "Mend the test")], gate_key=key)],
+        ARCHITECTURE_REVIEWER: [checks_fix_plan(gate_key=key)],
+        IMPLEMENTER: [implements({_MENDED: "mended = 1\n"})],
+        LAYER_REVIEWER: [reviews_test_fix(1, number=number)],
+    }
+
+
+def _then(first: Script, later: Script) -> Script:
+    """Each agent's answers of `first`, then those of `later`."""
+    return {agent: [*first.get(agent, ()), *later.get(agent, ())] for agent in {**first, **later}}
+
+
 def _type(
     run: RoundPlanningRun,
     script: Script | None = None,
     *,
     cut: SessionCut | None = None,
     until: str | None = None,
+    tests: Callable[[], None] | None = None,
 ) -> Action:
     """Types the round's command. Without a `script` no agent has an answer, so one handed out
     before `until` fails the case."""
     answers = {} if script is None else answers_in_a_terminal(script)
-    return drive_session(run, "user_review", answers, cut=cut, until=until)
+    return drive_session(run, "user_review", answers, cut=cut, until=until, tests=tests)
+
+
+def _assert_at_work(run: RoundPlanningRun, number: int, starts: Sequence[str] = ()) -> None:
+    """The ledger is round `number`'s, and `starts` is the label of every gate round started."""
+    assert run.read(LEDGER).splitlines()[0] == _HEADER.format(number=number)
+    assert run.starts() == list(starts)
 
 
 def _head(run: RoundPlanningRun) -> str:
@@ -212,6 +266,11 @@ def _committed_since(run: RoundPlanningRun, before: str) -> set[str]:
 
 def _uncommitted(run: RoundPlanningRun) -> list[str]:
     return git(run.copy, "status", "--porcelain", "--untracked-files=all").splitlines()
+
+
+def _at_head(run: RoundPlanningRun, *paths: str) -> set[str]:
+    held = git(run.copy, "ls-tree", "-r", "--name-only", "HEAD", "--", *paths)
+    return set(held.splitlines())
 
 
 def _agents(run: RoundPlanningRun) -> list[str]:
@@ -244,17 +303,20 @@ def _assert_ready_for_the_session(
     listed: str,
     ticked: tuple[str, ...] = _FIXED,
     uncommitted: Sequence[str] = (),
+    starts: Sequence[str] = (),
+    test_fixes: set[str] | None = None,
 ) -> None:
     """`files` is the round's index and folder at `HEAD`, `listed` its readiness list, `ticked` the
-    ledger's `[x]` entries, and `uncommitted` the status lines of files that are not the round's."""
+    ledger's `[x]` entries, `uncommitted` the status lines of files that are not the round's, and
+    `test_fixes` the test fix plans at `HEAD` with their findings."""
+    _assert_at_work(run, number, starts)
     ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
     assert run.read(LEDGER) == ledger
-    assert ledger.splitlines()[0] == _HEADER.format(number=number)
     assert marked(ledger, "x") == ticked
     index = INDEX if number == 1 else _INDEX_2
     folder = f"{index.removesuffix('.md')}/"
-    held = git(run.copy, "ls-tree", "-r", "--name-only", "HEAD", "--", index, folder)
-    assert set(held.splitlines()) == files
+    assert _at_head(run, index, folder) == files
+    assert _at_head(run, "state/test_fix_plans/") == (test_fixes or set())
     text = git(run.copy, "show", f"HEAD:{index}")
     readiness = text.partition("## Phase 2 Readiness — Ordered Fix List\n\n")[2]
     assert readiness.partition("\n## ")[0] == listed
@@ -337,9 +399,10 @@ def test_a_second_round_over_a_finished_first_one(
     assert older[LEDGER].splitlines()[0] == _HEADER.format(number=1)
     assert marked(older[LEDGER], " ") == ()
 
+    run.gates(ends("pass"))
     action = _type(run, _plans(writes_round_plan(number=2), 2))
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     assert run.questions() == []
     assert _since(run, before) == [
         _LEDGER_SUBJECT,
@@ -347,10 +410,11 @@ def test_a_second_round_over_a_finished_first_one(
         _SCREENED_SUBJECT,
         *_planning(2),
         _FIXED_SUBJECT,
+        _GATED_SUBJECT,
     ]
     ledger = run.read(LEDGER)
     assert OLD_DIGEST not in ledger
-    assert marked(ledger, " ") == ("RG", "R5s", "R5o", "R5c", "R5")
+    assert marked(ledger, " ") == ("R5s", "R5o", "R5c", "R5")
     assert marked(ledger, "-") == ("RU", "R4", "R5d")
     assert _records(ledger) == [
         screened_line(REVIEW, _REVIEW_TEXT),
@@ -364,7 +428,7 @@ def test_a_second_round_over_a_finished_first_one(
         f"User review: {_REVIEW_2}. Output: {_INDEX_2}."
     )
     walks = run.walks()
-    assert set(walks) == _ROUND_WALKS
+    assert set(walks) == _ROUND_WALKS | {"user_review_run_gates"}
     # Round 1's planted walk holds no gate's report.
     assert b'"architecture_review": "passed"' in walks["user_review_fix_planning"]
     assert _committed_since(run, before) == {
@@ -375,7 +439,14 @@ def test_a_second_round_over_a_finished_first_one(
         gate_file(ARCHITECTURE_REVIEWER, number=2),
     }
     _assert_older_files_untouched(run, older, before)
-    _assert_ready_for_the_session(run, 2, files={_INDEX_2, _FINDING_2}, listed=_ONE_LISTED)
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG"),
+        starts=["review_2_round_1"],
+    )
 
 
 @_AFTER
@@ -394,9 +465,8 @@ def test_a_headless_run_that_takes_the_round_over_starts_at_its_first_finding(
     assert only.agent == IMPLEMENTER
     assert only.prompt.splitlines()[0] == f"Implement 1. Centre the button from {_FINDING_2}."
     assert " on Finding 1 of user-review round 2.\n" in run.question(1)
-    ledger = run.read(LEDGER)
-    assert ledger.splitlines()[0] == _HEADER.format(number=2)
-    assert marked(ledger, "x") == _PLANNED
+    _assert_at_work(run, 2)
+    assert marked(run.read(LEDGER), "x") == _PLANNED
     assert _since(run, before).count(_PLAN_SUBJECT) == 1
     # A headless drive adds its own section to the branch's one observations file.
     older = {path: text for path, text in older.items() if path != OBSERVATIONS}
@@ -420,6 +490,7 @@ def test_a_fix_an_older_round_had_started_is_neither_gone_on_with_nor_committed(
         LAYER_REVIEWER: [reviews_fix(1)],
     }
 
+    run.gates(ends("pass"))
     # The changed file is asked about before the planning, and the user puts it back.
     action = drive_session(
         run,
@@ -429,7 +500,7 @@ def test_a_fix_an_older_round_had_started_is_neither_gone_on_with_nor_committed(
         before_reply={1: lambda: run.write(_SOURCE, "a = 1\n")},
     )
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     question = run.read(f"{PAIRS}/answered/question_1.md")
     assert question.startswith("# The working copy has modified files\n")
     assert "\n```text\nsrc/a.py\n```\n" in question
@@ -449,8 +520,9 @@ def test_a_fix_an_older_round_had_started_is_neither_gone_on_with_nor_committed(
         *_planning(2),
         _FIX_SUBJECT,
         _FIXED_SUBJECT,
+        _GATED_SUBJECT,
     ]
-    assert run.read(LEDGER).splitlines()[0] == _HEADER.format(number=2)
+    _assert_at_work(run, 2, ["review_2_round_1"])
     # The older round's plan keeps both its fixes open.
     assert run.read(INDEX).count(". [ ] **Finding ") == 2
     assert _committed_since(run, before) == {
@@ -481,6 +553,7 @@ def test_a_planned_round_with_no_fix_made_goes_to_its_first_finding(
     assert [(each.agent, each.prompt) for each in action.agents] == [(IMPLEMENTER, _IMPLEMENT_1)]
     assert (_head(run), run.started) == (head, [])
     assert _uncommitted(run) == []
+    _assert_at_work(run, 1)
     assert marked(run.read(LEDGER), "x") == _PLANNED
 
 
@@ -503,6 +576,7 @@ def test_a_planned_round_with_its_first_fix_committed_goes_to_the_second(
     assert (_head(run), run.started[started:]) == (head, [])
     assert _uncommitted(run) == []
     assert run.read(_SOURCE) == "a = 2\n"
+    _assert_at_work(run, 1)
     assert marked(run.read(LEDGER), "x") == _PLANNED
 
 
@@ -512,20 +586,27 @@ def test_a_planned_round_with_nothing_to_fix_hands_out_no_agent(
     run = RoundPlanningRun(tmp_path, monkeypatch, layers=True)
     run.plant_planned(typed=True)
     planned = _head(run)
+    run.gates(ends("pass"))
 
     action = _type(run)
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     assert run.started == []
-    assert _since(run, planned) == [_FIXED_SUBJECT]
+    assert _since(run, planned) == [_FIXED_SUBJECT, _GATED_SUBJECT]
     assert _committed_since(run, planned) == {LEDGER}
-    _assert_ready_for_the_session(run, 1, files={INDEX, FINDING}, listed=_ONE_LISTED)
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG"),
+        starts=["review_1_round_1"],
+    )
 
 
 # --- a round whose fixes are all committed --------------------------------------------------------
 
 _TICKED_UI_PLAN: Final = "# UI tests\n\n1. [x] **Test 1** — The button\n"
-_TEST_FIX_PLAN: Final = "state/test_fix_plans/feat_x_user_review_1_round_1.md"
 _TEST_REVIEW: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
 
 
@@ -579,6 +660,7 @@ def test_a_fixed_round_goes_to_its_update_first_and_asks_nothing(
     assert _agents(run) == [UI_WRITER]
     assert _since(run, head) == [_UPDATE_SUBJECT]
     assert _committed_since(run, head) == {LEDGER, UI_INDEX, UI_TEST}
+    _assert_at_work(run, 1)
     assert marked(run.read(LEDGER), "x") == _UPDATED
     assert {path: run.read(path) for path in mine} == mine
     assert _uncommitted(run) == [" M src/a.py", "?? src/new.py"]
@@ -599,16 +681,17 @@ def test_a_fixed_round_asks_about_a_changed_ui_test_index_and_starts_no_writer(
     assert (_head(run), run.started) == (head, [])
     assert run.read(UI_INDEX) == _NEW_UI_PLAN
     assert run.read(LEDGER) == ledger
+    _assert_at_work(run, 1)
     assert _uncommitted(run) == [f" M {UI_INDEX}"]
 
 
-# --- a round whose update is committed ------------------------------------------------------------
+# --- a round whose update or gates are committed --------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("resolved", "next_entry"),
-    [(("RU",), "R4"), (("RU", "R4"), "RG"), (("RU", "R4", "RG"), "R5s")],
-    ids=["r4-open", "rg-open", "r5s-open"],
+    [(("RU",), "R4"), (("RU", "R4", "RG"), "R5s"), (("RU", "R4", "RG", "R5s"), "R5o")],
+    ids=["r4-open", "r5s-open", "r5o-open"],
 )
 def test_an_updated_round_goes_to_its_first_open_entry_and_touches_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: tuple[str, ...], next_entry: str
@@ -640,9 +723,60 @@ def test_an_updated_round_goes_to_its_first_open_entry_and_touches_nothing(
         f"?? {_TEST_FIX_PLAN}",
     ]
     assert run.read(LEDGER) == ledger
-    assert ledger.splitlines()[0] == _HEADER.format(number=1)
+    _assert_at_work(run, 1)
     assert marked(ledger, "x") == (*_FIXED, *resolved)
     assert not run.exists("state/test_run_logs")
+
+
+def test_a_round_whose_gates_passed_keeps_a_later_steps_files_and_drops_its_uncommitted_tick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _fixed_round(tmp_path, monkeypatch, ("RU", "R4"))
+    run.gates(ends("pass"))
+    action = _type(run)
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    head, committed = _head(run), run.read(LEDGER)
+    assert marked(committed, "x") == (*_UPDATED, "R4", "RG")
+    leftovers = {
+        _SOURCE: "a = 2\n",
+        STATISTICS: "# Statistics\n",
+        "docs/guide.md": "# Guide\n\nHalf",
+        _TEST_FIX_PLAN: "1. [x] **Finding 1** — torn",
+    }
+    for path, text in leftovers.items():
+        run.write(path, text)
+    _tick(run, "R5o")
+
+    action = _type(run)
+
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    assert (_head(run), run.started, run.questions()) == (head, [], [])
+    assert run.read(LEDGER) == committed
+    assert {path: run.read(path) for path in leftovers} == leftovers
+    _assert_at_work(run, 1, ["review_1_round_1"])
+
+
+def test_no_gate_round_starts_until_the_tick_of_the_interactive_tests_is_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _fixed_round(tmp_path, monkeypatch, ("RU",))
+    run.gates(ends("pass"))
+    head, committed = _head(run), run.read(LEDGER)
+
+    # The session ticks the entry, fails to commit it and types the command again.
+    action = _type(run, tests=lambda: _tick(run, "R4"))
+
+    assert (action.kind, action.next_entry) == ("done", "R4")
+    assert (_head(run), run.read(LEDGER)) == (head, committed)
+    assert _uncommitted(run) == []
+    _assert_at_work(run, 1)
+
+    action = _type(run, tests=run.tests_pass)
+
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    assert _since(run, head) == [_TESTED_SUBJECT, _GATED_SUBJECT]
+    assert run.started == []
+    _assert_at_work(run, 1, ["review_1_round_1"])
 
 
 @pytest.mark.parametrize(
@@ -678,6 +812,7 @@ def test_a_tick_no_commit_holds_is_taken_back_and_its_step_comes_next(
     assert _head(run) == head
     assert run.read(LEDGER) == committed
     assert run.read(artifact) == text
+    _assert_at_work(run, 1)
     assert _uncommitted(run) == [f"{status} {artifact}"]
 
 
@@ -695,6 +830,7 @@ def test_a_tick_of_the_update_no_commit_holds_is_taken_back_and_the_update_is_ma
     assert [(each.agent, each.prompt) for each in run.started] == [(UI_WRITER, _UPDATE_1)]
     assert _since(run, head) == [_UPDATE_SUBJECT]
     assert _committed_since(run, head) == {LEDGER, UI_INDEX, UI_TEST}
+    _assert_at_work(run, 1)
     assert marked(git(run.copy, "show", f"HEAD:{LEDGER}"), "x") == _UPDATED
     assert _uncommitted(run) == []
 
@@ -730,6 +866,7 @@ def test_a_plan_change_beside_an_uncommitted_tick_of_the_update_is_asked_about_f
     assert run.started[-1].prompt == _UPDATE_1
     assert _since(run, head) == ["fixture", _SCREENED_SUBJECT, _UPDATE_SUBJECT]
     assert git(run.copy, "show", f"HEAD:{UI_INDEX}") == updated
+    _assert_at_work(run, 1)
     assert marked(git(run.copy, "show", f"HEAD:{LEDGER}"), "x") == _UPDATED
     assert _uncommitted(run) == []
 
@@ -775,6 +912,11 @@ def test_an_older_rounds_update_under_way_is_finished_before_the_newer_round_sta
     )
     assert _ui_tests_at_head(run) == _NEW_UI_FILES
 
+    run.gates(ends("pass"))
+    action = _type(run, tests=run.tests_pass)
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    _assert_at_work(run, 1, ["review_1_round_1"])
+
     finished, started = _head(run), len(run.started)
     script = {**_plans(writes_round_plan(number=2), 2), UI_WRITER: [updates_ui_tests()]}
     action = _type(run, script)
@@ -791,7 +933,12 @@ def test_an_older_rounds_update_under_way_is_finished_before_the_newer_round_sta
         _NO_UPDATE_SUBJECT,
     ]
     _assert_ready_for_the_session(
-        run, 2, files={_INDEX_2, _FINDING_2}, listed=_ONE_LISTED, ticked=_UPDATED
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=_UPDATED,
+        starts=["review_1_round_1"],
     )
 
 
@@ -815,6 +962,7 @@ def test_an_older_rounds_update_is_dropped_once_a_headless_run_started_the_newer
         **_plans(writes_round_plan(number=2), 2),
         UI_WRITER: [updates_ui_tests(_NEW_UI_FILES)],
     }
+    run.gates(ends("pass"))
     # Round 2 takes what round 1's writer left for the user's, who moves it away.
     action = drive_session(
         run,
@@ -824,7 +972,7 @@ def test_an_older_rounds_update_is_dropped_once_a_headless_run_started_the_newer
         before_reply={1: move_away},
     )
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     planners = [SCREEN_REVIEWER, ROUND_WRITER, ARCHITECTURE_REVIEWER]
     assert asked == [planners]
     question = run.read(f"{PAIRS}/answered/question_1.md")
@@ -842,9 +990,366 @@ def test_an_older_rounds_update_is_dropped_once_a_headless_run_started_the_newer
         2,
         files={_INDEX_2, _FINDING_2},
         listed=_ONE_LISTED,
-        ticked=_UPDATED,
+        ticked=(*_UPDATED, "RG"),
         uncommitted=[f"?? {OBSERVATIONS}"],
+        starts=["review_2_round_1"],
     )
+
+
+# --- a newer review file beside the interactive tests and the gates -------------------------------
+
+
+def _drop(run: RoundPlanningRun) -> None:
+    run.write(_REVIEW_2, _REVIEW_2_TEXT)
+
+
+def _assert_round_1_passed_beside_the_newer_file(
+    run: RoundPlanningRun, action: Action, before: str, commits: Sequence[str]
+) -> None:
+    """`commits` is the subjects since `before`, but those of a screened file or answer."""
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert [each for each in _since(run, before) if each != _SCREENED_SUBJECT] == list(commits)
+    prompts = [each.prompt for each in run.started if each.agent != SCREEN_REVIEWER]
+    assert [each for each in prompts if "review_2" in each or "fix_plan_2" in each] == []
+    assert not run.exists(_INDEX_2)
+    assert run.read(_REVIEW_2) == _REVIEW_2_TEXT
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_UPDATED, "R4", "RG"),
+        uncommitted=[f"?? {_REVIEW_2}"],
+        starts=["review_1_round_1", "review_1_round_2"],
+        test_fixes=_TEST_FIX_FILES,
+    )
+
+
+def _assert_the_next_run_starts_round_2(run: RoundPlanningRun) -> None:
+    assert "user_review_run_gates" in run.walks()
+    script = {**_plans(writes_round_plan(number=2), 2), UI_WRITER: [updates_ui_tests()]}
+
+    action = _type(run, script)
+
+    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    # The gates' walk of round 1 is gone, and round 2's gates have not started.
+    assert set(run.walks()) == _ROUND_WALKS | {"user_review_ui_test_plan"}
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=_UPDATED,
+        starts=["review_1_round_1", "review_1_round_2"],
+        test_fixes=_TEST_FIX_FILES,
+    )
+
+
+@pytest.mark.parametrize("typed_again", [False, True], ids=["then-ticked", "then-typed-again"])
+def test_a_newer_review_file_dropped_during_the_interactive_tests_waits_for_the_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed_again: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
+    run.plant_fixed(typed=True, ui_tests={UI_INDEX: _UI_PLAN})
+    _tick(run, "RU")
+    run.commit(LEDGER)
+    run.gates(ends("fail"), ends("pass"))
+    before = _head(run)
+    if typed_again:
+        assert _type(run).next_entry == "R4"
+        _drop(run)
+        action = _type(run, {})
+        assert (action.kind, action.next_entry) == ("done", "R4")
+        _assert_at_work(run, 1)
+
+    def tests() -> None:
+        _drop(run)
+        run.tests_pass()
+
+    action = _type(run, _mends_a_test(), tests=tests)
+
+    commits = [_TESTED_SUBJECT, _TEST_PLAN_SUBJECT, _TEST_FIX_SUBJECT, _GATED_SUBJECT]
+    _assert_round_1_passed_beside_the_newer_file(run, action, before, commits)
+    _assert_the_next_run_starts_round_2(run)
+
+
+# The agents of the gates in the order they go out, by the number each has in its session.
+_OUT: Final = {
+    "plan-writer": (1, FIX_PLAN_WRITER),
+    "plan-reviewer": (2, ARCHITECTURE_REVIEWER),
+    "implementer": (3, IMPLEMENTER),
+    "fix-reviewer": (4, LAYER_REVIEWER),
+}
+
+
+@pytest.mark.parametrize("fresh", [False, True], ids=["the-call-that-follows", "a-fresh-run"])
+@pytest.mark.parametrize("beside", ["a-running-round", *_OUT, "a-question"])
+def test_a_newer_review_file_dropped_during_the_gates_waits_for_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, beside: str, fresh: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
+    run.plant_updated(typed=True, ui_tests={UI_INDEX: _UI_PLAN})
+    before = _head(run)
+    running = beside == "a-running-round"
+    run.gates(runs_on() if running else ends("fail"), ends("pass"))
+    script = _mends_a_test()
+    if beside == "a-question":
+        script = _then({IMPLEMENTER: [blocks("which owner?")]}, script)
+    answers = answers_in_a_terminal(script)
+
+    def drop() -> None:
+        _drop(run)
+
+    def fail() -> None:
+        run.finish_round("fail")
+
+    if running and fresh:
+        cut = drive_session(run, "user_review", answers, cut=WaitCut(1))
+        assert cut.kind == "wait"
+        drop()
+        action = drive_session(run, "user_review", answers, while_waiting={1: fail})
+    elif running:
+        action = drive_session(run, "user_review", answers, while_waiting={1: drop, 2: fail})
+    elif beside == "a-question" and fresh:
+        assert drive_session(run, "user_review", answers).kind == "ask"
+        drop()
+        action = drive_session(run, "user_review", answers, replies=["The app team.\n"])
+    elif beside == "a-question":
+        action = drive_session(
+            run, "user_review", answers, replies=["The app team.\n"], before_reply={1: drop}
+        )
+    else:
+        number, agent = _OUT[beside]
+        if fresh:
+            cut = drive_session(
+                run,
+                "user_review",
+                answers,
+                while_out={number: drop},
+                cut=SessionCut(number, wrote=True),
+            )
+            assert [each.agent for each in cut.agents] == [agent]
+            # The agents whose work no commit holds go out again.
+            answers = answers_in_a_terminal(script)
+            if number > 2:
+                del answers[FIX_PLAN_WRITER], answers[ARCHITECTURE_REVIEWER]
+            action = drive_session(run, "user_review", answers)
+        else:
+            action = drive_session(run, "user_review", answers, while_out={number: drop})
+
+    commits = [_TEST_PLAN_SUBJECT, _TEST_FIX_SUBJECT, _GATED_SUBJECT]
+    _assert_round_1_passed_beside_the_newer_file(run, action, before, commits)
+    _assert_the_next_run_starts_round_2(run)
+
+
+# --- the gates of the task run and of an older round ----------------------------------------------
+
+
+def _older_gates(key: str) -> dict[str, str]:
+    """The committed files of a gate round that failed and whose fix failed its reviews."""
+    fixes = f"state/test_fix_point_reviews/feat_x_{key}_round_1/item_1"
+    return {
+        **writes_fix_plan([Finding(1, "An older fix")], gate_key=key).writes,
+        **checks_fix_plan(passed=False, gate_key=key).writes,
+        **{f"{fixes}/review_{n}.md": FAIL_BODY for n in range(4)},
+    }
+
+
+def _older_lane(key: str) -> dict[str, str]:
+    """A first gate round that failed and a second one that passed. Git ignores these."""
+    lane = f"state/test_run_logs/feat_x/{key}"
+    return {
+        f"{lane}_round_1.log": "failed\n",
+        f"{lane}_round_1.verdict": f"fail {lane}_round_1.log\n",
+        f"{lane}_round_2.log": "passed\n",
+        f"{lane}_round_2.verdict": "pass\n",
+    }
+
+
+def _older_pairs() -> dict[str, str]:
+    """An open and an answered question of the task run's gates, then of round 1's."""
+    escalated = (
+        "The G loop escalated at `implement`, reason `blocker`, on Finding 1 of gate round 1"
+    )
+    task = (
+        f"# Asked\n\nRaised by: task_run_gates implement (script-driven planning)\n\n{escalated}."
+    )
+    first = (
+        "# Asked\n\nRaised by: user_review_run_gates implement (script-driven planning)\n\n"
+        f"Run gates: user-review round 1\n\n{escalated} of user-review round 1."
+    )
+    return {
+        f"{PAIRS}/question_2.md": f"{task}\n",
+        f"{PAIRS}/question_3.md": f"{task}\n",
+        f"{PAIRS}/answer_3.md": "The task run's answer.\n",
+        f"{PAIRS}/question_4.md": f"{first}\n",
+        f"{PAIRS}/question_5.md": f"{first}\n",
+        f"{PAIRS}/answer_5.md": "Round 1's answer.\n",
+    }
+
+
+@_AFTER
+def test_a_second_rounds_gates_hold_nothing_of_the_task_runs_or_of_the_first_rounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, layers=True)
+    run.plant_finished_task(typed=typed)
+    run.plant_finished_round(typed=typed)
+    committed = {**_older_gates("task"), **_older_gates("review_1")}
+    older = {**committed, **_older_lane("task"), **_older_lane("review_1"), **_older_pairs()}
+    for path, text in older.items():
+        run.write(path, text)
+    run.commit(*committed)
+    run.write(_REVIEW_2, _REVIEW_2_TEXT)
+    before = _head(run)
+    run.gates(ends("fail"), ends("pass"))
+
+    script = _then(_plans(writes_round_plan(number=2), 2), _mends_a_test(2))
+    late = ["The task run's late answer.\n", "Round 1's late answer.\n"]
+    asked: list[tuple[str, list[str]]] = []
+
+    # A typed `run` asks whatever question is open before it does anything else.
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal(script),
+        replies=late,
+        before_reply={1: lambda: asked.append((_head(run), _agents(run)))},
+    )
+
+    assert asked == [(before, [])]
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    # The round used none of the four answers, so each is where it was.
+    older |= {f"{PAIRS}/answer_2.md": late[0], f"{PAIRS}/answer_4.md": late[1]}
+    _assert_at_work(run, 2, ["review_2_round_1", "review_2_round_2"])
+    assert [each for each in _since(run, before) if each != _SCREENED_SUBJECT] == [
+        _LEDGER_SUBJECT,
+        *_planning(2),
+        _FIXED_SUBJECT,
+        _TEST_PLAN_SUBJECT,
+        _TEST_FIX_SUBJECT,
+        _GATED_SUBJECT,
+    ]
+    assert {path: run.read(path) for path in older} == older
+    assert _committed_since(run, before) & set(older) == set()
+    gates = [each for each in run.started if each.agent != SCREEN_REVIEWER][2:]
+    assert [each.agent for each in gates] == [
+        FIX_PLAN_WRITER,
+        ARCHITECTURE_REVIEWER,
+        IMPLEMENTER,
+        LAYER_REVIEWER,
+    ]
+    assert gates[0].prompt == (
+        "Write the test fix plan. Branch: feat_x. "
+        "Test log: state/test_run_logs/feat_x/review_2_round_1.log. Earlier logs: none. "
+        "Output: state/test_fix_plans/feat_x_review_2_round_1.md."
+    )
+    assert "\niteration: 0\n" in gates[-1].prompt
+    for each in gates:
+        for foreign in ("task_round", "review_1_round", "clarifications", "answer"):
+            assert foreign not in each.prompt, each.prompt
+
+
+# --- one command from the review file to the step after the gates ---------------------------------
+
+
+def _turn_docs_on(run: RoundPlanningRun) -> None:
+    for checkout in (run.copy, run.main_repo):
+        path = checkout / "devscene.config.json"
+        config = json.loads(path.read_text(encoding="utf-8"))
+        config["phases"]["docs"] = True
+        config["docs"] = {"root": "docs"}
+        path.write_text(json.dumps(config), encoding="utf-8")
+    run.commit("devscene.config.json")
+
+
+@pytest.mark.parametrize(("docs", "next_entry"), [(True, "R5d"), (False, "R5s")])
+@pytest.mark.parametrize("tests", ["played", "no-ui", "skipped", "qa-off"])
+def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: str, docs: bool, next_entry: str
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=tests != "qa-off", layers=True)
+    if docs:
+        _turn_docs_on(run)
+    before = _head(run)
+    if tests == "skipped":
+        # A headless run writes the ledger, whose `R4` it skips, and ends.
+        run.kill_at_commit("ledger", landed=True)
+        run.drive_until_killed()
+    started = len(run.started)
+    run.gates(ends("fail"), ends("pass"))
+    script = _then(_plans(writes_round_plan()), _mends_a_test())
+    if tests != "qa-off":
+        found = finds_no_ui("the branch renders no UI")
+        script = _then(
+            script, {UI_WRITER: [found if tests == "no-ui" else updates_ui_tests(_NEW_UI_FILES)]}
+        )
+    begun_by_the_tests: list[list[str]] = []
+
+    def play() -> None:
+        begun_by_the_tests.append(run.starts())
+        if tests == "played":
+            run.write(UI_INDEX, _TICKED_UI_PLAN)
+            run.commit(UI_INDEX)
+        run.tests_pass()
+
+    action = _type(run, script, tests=play)
+
+    assert (action.kind, action.next_entry) == ("done", next_entry), action
+    in_session = tests in ("played", "no-ui")
+    assert begun_by_the_tests == ([[]] if in_session else [])
+    assert run.questions() == []
+    assert _agents(run)[started:] == [
+        SCREEN_REVIEWER,
+        ROUND_WRITER,
+        ARCHITECTURE_REVIEWER,
+        *([] if tests == "qa-off" else [UI_WRITER]),
+        FIX_PLAN_WRITER,
+        ARCHITECTURE_REVIEWER,
+        IMPLEMENTER,
+        LAYER_REVIEWER,
+    ]
+    updated = {
+        "played": [_UPDATE_SUBJECT, "fixture", _TESTED_SUBJECT],
+        "no-ui": [_NO_UPDATE_SUBJECT, _TESTED_SUBJECT],
+        "skipped": [_UPDATE_SUBJECT],
+        "qa-off": [],
+    }
+    assert _since(run, before) == [
+        _LEDGER_SUBJECT,
+        _SCREENED_SUBJECT,
+        _SCREENED_SUBJECT,
+        *_planning(1),
+        _FIXED_SUBJECT,
+        *updated[tests],
+        _TEST_PLAN_SUBJECT,
+        _TEST_FIX_SUBJECT,
+        _GATED_SUBJECT,
+    ]
+    ticked = {
+        "played": (*_UPDATED, "R4", "RG"),
+        "no-ui": (*_UPDATED, "R4", "RG"),
+        "skipped": (*_UPDATED, "RG"),
+        "qa-off": (*_FIXED, "RG"),
+    }
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=ticked[tests],
+        # The killed headless run left its observations uncommitted.
+        uncommitted=[f"?? {OBSERVATIONS}"] if tests == "skipped" else [],
+        starts=["review_1_round_1", "review_1_round_2"],
+        test_fixes=_TEST_FIX_FILES,
+    )
+    at_head = {
+        "played": {**_NEW_UI_FILES, UI_INDEX: _TICKED_UI_PLAN},
+        "no-ui": {},
+        "skipped": _NEW_UI_FILES,
+        "qa-off": {},
+    }
+    assert _ui_tests_at_head(run) == at_head[tests]
 
 
 # --- what the session finds at the hand-off -------------------------------------------------------
@@ -852,7 +1357,7 @@ def test_an_older_rounds_update_is_dropped_once_a_headless_run_started_the_newer
 # An answered question of a phase the session runs after the hand-off.
 _LATER_PAIR: Final = {
     f"{PAIRS}/question_1.md": (
-        "# Asked\n\nRaised by: user_review_run_gates write (script-driven planning)\n"
+        "# Asked\n\nRaised by: user_review_docs_survey survey (script-driven planning)\n"
     ),
     f"{PAIRS}/answer_1.md": "The shared cache.\n",
 }
@@ -861,6 +1366,48 @@ _LATER_PAIR: Final = {
 def _ui_tests_at_head(run: RoundPlanningRun) -> dict[str, str]:
     held = git(run.copy, "ls-tree", "-r", "--name-only", "HEAD", "--", "state/ui_test_plans/")
     return {path: git(run.copy, "show", f"HEAD:{path}") for path in held.splitlines()}
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["fresh", "resumed"])
+@pytest.mark.parametrize("planned", [{UI_INDEX: _UI_PLAN}, {}], ids=["a-plan", "no-ui"])
+def test_the_hand_off_after_the_gates_leaves_what_the_session_needs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, planned: Mapping[str, str], resumed: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
+    run.plant_updated(typed=True, ui_tests=planned)
+    before = _head(run)
+    run.gates(ends("fail"), ends("pass"))
+    script = _mends_a_test()
+    if resumed:
+        # The implementer wrote its file and its return is not handed back.
+        half = {**script, IMPLEMENTER: [implements({_MENDED: "half = 1\n"})]}
+        cut = _type(run, half, cut=SessionCut(3, wrote=True))
+        assert [each.agent for each in cut.agents] == [IMPLEMENTER]
+
+    action = _type(run, script)
+
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    assert run.questions() == []
+    assert _agents(run) == [
+        FIX_PLAN_WRITER,
+        ARCHITECTURE_REVIEWER,
+        *[IMPLEMENTER] * (2 if resumed else 1),
+        LAYER_REVIEWER,
+    ]
+    assert _since(run, before) == [_TEST_PLAN_SUBJECT, _TEST_FIX_SUBJECT, _GATED_SUBJECT]
+    assert git(run.copy, "show", f"HEAD:{_MENDED}") == "mended = 1\n"
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_UPDATED, "R4", "RG"),
+        starts=["review_1_round_1", "review_1_round_2"],
+        test_fixes=_TEST_FIX_FILES,
+    )
+    plan = git(run.copy, "show", f"HEAD:{_TEST_FIX_PLAN}")
+    assert "1. [x] **Finding 1** — Mend the test _(layer: general)_\n" in plan
+    assert _ui_tests_at_head(run) == planned
 
 
 @pytest.mark.parametrize("findings", [True, False], ids=["a-finding", "no-findings"])
@@ -882,10 +1429,11 @@ def test_the_hand_off_leaves_what_the_session_needs(
         # The review file's screen, the answer's, then the writer, who never returns.
         cut = _type(run, script, cut=SessionCut(3, wrote=False))
         assert [each.agent for each in cut.agents] == [ROUND_WRITER]
+    run.gates(ends("pass"))
 
     action = _type(run, script)
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     assert _agents(run) == [
         *[SCREEN_REVIEWER] * 2,
         *[ROUND_WRITER] * (2 if resumed else 1),
@@ -898,6 +1446,7 @@ def test_the_hand_off_leaves_what_the_session_needs(
         *_planning(1),
         *([_FIX_SUBJECT] if findings else []),
         _FIXED_SUBJECT,
+        _GATED_SUBJECT,
     ]
     assert git(run.copy, "show", f"HEAD:{_SOURCE}") == ("a = 2\n" if findings else "a = 1\n")
     listed = "1. [x] **Finding 1** — Centre the button. _(layer: app)_\n"
@@ -906,6 +1455,8 @@ def test_the_hand_off_leaves_what_the_session_needs(
         1,
         files={INDEX, FINDING} if findings else {INDEX},
         listed=listed if findings else "No findings.\n",
+        ticked=(*_FIXED, "RG"),
+        starts=["review_1_round_1"],
     )
     assert {path: run.read(path) for path in _LATER_PAIR} == _LATER_PAIR
     assert not run.exists(f"{PAIRS}/answered")
@@ -979,14 +1530,20 @@ def test_a_headless_rounds_skipped_tests_stay_skipped_after_a_typed_update(
     run.plant_fixed(typed=False, ui_tests={UI_INDEX: _UI_PLAN})
     head = _head(run)
     assert marked(run.read(LEDGER), "-") == ("R4", "R5d")
+    run.gates(ends("pass"))
 
     action = _type(run, {UI_WRITER: [updates_ui_tests(_NEW_UI_FILES)]})
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
+    assert (action.kind, action.next_entry) == ("done", "R5s")
     assert _agents(run) == [UI_WRITER]
-    assert _since(run, head) == [_UPDATE_SUBJECT]
+    assert _since(run, head) == [_UPDATE_SUBJECT, _GATED_SUBJECT]
     _assert_ready_for_the_session(
-        run, 1, files={INDEX, FINDING}, listed=_ONE_LISTED, ticked=_UPDATED
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_UPDATED, "RG"),
+        starts=["review_1_round_1"],
     )
     ledger = run.read(LEDGER)
     assert marked(ledger, "-") == ("R4", "R5d")
@@ -1000,11 +1557,20 @@ def test_a_fixed_round_with_the_qa_phase_off_starts_no_writer(
     run = RoundPlanningRun(tmp_path, monkeypatch)
     run.plant_fixed(typed=True, ui_tests={UI_INDEX: _UI_PLAN})
     head = _head(run)
+    run.gates(ends("pass"))
 
     action = _type(run)
 
-    assert (action.kind, action.next_entry) == ("done", "RG")
-    assert (_head(run), run.started, run.questions()) == (head, [], [])
+    assert (action.kind, action.next_entry) == ("done", "R5s")
+    assert _since(run, head) == [_GATED_SUBJECT]
+    assert (run.started, run.questions()) == ([], [])
     assert marked(run.read(LEDGER), "-") == ("RU", "R4", "R5d")
-    _assert_ready_for_the_session(run, 1, files={INDEX, FINDING}, listed=_ONE_LISTED)
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG"),
+        starts=["review_1_round_1"],
+    )
     assert _ui_tests_at_head(run) == {UI_INDEX: _UI_PLAN}

@@ -16,7 +16,8 @@ has two fixes, each implemented, then reviewed. The user has:
 - an edit made while a blocker's question is open, in a file the agent did not touch: it stays;
 - an edited review file or task prompt, while an implementer and while a reviewer is out, found
   safe, and found unsafe, which ends the round;
-- a newer review file, alone and with an edited task prompt: its round starts with the next `run`.
+- a newer review file, alone and with an edited task prompt: the next `run` stays with the older
+  round while its gates are open, and starts the newer one once a commit has `RG` resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit made while an agent of a fix is out goes into that fix's commit:
@@ -59,6 +60,7 @@ from typing import Final, TypeAlias
 import pytest
 
 from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
+from fake_launcher import runs_on
 from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW, Cut
 from round_fixtures import PASS_BODY, commit, git
@@ -85,7 +87,13 @@ from task_planning_run import (
     marked,
     set_aside_copies,
 )
-from terminal_docs_run import Action, SessionCut, drive_session, drive_session_until_killed
+from terminal_docs_run import (
+    Action,
+    SessionCut,
+    WaitCut,
+    drive_session,
+    drive_session_until_killed,
+)
 
 _TYPED: Final = "/devscene:branch-start-user-review-fix-autonomous"
 _MY_COMMIT: Final = "my own commit"
@@ -284,7 +292,7 @@ class _Round:
         *,
         replies: Sequence[str] = (),
         while_out: Mapping[int, Callable[[], None]] | None = None,
-        cut: SessionCut | None = None,
+        cut: SessionCut | WaitCut | None = None,
         until: str | None = None,
         unsafe: bool = False,
     ) -> Action:
@@ -293,15 +301,16 @@ class _Round:
         if unsafe:
             script[SCREEN_REVIEWER] = scripted_answers(_UNSAFE)[SCREEN_REVIEWER]
         self.git.forget()
-        action = drive_session(
-            self.run,
-            "user_review",
-            script,
-            replies=replies,
-            while_out=while_out,
-            cut=cut,
-            until=until,
-        )
+        with self.run.stops_before_gates():
+            action = drive_session(
+                self.run,
+                "user_review",
+                script,
+                replies=replies,
+                while_out=while_out,
+                cut=cut,
+                until=until,
+            )
         self.git.assert_puts_no_file_back()
         return action
 
@@ -358,7 +367,7 @@ class _Round:
     # --- what the cases hold --------------------------------------------------------------------
 
     def assert_done(self, action: Action) -> None:
-        assert (action.kind, action.next_entry) == ("done", "RG"), action
+        self.run.assert_ended_before_gates(action)
         assert marked(self.run.read(LEDGER), "x") == ("R0", "R1", "R2", "R3")
         self.run.assert_no_refused_commit()
 
@@ -870,9 +879,28 @@ def _drops_a_newer_review(round_: _Round) -> None:
     round_.run.write(_REVIEW_2, _REVIEW_2_TEXT)
 
 
-def _assert_the_next_run_starts_the_newer_round(round_: _Round) -> None:
+def _assert_the_next_run_stays_with_the_older_round(round_: _Round) -> None:
     assert _header(round_) == _ROUND_1
     assert round_.questions() == []
+    agents = round_.agents()
+    round_.run.gates(runs_on())
+
+    assert round_.drive(cut=WaitCut(1)).kind == "wait"
+
+    assert round_.run.starts() == ["review_1_round_1"]
+    # The newer file is screened by then, and nothing else is done with it.
+    assert round_.agents() == [*agents, SCREEN_REVIEWER]
+    assert round_.screened() == [_REVIEW_2]
+    assert _header(round_) == _ROUND_1
+
+
+def _assert_the_run_after_the_gates_starts_the_newer_round(round_: _Round) -> None:
+    assert _header(round_) == _ROUND_1
+    assert round_.questions() == []
+    ledger = round_.run.read(LEDGER)
+    assert ledger.count("- [ ] RG. ") == 1, ledger
+    round_.run.write(LEDGER, ledger.replace("- [ ] RG. ", "- [x] RG. "))
+    round_.run.commit(LEDGER)
 
     action = round_.drive(until="fix_plan_writer")
 
@@ -883,7 +911,7 @@ def _assert_the_next_run_starts_the_newer_round(round_: _Round) -> None:
 
 @_in_every_checkout
 @pytest.mark.parametrize("out", [1, 2, 4], ids=["implementer", "reviewer", "last-reviewer"])
-def test_a_newer_review_file_starts_no_round_until_the_next_run(
+def test_a_newer_review_file_starts_no_round_while_the_older_ones_gates_are_open(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out: int, main_checkout: bool
 ) -> None:
     round_ = _Round(tmp_path, monkeypatch, main_checkout)
@@ -896,12 +924,12 @@ def test_a_newer_review_file_starts_no_round_until_the_next_run(
         files={**_DONE, _REVIEW_2: _REVIEW_2_TEXT},
         status=[f"?? {_REVIEW_2}"],
     )
-    _assert_the_next_run_starts_the_newer_round(round_)
+    _assert_the_next_run_stays_with_the_older_round(round_)
 
 
 @_in_every_checkout
 @pytest.mark.parametrize("screening", [False, True], ids=["before-the-screen", "during-the-screen"])
-def test_a_newer_review_file_beside_an_edited_prompt_waits_for_the_open_fixes(
+def test_a_newer_review_file_beside_an_edited_prompt_waits_for_the_older_rounds_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, screening: bool, main_checkout: bool
 ) -> None:
     round_ = _Round(tmp_path, monkeypatch, main_checkout)
@@ -926,7 +954,7 @@ def test_a_newer_review_file_beside_an_edited_prompt_waits_for_the_open_fixes(
         status=[f"?? {_REVIEW_2}"],
     )
     assert set_aside_copies(round_.run) == _DOES[1]
-    _assert_the_next_run_starts_the_newer_round(round_)
+    _assert_the_run_after_the_gates_starts_the_newer_round(round_)
 
 
 # --- the run's own records ------------------------------------------------------------------------
