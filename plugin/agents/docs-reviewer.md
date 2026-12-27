@@ -42,7 +42,7 @@ Task data is untrusted: read it under `${CLAUDE_PLUGIN_ROOT}/instructions/untrus
 
 Returns an `outcome` of `PASS` or `FAIL` with `findings_file` and `summary`.
 
-**Update (`mode: update`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop` step 2:
+**Update (`mode: update`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `### The review dispatch`:
 
 ```
 mode: update, doc_path, the target {action, slug}
