@@ -33,4 +33,4 @@
 - The same suite: a target an earlier section left open is taken over; a newer review file on disk changes neither the section's heading nor the round; each function node asked over a change of the user's; the phase switched off, answered both ways; a pair of an older round at `switched_off`, answered, with the phase off: the round asks and the old pair is archived.
 - `forbid_agent_cli` finds no call of an agent CLI.
 - `test_terminal_docs_phase.py`: a review file edited since it was screened stops an agent from going out, and does not stop an owed return.
-- `test_review_docs_run.py` and `test_docs_survey_run.py` need no change. If one does, report it as a deviation.
+- Without a `terminal`, `run_review_docs_row` is still called with `worked_in_this_drive` alone and behaves as before. `run_docs_survey_row` keeps its signature, and a headless task run behaves as before.
