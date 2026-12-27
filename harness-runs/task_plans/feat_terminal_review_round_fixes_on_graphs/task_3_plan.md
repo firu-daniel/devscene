@@ -30,3 +30,9 @@
 - A file the user and the fix both changed is asked about once, then taken as the user's. A review file the user edited is asked about before the commit.
 - `consumed()` before the walk moved, at a pending `implement`, and after a park at the same node was raised again.
 - The cases for tasks and reviews pass unchanged.
+
+**Deviations from plan:**
+
+- `host/task_files.py` and `tests/test_task_files.py` changed too. `TaskFiles.restarted` takes a second argument, `shared`. With `kept` alone, a review file of an interrupted fix that the user had edited became the user's, or the run's at the next return, so no question came before the commit. A `shared` file stays shared until the user is asked about it.
+- `GuardedLoopFunctions` takes `row` in place of `generator`, because it needs the row's findings folder and its word as well. `host/loop_run.py` therefore changed in one argument. `host/terminal_gates.py` passes neither and is not edited.
+- **Assumption:** "review file" in the second verification bullet is the fix's own `item_<K>/review_<i>.md`, since the round's user-review files are never asked about (Task 1). Reversible: one branch in `_before_pick`.

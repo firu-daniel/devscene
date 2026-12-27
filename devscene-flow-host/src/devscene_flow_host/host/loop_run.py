@@ -510,7 +510,7 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
             index=loop_path(row.index, state_dir=state_dir, branch=branch),
             clean=_path_cleaner(request),
             narrate=request.narrate,
-            generator=generator,
+            row=row,
         )
         call.walk_moves()
 

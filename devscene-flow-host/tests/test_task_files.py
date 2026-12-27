@@ -10,7 +10,7 @@ shared, and the answer survives the end of a call:
   `HEAD`'s ledger keeps its entry open; at a review row's `pick`, the finding the record names,
   while it is still the first one open;
 - a review's commit names as shared only what it takes, and a review done again keeps the files it
-  is told to as the run's;
+  is told to as the run's, or as shared until the user is asked about them;
 - with no task open every file is the user's, and a save names them all;
 - a shared file the user was asked about is never undone and goes into the commit; the story index
   is shared where it would be the user's; the task prompt is always the user's; the run's own
@@ -1298,3 +1298,22 @@ def test_an_older_rounds_record_still_names_the_users_files(run: _Run) -> None:
     files = run.files(fix_round=2)
     assert files.unit == _FIX
     assert files.to_undo() == UndoFiles(("b.txt",), ())
+
+
+@pytest.mark.parametrize("text", ["both\n", "agent\n"], ids=["edited", "edit_taken_out"])
+def test_a_shared_file_of_a_fix_done_again_stays_shared_past_the_next_return(
+    run: _Run, text: str
+) -> None:
+    _round(run, 2, _FIX_PLAN_2)
+    _fix_out(run, _FIX, 2)
+    run.write("review.md", "agent\n")
+    files = run.files(resumes=True, fix_round=2)
+    files.returned()
+    run.write("review.md", "both\n")
+    files.restarted((), ("review.md",))
+    files.hand_out(_FIX)
+    run.write("review.md", text)
+    files.returned()
+    assert files.for_commit(_FIX_PLAN_2) == CommitFiles((), ("review.md",), False)
+    files.ask(("review.md",))
+    assert files.for_commit(_FIX_PLAN_2) == CommitFiles(("review.md",), (), False)

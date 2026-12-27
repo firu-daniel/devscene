@@ -58,8 +58,9 @@ The rule:
   the paths at or under those given, since that commit takes no other.
 - `users_under` answers the user's changes at or under the given paths, a file asked about among
   them.
-- `restarted` keeps the unit open for a review done again: the `kept` files stay the run's, and
-  every other present change becomes one of `users`.
+- `restarted` keeps the unit open for a review or a fix done again: the `kept` files stay the
+  run's, the `shared` ones stay shared until the user is asked about them, and every other present
+  change becomes one of `users`.
 - `save` with no unit open first takes every present change as `users`, so a call killed after the
   walk moved to an agent's node and before the hand-out was saved leaves a record that names them.
 
@@ -134,7 +135,8 @@ from devscene_flow_host.records.review_rounds import is_review_file
 from devscene_flow_host.records.run_reports import run_reports_path
 
 TASK_FILES_DIRECTORY: Final = "task_files"
-# The fingerprint of a file git ignored when the user's files were recorded. No change has it.
+# The fingerprint of a file git ignored when the user's files were recorded, and of a file of the
+# unit's that the user had changed when `restarted` kept it. No change has it.
 IGNORED: Final = "ignored"
 _RECORD_SUFFIX: Final = ".json"
 _LEAVE_OUT_SUFFIX: Final = ".leave-out"
@@ -354,10 +356,14 @@ class TaskFiles:
             if self._owner(rel, state) in ("user", "asked") and _at_or_under(rel, paths)
         )
 
-    def restarted(self, kept: Collection[str]) -> None:
-        """`kept` is the repo-relative files of the interrupted review that stay on disk."""
+    def restarted(self, kept: Collection[str], shared: Collection[str] = ()) -> None:
+        """`kept` and `shared` are the repo-relative files of the interrupted unit that stay on
+        disk, `shared` those that hold changes of the user's too."""
         present = self._users_now()
-        self._users = {rel: state for rel, state in present.items() if rel not in kept}
+        # The next return makes every change outside `users` the run's, so a shared file is held
+        # there, under a fingerprint it does not have.
+        held = {rel: self._users.get(rel, IGNORED) for rel in shared}
+        self._users = {rel: state for rel, state in present.items() if rel not in kept} | held
         self._runs = {rel: state for rel, state in present.items() if rel in kept}
         self._asked = frozenset()
 
