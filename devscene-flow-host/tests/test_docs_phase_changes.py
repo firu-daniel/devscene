@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `docs_phase_changes` names each uncommitted file the docs
 phase would put back or commit and that the run did not make, under the answer it belongs to, and
 names nothing the run left on disk, nothing the phase does not touch, and nothing that is only
-staged.
+staged. `runs_docs_changes` names exactly the uncommitted files the phase looks at that the run
+left, so no file is named by both.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. What a headless run leaves is made by the real `DocsDocumentCommits`, whose
@@ -24,7 +25,11 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.docs_document_commits import DocsDocumentCommits
-from devscene_flow_host.host.docs_phase_changes import DocsPhaseChanges, docs_phase_changes
+from devscene_flow_host.host.docs_phase_changes import (
+    DocsPhaseChanges,
+    docs_phase_changes,
+    runs_docs_changes,
+)
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.push_points import HeldPushLatch
@@ -121,6 +126,9 @@ class _Copy:
     def changes(self, run: str = "task") -> DocsPhaseChanges:
         return docs_phase_changes(self.root, "state", "feat_x", run=run)
 
+    def runs(self, run: str = "task") -> tuple[str, ...]:
+        return runs_docs_changes(self.root, "state", "feat_x", run=run)
+
     def changed(self) -> list[str]:
         """What git itself sees as changed, so an empty answer is not for want of a change."""
         lines = git(self.root, "status", "--porcelain", "--untracked-files=all").splitlines()
@@ -172,8 +180,11 @@ def test_a_head_the_phase_ends_at_names_nothing(tmp_path: Path, head: str) -> No
     copy.write(_LIST, _OPEN)
     copy.write(_OLD, "# Mine\n")
     copy.write(_REGISTER, "- mine\n")
-    assert copy.changed() == [_OLD, _LIST, _REGISTER]
+    copy.write(_GUIDE, _ABC)
+    copy.progress.write(_PASSED)
+    assert copy.changed() == [_GUIDE, _OLD, _LIST, _REGISTER]
     assert copy.changes() == _NOTHING
+    assert copy.runs() == ()
 
 
 def test_a_head_list_that_is_not_utf_8_names_nothing(tmp_path: Path) -> None:
@@ -183,6 +194,7 @@ def test_a_head_list_that_is_not_utf_8_names_nothing(tmp_path: Path) -> None:
     copy.write(_LIST, _OPEN)
     copy.write(_OLD, "# Mine\n")
     assert copy.changes() == _NOTHING
+    assert copy.runs() == ()
 
 
 def test_a_head_git_cannot_read_is_an_error_and_not_an_empty_answer(tmp_path: Path) -> None:
@@ -190,6 +202,8 @@ def test_a_head_git_cannot_read_is_an_error_and_not_an_empty_answer(tmp_path: Pa
     (copy.root / ".git/HEAD").unlink()
     with pytest.raises(RecordError):
         copy.changes()
+    with pytest.raises(RecordError):
+        copy.runs()
 
 
 def test_a_survey_not_yet_committed_is_the_runs_and_its_documents_are_looked_at(
@@ -355,6 +369,118 @@ def test_only_a_new_review_file_of_a_closed_target_is_the_runs(tmp_path: Path, c
     assert copy.changes() == DocsPhaseChanges(records=mine)
 
 
+# --- which function names a change --------------------------------------------------------------
+
+_REVIEW_1: Final = f"{_REVIEWS}/guide/review_1.md"
+_NOTE: Final = f"{_REVIEWS}/guide/note.md"
+_AT_INDEX: Final = replace(_PASSED, slug="index", path=_INDEX)
+
+
+@pytest.mark.parametrize(
+    ("rel", "text", "record", "users"),
+    [
+        pytest.param(
+            _LIST,
+            _OPEN.replace("a new flag", "my reason", 1),
+            None,
+            DocsPhaseChanges(target_list=(_LIST,)),
+            id="users-list",
+        ),
+        pytest.param(_LIST, _SKIPPED, None, None, id="runs-list"),
+        pytest.param(
+            _GUIDE, "# Mine\n", _PASSED, DocsPhaseChanges(documents=(_GUIDE,)), id="users-document"
+        ),
+        pytest.param(_GUIDE, _ABC, _PASSED, None, id="runs-document"),
+        pytest.param(_GUIDE, "# Half a gui", _AT_OPEN, None, id="document-of-a-cut-writer"),
+        pytest.param(
+            _INDEX, "# Mine\n", _AT_INDEX, DocsPhaseChanges(documents=(_INDEX,)), id="users-index"
+        ),
+        pytest.param(_INDEX, _ABC, _AT_INDEX, None, id="runs-index"),
+        pytest.param(
+            _REGISTER,
+            "- kept\n- mine\n",
+            None,
+            DocsPhaseChanges(records=(_REGISTER,)),
+            id="users-register",
+        ),
+        pytest.param(_REGISTER, f"- kept\n{_RUNS_LINES[2]}", None, None, id="runs-register"),
+        pytest.param(
+            _NOTE, "mine\n", None, DocsPhaseChanges(records=(_NOTE,)), id="users-review-file"
+        ),
+        pytest.param(_REVIEW, "verdict: PASS\n", _AT_OPEN, None, id="review-of-the-records-target"),
+    ],
+)
+def test_a_change_is_named_by_one_function_alone(
+    tmp_path: Path,
+    rel: str,
+    text: str,
+    record: TargetProgress | None,
+    users: DocsPhaseChanges | None,
+) -> None:
+    copy = _Copy(tmp_path, {_INDEX: "# Index\n", _REGISTER: "- kept\n"})
+    copy.write(rel, text)
+    if record is not None:
+        copy.progress.write(record)
+    assert copy.changed() == [rel]
+    assert copy.changes() == (_NOTHING if users is None else users)
+    assert copy.runs() == ((rel,) if users is None else ())
+
+
+def test_the_users_and_the_runs_changes_are_told_apart_side_by_side(tmp_path: Path) -> None:
+    copy = _Copy(tmp_path, {_LIST: _TICKED, _INDEX: "# Index\n"})
+    copy.write(_OLD, "# Half an ol")
+    copy.write(_REVIEW_1, "verdict: PASS\n")
+    copy.write(_REGISTER, _RUNS_LINES[2])
+    copy.write(_INDEX, "# My index\n")
+    copy.write(_NOTE, "mine\n")
+    copy.write("docs/other.md", "whoever's\n")
+    copy.progress.write(replace(_AT_OPEN, slug="old", path=_OLD))
+    assert copy.changes() == DocsPhaseChanges(documents=(_INDEX,), records=(_NOTE,))
+    assert copy.runs() == (_OLD, _REGISTER, _REVIEW_1)
+
+
+def test_without_a_section_of_targets_on_disk_only_the_list_is_the_runs(tmp_path: Path) -> None:
+    copy = _Copy(tmp_path)
+    git(copy.root, "rm", "-q", "--cached", "--", _LIST)
+    git(copy.root, "commit", "-q", "-m", "chore: No list")
+    copy.write(_LIST, _EMPTY)
+    copy.write(_GUIDE, _ABC)
+    copy.write(_REGISTER, _RUNS_LINES[2])
+    copy.write(_REVIEW, "verdict: PASS\n")
+    copy.progress.write(_PASSED)
+    assert copy.changes() == _NOTHING
+    assert copy.runs() == (_LIST,)
+
+
+def test_a_file_git_stores_as_head_holds_it_is_named_by_neither(tmp_path: Path) -> None:
+    copy = _Copy(tmp_path, {".gitattributes": "*.md text\n"})
+    copy.write(_OLD, "# Old\r\n")
+    copy.progress.write(replace(_AT_OPEN, slug="old", path=_OLD))
+    assert copy.changes() == _NOTHING
+    assert copy.runs() == ()
+    copy.write(_OLD, "# Half\r\n")
+    assert copy.runs() == (_OLD,)
+
+
+def test_a_file_looked_at_twice_is_the_users_when_one_look_says_so(tmp_path: Path) -> None:
+    config = {
+        "defaultBranch": "main",
+        "stateDir": "state",
+        "scriptsDir": "bin",
+        "docs": {"root": "state"},
+    }
+    held = {
+        "devscene.config.json": json.dumps(config),
+        _LIST: _list(_entry(" ", "register", _REGISTER)),
+    }
+    copy = _Copy(tmp_path, held)
+    copy.write(_REGISTER, "- mine\n")
+    # As a document it is the cut writer's, as the register it is not the run's.
+    copy.progress.write(replace(_AT_OPEN, slug="register", path=_REGISTER))
+    assert copy.changes() == DocsPhaseChanges(records=(_REGISTER,))
+    assert copy.runs() == ()
+
+
 # --- what is named nowhere ----------------------------------------------------------------------
 
 
@@ -378,6 +504,7 @@ def test_a_file_the_phase_does_not_touch_is_named_nowhere(tmp_path: Path) -> Non
         copy.write(rel, "mine\n")
     assert copy.changed() == sorted(mine)
     assert copy.changes() == _NOTHING
+    assert copy.runs() == ()
 
 
 def test_a_round_looks_at_its_own_section_alone(tmp_path: Path) -> None:
@@ -467,3 +594,4 @@ def test_a_save_and_a_close_whose_commits_were_refused_leave_nothing_of_the_user
     assert copy.progress.read() is None
     assert copy.changed() == [_LIST, _REGISTER, _REVIEW]
     assert copy.changes() == _NOTHING
+    assert copy.runs() == (_LIST, _REGISTER, _REVIEW)

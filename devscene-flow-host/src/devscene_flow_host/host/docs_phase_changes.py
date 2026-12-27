@@ -1,13 +1,19 @@
 """`docs_phase_changes`: which uncommitted files the docs phase of a task run or a user-review round
-would put back or commit although the run did not make them.
+would put back or commit although the run did not make them; and `runs_docs_changes`: which of the
+uncommitted files it looks at are the run's.
 
 The rule: only the disk is compared with `HEAD`, and nothing held in memory counts, so the answer
 also holds after a headless run stopped halfway. Any other changed file is named nowhere.
-- All three answers are empty when `HEAD`'s list does not parse or holds an empty survey of `run`:
+- Both functions take their answer from one classification, `_classified`. Each changed path it
+  looks at is in exactly one of them; a file git would store as `HEAD` holds it is in neither.
+- All answers are empty when `HEAD`'s list does not parse or holds an empty survey of `run`:
   the phase then touches none of these files. A `HEAD` git cannot read is a `RecordError`.
 - `target_list` is the list, unless `host/docs_list_changes.py` → `run_made_list` holds. A list that
   is deleted, or no regular file of UTF-8 text, is the user's change.
-- Without a section of targets for `run` on disk, `documents` and `records` are empty.
+- Without a section of targets for `run` on disk, an empty survey included, `documents` and
+  `records` are empty, and nothing but the list can be shown to be the run's.
+- A document no target of the section names, the `INDEX` excepted, is in neither answer, whoever
+  changed it: a writer's stray edit cannot be told from the user's.
 - `documents` looks at the document of each target that is open on disk, or ticked there and not at
   `HEAD`, where its path is under `docs.root`, and at the `INDEX` while it is a file the section has
   no entry for. One is the run's by `host/users_changes.py` → `is_records_document`.
@@ -17,7 +23,8 @@ also holds after a headless run stopped halfway. Any other changed file is named
   - a file in a review folder is the run's when the progress record names the folder's target, or
     when that target is no longer open, `HEAD` does not hold the file and it is a `review_<n>.md`.
 
-What cannot be told apart, and what happens to it:
+What cannot be told apart, and what happens to it when the phase goes on. `runs_docs_changes` names
+each file below whose disk differs from `HEAD`, so a caller that puts those back discards the edit:
 - An edit of the run's own section before its first commit: it is committed as the run's survey.
 - An entry set to `[-]` by hand with a cause: it is committed as skipped, its document not written.
 - An entry added by hand exactly as the run adds the index or a missed document: it is taken as the
@@ -43,6 +50,7 @@ Deliberately not covered:
 - At which step an answer stops the run, and asking the user: the caller's.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -62,6 +70,7 @@ from devscene_flow_host.records.docs_targets import (
     OPEN_MARK,
     WRITTEN_MARK,
     DocsSection,
+    DocsTarget,
     NothingToDocument,
     earlier_sections,
     parse_docs_section,
@@ -84,6 +93,17 @@ class DocsPhaseChanges:
 def docs_phase_changes(
     repo_root: Path, state_dir: str, branch: str, *, run: str
 ) -> DocsPhaseChanges:
+    return _classified(repo_root, state_dir, branch, run)[0]
+
+
+def runs_docs_changes(repo_root: Path, state_dir: str, branch: str, *, run: str) -> tuple[str, ...]:
+    return _classified(repo_root, state_dir, branch, run)[1]
+
+
+def _classified(
+    repo_root: Path, state_dir: str, branch: str, run: str
+) -> tuple[DocsPhaseChanges, tuple[str, ...]]:
+    """The user's changes, and the run's, sorted."""
     list_rel = plain_path(DOCS_TARGETS.format(state_dir=state_dir, branch=branch))
     list_path = repo_root / list_rel
     committed = bytes_at_head(repo_root, list_rel)
@@ -91,47 +111,53 @@ def docs_phase_changes(
         head = None if committed is None else committed.decode("utf-8")
         if head is not None:
             if isinstance(parse_docs_targets(head, list_path, run=run), NothingToDocument):
-                return DocsPhaseChanges()
+                return DocsPhaseChanges(), ()
             # Only to refuse a malformed section before the run's own.
             earlier_sections(head, list_path, run=run)
     except (RecordError, UnicodeDecodeError):
-        return DocsPhaseChanges()
+        return DocsPhaseChanges(), ()
     disk = _text(list_path)
     section = _section(disk, list_path, run)
     docs_root = read_config(repo_root).docs_root
     record = DocsProgressStore(repo_root, state_dir, branch).read()
     changes = tuple(uncommitted_changes(repo_root))
 
+    looked_at: set[str] = set()
     target_list: list[str] = []
-    if list_rel in changes and (
-        disk is None
-        or not run_made_list(head, disk, branch=branch, docs_root=docs_root, run=run, record=record)
-    ):
-        target_list.append(list_rel)
     documents: list[str] = []
     records: list[str] = []
+    if list_rel in changes:
+        looked_at.add(list_rel)
+        if disk is None or not run_made_list(
+            head, disk, branch=branch, docs_root=docs_root, run=run, record=record
+        ):
+            target_list.append(list_rel)
     if section is not None:
-        looked_at = _documents(repo_root, section, _section(head, list_path, run), docs_root)
-        documents = [
-            rel
-            for rel in changes
-            if rel in looked_at
-            and (record is None or not is_records_document(repo_root, record, rel))
-        ]
+        of_targets = _documents(repo_root, section, _section(head, list_path, run), docs_root)
         register = plain_path(DOCS_NEEDS_REVIEW.format(state_dir=state_dir))
-        records = [
-            rel
-            for rel in changes
-            if (rel == register and not _is_runs_register(repo_root, rel, section, branch))
-            or _is_users_review_file(repo_root, rel, section, state_dir, record)
-        ]
-    unchanged = stored_as_committed(repo_root, [*target_list, *documents, *records])
-    return DocsPhaseChanges(
+        for rel in changes:
+            if rel in of_targets:
+                looked_at.add(rel)
+                if record is None or not is_records_document(repo_root, record, rel):
+                    documents.append(rel)
+            if rel == register:
+                looked_at.add(rel)
+                if not _is_runs_register(repo_root, rel, section, branch):
+                    records.append(rel)
+            elif owners := _review_owners(rel, section, state_dir):
+                looked_at.add(rel)
+                if not _is_runs_review_file(repo_root, rel, owners, state_dir, record):
+                    records.append(rel)
+    unchanged = stored_as_committed(repo_root, sorted(looked_at))
+    users = DocsPhaseChanges(
         *(
             tuple(rel for rel in found if rel not in unchanged)
             for found in (target_list, documents, records)
         )
     )
+    # A path looked at twice is the user's when either look says so.
+    not_the_runs = unchanged.union(target_list, documents, records)
+    return users, tuple(sorted(looked_at - not_the_runs))
 
 
 def _text(path: Path) -> str | None:
@@ -193,30 +219,32 @@ def _is_runs_register(repo_root: Path, rel: str, section: DocsSection, branch: s
     )
 
 
-def _is_users_review_file(
-    repo_root: Path,
-    rel: str,
-    section: DocsSection,
-    state_dir: str,
-    record: TargetProgress | None,
-) -> bool:
-    path = PurePosixPath(rel)
+def _review_owners(rel: str, section: DocsSection, state_dir: str) -> list[DocsTarget]:
     # Two slugs may share a folder: `review_folder` replaces characters.
-    owners = [
+    path = PurePosixPath(rel)
+    return [
         target
         for target in section.targets
         if path.is_relative_to(review_folder(state_dir, target.slug))
     ]
-    if not owners:
-        return False
+
+
+def _is_runs_review_file(
+    repo_root: Path,
+    rel: str,
+    owners: Sequence[DocsTarget],
+    state_dir: str,
+    record: TargetProgress | None,
+) -> bool:
     if record is not None and (record.slug, record.path) in {(o.slug, o.path) for o in owners}:
-        return False
-    return not (
+        return True
+    folder = PurePosixPath(rel).parent
+    return (
         any(
             target.mark != OPEN_MARK
-            and path.parent == PurePosixPath(review_folder(state_dir, target.slug))
+            and folder == PurePosixPath(review_folder(state_dir, target.slug))
             for target in owners
         )
-        and review_numbers([Path(rel)])
+        and bool(review_numbers([Path(rel)]))
         and bytes_at_head(repo_root, rel) is None
     )
