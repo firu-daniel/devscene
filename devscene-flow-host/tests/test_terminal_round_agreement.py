@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: for one review file and the same agent answers, a
 user-review round typed in a terminal and one driven by `devscene-run-driver --engine user_review`
 send the agents the same prompts, and leave the same fix plan, review files, lessons, ledger
-entries, records and commits, up to the committed fix plan.
+entries, records and commits, up to the tick of `R3`. No fix is left to implement: the plan lists
+every finding as `[x]`.
 
 - Each case plants the round twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s field by field, a prompt by its whole text, the agents of one set as a set, and a
@@ -75,6 +76,7 @@ _LESSONS_SUBJECT: Final = "chore: Record lessons for feat_x"
 _DRAFT_SUBJECT: Final = "chore: Fix plan 1 round {k} partial for feat_x"
 _ROUND_SUBJECT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add user-review fix plan for feat_x"
+_FIXED_SUBJECT: Final = "chore: Flow progress R3 for feat_x"
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _START: Final = ("fixture", _LEDGER_SUBJECT, _SCREENED_SUBJECT, _SCREENED_SUBJECT)
 
@@ -82,7 +84,7 @@ _SCREEN: Final = [SCREEN_REVIEWER]
 _WRITER: Final = [ROUND_WRITER]
 _GATE: Final = [ARCHITECTURE_REVIEWER]
 _BOTH_GATES: Final = [ARCHITECTURE_REVIEWER, PARITY_REVIEWER]
-_PLANNED: Final = ("R0", "R1", "R2")
+_RESOLVED: Final = ("R0", "R1", "R2", "R3")
 # What a run with no phase on leaves out.
 _ALL_OFF: Final = ("RU", "R4", "R5d")
 
@@ -178,14 +180,14 @@ def _agreed(
     answered: Sequence[tuple[int, str, str]] = (_STOPPED,),
 ) -> Outcome:
     """What the terminal run did and left. `agents` are the agents of each set in order, a set's own
-    sorted, `skipped` the terminal ledger's entries, and `answered` what each headless drive
-    answered."""
+    sorted, `subjects` the commits' before `R3`'s, `skipped` the terminal ledger's entries, and
+    `answered` what each headless drive answered."""
     headless_run, answers = case.headless(tmp_path / "headless", monkeypatch)
     terminal_run, action = case.terminal(tmp_path / "terminal", monkeypatch)
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "R3")
+    assert (action.kind, action.next_entry) == ("done", "RU" if case.qa else "RG")
 
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
@@ -197,8 +199,9 @@ def _agreed(
     assert [[each.agent for each in group] for group in terminal.prompts] == [
         list(group) for group in agents
     ]
-    assert [each.subject for each in terminal.commits] == list(subjects)
-    assert marked(terminal.ledger, "x") == _PLANNED
+    assert [each.subject for each in terminal.commits] == [*subjects, _FIXED_SUBJECT]
+    assert terminal.commits[-1].files == (LEDGER,)
+    assert marked(terminal.ledger, "x") == _RESOLVED
     assert marked(terminal.ledger, "-") == tuple(skipped)
     assert terminal.uncommitted == ()
     return terminal
@@ -255,13 +258,14 @@ def test_one_round_that_passes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
         (INDEX, FINDING),
         (review, LEDGER),
         (LEDGER, REVIEW),
+        (LEDGER,),
     ]
     assert outcome.files == {
         review: "verdict: PASS\n",
         INDEX: (
             "# User-review fix plan\n\nDraft 0.\n\n### 1. Fix 1\n\n"
             "## Phase 2 Readiness — Ordered Fix List\n\n"
-            "1. [ ] **Finding 1** — Fix 1 _(layer: general)_\n"
+            "1. [x] **Finding 1** — Fix 1 _(layer: general)_\n"
         ),
         FINDING: "### 1. Fix 1\n\nDraft 0.\n",
         REVIEW: _REVIEW_TEXT,
@@ -454,7 +458,7 @@ def test_a_review_file_that_was_committed_and_then_edited(
     )
     assert outcome.commits[4].files == (REVIEW,)
     # The review file landed on its own, so the plan's commit holds the ledger alone.
-    assert outcome.commits[-1].files == (LEDGER,)
+    assert outcome.commits[-2].files == (LEDGER,)
     assert outcome.files[REVIEW] == edited
 
 

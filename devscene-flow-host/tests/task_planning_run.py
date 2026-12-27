@@ -507,7 +507,7 @@ _SUMMARY_SCRIPT: Final = (
     "sed -n '/^## Task run$/,$p' \"$file\"\n"
 )
 # Called as `[--job] <copy>`. The untracked files are listed after the tracked ones are back.
-_RESTORER: Final = (
+RESTORER: Final = (
     "if [ ! -e \"$restores\" ]; then echo 'restored: none'; exit 0; fi\n"
     'cd "${*: -1}" || exit 1\n'
     "outside=(-- . ':(top,exclude,literal)state')\n"
@@ -998,7 +998,7 @@ class TaskPlanningRun:
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
         restores = f"restores={shlex.quote(str(self._restores))}\n"
-        _script(bin_dir / RESTORE_SCRIPT, restores + _RESTORER)
+        _script(bin_dir / RESTORE_SCRIPT, restores + RESTORER)
         fails = f"fails={shlex.quote(str(self._summary_fails))}\n"
         _script(bin_dir / "run-summary.sh", fails + _SUMMARY_SCRIPT)
         for check in checks:

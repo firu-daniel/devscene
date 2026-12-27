@@ -1,7 +1,7 @@
-"""The rule this module exists to enforce: the suites that compare a user-review round's start and
-fix planning on the two routes share one planted round, whose `outcome_of` reads alike wherever it
-was planted. An agent launched more often than scripted, or a commit the planted wrapper does not
-take, fails its case.
+"""The rule this module exists to enforce: the suites that compare a user-review round's start, fix
+planning and fixes on the two routes share one planted round, whose `outcome_of` reads alike
+wherever it was planted. An agent launched more often than scripted, or a commit the planted wrapper
+does not take, fails its case.
 
 `RoundPlanningRun` is `fix_plan_drive_run.py`'s planted run, with its commit wrapper, the real
 graphs, the real `plugin/` and the real screen script. It differs in this:
@@ -11,19 +11,32 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `script` gives the agents their answers, which every later `drive_headless` goes on taking in
   order. The screen's reviewer finds every file safe.
 - `drive_headless` runs `devscene-run-driver --engine user_review` once in this process. The wrapper
-  writes the `STOP` file once a `fix-plan` commit landed, so the drive ends after the planning; the
-  file is gone when `drive_headless` returns. The pairs on the drive's `consumed:` line are then
-  archived, as the watcher does. Outside `drive_headless` the wrapper writes no such file.
+  writes the `STOP` file once the commit that ticks `R3` landed, so the drive ends where a typed
+  round does; the file is gone when `drive_headless` returns. The pairs on the drive's `consumed:`
+  line are then archived, as the watcher does. Outside `drive_headless` the wrapper writes no such
+  file, and a drive that finds `R3` ticked at `HEAD` is not stopped.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
   so each route finds the observations the other left.
 - `started` is every session in launch order, the screen's included; a stand-in that plays the
   agents adds its own.
 - `outcome_of` and `assert_same_outcome` are `task_planning_run.py`'s.
 - `writes_round_plan` is the writer's draft `n`, `0` the first one, `gate` a reviewer's answer.
-  Either takes the round's `number`.
-- With `layers` the configuration has the catch-all layer `general`, which a headless fix needs. The
-  implementer is then scripted as the planning's agents are, and a case ends the drive with its
-  blocker, since the planted wrapper commits no fix.
+  Either takes the round's `number`. A default plan lists its findings `[x]`, so `R3` is ticked with
+  no implementer. With `fixes`, `fix_item_drive_run.py`'s `Fix`es, the plan lists those, open, each
+  under its severity.
+- With `layers` the configuration has the layers `app`, `server` and the catch-all `general`, which
+  an open fix needs. `layer-implementer`, whose answer is `task_planning_run.py`'s `implements`, and
+  `layer-reviewer`, whose answer is `reviews_fix`, are scripted as the planning's agents are.
+- `plant_planned` commits a round whose planning is over: its review, its plan with `fixes` open,
+  the gates' files and a ledger at `R3` with the graphs' own hash. With `phases.qa` on, that ledger
+  is a headless round's, or with `typed` a session's.
+- For `--unit review_item` the wrapper commits every change but those `--leave-out` lists, the
+  observations and the run reports, deletions included, with the subject, the body record and the
+  tick of the real `unit-commit-lib.sh`. It leaves a file staged before the call out of the commit.
+  With nothing changed and the finding ticked it answers exit `3`, and with `--require-work` and no
+  work file exit `5`, with nothing ticked.
+- After `restore_at_start` the restore script, which otherwise changes nothing, puts every file
+  outside the state directory back to `HEAD` and removes the untracked ones there.
 - `plant_finished_task` and `plant_finished_round` commit what a finished run leaves, with an older
   graphs' hash in its ledger, and put its saved walks beside it, each at its graph's own end. With
   `typed` it is what a session leaves: a round has no walk after fix planning, and with `qa` the
@@ -31,9 +44,10 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - With `main_checkout`, `copy` is the main checkout too: one checkout, its scripts committed with
   the configuration.
 - `walks` is every saved walk of the branch by its flow.
-- `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind, counted from then on,
-  end the process that made it with `SIGKILL`, once: before anything is staged, or right after the
-  commit landed.
+- `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind or one finding's
+  number, counted from then on, end the process that made it with `SIGKILL`, once: before anything
+  is ticked or staged, with `ticked` once a finding's tick is made and nothing staged, or right
+  after the commit landed.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
   reviewer included. That session is in `started`, and no `STOP` file is written.
@@ -44,8 +58,10 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   ticks `R5o` alone.
 
 Deliberately not covered:
-- The rows after fix planning, and what each route prints or logs on the way.
+- The rows after the fixes, and what each route prints or logs on the way.
 - What the real commit wrapper refuses: the `cli` suite's.
+- A file staged before an artifact's commit, which the planted wrapper commits with it and the real
+  one does not.
 """
 
 import hashlib
@@ -70,7 +86,10 @@ from devscene_flow_host.commands.flow_walker import main as flow_walker
 from devscene_flow_host.host.ledger_creation import render_ledger
 from devscene_flow_host.host.phases import FIX_PLANNING_PHASE, PHASE_TABLES, SETUP_TABLES
 from devscene_flow_host.host.store import walk_state_path, walk_store
+from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
 from docs_catalog_drive_run import FLOWS, SCREEN_REVIEWER, Session
+from drive_scripts import RESTORE_SCRIPT, run_digest
+from fix_item_drive_run import APP, SERVER, Fix, plan_files
 from fix_plan_drive_run import (
     ARCHITECTURE,
     LEDGER,
@@ -89,6 +108,8 @@ from task_planning_run import (
     OBSERVATIONS,
     PARITY_REVIEWER,
     PROMPT,
+    REPORTS,
+    RESTORER,
     SESSION_RECORDER,
     AgentAnswer,
     Finding,
@@ -101,6 +122,7 @@ from task_planning_run import assert_same_outcome as assert_same_outcome
 from task_planning_run import outcome_of as outcome_of
 
 ROUND_WRITER: Final = f"devscene:{WRITER}"
+LAYER_REVIEWER: Final = "devscene:layer-reviewer"
 INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
 FINDING: Final = "state/user_reviews/feat_x_fix_plan/finding_1.md"
 LESSONS: Final = "state/lessons.md"
@@ -114,6 +136,16 @@ _GATE_FOLDERS: Final[Mapping[str, str]] = {
     PARITY_REVIEWER: "state/business_parity_user_review_reviews/feat_x/user_review_{number}",
     ARCHITECTURE_REVIEWER: "state/architecture_user_review_reviews/feat_x/user_review_{number}",
 }
+_FIX_REVIEW: Final = FIX_ITEM_REVIEWS + "item_{k}/review_{n}.md"
+_LAYERS: Final = (
+    {"name": APP, "path": "src", "conventions": "app.md"},
+    {"name": SERVER, "path": "server", "conventions": "server.md"},
+    {"name": "general", "path": ".", "conventions": "general.md"},
+)
+_ROUND_FLOWS: Final = tuple(
+    phase.flow for phase in SETUP_TABLES["user_review"] + PHASE_TABLES["user_review"]
+)
+_PLANNED: Final = ("R0", "R1", "R2")
 _CONFIG: Final = "devscene.config.json"
 _SCRIPTS_DIR: Final = "bin"
 _STOP: Final = "state/STOP"
@@ -122,11 +154,15 @@ _SHEBANG: Final = "#!/usr/bin/env bash\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _KILLED_WITHIN_SECONDS: Final = 60.0
 _KILL_BEFORE: Final = "before"
+_KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
 # Put in front of the planted wrapper, which stays the process the driver started. The file `kills`
-# holds when to kill, the kind, and how many calls of that kind are left up to the one meant.
+# holds when to kill, the kind or `finding-<k>`, and how many of its calls are left up to the one
+# meant.
 _AROUND_THE_COMMIT: Final = (
     'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"; killed=""\n'
+    'if [ "$3 ${7-}" = "--unit --id" ]; then made="finding-$8"; fi\n'
+    'ends_fixes=no; if [ "$made ${6-}" = "ledger-flip R3" ]; then ends_fixes=yes; fi\n'
     'if [ -e "$kills" ]; then\n'
     '  read -r when named left <"$kills"\n'
     '  if [ "$named" = "$made" ] && [ "$left" -gt 1 ]; then\n'
@@ -138,13 +174,100 @@ _AROUND_THE_COMMIT: Final = (
     f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
     "ended() {\n"
     '  local status="$1"\n'
-    '  if [ "$status" -ne 0 ] && [ "$status" -ne 3 ]; then echo "$called" >>"$refused"; fi\n'
-    '  if [ "$status" -eq 0 ] && [ "$made" = fix-plan ] && [ -e "$stops" ]; then\n'
+    '  case "$status" in 0 | 3 | 5) ;; *) echo "$called" >>"$refused" ;; esac\n'
+    '  if [ "$status" -eq 0 ] && [ "$ends_fixes" = yes ] && [ -e "$stops" ]; then\n'
     '    : >"$stop_file"\n'
     "  fi\n"
     f'  if [ "$status" -eq 0 ] && [ "$killed" = {_KILL_AFTER} ]; then kill -9 "$PPID"; fi\n'
     "}\n"
     "trap 'ended $?' EXIT\n"
+)
+# Called as `--repo <copy> --unit review_item --plan <index> --id <k> [--findings <folder>]
+# [--prefix <type>] [--leave-out <list>] [--require-work]`. An artifact's call goes on to the
+# planted wrapper after it.
+_FIX_COMMIT: Final = (
+    'if [ "$3" = --unit ]; then\n'
+    '. "$lib"\n'
+    'fail() { echo "error: $1"; exit 1; }\n'
+    '[ "$4 $5 $7" = "review_item --plan --id" ] || fail "unexpected call $called"\n'
+    'repo="$2"; plan="$6"; number="$8"; shift 8\n'
+    'findings=""; prefix=""; leave_out=""; require_work=no\n'
+    'while [ "$#" -gt 0 ]; do\n'
+    '  case "$1" in\n'
+    '    --findings) findings="${2%/}"; shift ;;\n'
+    '    --prefix) prefix="$2"; shift ;;\n'
+    '    --leave-out) leave_out="$2"; shift ;;\n'
+    "    --require-work) require_work=yes ;;\n"
+    '    *) fail "unexpected argument $1" ;;\n'
+    "  esac\n"
+    "  shift\n"
+    "done\n"
+    'cd "$repo" || exit 1\n'
+    'g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
+    'ucl_index_kind state "$plan" && [ "$UCL_KIND" = user_review ] || fail "no fix plan $plan"\n'
+    'folder="$UCL_FINDINGS_DIR"\n'
+    'ucl_entry_find "$plan" Finding "$number" || fail "no Finding $number"\n'
+    'line="$UCL_ENTRY_LINE"; lineno="$UCL_ENTRY_LINENO"; state="$UCL_ENTRY_STATE"\n'
+    'ucl_unit_label user_review "$number" && ucl_severity "$plan" "$number" \\\n'
+    '  && ucl_unit_prefix user_review feat_x "$UCL_OUT" "$prefix" && type="$UCL_OUT" \\\n'
+    '  && ucl_short_title "$line" && ucl_subject "$type" "$UCL_LABEL" "$UCL_OUT" \\\n'
+    '  || fail "no subject"\n'
+    'messages=(-m "$UCL_SUBJECT")\n'
+    'ucl_detail_file user_review state feat_x "$number" "$plan" || fail "no detail file"\n'
+    'detail="$UCL_OUT"\n'
+    "{ g diff --name-status -z --no-renames HEAD && printf -- '--others\\0' \\\n"
+    '  && g ls-files -z --others --exclude-standard; } >"$staging.listing" || fail "no listing"\n'
+    'UCL_STAGE_FILE="$staging"\n'
+    'ucl_stage_set "$staging.listing" "$plan" "$findings" "$detail" "$folder" \\\n'
+    f'  {OBSERVATIONS} {REPORTS} "$leave_out" || fail "no stage set"\n'
+    'if [ "$state" = done ] && [ "$UCL_CHANGED_COUNT" -eq 0 ]; then\n'
+    '  echo "error: nothing to commit"; exit 3\n'
+    "fi\n"
+    'index_only=""\n'
+    'if [ "$UCL_WORK_COUNT" -eq 0 ]; then index_only="$UCL_INDEX_ONLY_SET"; fi\n'
+    'if [ "$require_work" = yes ] && [ -n "$index_only" ]; then\n'
+    '  echo "error: --require-work: no work file in the stage set"; exit 5\n'
+    "fi\n"
+    "paths=()\n"
+    "while IFS= read -r -d '' path; do\n"
+    '  if [ "$path" != "$findings" ]; then paths+=("$path"); continue; fi\n'
+    # The stage set names this folder whole, so its left-out files are dropped here.
+    "  while IFS= read -r -d '' path; do\n"
+    '    ucl_left_out "$path" || paths+=("$path")\n'
+    '  done < <(g diff --name-only -z --no-renames HEAD -- "$findings"\n'
+    '    g ls-files -z --others --exclude-standard -- "$findings")\n'
+    'done <"$staging"\n'
+    'disposition=""; passing=""\n'
+    'if printf \'%s\\n\' "${paths[@]}" | grep -qxF -- "$detail" && [ -f "$detail" ]; then\n'
+    '  if ucl_record_cause "$detail" Disposition; then disposition="$UCL_OUT"\n'
+    '  elif ucl_record_cause "$detail" "Already passing"; then passing="$UCL_OUT"; fi\n'
+    "fi\n"
+    'if ucl_body_record "$UCL_TOKEN" "$disposition" "$passing" "$UCL_WORK_COUNT" \\\n'
+    '  "$UCL_INDEX_ONLY_SET"; then messages+=(-m "$UCL_OUT"); fi\n'
+    'if [ "$state" = done ]; then\n'
+    '  flipped="already-[x]: $line — not flipped by this call"\n'
+    "else\n"
+    '  ucl_tick "$plan" "$lineno" && ucl_entry_find "$plan" Finding "$number" || fail "no tick"\n'
+    '  flipped="$UCL_ENTRY_LINE"\n'
+    "fi\n"
+    f'if [ "$killed" = {_KILL_TICKED} ]; then trap - EXIT; kill -9 "$PPID"; exit 1; fi\n'
+    "staged=()\n"
+    'for path in "${paths[@]}"; do\n'
+    # `git add` refuses the path of a deletion that is already staged.
+    '  if [ -e "$path" ] || [ -L "$path" ] || [ -n "$(g ls-files -- "$path")" ]; then\n'
+    '    g add -A -- "$path" || fail "git add failed"\n'
+    "  fi\n"
+    '  if ! g diff --cached --quiet --no-renames -- "$path"; then staged+=("$path"); fi\n'
+    "done\n"
+    'g commit -q "${messages[@]}" --only -- "${staged[@]}" >&2 || fail "git commit failed"\n'
+    'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "${messages[1]}"\n'
+    'printf \'files_committed: %s\\nplan_flipped: %s\\n\' "${#staged[@]}" "$flipped"\n'
+    "printf 'ledger_flipped: none\\npushed: no\\n'\n"
+    'if [ -n "$index_only" ]; then\n'
+    '  echo "staged: index-only — $index_only was the whole diff; no work file was staged"\n'
+    "fi\n"
+    "exit 0\n"
+    "fi\n"
 )
 
 
@@ -168,8 +291,10 @@ class RoundPlanningRun(FixPlanRun):
         self._launched = root / "argv.jsonl"
         self._launched_read = 0
         self._refused = root / "refused-commits.log"
-        self._stops = root / "stop-after-planning"
+        self._stops = root / "stop-after-fixes"
         self._kills = root / "kill-at-commit"
+        self._restores = root / "restore-at-start"
+        self._layers = layers
         # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
         self._scratch = root / "driver-scratch"
         self._scratch.mkdir()
@@ -178,7 +303,7 @@ class RoundPlanningRun(FixPlanRun):
             config = json.loads(path.read_text(encoding="utf-8"))
             config["phases"]["qa"] = qa
             if layers:
-                config["layers"] = [{"name": "general", "path": ".", "conventions": "general.md"}]
+                config["layers"] = _LAYERS
             path.write_text(json.dumps(config), encoding="utf-8")
         wrapper = self._main / _SCRIPTS_DIR / "commit-on-branch.sh"
         planted = wrapper.read_text(encoding="utf-8")
@@ -189,12 +314,17 @@ class RoundPlanningRun(FixPlanRun):
                 ("refused", self._refused),
                 ("stops", self._stops),
                 ("kills", self._kills),
+                ("lib", FLOWS.parent / "lib" / "unit-commit-lib.sh"),
+                ("staging", root / "fix-commit.stage"),
             )
         )
+        around = _AROUND_THE_COMMIT + _FIX_COMMIT
         wrapper.write_text(
-            _SHEBANG + settings + _AROUND_THE_COMMIT + planted.removeprefix(_SHEBANG),
-            encoding="utf-8",
+            _SHEBANG + settings + around + planted.removeprefix(_SHEBANG), encoding="utf-8"
         )
+        restores = f"restores={shlex.quote(str(self._restores))}\n"
+        restorer = self._main / _SCRIPTS_DIR / RESTORE_SCRIPT
+        restorer.write_text(_SHEBANG + restores + RESTORER, encoding="utf-8")
         committed = [".gitignore", _CONFIG]
         if main_checkout:
             shutil.copytree(self._main / _SCRIPTS_DIR, self.copy / _SCRIPTS_DIR)
@@ -214,6 +344,34 @@ class RoundPlanningRun(FixPlanRun):
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the run asked for another commit: {refused}"
 
+    def restore_at_start(self) -> None:
+        self._restores.touch()
+
+    # --- a round already planned ----------------------------------------------------------------
+
+    def plant_planned(self, *fixes: Fix, typed: bool = False) -> None:
+        """`fixes` is in plan order."""
+        assert self._layers, "an open fix needs `layers`"
+        planted = {REVIEW: self.read(REVIEW), **writes_round_plan(fixes=fixes).writes}
+        for agent in (ARCHITECTURE_REVIEWER, *([PARITY_REVIEWER] if self._parity else [])):
+            planted |= gate(agent).writes
+        ledger = render_ledger(
+            "user_review",
+            "feat_x",
+            phases={"parity": self._parity, "qa": self._qa, "docs": False},
+            remote_skipped=("qa",) if self._qa and not typed else (),
+            digest=run_digest(FLOWS, _ROUND_FLOWS),
+            round_number=1,
+            screened=[screened_line(REVIEW, planted[REVIEW])],
+        )
+        for entry in _PLANNED:
+            assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+            ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        planted[LEDGER] = ledger
+        for relative, text in planted.items():
+            self.write(relative, text)
+        self.commit(*planted)
+
     # --- what an earlier run left ---------------------------------------------------------------
 
     def plant_finished_task(self, *, typed: bool) -> dict[str, str]:
@@ -222,9 +380,7 @@ class RoundPlanningRun(FixPlanRun):
 
     def plant_finished_round(self, *, typed: bool) -> dict[str, str]:
         """Round 1, with two findings."""
-        planned = writes_round_plan(findings=2).writes
-        texts = {path: text.replace(". [ ] **", ". [x] **") for path, text in planned.items()}
-        texts |= gate(ARCHITECTURE_REVIEWER).writes
+        texts = {**writes_round_plan(findings=2).writes, **gate(ARCHITECTURE_REVIEWER).writes}
         texts |= {REVIEW: self.read(REVIEW), OBSERVATIONS: "# User-review fix round 1\n"}
         return self._plant_finished("user_review", 1, texts, (REVIEW,), typed=typed)
 
@@ -291,9 +447,14 @@ class RoundPlanningRun(FixPlanRun):
         self._archive(drive.answer[1])
         return drive.answer
 
-    def kill_at_commit(self, kind: str, nth: int = 1, *, landed: bool) -> None:
-        when = _KILL_AFTER if landed else _KILL_BEFORE
-        self._kills.write_text(f"{when} {kind} {nth}\n", encoding="utf-8")
+    def kill_at_commit(
+        self, kind: str | int, nth: int = 1, *, landed: bool, ticked: bool = False
+    ) -> None:
+        """`kind` is an artifact's, or a finding's number, which alone takes `ticked`."""
+        assert not ticked or (isinstance(kind, int) and not landed)
+        named = f"finding-{kind}" if isinstance(kind, int) else kind
+        when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
+        self._kills.write_text(f"{when} {named} {nth}\n", encoding="utf-8")
 
     def drive_until_killed(self, cut: Cut | None = None) -> None:
         argv, _ = self._planted(
@@ -388,8 +549,10 @@ class RoundPlanningRun(FixPlanRun):
         cut: Cut | None,
     ) -> Path:
         assert set(returns) == {WRITER, ARCHITECTURE, PARITY}
-        implementer = {IMPLEMENTER.partition(":")[2]: self._entries(IMPLEMENTER)}
-        cli = super()._plant_cli(folder, calls_log, {**returns, **implementer}, None)
+        fixing = {
+            agent.partition(":")[2]: self._entries(agent) for agent in (IMPLEMENTER, LAYER_REVIEWER)
+        }
+        cli = super()._plant_cli(folder, calls_log, {**returns, **fixing}, None)
         if cut is not None:
             # In front of the whole CLI: the one planted above answers the screen before any cut.
             ends = f'{self._cut(folder, cut)}exec {shlex.quote(str(cli))} "$@"\n'
@@ -436,12 +599,27 @@ def round_index(number: int) -> str:
 
 
 def writes_round_plan(
-    n: int = 0, *, findings: int = 1, lessons: str | None = None, number: int = 1
+    n: int = 0,
+    *,
+    findings: int = 1,
+    fixes: Sequence[Fix] = (),
+    lessons: str | None = None,
+    number: int = 1,
 ) -> AgentAnswer:
-    """`lessons` is the whole text the writer leaves in the lessons ledger."""
+    """`findings` counts the findings of a plan without `fixes`, each `[x]`. `lessons` is the whole
+    text the writer leaves in the lessons ledger."""
     index = round_index(number)
-    planned = [Finding(k, f"Fix {k}") for k in range(1, findings + 1)]
-    writes = index_and_findings(index, "User-review fix plan", planned, n, ())
+    if fixes:
+        severities = Counter(each.severity for each in fixes)
+        writes = {
+            path: text.replace("\n\n", f"\n\nDraft {n}.\n\n", 1)
+            for path, text in plan_files(*fixes, number=number).items()
+        }
+    else:
+        severities = Counter({"Must Fix": findings})
+        planned = [Finding(k, f"Fix {k}") for k in range(1, findings + 1)]
+        writes = index_and_findings(index, "User-review fix plan", planned, n, ())
+        writes[index] = writes[index].replace(". [ ] **", ". [x] **")
     if n:
         writes[revision_note(n, number=number)] = f"- Revision {n}\n"
     if lessons is not None:
@@ -450,10 +628,10 @@ def writes_round_plan(
         "outcome": "returned",
         "fix_plan_file": index,
         "fix_plan_dir": f"{index.removesuffix('.md')}/",
-        "valid_must_fix": findings,
-        "valid_should_fix": 0,
-        "valid_nice_to_have": 0,
-        "invalid": 0 if findings else 1,
+        "valid_must_fix": severities["Must Fix"],
+        "valid_should_fix": severities["Should Fix"],
+        "valid_nice_to_have": severities["Nice to Have"],
+        "invalid": 0 if severities.total() else 1,
     }
     return AgentAnswer(document, writes)
 
@@ -476,3 +654,16 @@ def gate(
         document |= {"outcome": "FAIL", "must_fix_count": 1}
     body = PASS_BODY if passed else FAIL_BODY
     return AgentAnswer(document, {findings: body if text is None else text})
+
+
+def fix_review_file(k: int, n: int = 0) -> str:
+    return _FIX_REVIEW.format(state_dir="state", branch="feat_x", k=k, n=n)
+
+
+def reviews_fix(k: int, n: int = 0, *, passed: bool = True) -> AgentAnswer:
+    """`LAYER_REVIEWER`'s answer about finding `k`; `n` counts on over the finding's layers."""
+    findings = fix_review_file(k, n)
+    document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
+    if not passed:
+        document |= {"outcome": "FAIL", "must_fix_count": 1}
+    return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})

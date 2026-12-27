@@ -23,3 +23,11 @@
 
 - `test_terminal_round_agreement.py` passes with the cases it had. Its diff touches the end of a run alone: the next entry, the ledger marks, the last commit and the plan's ticked entries.
 - The module docstring says what a default plan holds and where a drive stops.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/task_planning_run.py` is edited too: its `_RESTORER` is now `RESTORER`, so `round_planning_run.py` imports the restore script instead of copying it.
+- **Assumption:** the plan's argument for open findings is `writes_round_plan(fixes=…)`, a sequence of `fix_item_drive_run.py`'s `Fix`. Reversible: a test helper's signature.
+- **Assumption:** `RoundPlanningRun(layers=True)` now has the layers `app`, `server` and `general`, so a fix can span two. Reversible: planted configuration.
+- No committed case drives a fix here; Tasks 10 to 12 do. The wrapper, the kill points, `plant_planned` and the restore were run by a probe, `bash scripts/python-service.sh --package devscene-flow-host probe harness-runs/scratch/<file>.py`. Over three findings (each severity, a two-layer one, a failed review, a deleted file, a `prohibited` one) both routes gave equal outcomes, with and without `phases.qa`. `--leave-out` kept an untracked file of the user's out in a run copy and in the main checkout, a fix with no work was redone and then committed with its body record, and a kill at each of the three points on either route was taken over by a headless drive to `R3`, with no fix committed twice.
+- The probe showed a limit of the artifact wrapper planted by `fix_plan_drive_run.py`: a file staged before an artifact's commit is committed with it, which the real wrapper does not do. It is listed under the docstring's *"Deliberately not covered"*. Task 12's staged-file cases need it changed.
