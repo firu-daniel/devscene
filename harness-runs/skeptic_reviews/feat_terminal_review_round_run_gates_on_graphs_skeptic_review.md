@@ -6,7 +6,7 @@ Branch `feat_terminal_review_round_run_gates_on_graphs`, reviewed 2026-12-27 aga
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Record gates that failed three or more times in a typed round's observations _(layer: plugin, general)_
+1. [x] **Finding 1** — Record gates that failed three or more times in a typed round's observations _(layer: plugin, general)_
 
 ## Must Fix
 

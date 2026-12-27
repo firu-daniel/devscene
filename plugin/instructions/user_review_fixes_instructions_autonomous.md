@@ -183,6 +183,7 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
   - the fix plan's round count, **(a)** below;
   - the fixes' review rounds, **Per-unit layer-reviewer rounds of the fixes** below;
   - a test fix plan or a test fix with three or more failed reviews, **Test-fix rounds** below;
+  - three or more failed gate rounds, **Test-fix rounds** below;
   - each finding and each test fix closed without a fix, **Each dispositioned item is one observation** below;
   - each commit of a fix or of a test fix that the module's **Index-only commit** trip-wire matches.
 - **A test fix's commit is not the fix's of the same number.** A body line of either names the unit `Finding <K>`. A test fix's subject opens `fix: Test fix <K>` and the commit changes a `<test_fix_plan_path>`; a fix's changes `<fix_plan_path>`. Name a test fix `Test fix <K>` with its `<gate_round>`, in the entry and in what you hand D.2.
@@ -193,13 +194,13 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 
   Hand D.2 the count `N` and, per item, its token and one-line cause.
 
-**This fork's units and review artifacts (for the trip-wire diff).** A **unit** is the fix plan, a fix-plan finding, a UI test (Phase QA), a test fix plan or a test fix. The roots are named by placeholder, or by the steps that own them; resolve each there, and never spell one out as a `<state_dir>/…` path.
+**This fork's units and review artifacts (for the trip-wire diff).** A **unit** is the fix plan, a fix-plan finding, a UI test (Phase QA), a test fix plan, a test fix or the round's Run gates. The roots are named by placeholder, or by the steps that own them; resolve each there, and never spell one out as a `<state_dir>/…` path.
 
 - **(a) Fix-plan convergence gates** — the two gate findings folders that `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Dispatch blocks` names in the `findings_folder:` lines of the business-parity gate's block (gated on `phases.parity`) and the architecture gate's block. This cycle's rounds are the `review_<k>.md` files under its own `user_review_<N>/` in both. The fix plan's round count is the number of distinct `<k>` across the two, never a file count (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`). A failed round is one whose files carry a `verdict: FAIL` line.
 - **The fixes** — the index at `<fix_plan_path>`, each finding's detail under `<fix_finding_dir>` (`finding_<K>.md`).
 - **Per-unit layer-reviewer rounds of the fixes** — `<per_item_findings_root>` (`item_<K>/review_<i>.md`). Count only the files `git log --diff-filter=A --format= --name-only <ledger_hash>..HEAD -- <per_item_findings_root>` prints.
 - **QA rounds (Phase QA)** — `<qa_review_findings_dir>`, with the per-item reviewer findings under `<qa_fix_findings_root>` (`item_<N>/`). Count round folders as the module's **round-suffixed folder** text states, and only those this cycle created: from the `<round>` QA.1+ resolved onward, and none where the QA run was skipped.
-- **Test-fix rounds** — the flow host's, read here from its committed files: the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>`, the reviews of that plan under `<test_fix_review_folder>` (`review_<n>.md`) and the reviews of its test fixes under `<test_fix_findings_root>` (`item_<N>/`). Each gate round's plan is its own unit, and so is each test fix in it. Count only this cycle's `<gate_key>`.
+- **Test-fix rounds** — the flow host's, read here from its committed files: the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>`, the reviews of that plan under `<test_fix_review_folder>` (`review_<n>.md`) and the reviews of its test fixes under `<test_fix_findings_root>` (`item_<N>/`). Each gate round's plan is its own unit, and so is each test fix in it. The round's Run gates are one more unit, with one round per committed `<test_fix_plan_path>` of this cycle, also one whose readiness list has no entry. Count only this cycle's `<gate_key>`.
 - **Rework after resume** — the ledger and pause log `## Override G` names, counting only work redone in the session's own parts.
 
 This fork binds `<per_unit_review>` **`on`**, so **Reviewer overlap** and **Zero-yield phase** measure its per-unit `layer-reviewer` too.
