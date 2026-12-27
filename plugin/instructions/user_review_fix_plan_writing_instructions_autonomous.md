@@ -27,7 +27,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
    ```
 
 2. **Act on what it prints** as `${CLAUDE_PLUGIN_ROOT}/instructions/terminal_walk.md` states, until `action: done`, or until another action or a failed call ends the run.
-3. **On `action: done` with a `next:` line**, the round is done up to the implemented fixes. Take the round `<n>` from the first line of `<state_dir>/flow_progress/<branch>_progress.md`, `(engine: user_review, round <n>)`, and resolve:
+3. **On `action: done` with a `next:` line**, take the round `<n>` from the first line of `<state_dir>/flow_progress/<branch>_progress.md`, `(engine: user_review, round <n>)`, and resolve:
    - `<fix_plan_path>` — `<state_dir>/user_reviews/<branch>_fix_plan.md` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>.md` above it.
    - `<fix_finding_dir>` — `<state_dir>/user_reviews/<branch>_fix_plan/` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>/` above it.
 
