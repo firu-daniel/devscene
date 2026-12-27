@@ -24,14 +24,14 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything up to the committed fix plan** is the flow host's. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The fixes and everything after them** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Everything up to the implemented fixes** is the flow host's: the fix plan, and each fix with its reviews and its commit. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The UI-test plan update and everything after it** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
 ## Steps
 
-1. **Take the checkout root** from a **bare** `git rev-parse --show-toplevel` → `<repo_root>`. Never nest it as `$(…)` in another command, or carry it across Bash calls in a shell variable. `$APP_ROOT` is `<repo_root>/<app_dir>`. These are the values the fix-implementation fork's `<repo_root>` and `<app_root>` bindings take.
+1. **Take the checkout root** from a **bare** `git rev-parse --show-toplevel` → `<repo_root>`. Never nest it as `$(…)` in another command, or carry it across Bash calls in a shell variable. `$APP_ROOT` is `<repo_root>/<app_dir>`. These are the values the `<repo_root>` and `<app_root>` bindings of step 6's instruction file take.
 
 2. **Take the branch** from a bare `git branch --show-current` → `<branch>`. If it prints nothing, stop and tell the user that no branch is checked out.
 
@@ -41,7 +41,7 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run the fixes**, from the entry `next:` named. First read what `## Retaining improvement observations` below names. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it to its end, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Where it returns you to this command because an entry before `R3` is open, go back to step 5 at once and issue the first command again.
+6. **Run the rest of the round**, from the entry `next:` named. First read what `## Retaining improvement observations` below names. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it to its end, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Where it returns you to this command because `R3` or an earlier entry is open, go back to step 5 at once and issue the first command again.
 
 ## Hard boundary
 
@@ -49,8 +49,8 @@ The flow ends at Phase D **"branch ready for review."** It must **never** merge 
 
 The flow **does** push its own **non-protected** run/feature branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — this is expected behaviour, not a boundary violation. The protected-branch prohibition above is unaffected and is enforced by `push-branch.sh` (it self-refuses a branch in `<protected_branches>`) plus the protected-branch guard.
 
-## Retaining improvement observations — read before the fixes start
+## Retaining improvement observations — read before the rest of the round starts
 
-Read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here: the fix-implementation fork's `Override I` sends you to it at Phase D.
+Read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here: `Override I` of step 6's instruction file sends you to it at Phase D.
 
 Both passages bind you from the hand-off, the `next:` line, on. Note nothing from before it: the flow host records what went wrong there. **Note only: write nothing.** The single write is `Override I`'s, at Phase D.
