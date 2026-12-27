@@ -20,4 +20,16 @@
 - **evidence:** before dispatching push_round_pass
 - **cost this run:** planning paused
 
+# Run driver — 2026-12-27T06:04:18Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 11 implement layer-implementer 1/3 implemented 202s 2.1181998; 12 implement layer-implementer 1/3 implemented 288s 3.5203860000000002; 13 implement layer-implementer 1/3 implemented 597s 3.6074110000000004; 14 implement layer-implementer 1/3 implemented 295s 2.4195886; 15 implement layer-implementer 1/3 implemented 485s 4.429940999999999; 16 implement layer-implementer 1/3 implemented 341s 3.1765811999999998; 17 implement layer-implementer 1/3 implemented 483s 4.9044652; 18 implement layer-implementer 1/3 implemented 667s 3.4059576000000003; 19 implement layer-implementer 1/3 implemented 327s 3.9219272; 20 implement layer-implementer 1/3 implemented 508s 2.9769108; 21 implement layer-implementer 1/3 implemented 120s 1.5153652; 22 implement layer-implementer 1/3 implemented 119s 2.065841; 23 implement layer-implementer 1/3 implemented 71s 0.9928778; 24 implement layer-implementer 1/3 implemented 130s 2.0209281999999997; 25 implement layer-implementer 1/3 implemented 60s 1.1285546; 26 implement layer-implementer 1/3 implemented 114s 1.7512130000000001; 27 implement layer-implementer 1/3 implemented 59s 1.4631741999999996; 28 implement layer-implementer 1/3 implemented 131s 2.7771359999999996; 29 implement layer-implementer 1/3 implemented 148s 2.1989666000000003; 30 implement layer-implementer 1/3 implemented 143s 1.9489188; 31 generate architecture-reviewer 1/3 PASS 71s 2.6129019999999996; 32 generate branch-reviewer 1/3 returned 252s 5.930015000000001; 33 meta review-plan-reviewer 1/3 PASS 60s 1.6494959999999999; 34 implement layer-implementer 1/3 implemented 44s 0.8228614000000001; 35 implement layer-implementer 1/3 implemented 133s 1.0481436000000002; 36 generate skeptic-reviewer 1/3 PASS 166s 4.6865036
+- **cost this run:** 26 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 3 call(s) in 1 session(s); branch-reviewer: 4 call(s) in 1 session(s); layer-implementer: 42 call(s) in 20 session(s); review-plan-reviewer: 1 call(s) in 1 session(s); skeptic-reviewer: 2 call(s) in 1 session(s)
+- **cost this run:** 52 refused tool call(s)
+
 # Task run (Phase D)
