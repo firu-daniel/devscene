@@ -22,3 +22,7 @@
 - Each case compares the working tree, git's index and every commit's files with literals, and states each question's text.
 - The module docstring lists what cannot be told apart, each with the case that shows it.
 - `RecordedGit` finds no `git stash`, reset or restore issued by the typed route.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/round_planning_run.py` is a target and is unchanged: `plant_fixed`, `RecordedGit` and the main checkout as the run copy, all there since Task 5, were enough for every case.
