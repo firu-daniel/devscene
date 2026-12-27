@@ -1,15 +1,16 @@
 """The rule this file exists to enforce: for one fix plan and the same agent answers, the fixes of a
 user-review round typed in a terminal and those driven by `devscene-run-driver --engine user_review`
 send the implementers and the reviewers the same prompts, and leave the same files, review files,
-ticks, ledger entries, records and commits, up to the tick of `R3`.
+ticks, ledger entries, records and commits, up to the tick of `R3`, or with the QA phase on the same
+UI-test plan too, up to the tick of `RU`.
 
 - Each case plants the round twice under `tmp_path`, drives one each way, and compares the two
   `Outcome`s of `task_planning_run.py` field by field, a prompt by its whole text and a commit by
   its message and its whole tree. The prompts, each commit's subject, body and files, the ticks and
   the ledger's marks are literals beside the comparison, so two equal wrong runs do not pass.
-- Every case but two starts at a committed plan with the ledger at `R3`. Those two go from the
-  review file to `R3` in one session, which is asked nothing and types only what each action ends
-  in.
+- Every case but two starts at a committed plan with the ledger at `R3`. Those two, with the QA
+  phase on, go from the review file to `RU` in one session, which is asked nothing and types only
+  what each action ends in.
 - A headless run that parked is resumed by its next drive.
 - Three differences are allowed, and each is asserted:
   - with the QA phase on, the ledger's `R4` is open and its `remote-skipped:` `none` in the
@@ -51,6 +52,7 @@ from round_planning_run import (
     ROUND_WRITER,
     RoundPlanningRun,
     assert_same_outcome,
+    finds_no_ui,
     fix_review_file,
     gate,
     gate_file,
@@ -62,6 +64,9 @@ from task_planning_run import (
     ARCHITECTURE_REVIEWER,
     IMPLEMENTER,
     OBSERVATIONS,
+    UI_INDEX,
+    UI_TEST,
+    UI_WRITER,
     AgentAnswer,
     Outcome,
     Script,
@@ -71,6 +76,7 @@ from task_planning_run import (
     implements,
     marked,
     with_qa_skipped,
+    writes_ui_tests,
 )
 from terminal_docs_run import Action, drive_session
 
@@ -271,7 +277,7 @@ def _driven(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "RU" if case.qa else "RG"), action
+    assert (action.kind, action.next_entry) == ("done", "R4" if case.qa else "RG"), action
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)
@@ -762,7 +768,7 @@ def test_the_answer_to_a_deleted_branch_reaches_the_next_fix_headless_alone(
     assert question.startswith("# A loop escalated at push (branch_gone)\n")
 
 
-# --- from the review file to `R3` -----------------------------------------------------------------
+# --- from the review file to `RU` -----------------------------------------------------------------
 
 _PLANNED: Final = [
     "fixture",
@@ -774,6 +780,17 @@ _PLANNED: Final = [
     "chore: Add user-review fix plan for feat_x",
 ]
 _PLANNERS: Final = [SCREEN_REVIEWER, ROUND_WRITER, ARCHITECTURE_REVIEWER]
+_UPDATE_PROMPT: Final = (
+    "Augment the UI-test plan. Branch: feat_x. Additional input: user-review fix plan "
+    "state/user_reviews/feat_x_fix_plan.md (+ its finding_<K>.md files under "
+    "state/user_reviews/feat_x_fix_plan/). "
+    "Index: state/ui_test_plans/feat_x_ui_test_plan.md. "
+    "Per-test files: state/ui_test_plans/feat_x/."
+)
+_UPDATE: Final = Session(UI_WRITER, _UPDATE_PROMPT)
+_UPDATED: Final[_Message] = ("chore: Add UI-test plan for feat_x", "", (LEDGER, UI_TEST, UI_INDEX))
+# An update that changed no plan file is the tick alone.
+_NOT_UPDATED: Final[_Message] = ("chore: Flow progress RU for feat_x", "", (LEDGER,))
 
 
 def _assert_one_session(both: _Both) -> None:
@@ -787,7 +804,7 @@ def _assert_one_session(both: _Both) -> None:
         (both.terminal, ("R5d",), "none"),
         (both.headless, ("R4", "R5d"), "qa"),
     ):
-        assert marked(outcome.ledger, "x") == _RESOLVED
+        assert marked(outcome.ledger, "x") == (*_RESOLVED, "RU")
         assert marked(outcome.ledger, "-") == skipped
         assert f"\n- remote-skipped: {remote} " in outcome.ledger
     assert "R4" in marked(both.terminal.ledger, " ")
@@ -800,6 +817,7 @@ def test_one_session_goes_from_the_review_file_to_the_implemented_fixes(
         ROUND_WRITER: [writes_round_plan(fixes=[_ONE, _TWO])],
         ARCHITECTURE_REVIEWER: [gate(ARCHITECTURE_REVIEWER)],
         **_TWO_FIXES,
+        UI_WRITER: [writes_ui_tests()],
     }
     at_the_first_fix: list[str] = []
 
@@ -818,12 +836,13 @@ def test_one_session_goes_from_the_review_file_to_the_implemented_fixes(
     assert at_the_first_fix == _PLANNED
     started = [each for (each,) in both.terminal.prompts]
     assert [each.agent for each in started[:3]] == _PLANNERS
-    assert started[3:] == _TWO_PROMPTS
+    assert started[3:] == [*_TWO_PROMPTS, _UPDATE]
     landed = both.terminal.commits[len(_PLANNED) :]
     assert [(each.subject, each.body, each.files) for each in landed] == [
         _fixed(_ONE, "src/a.py"),
         _fixed(_TWO, "src/label.py"),
         _CLOSED,
+        _UPDATED,
     ]
     assert _listed(both.terminal) == [
         "1. [x] **Finding 1** — Centre the button. _(layer: app)_",
@@ -837,6 +856,8 @@ def test_one_session_goes_from_the_review_file_to_the_implemented_fixes(
         gate_file(ARCHITECTURE_REVIEWER),
         fix_review_file(1),
         fix_review_file(2),
+        UI_INDEX,
+        UI_TEST,
     }
 
 
@@ -846,13 +867,17 @@ def test_one_session_closes_a_plan_that_holds_nothing_to_fix(
     script = {
         ROUND_WRITER: [writes_round_plan(findings=0)],
         ARCHITECTURE_REVIEWER: [gate(ARCHITECTURE_REVIEWER)],
+        UI_WRITER: [finds_no_ui("the branch renders no UI")],
     }
     both = _driven(tmp_path, monkeypatch, _Case(script, planned=False, qa=True))
 
     _assert_one_session(both)
-    assert [each.agent for (each,) in both.terminal.prompts] == _PLANNERS
-    (closed,) = both.terminal.commits[len(_PLANNED) :]
-    assert (closed.subject, closed.body, closed.files) == _CLOSED
+    *planners, last = [each for (each,) in both.terminal.prompts]
+    assert [each.agent for each in planners] == _PLANNERS
+    assert last == _UPDATE
+    landed = both.terminal.commits[len(_PLANNED) :]
+    assert [(each.subject, each.body, each.files) for each in landed] == [_CLOSED, _NOT_UPDATED]
+    assert not both.terminal_run.exists(UI_INDEX)
     assert _listed(both.terminal) == []
 
 

@@ -24,3 +24,9 @@
 
 - The two agreement suites pass with the cases they had. Their diffs touch the `qa` cases alone.
 - The module docstring says where a drive stops with and without `qa`, and what `plant_fixed` commits.
+
+**Deviations from plan:**
+
+- **Assumption:** after a finding's commit, `hold_push_after` and `lose_branch_after` still leave the wrapper's own pushes landing, as before; only after an artifact's commit do they answer `held` or `gone` too. Reversible: one marker file in the planted wrapper decides it, and changing it for findings could move expectations of suites this task does not edit.
+- `plant_fixed`, the kinds the four failure methods take, a headless cut at the writer, the saved walk of `plant_finished_round` and the writer's answers no agreement case uses were run by a scratch probe on both routes, since the two suites keep the cases they had. Tasks 6 to 10 hold them in committed cases.
+- A held push of the update asks its question only when the branch has an unpushed commit that changes a workflow file and a ref of `origin`, which the planted run has neither of. `hold_push_after` alone makes the update narrate `the push did not land: held` and end.
