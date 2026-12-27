@@ -19,5 +19,6 @@
 **Verification:**
 
 - Commits, ledger marks, prompts and files are compared with literals.
-- An older round's unfinished update is not gone on with by a new round, and what it left in the plan's files is in no commit of the new round.
+- An older round's update under way, with a newer review file there: the typed `run` finishes that update up to `RU` with the older round's ledger, and the newer round starts with the next `run`.
+- Where the ledger is already the newer round's, because a headless run started it, the older round's unfinished update is not gone on with, and what it left in the plan's files is in no commit of the newer round.
 - An agent CLI first on `PATH` fails a case when the typed route calls it.

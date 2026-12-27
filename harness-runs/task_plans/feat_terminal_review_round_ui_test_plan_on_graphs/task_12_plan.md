@@ -8,7 +8,7 @@
 
 - `run --engine user_review` and `returned` go from the last fix straight into the update, over `user_review_ui_test_plan`, and hand off at the first open entry after `RU`.
 - Whose a plan file is: `host/open_ui_test_update.py` → `users_plan_changes`. A file of the user's is asked about before the writer goes out, in a question raised by `commit_update`. What a cut writer left is put back with a copy.
-- The row is bound to the ledger's round, so a newer review file waits until the next `run`.
+- The row is bound to the ledger's round, and a `run` goes on with that round while its update is under way, after an answered question too. So a newer review file waits until the first `run` after `RU` is resolved.
 - Once `RU` is resolved, a typed run asks about nothing a later step left uncommitted.
 
 ### Targets
