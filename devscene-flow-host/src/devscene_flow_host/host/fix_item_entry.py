@@ -24,8 +24,10 @@ a tick that no commit holds.
 - `fixes_begun` holds when `R3` is resolved in `HEAD`'s ledger, whose round the caller passes as
   `number`; or when that round's fix plan index in `HEAD` has a ticked entry, which is a landed fix
   since the plan's writer leaves every entry open; or when `OpenFixStore`'s record is the
-  `park_unit` of an entry of that index, or cannot be decoded. With no entry in `HEAD`'s index the
-  record is not read. A tick on disk alone, or a record of another round, is no sign.
+  `park_unit` of an entry of that index, or cannot be decoded. With no entry in `HEAD`'s index, or
+  an index there that cannot be read, no fix has begun and the record is not read: a person can
+  commit such an index while the plan is still reviewed. A tick on disk alone, or a record of
+  another round, is no sign.
 - `fixes_resolved` holds when `R3` is resolved in `HEAD`'s ledger and `loop_resolved` holds.
 Any other `RecordError` propagates.
 
@@ -116,9 +118,11 @@ def fixes_begun(repo_root: Path, state_dir: str, branch: str, number: int) -> bo
     if _mark(ledger, FIX_IMPLEMENTATION_ENTRY) in RESOLVED_VALUES:
         return True
     row = fix_item_row(number)
-    entries = read_committed_readiness(
-        repo_root, loop_path(row.index, state_dir=state_dir, branch=branch)
-    )
+    index = loop_path(row.index, state_dir=state_dir, branch=branch)
+    try:
+        entries = read_committed_readiness(repo_root, index)
+    except RecordError:
+        return False
     if not entries:
         return False
     if any(not entry.open for entry in entries):

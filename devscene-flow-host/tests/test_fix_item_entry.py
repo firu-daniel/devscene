@@ -9,7 +9,8 @@
   branch's observations file and run reports record, and removes no file `HEAD` lacks.
 - `fixes_begun` holds on a committed `R3` mark, on a tick in the round's committed plan, or on a
   record of one of its fixes or one that cannot be decoded, each alone; never on a tick on disk
-  alone, on a record of another round, or on a record with no committed plan.
+  alone, on a record of another round, on a record with no committed plan, or on a committed plan
+  that cannot be read.
 - `fixes_resolved` needs the `R3` tick committed and no fix open.
 
 Every repository is planted under `tmp_path`; the graph is the real
@@ -277,6 +278,13 @@ def test_an_undecodable_record_is_begun_only_with_a_committed_plan(tmp_path: Pat
     path.write_text("{", encoding="utf-8")
     assert _begun(root) is True
     assert _begun(root, 2) is False
+
+
+def test_a_committed_plan_that_cannot_be_read_has_not_begun(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _start(root, "Finding 1 of user-review round 1")
+    commit(root, [_write(root, _INDEX, "no readiness section\n")], "two")
+    assert _begun(root) is False
 
 
 # --- reopen_uncommitted_tick and fixes_resolved ------------------------------------------------

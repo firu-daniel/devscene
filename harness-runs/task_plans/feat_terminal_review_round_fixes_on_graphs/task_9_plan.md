@@ -21,3 +21,11 @@
 
 - Both suites pass, each with the cases it had.
 - Their diffs touch the end of a run alone, and the one changed expectation named above.
+
+**Deviations from plan:**
+
+- `fixes_begun` in `host/fix_item_entry.py`, outside the targets, raised `RecordError` when the user had committed a fix plan index with no readiness section and then answered the question: `returned` failed instead of reviewing the plan. The index cases of `test_terminal_round_users_changes.py` found it. Such an index now counts as no fix begun, as `_left_by_an_earlier_drive` already treats it. `test_fix_item_entry.py` has the case.
+- The index edited while the last gate is out is now a plan with its one finding `[x]`. No writer replaces that index, so the fix row reads it, and text without a readiness section cannot end the run after `R3`.
+- A PAUSE placed while the last gate is out no longer stops nothing. The fix row has the usual stop before its first pick, so the run stops with the plan committed. The case is now `test_a_pause_placed_while_the_last_gate_is_out_stops_before_the_fixes`, and it goes on to `R3` by the command typed again.
+- `test_terminal_round_users_changes.py` had no case for a source file edited while the last gate is out, so one was added, in both checkouts.
+- `_assert_a_headless_drive_goes_to_the_first_finding` is gone: that case now ends like the others.
