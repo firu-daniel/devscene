@@ -34,3 +34,8 @@
 - `RG` resolved, with a source file, a statistics file and a document of a later step left uncommitted: no question, no row run, every byte kept, a hand-over at the first open entry.
 - An uncommitted tick of the last test fix is taken back and the fix is made again. One in another round's plan or in the task run's is not touched.
 - The cases that ended in `next_entry="RG"` now run the gates row. Each keeps its other expectations.
+
+**Deviations from plan:**
+
+- Evidence downgrade: "the fix is made again" is not executed. `test_engine_run.py` replaces the round Run gates row with a fake, so its case shows only that the uncommitted tick is open again when the graph-change gate runs and stays open to the end of the drive. That the row then makes an open finding's fix rests on Task 4's row suite, which this task did not run.
+- The other terminal suites that end at `next: RG` (`test_terminal_review_round.py`, `test_terminal_round_starts.py` and those Task 7 lists) were neither changed nor run here; Tasks 6, 7 and 8 own them, and they are expected to fail until then.
