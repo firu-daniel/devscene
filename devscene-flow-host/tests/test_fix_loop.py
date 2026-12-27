@@ -11,7 +11,8 @@ findings and no other round's.
 - `open_fix_units` is `None`, not an error, for an index with no readiness heading.
 - `review_gate_fix_row(number, j)` renders the user-review round's index, finding files and
   per-item findings folder, and names its fixes `Finding <K> of gate round <j> of user-review round
-  <number>`; `names_review_gate_fix(number)` accepts that label alone.
+  <number>`; `names_review_gate_fix(number)` accepts that label alone, and `names_gate_fix` a task
+  run's alone.
 - A loop keyed by a user-review round's gate key spends its review limit at its factory's count,
   names the earlier failed review in an iteration-0 prompt, and its boundary waits at `limit` and
   `review` too.
@@ -53,6 +54,7 @@ from devscene_flow_host.host.fix_loop import (
     GateFixLoop,
     fix_answers,
     gate_fix_row,
+    names_gate_fix,
     names_review_gate_fix,
     open_fix_units,
     review_gate_fix_row,
@@ -600,6 +602,14 @@ def test_names_review_gate_fix_accepts_its_own_rounds_labels_alone() -> None:
     assert not names("Finding 1 of user-review round 2")
     assert not names("Finding 1 of gate round 1 of user-review round 3")
     assert not names("Finding 1 of gate round 1 of user-review round 22")
+
+
+def test_names_gate_fix_accepts_a_task_runs_labels_alone() -> None:
+    assert names_gate_fix("Finding 3 of gate round 1")
+    assert names_gate_fix("Finding 1.2a of gate round 11")
+    assert not names_gate_fix("Finding 3 of gate round 1 of user-review round 2")
+    assert not names_gate_fix("the test fix plan of gate round 1")
+    assert not names_gate_fix("Finding 3 of gate round 1, and more")
 
 
 def test_a_review_rounds_limit_is_spent_at_the_factorys_count(tmp_path: Path) -> None:

@@ -5,10 +5,10 @@ meant, `TASK_GATES` or `round_gates(number)`; `gate_units`, the `open_unit` for 
 `plan_paths`, the only places a plan's agents write.
 
 The rule:
-- A scope is a gate key, the fix loop's row per gate round, and the number of the user-review round,
-  `None` for the task run. Every function here takes one, the task run's by default. Its `names`
-  holds for its own plans and fixes, of any gate round, and for no unit of another scope or of
-  another flow.
+- A scope is a gate key, the fix loop's row per gate round, the number of the user-review round,
+  `None` for the task run, and `host/fix_loop.py`'s test for the name of one of its fixes. Every
+  function here takes one, the task run's by default. Its `names` holds for its own plans and
+  fixes, of any gate round, and for no unit of another scope or of another flow.
 - A gate round is the one `resolve_gate_round` gives under the scope's key. Its units are its test
   fix plan, from its writer's hand-out to the plan's commit, and each of the plan's fixes. A fix is
   named by `park_unit` over the scope's `row(j)`, `Finding <K> of gate round <j>`, since the row's
@@ -55,6 +55,8 @@ from devscene_flow_host.host.fix_loop import (
     COMMIT_NODE,
     IMPLEMENT_NODE,
     gate_fix_row,
+    names_gate_fix,
+    names_review_gate_fix,
     review_gate_fix_row,
 )
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, resolve_gate_round
@@ -73,7 +75,6 @@ COMMIT_PLAN_NODE: Final = "commit_plan"
 RESOLVE_NODE: Final = "resolve"
 PLAN_UNIT: Final = "the test fix plan of gate round {j}"
 ROUND_PLAN_UNIT: Final = PLAN_UNIT + " of user-review round {number}"
-_FIX_GATE_ROUND: Final = re.compile(r" of gate round ([0-9]+)")
 _PLAN_NODES: Final = frozenset({WRITE_NODE, REVISE_NODE, ARCH_NODE, COMMIT_PLAN_NODE})
 _FIX_NODES: Final = frozenset({IMPLEMENT_NODE, ADVANCE_NODE, COMMIT_NODE})
 _REVIEWED_FIX_NODES: Final = _FIX_NODES | {LIMIT_NODE, REVIEW_NODE}
@@ -82,29 +83,29 @@ _REVIEWED_FIX_NODES: Final = _FIX_NODES | {LIMIT_NODE, REVIEW_NODE}
 @dataclass(frozen=True)
 class GateScope:
     """`row` gives the fix loop's row for a gate round. `review_round` is the number of the
-    user-review round, `None` for the task run."""
+    user-review round, `None` for the task run. `names_fix` holds for the name of a fix of these
+    gates, of any gate round."""
 
     gate_key: str
     row: Callable[[int], LoopRow]
     review_round: int | None
+    names_fix: Callable[[str], bool]
 
     def names(self, unit: str) -> bool:
         """Whether `unit` is a plan or a fix of these gates, of any gate round."""
-        if plan_round(unit, self) is not None:
-            return True
-        found = _FIX_GATE_ROUND.search(unit)
-        if found is None:
-            return False
-        before, _, after = self.row(int(found.group(1))).park_label.partition("{k}")
-        name = re.escape(before) + "[A-Za-z0-9.]+" + re.escape(after)
-        return re.fullmatch(name, unit) is not None
+        return plan_round(unit, self) is not None or self.names_fix(unit)
 
 
-TASK_GATES: Final = GateScope(TASK_GATE_KEY, gate_fix_row, None)
+TASK_GATES: Final = GateScope(TASK_GATE_KEY, gate_fix_row, None, names_gate_fix)
 
 
 def round_gates(number: int) -> GateScope:
-    return GateScope(review_gate_key(number), partial(review_gate_fix_row, number), number)
+    return GateScope(
+        review_gate_key(number),
+        partial(review_gate_fix_row, number),
+        number,
+        names_review_gate_fix(number),
+    )
 
 
 def plan_unit(j: int, scope: GateScope = TASK_GATES) -> str:

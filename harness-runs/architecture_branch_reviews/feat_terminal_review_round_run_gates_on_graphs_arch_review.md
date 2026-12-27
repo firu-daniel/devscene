@@ -6,7 +6,7 @@ Branch `feat_terminal_review_round_run_gates_on_graphs`, reviewed 2026-12-27 aga
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Keep the test for a test fix's name in `fix_loop.py` _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Keep the test for a test fix's name in `fix_loop.py` _(layer: devscene-flow-host)_
 
 ## Should Fix
 
