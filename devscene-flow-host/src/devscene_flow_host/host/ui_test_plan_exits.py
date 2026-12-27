@@ -218,7 +218,7 @@ class _Parks:
             sections = QUESTION_HEADING.format(k=1, first=title)
             sections += QUESTIONS_NOT_CAPTURED.format(agent=self._agent)
         values = {"agent": self._agent, "questions": sections.rstrip("\n")}
-        await self._park(UI_TESTS_WRITER_NODE, title, _rendered(QUESTIONS_TEMPLATE, values))
+        await self._park(UI_TESTS_WRITER_NODE, title, ui_test_plan_text(QUESTIONS_TEMPLATE, values))
         return self._parked(ASK_PROBLEM, self._writer_evidence())
 
     async def not_done(self) -> StopKind:
@@ -239,7 +239,7 @@ class _Parks:
                 part += SESSION_ATTEMPTS.format(max=maximum)
                 part += "".join(SESSION_ATTEMPT_ITEM.format(line=line) for line in lines)
         title = STOP_TITLE.format(node=UI_TESTS_WRITER_NODE, reason=outcome)
-        body = _rendered(NOT_DONE_TEMPLATE, {"agent": self._agent, "part": part})
+        body = ui_test_plan_text(NOT_DONE_TEMPLATE, {"agent": self._agent, "part": part})
         await self._park(UI_TESTS_WRITER_NODE, title, body)
         return self._parked(ESCALATE_PROBLEM, self._writer_evidence())
 
@@ -261,7 +261,7 @@ class _Parks:
             "files": self._path(UI_TEST_FILES_PATH),
         }
         title = STOP_TITLE.format(node=stop.node, reason=stop.reason)
-        await self._park(stop.node, title, _rendered(PLAN_CHANGED_TEMPLATE, values))
+        await self._park(stop.node, title, ui_test_plan_text(PLAN_CHANGED_TEMPLATE, values))
         return self._parked(
             ESCALATE_PROBLEM, ESCALATE_EVIDENCE.format(node=stop.node, reason=stop.reason)
         )
@@ -298,7 +298,7 @@ class _Parks:
         return render_path(self._graph.paths[key], self._state_dir, self._branch)
 
 
-def _rendered(name: str, values: Mapping[str, str]) -> str:
+def ui_test_plan_text(name: str, values: Mapping[str, str]) -> str:
     resource = files("devscene_flow_host.host") / UI_TEST_PLAN_TEMPLATE_DIRECTORY / name
     template = resource.read_bytes().decode("utf-8").removesuffix("\n")
     return render_loop_template(template, values) + "\n"

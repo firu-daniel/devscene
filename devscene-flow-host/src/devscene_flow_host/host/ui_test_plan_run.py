@@ -2,8 +2,10 @@
 earlier drive left it to its end, a park or a pause, and `UiTestPlanBoundary`, the row's stopping
 points.
 
-The rule: the graph is bound to the active user-review round (`records/review_rounds.py` →
-`active_review_round`), none being a `RecordError`. The entry is the first that holds:
+The rule: the row is round `round_number`'s, in the graph's binding, the parks, the pairs and the
+record of the started update. Without a number it is the active user-review round's
+(`records/review_rounds.py` → `active_review_round`), none being a `RecordError`. The entry is the
+first that holds:
 1. An open park of this round is `park`: `STILL_PARKED_LINE` is narrated over the nodes that raised
    them, and nothing runs or is written.
 2. A saved `Call` at one of `CONTINUED_NODES`, or a saved `Interrupt` at one of them resuming at
@@ -26,9 +28,27 @@ The rule: the graph is bound to the active user-review round (`records/review_ro
   run's watcher archives an answer the update has not used.
 - `consumed` is, ascending, the pairs at the top level when the drive began that a function node
   raised, and once `RU` is resolved in `HEAD` those the writer raised. It is `()` when no walk ran.
+With a `terminal`, in a round typed in a terminal whose session starts the agents, these differ:
+- `round_number` is required, a `ValueError` without it: a newer review file must not take the
+  update over.
+- A saved `Dispatch` is continued when the drive `resumes` the graph's flow, so the writer's return
+  is taken.
+- `TerminalExecutor` stands where `ClaudeExecutor` does, `terminal.wrap` goes outside the row's
+  whole executor, and `TerminalSessions` takes the place of `NodeSessions`. Limits, signals and
+  counter pass through the drive.
+- Before a writer goes out, `require_screened_fixes` raises `PromptEdited` over an input that was
+  not screened, and then `users_plan_changes` names the user's plan files. A return that is owed is
+  taken without either check.
+- `UsersFilesInTheWay` ends the row as one `park` raised by `COMMIT_UPDATE_NODE`. That is a function
+  node, so the answer never reaches the writer. Answered, the next call looks at the files again.
+- `AgentsNeeded` gives `note_consumed` what `consumed` would hold, then calls `hold` with an empty
+  state: the pairs are read from disk in each call, and a writer's questions are asked in the call
+  that takes its return. Any other exception gives the same pairs. Each goes on.
 
 Deliberately not covered:
-- Whether the row runs, and which drive has worked before it: the engine's, `host/engine_run.py`.
+- Whether the row runs, which drive has worked before it, and which round a typed one is in: the
+  engine's, `host/engine_run.py`.
+- Screening a changed input again: the caller `PromptEdited` reaches.
 - What each exit writes: `host/ui_test_plan_exits.py`'s.
 - Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
 """
@@ -40,11 +60,14 @@ from typing import Final
 from graphscene import (
     Call,
     Dispatch,
+    DispatchCounter,
     Executor,
     FlowGraph,
     Interrupt,
     RunExit,
+    RunSignals,
     Step,
+    Walker,
     continue_run,
     start_run,
 )
@@ -52,9 +75,11 @@ from graphscene import (
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME, function_origin, origin_node
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
+from devscene_flow_host.host.fix_plan_dispatch import UsersFilesInTheWay, WriterHandOut
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.fix_plan_run import NO_REVIEW
 from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.open_ui_test_update import users_plan_changes
 from devscene_flow_host.host.planning_run import LOST_WALK_NARRATION, graph_contracts
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.row_walk import (
@@ -71,8 +96,16 @@ from devscene_flow_host.host.run_control import (
     KillSwitchSignals,
     planning_limits,
 )
-from devscene_flow_host.host.run_exits import STILL_PARKED_LINE
+from devscene_flow_host.host.run_exits import PARKED_LINE, STILL_PARKED_LINE, StopKind
+from devscene_flow_host.host.run_records import write_park
+from devscene_flow_host.host.screened_prompt import require_screened_fixes
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
+from devscene_flow_host.host.terminal_drive import (
+    AgentsNeeded,
+    TerminalDrive,
+    TerminalExecutor,
+    TerminalSessions,
+)
 from devscene_flow_host.host.time_budget import (
     CALL_SECONDS,
     TimeBudget,
@@ -84,10 +117,17 @@ from devscene_flow_host.host.ui_test_plan_dispatch import (
     UiTestPlanExecutor,
     UiTestPlanPromptBuilder,
 )
-from devscene_flow_host.host.ui_test_plan_exits import act_on_ui_test_plan_exit
+from devscene_flow_host.host.ui_test_plan_exits import (
+    act_on_ui_test_plan_exit,
+    ui_test_plan_text,
+)
 from devscene_flow_host.host.ui_test_plan_step import UiTestPlanFunctions
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
+from devscene_flow_host.records.clarifications import (
+    CLARIFICATIONS_DIRECTORY,
+    AnsweredPair,
+    read_answered_pairs,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
@@ -97,13 +137,21 @@ from devscene_flow_host.records.ledger import (
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.review_rounds import active_review_round
-from devscene_flow_host.records.ui_test_plan_parks import read_open_update_parks, read_update_pairs
+from devscene_flow_host.records.text import encodable_line
+from devscene_flow_host.records.ui_test_plan_parks import (
+    UI_TEST_PLAN_PARK_LINE,
+    read_open_update_parks,
+    read_update_pairs,
+)
 
 COMMIT_UPDATE_NODE: Final = "commit_update"
 TICK_NODE: Final = "tick"
 CONTINUED_NODES: Final = (COMMIT_UPDATE_NODE, TICK_NODE)
 # The longest run of calls after the writer: the update's commit, then the tick.
 FOLLOWING_CALLS: Final = 2
+NO_ROUND_NUMBER: Final = "a UI-test plan update typed in a terminal needs its round's number"
+USERS_FILES_TEMPLATE: Final = "users_files.md"
+USERS_FILES_TITLE: Final = "The UI-test plan's writer would discard your uncommitted changes"
 
 
 class UiTestPlanBoundary:
@@ -113,9 +161,16 @@ class UiTestPlanBoundary:
         return set_seconds(pending, MAX_CONCURRENT_DISPATCHES) + FOLLOWING_CALLS * CALL_SECONDS
 
 
-async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+async def run_ui_test_plan_row(
+    request: RowRequest, *, worked_in_this_drive: bool, round_number: int | None = None
+) -> RowOutcome:
     worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
-    number = active_review_round(worktree, state_dir, branch)
+    terminal = request.terminal
+    number = round_number
+    if number is None:
+        if terminal is not None:
+            raise ValueError(NO_ROUND_NUMBER)
+        number = active_review_round(worktree, state_dir, branch)
     if number is None:
         raise RecordError(NO_REVIEW.format(branch=branch))
     graph = bind_review_round(request.graph, number)
@@ -129,6 +184,7 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
     pairs = read_update_pairs(worktree, state_dir, branch, graph.flow, number)
     top_level = read_answered_pairs(worktree, state_dir, branch)
     writer_pairs = [pair for pair in pairs if _raised_by_writer(graph, pair)]
+    used = [pair for pair in pairs if pair in top_level]
 
     walker = open_walker(worktree, branch, graph)
     saved: Step | None = None
@@ -137,6 +193,31 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
     except ValueError as error:
         request.narrate(LOST_WALK_NARRATION.format(reason=error))
 
+    try:
+        kind = await _walk(
+            request, walker, number, saved, writer_pairs, worked_in_this_drive=worked_in_this_drive
+        )
+    except Exception as raised:
+        if terminal is not None:
+            terminal.note_consumed(_consumed(request, graph, used))
+            if isinstance(raised, AgentsNeeded):
+                await asyncio.to_thread(terminal.hold, graph.flow, {}, checklist=None)
+        raise
+    return RowOutcome(kind, _consumed(request, graph, used))
+
+
+async def _walk(
+    request: RowRequest,
+    walker: Walker,
+    number: int,
+    saved: Step | None,
+    pairs: Sequence[AnsweredPair],
+    *,
+    worked_in_this_drive: bool,
+) -> StopKind:
+    worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
+    graph = walker.graph
+    terminal = request.terminal
     signals = KillSwitchSignals(
         FileRunSignals(
             worktree,
@@ -148,10 +229,11 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
         request.main_repo,
     )
     latch = HeldPushLatch()
-    run_signals = HeldPushSignals(signals, latch)
-    counter = FileDispatchCounter(worktree, state_dir)
+    run_signals: RunSignals = HeldPushSignals(signals, latch)
+    file_counter = FileDispatchCounter(worktree, state_dir)
     if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
-        counter.reset()
+        file_counter.reset()
+    counter: DispatchCounter = file_counter
     functions = UiTestPlanFunctions(
         repo_root=worktree,
         main_repo=request.main_repo,
@@ -163,21 +245,21 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
         latch=latch,
     )
     limits = planning_limits()
-    sessions = NodeSessions(
-        log_path=request.log_path,
-        formatter=request.formatter,
-        observations=request.observations,
-        narrate=request.narrate,
-        backoff_seconds=limits.backoff_seconds,
-        undelivered_limit=UNDELIVERED_LIMIT,
-        run_reports=request.run_reports,
+    if terminal is not None:
+        limits = terminal.limits(limits)
+        run_signals = terminal.signals(run_signals)
+        counter = terminal.counter(counter)
+    sessions = _sessions(request, limits.backoff_seconds)
+    executor: Executor = FirstDispatchExecutor(
+        lambda: _executor(request, graph, number, pairs, sessions)
     )
-    executor = FirstDispatchExecutor(
-        lambda: _executor(request, graph, number, writer_pairs, sessions)
-    )
+    continuing = _continues(saved)
+    if terminal is not None:
+        executor = terminal.wrap(executor)
+        continuing = continuing or (isinstance(saved, Dispatch) and terminal.resumes(graph.flow))
     exit_: RunExit
     try:
-        if _continues(saved):
+        if continuing:
             exit_ = await continue_run(
                 walker,
                 executor,
@@ -204,11 +286,13 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
                 functions=functions,
                 call_sink=sessions,
             )
+    except UsersFilesInTheWay as blocked:
+        return await _ask_about(request, graph, number, blocked.paths)
     finally:
         sessions.close()
 
     raise_after_held_push(exit_, latch)
-    kind = await act_on_ui_test_plan_exit(
+    return await act_on_ui_test_plan_exit(
         exit_,
         graph=graph,
         walker=walker,
@@ -223,9 +307,48 @@ async def run_ui_test_plan_row(request: RowRequest, *, worked_in_this_drive: boo
         observations=request.observations,
         narrate=request.narrate,
     )
-    return RowOutcome(
-        kind, _consumed(request, graph, [pair for pair in pairs if pair in top_level])
+
+
+def _sessions(request: RowRequest, backoff_seconds: float) -> NodeSessions:
+    if request.terminal is not None:
+        return TerminalSessions(
+            drive=request.terminal,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
+    return NodeSessions(
+        log_path=request.log_path,
+        formatter=request.formatter,
+        observations=request.observations,
+        narrate=request.narrate,
+        backoff_seconds=backoff_seconds,
+        undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
     )
+
+
+async def _ask_about(
+    request: RowRequest, graph: FlowGraph, number: int, paths: Sequence[str]
+) -> StopKind:
+    listed = "\n".join(f"- `{encodable_line(rel)}`" for rel in paths)
+    line = UI_TEST_PLAN_PARK_LINE.format(number=number)
+    await asyncio.to_thread(
+        write_park,
+        request.worktree,
+        request.state_dir,
+        request.branch,
+        raised_by=f"{graph.flow} {COMMIT_UPDATE_NODE}",
+        title=USERS_FILES_TITLE,
+        body=f"{line}\n\n{ui_test_plan_text(USERS_FILES_TEMPLATE, {'files': listed})}",
+    )
+    directory = f"{request.state_dir}/{CLARIFICATIONS_DIRECTORY}/{request.branch}"
+    request.narrate(PARKED_LINE.format(branch=request.branch, directory=directory))
+    return "park"
 
 
 def _continues(saved: Step | None) -> bool:
@@ -252,31 +375,42 @@ def _executor(
     worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
     plugin_dir = request.plugin_dir
     contracts = graph_contracts(graph, plugin_dir)
-    claude = ClaudeExecutor(
-        command=request.command,
+    prompt_builder = UiTestPlanPromptBuilder(
+        graph,
         plugin_dir=plugin_dir,
-        plugin_name=read_plugin_name(plugin_dir),
-        cwd=worktree,
-        contracts=contracts,
-        inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
-        usage_sink=sessions,
-        stream_sink=sessions,
-        agent_prompt_builder=UiTestPlanPromptBuilder(
-            graph,
-            plugin_dir=plugin_dir,
-            repo_root=worktree,
-            state_dir=state_dir,
-            branch=branch,
-            pairs=pairs,
-        ),
-        session_args=session_args(
-            request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
-        ),
-        agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
-        env=session_env(request.environ, venv=request.venv),
+        repo_root=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        pairs=pairs,
     )
+    writer: Executor
+    if request.terminal is not None:
+        writer = TerminalExecutor(
+            contracts=contracts,
+            prompt_builder=prompt_builder,
+            usage_sink=sessions,
+            cwd=worktree,
+            drive=request.terminal,
+        )
+    else:
+        writer = ClaudeExecutor(
+            command=request.command,
+            plugin_dir=plugin_dir,
+            plugin_name=read_plugin_name(plugin_dir),
+            cwd=worktree,
+            contracts=contracts,
+            inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
+            usage_sink=sessions,
+            stream_sink=sessions,
+            agent_prompt_builder=prompt_builder,
+            session_args=session_args(
+                request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
+            ),
+            agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
+            env=session_env(request.environ, venv=request.venv),
+        )
     return UiTestPlanExecutor(
-        claude,
+        writer,
         graph=graph,
         documents=sessions.return_document,
         repo_root=worktree,
@@ -284,6 +418,20 @@ def _executor(
         branch=branch,
         review_round=number,
         narrate=request.narrate,
+        hand_out=None if request.terminal is None else _hand_out(request, request.terminal, number),
+    )
+
+
+def _hand_out(request: RowRequest, terminal: TerminalDrive, number: int) -> WriterHandOut:
+    place = request.worktree, request.state_dir, request.branch
+
+    def users_files() -> tuple[str, ...]:
+        require_screened_fixes(*place, number)
+        return users_plan_changes(*place, number)
+
+    return WriterHandOut(
+        owed=lambda: terminal.owed_return(UI_TESTS_WRITER_NODE) is not None,
+        users_files=users_files,
     )
 
 

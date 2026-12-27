@@ -25,6 +25,11 @@
 - [ ] `UsersFilesInTheWay` ends the row as one `park`, raised by `COMMIT_UPDATE_NODE`, its body opening with `UI_TEST_PLAN_PARK_LINE` of the round and then `users_files.md`: which files, that no writer was started, and to commit them or move away one that no commit holds, then answer. That node is a function's, so the answer reaches no writer, and the next call looks at the files again.
 - [ ] `AgentsNeeded` gives `note_consumed` what `_consumed` answers, then calls `hold` with `{}` and goes on. Any other exception gives the same and goes on. Update the module docstring.
 
+**Deviations from plan:**
+
+- `host/ui_test_plan_exits.py`, which is no target, changed too: its private template renderer `_rendered` is now the public `ui_test_plan_text`, so the new question uses it instead of a second reader of `ui_test_plan_templates/`.
+- **Assumption:** `run_ui_test_plan_row` with a `terminal` and no `round_number` is a `ValueError` worded `NO_ROUND_NUMBER`. The plan says the number is required and names no error; the wording is one constant.
+
 **Verification:**
 
 - `test_terminal_ui_test_plan.py`, over the real graph, the real `commit-on-branch.sh` and a planted repository, opening with the rule it enforces: a changed plan, committed and pushed with `RU` ticked; a first plan; nothing to add; `no_ui`; questions, whose answer the next prompt carries; a blocker; an unusable return tried again; a refused commit, made again with no writer.
