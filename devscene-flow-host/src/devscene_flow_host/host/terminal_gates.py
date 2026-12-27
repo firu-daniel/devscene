@@ -4,6 +4,8 @@
 the row. The units are those of `host/gate_units.py`, and whose a file is `TaskFiles` decides.
 
 The rule:
+- All three take a `GateScope`, the task run's gates by default. Every round they resolve, plan
+  path, unit name and row is the scope's, and a recorded unit of another scope is not open.
 - `TerminalGates` is built before anything moves the walk, because `TaskFiles` judges by the saved
   one. The row's state between two calls is `{"memory": …, "prompt": …, "fix": …, "answers": …,
   "wait": …}`: `GatesMemory.state`, `GatesPromptBuilder.state`, `GateFixLoop.state`,
@@ -16,11 +18,16 @@ The rule:
 - `terminal_round` answers `run_gate_round`'s `TerminalRound`. It takes the owed wait first, so
   STOP, the kill switch and PAUSE are heard again, by the round's own poll. Only the first round of
   a call, and only the one the earlier call left running, is `resumed`.
-- No prompt is built over a task prompt that was not screened: `PromptEdited`. The heartbeat is the
-  agent's and is not narrated.
+- No prompt is built over a task prompt that was not screened or, in a user-review round, over
+  inputs `require_screened_fixes` refuses for its number: `PromptEdited`. A return that is owed is
+  taken before any prompt is built. The heartbeat is the agent's and is not narrated.
+- The unit an agent goes out for is the first open fix at `implement` and `review`, and the plan at
+  the plan's own nodes. Under the plan's name a layer reviewer would open a new unit, and the
+  implementer's files would count as the user's.
 - `prepare_gates` answers a one-line refusal, with which no walk may start, or `None`. With a unit
-  open, what it left is put back and copied aside by `host/terminal_loop.py` → `put_back`:
-  - for a fix, every file it changed;
+  open, what it left is put back and copied aside:
+  - for a fix, by `host/terminal_loop.py` → `undo_unit`: every file it changed, except, in a
+    user-review round, those in its own findings folder;
   - for a test fix plan, only what lies under its round's `plan_paths`, and its review folder stays
     on disk as the run's, so the next review takes the next free number.
   A file that holds changes of both, or that a git filter applies to, refuses once and is then the
@@ -31,7 +38,7 @@ The rule:
   raises propagates.
   - `pick_entry` and `commit_entry` run through a `GuardedLoopFunctions` over the index of the round
     the tree is on, one per round, because it remembers that a fix found no work and keeps its
-    files.
+    files. It is given the scope's row where that row has a findings folder.
   - At `resolve_gate_round` on the `run` and `answer` arms, before the call, and after a
     `run_gate_round` that answers `failed`, a change of the user's under the round's `plan_paths`
     refuses every time, for as long as it stands, since the plan's agents write those files again.
@@ -41,7 +48,6 @@ The rule:
     `NOT_LANDED_REASON`, does not.
 
 Deliberately not covered:
-- A user-review round's gates.
 - A tick of a round's last fix that no commit holds: it moves the round on, so the caller takes it
   back before it builds `TaskFiles`.
 - Giving `TaskFiles.leave_out_file` to the functions that commit, calling `prepare_gates` and asking
@@ -69,15 +75,30 @@ from devscene_flow_host.host.claude_executor import AgentPromptBuilder
 from devscene_flow_host.host.entry_loop import (
     COMMIT_ENTRY,
     PICK_ENTRY,
+    REVIEW_NODE,
+    LoopRow,
     UnitNotes,
     open_unit,
     park_unit,
 )
-from devscene_flow_host.host.fix_loop import FIX_ARM, IMPLEMENT_NODE, GateFixLoop, gate_fix_row
+from devscene_flow_host.host.fix_loop import FIX_ARM, IMPLEMENT_NODE, GateFixLoop
 from devscene_flow_host.host.gate_round import GateRoundRunning, TerminalRound
-from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
-from devscene_flow_host.host.gate_units import gate_units, plan_paths, plan_round, plan_unit
-from devscene_flow_host.host.gates_dispatch import GatesMemory, GatesPromptBuilder
+from devscene_flow_host.host.gate_rounds import GateRound, resolve_gate_round
+from devscene_flow_host.host.gate_units import (
+    TASK_GATES,
+    GateScope,
+    gate_units,
+    plan_paths,
+    plan_round,
+    plan_unit,
+)
+from devscene_flow_host.host.gates_dispatch import (
+    ARCH_NODE,
+    REVISE_NODE,
+    WRITE_NODE,
+    GatesMemory,
+    GatesPromptBuilder,
+)
 from devscene_flow_host.host.loop_answers import ReviewAnswers
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.run_gates import (
@@ -88,7 +109,10 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATE_ROUND,
     UNFIXABLE_OUTCOME,
 )
-from devscene_flow_host.host.screened_prompt import require_screened_prompt
+from devscene_flow_host.host.screened_prompt import (
+    require_screened_fixes,
+    require_screened_prompt,
+)
 from devscene_flow_host.host.task_files import TaskFiles
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_loop import (
@@ -98,6 +122,7 @@ from devscene_flow_host.host.terminal_loop import (
     listed,
     put_back,
     unchecked,
+    undo_unit,
 )
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.review_park import ReviewParkPair
@@ -107,6 +132,8 @@ PLAN_CHANGED_CAUSE: Final = (
     "holds: {paths}. Commit them, or move away a file that no commit holds, then answer."
 )
 
+_FIX_AGENT_NODES: Final = frozenset({IMPLEMENT_NODE, REVIEW_NODE})
+_PLAN_AGENT_NODES: Final = frozenset({WRITE_NODE, REVISE_NODE, ARCH_NODE})
 _MEMORY_KEY: Final = "memory"
 _PROMPT_KEY: Final = "prompt"
 _FIX_KEY: Final = "fix"
@@ -129,12 +156,14 @@ class TerminalGates:
         repo_root: Path,
         state_dir: str,
         branch: str,
+        scope: GateScope = TASK_GATES,
     ) -> None:
         self.drive = drive
         self._call_ends = call_ends
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
+        self._scope = scope
         self._flow = walker.graph.flow
         self.resumes = drive.resumes(self._flow)
         self.memory = GatesMemory()
@@ -151,8 +180,10 @@ class TerminalGates:
             state_dir,
             branch,
             walker,
-            gate_units(repo_root, state_dir, branch),
+            gate_units(repo_root, state_dir, branch, scope),
             resumes=self.resumes,
+            fix_round=scope.review_round,
+            own_unit=scope.names,
         )
         self._out: str | None = None
         self._heartbeat = ""
@@ -208,22 +239,33 @@ class TerminalGates:
 
     def screened(self, inner: AgentPromptBuilder) -> AgentPromptBuilder:
         def build(dispatch: Dispatch) -> str:
-            require_screened_prompt(self._repo_root, self._state_dir, self._branch)
+            self._require_screened()
             prompt = inner(dispatch)
             self._out = self._unit_at(dispatch.node)
             return prompt
 
         return build
 
-    def _unit_at(self, node: str) -> str:
+    def _require_screened(self) -> None:
         root, state_dir, branch = self._repo_root, self._state_dir, self._branch
-        j = resolve_gate_round(root, state_dir, branch, TASK_GATE_KEY).number
-        if node != IMPLEMENT_NODE:
-            return plan_unit(j)
-        row = gate_fix_row(j)
+        number = self._scope.review_round
+        if number is None:
+            require_screened_prompt(root, state_dir, branch)
+        else:
+            require_screened_fixes(root, state_dir, branch, number)
+
+    def _unit_at(self, node: str) -> str:
+        root, state_dir, branch, scope = self._repo_root, self._state_dir, self._branch, self._scope
+        j = resolve_gate_round(root, state_dir, branch, scope.gate_key).number
+        if node in _PLAN_AGENT_NODES:
+            return plan_unit(j, scope)
+        if node not in _FIX_AGENT_NODES:
+            raise ValueError(f"no unit of the gates has an agent at '{node}'")
+        row = scope.row(j)
         entry = open_unit(row, repo_root=root, state_dir=state_dir, branch=branch)
         if entry is None:
-            raise ValueError(NO_OPEN_TASK.format(index=plan_paths(state_dir, branch, j)[0]))
+            index = plan_paths(state_dir, branch, j, scope)[0]
+            raise ValueError(NO_OPEN_TASK.format(index=index))
         return park_unit(row, entry)
 
     def terminal_round(self, label: str) -> TerminalRound:
@@ -283,11 +325,17 @@ def prepare_gates(
     branch: str,
     clean: Callable[[str], str],
     narrate: Callable[[str], None],
+    scope: GateScope = TASK_GATES,
 ) -> str | None:
     """`clean` takes this machine's paths out of a text."""
     try:
         refusal = _undo_refusal(
-            files, repo_root=repo_root, state_dir=state_dir, branch=branch, narrate=narrate
+            files,
+            scope,
+            repo_root=repo_root,
+            state_dir=state_dir,
+            branch=branch,
+            narrate=narrate,
         )
         files.save()
     except Exception as error:
@@ -297,6 +345,7 @@ def prepare_gates(
 
 def _undo_refusal(
     files: TaskFiles,
+    scope: GateScope,
     *,
     repo_root: Path,
     state_dir: str,
@@ -306,12 +355,23 @@ def _undo_refusal(
     unit = files.unit
     if unit is None:
         return None
-    j = plan_round(unit)
-    within = None if j is None else plan_paths(state_dir, branch, j)
+    j = plan_round(unit, scope)
+    if j is None:
+        gate_round = resolve_gate_round(repo_root, state_dir, branch, scope.gate_key)
+        return undo_unit(
+            files,
+            unit,
+            _reviewed_row(scope, gate_round.number),
+            repo_root=repo_root,
+            state_dir=state_dir,
+            branch=branch,
+            narrate=narrate,
+        )
+    within = plan_paths(state_dir, branch, j, scope)
     refusal, kept = put_back(
         files,
         unit,
-        but=None if within is None else within[2],
+        but=within[2],
         repo_root=repo_root,
         state_dir=state_dir,
         branch=branch,
@@ -325,6 +385,12 @@ def _undo_refusal(
     else:
         files.closed()
     return None
+
+
+def _reviewed_row(scope: GateScope, j: int) -> LoopRow | None:
+    """Round `j`'s row, `None` where its fixes are not reviewed."""
+    row = scope.row(j)
+    return None if row.findings_folder is None else row
 
 
 class GuardedGatesFunctions:
@@ -342,6 +408,7 @@ class GuardedGatesFunctions:
         branch: str,
         clean: Callable[[str], str],
         narrate: Callable[[str], None],
+        scope: GateScope = TASK_GATES,
     ) -> None:
         self._inner = inner
         self._files = files
@@ -351,6 +418,7 @@ class GuardedGatesFunctions:
         self._branch = branch
         self._clean = clean
         self._narrate = narrate
+        self._scope = scope
         self._loops: dict[int, GuardedLoopFunctions] = {}
 
     def provides(self, function: str) -> bool:
@@ -385,7 +453,12 @@ class GuardedGatesFunctions:
         return None if refusal is None else Failed("agent", self._clean(refusal))
 
     def _round(self) -> GateRound:
-        return resolve_gate_round(self._repo_root, self._state_dir, self._branch, TASK_GATE_KEY)
+        return resolve_gate_round(
+            self._repo_root, self._state_dir, self._branch, self._scope.gate_key
+        )
+
+    def _plan_paths(self, j: int) -> tuple[str, str, str]:
+        return plan_paths(self._state_dir, self._branch, j, self._scope)
 
     def _loop(self, j: int) -> GuardedLoopFunctions:
         loop = self._loops.get(j)
@@ -397,9 +470,10 @@ class GuardedGatesFunctions:
                 repo_root=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
-                index=plan_paths(self._state_dir, self._branch, j)[0],
+                index=self._plan_paths(j)[0],
                 clean=self._clean,
                 narrate=self._narrate,
+                row=_reviewed_row(self._scope, j),
             )
         return loop
 
@@ -411,10 +485,10 @@ class GuardedGatesFunctions:
         return self._users_in_plan(self._round().number)
 
     def _users_in_plan(self, j: int) -> str | None:
-        users = self._files.users_under(plan_paths(self._state_dir, self._branch, j))
+        users = self._files.users_under(self._plan_paths(j))
         if not users:
             return None
-        return PLAN_CHANGED_CAUSE.format(unit=plan_unit(j), paths=listed(users))
+        return PLAN_CHANGED_CAUSE.format(unit=plan_unit(j, self._scope), paths=listed(users))
 
     async def _commit_plan(self, call: Call) -> NodeResult:
         index = ""
@@ -422,13 +496,13 @@ class GuardedGatesFunctions:
         def check() -> str | None:
             nonlocal index
             j = self._round().number
-            within = plan_paths(self._state_dir, self._branch, j)
+            within = self._plan_paths(j)
             index = within[0]
             shared = self._files.for_commit(index, within).shared
             if not shared:
                 return None
             self._files.ask(shared)
-            return COMMIT_SHARED_CAUSE.format(unit=plan_unit(j), paths=listed(shared))
+            return COMMIT_SHARED_CAUSE.format(unit=plan_unit(j, self._scope), paths=listed(shared))
 
         refusal = await self._checked(check, save=True)
         if refusal is not None:

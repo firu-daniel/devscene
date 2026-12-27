@@ -56,8 +56,10 @@ Deliberately not covered:
 - Building a round's answers, its `LayerReviews` factory and its open-fix record: the caller's.
 - Running the walk, and routing its dispatches and calls here: the Run gates row's executor,
   prompt builder and function host, which import this module, never the reverse.
-- Carrying `FindingsMemory` or a round's `LayerReviews` between two calls: `state` serves a task
-  run, whose fixes are unreviewed.
+- Carrying `FindingsMemory` or a round's `LayerReviews` between two calls. `state` serves a
+  user-review round without them: `restored` keeps the `reviews` factory, each call reads the
+  reviews from their files, and a fix prompt whose findings file the call does not remember takes
+  `LayerReviews.latest`'s.
 """
 
 import asyncio

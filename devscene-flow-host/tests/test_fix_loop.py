@@ -19,6 +19,8 @@ findings and no other round's.
   layer returned before, and refuses an entry picked before and never ticked. A state of another
   round than the tree's is dropped, its notes checked for their shape; a state of another shape is
   a `ValueError` naming the wrong part.
+- A restored loop with `reviews` builds the prompts one that was never saved builds, the failed
+  review named again, and still counts the reviews on disk.
 - `leave_out` reaches the commit, and `heartbeat` takes the executor's line from `narrate`.
 
 The commit wrapper is a fake under the planted repository's `bin/`: it logs its arguments, prints
@@ -634,6 +636,46 @@ def test_a_review_rounds_first_prompt_names_the_earlier_failed_review(tmp_path: 
         "layers[].path: cli\n"
         "layers[].conventions: c.md"
     )
+
+
+class _FailsReviews:
+    """A layer reviewer whose review file is already on disk."""
+
+    def __init__(self, file: str) -> None:
+        self._file = file
+
+    async def run(self, _dispatch: Dispatch) -> NodeResult:
+        return Completed("FAIL", self._file)
+
+
+def test_a_restored_review_loop_goes_on_from_its_failed_review(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    review = replace(_IMPLEMENT, node="review", agent="layer-reviewer")
+    again = replace(_IMPLEMENT, counters=MappingProxyType({"layer": 0, "iteration": 1}))
+    review_again = replace(review, counters=again.counters)
+    plant_review(root / _REVIEW_FOLDER_1, 0, _FAILED_REVIEW.format(n=0))
+    unsaved = _review_loop(root)
+    failed = f"{_REVIEW_FOLDER_1}/review_0.md"
+    executor = unsaved.executor(_FailsReviews(failed), lambda _node: None)
+    assert asyncio.run(executor.run(review)) == Completed("FAIL", failed)
+    fix = unsaved.prompt(again)
+    assert fix == (
+        f"Fix 1. a per {failed} from {_REVIEW_DETAIL_1}finding_1.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+    restored = _review_loop(root).restored(_through_json(unsaved))
+    assert restored.prompt(again) == fix
+    assert restored.prompt(review_again) == unsaved.prompt(review_again)
+
+    plant_review(root / _REVIEW_FOLDER_1, 1, _FAILED_REVIEW.format(n=1))
+    limit = _call("limit", "check_review_limit", {"layer": 0})
+    spent = asyncio.run(restored.functions(1).run(limit))
+    assert isinstance(spent, Completed), spent
+    assert spent.outcome == "spent"
 
 
 def test_a_review_rounds_boundary_waits_at_limit_and_review(tmp_path: Path) -> None:
