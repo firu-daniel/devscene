@@ -24,3 +24,11 @@
 - No `Test fix <K>` subject of one gate round and no `chore: Flow progress RG for feat_x` appears twice.
 - `action: stopped` names the file to delete and the command to type. A `returned` typed after the other route went on exits `1` with nothing changed.
 - What a headless drive does with an interrupted step is asserted as it is today. A difference from a typed one is a literal in the module docstring.
+
+**Deviations from plan:**
+
+- One source file outside the targets changed: `devscene-flow-host/src/devscene_flow_host/host/terminal_gates.py` → `_undo_refusal`. The new suite found a defect there. A session killed right after the commit of a gate round's last fix landed, then typed again, was asked "a check for your changes held the gates back": the landed fix was still recorded, and it was looked up in the next gate round's plan, which does not exist yet. The fix's row is now used only while the round is on its `fix` arm. The case `test_a_round_killed_at_a_commit_is_taken_up[fix-landed-session-typed-again]` failed before the change and passes with it.
+- The other suites that exercise `terminal_gates.py`, such as `test_terminal_gates_interruptions.py` and `test_terminal_review_gates_row.py`, were not run, since this task neither creates nor edits them: deferred to the Run gates phase.
+- A stop placed while the review that passes the plan is out does not have the plan done again: the walk stands at the plan's commit, so the next start commits the plan as it is. This holds on both routes and is asserted.
+- The kill switch while an agent is out and the three overloaded returns are cut at one step of each of the four agents, not at all eight steps, to keep the suite's run time down. STOP and PAUSE are placed at all eight.
+- After `RG`'s commit landed, the shared run cannot stop a headless drive before the statistics. Those cases end it by a kill at the statistics writer, its first agent, so the answers it used are not asserted there.

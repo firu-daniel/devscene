@@ -358,10 +358,13 @@ def _undo_refusal(
     j = plan_round(unit, scope)
     if j is None:
         gate_round = resolve_gate_round(repo_root, state_dir, branch, scope.gate_key)
+        # A call killed after the round's last fix landed leaves that fix recorded, and the next
+        # round has no plan yet.
+        fixing = gate_round.arm == FIX_ARM
         return undo_unit(
             files,
             unit,
-            _reviewed_row(scope, gate_round.number),
+            _reviewed_row(scope, gate_round.number) if fixing else None,
             repo_root=repo_root,
             state_dir=state_dir,
             branch=branch,
