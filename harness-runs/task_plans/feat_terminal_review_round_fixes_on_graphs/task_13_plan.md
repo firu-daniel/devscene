@@ -24,3 +24,8 @@
 
 - The file at `HEAD` is read whole: any line no expected entry explains fails the case.
 - The improvement observations file is in no fix's commit.
+
+**Deviations from plan:**
+
+- The plan has the two routes leave the same entries but for the differences the module's docstring already allowed. There is one more: when an interrupted fix left files outside the state directory, a headless drive adds what its restore put back to `Work was redone after a resume`, and a session does not. The task run already has it (`devscene-flow-host/tests/test_terminal_observations_agreement.py` → `test_a_stop`, `test_an_interrupted_agent`). The interrupted fixes in this suite leave no such files, and the docstring lists the difference under *"Deliberately not covered"*.
+- `test_a_round_typed_again_during_the_fixes` no longer uses a modified file: with `R3` ticked by the run, the next start asks nothing about one. It now leaves a fix's blocker open, has it asked again, answers it, and types the round once more.
