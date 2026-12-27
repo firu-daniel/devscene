@@ -20,10 +20,10 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * fork-stated lookup, which stay this guard's. No other suite quotes G.0 or G.2. A drift between
  * producer and consumer here is silent until a parked run resumes and its answer is never read.
  *
- * The task flow's fork owes neither the origin nor the lookup: the flow host runs a typed task run's
- * gates and hands `test-fix-plan-writer` its answers, so no session looks one up from that fork. Its
- * `<park_answer_lookup>` row still holds the lookup or `none`, because the core declares the binding
- * and an unbound one halts the flow. The user-review fork owes both: its session runs Phase G.
+ * Neither autonomous fork owes the origin or the lookup: the flow host runs the gates of a task run and
+ * of a user-review round typed in a terminal and hands `test-fix-plan-writer` its answers, so no session
+ * looks one up from a fork. Each fork's `<park_answer_lookup>` row still holds the lookup or `none`,
+ * because the core declares the binding and an unbound one halts the flow.
  *
  * The initial-write prompt is read from `### G.2`, the revision prompt from `### G.2.2`.
  *
@@ -70,13 +70,13 @@ function lineStarting(sec, prefix) {
 
 const LOOKUP_ROW = '| `<park_answer_lookup>` | ';
 
-/** Fails unless `fork` binds `<park_answer_lookup>` to `LOOKUP`, or to `none` where `mayBeNone`. */
-function assertBindsLookup(fork, { mayBeNone }) {
+/** Fails unless `fork` binds `<park_answer_lookup>` to `LOOKUP` or to `none`. */
+function assertBindsLookup(fork) {
   const bindings = section(fork, '## Mode contract — bindings');
   const value = lineStarting(bindings, LOOKUP_ROW).slice(LOOKUP_ROW.length);
   assert.ok(
-    value.startsWith(`\`${LOOKUP}\``) || (mayBeNone && value.startsWith('`none`')),
-    `${bindings.where}: <park_answer_lookup> is not "${LOOKUP}"${mayBeNone ? ' or "none"' : ''}`,
+    value.startsWith(`\`${LOOKUP}\``) || value.startsWith('`none`'),
+    `${bindings.where}: <park_answer_lookup> is not "${LOOKUP}" or "none"`,
   );
 }
 
@@ -152,19 +152,14 @@ test('(b) the consumed marker is written by the agent and tested by the core G.0
   assert.ok(g0.text.includes(`grep -c '^${MARKER}'`), `${g0.where}: "grep -c '^${MARKER}'" not found`);
 });
 
-test('(c) the test-fix-plan-writer origin is named by the core G.2 and by the user-review fork', () => {
-  const sites = [
-    section(CORE, '### G.2 Write and review the test fix plan'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the clarification reroute'),
-  ];
-  for (const sec of sites) {
-    assert.ok(sec.text.includes(ORIGIN), `${sec.where}: "${ORIGIN}" not found`);
-  }
+test('(c) the test-fix-plan-writer origin is named by the core G.2', () => {
+  const g2 = section(CORE, '### G.2 Write and review the test fix plan');
+  assert.ok(g2.text.includes(ORIGIN), `${g2.where}: "${ORIGIN}" not found`);
 });
 
-test('(d) the user-review fork binds the lookup, the task fork the lookup or none, and the core names no clarification path', () => {
-  assertBindsLookup(REVIEW_FORK, { mayBeNone: false });
-  assertBindsLookup(TASK_FORK, { mayBeNone: true });
+test('(d) the user-review fork and the task fork bind the lookup or none, and the core names no clarification path', () => {
+  assertBindsLookup(REVIEW_FORK);
+  assertBindsLookup(TASK_FORK);
   assert.ok(!CORE.text.includes('clarifications/'), `${CORE.rel}: the mode-free core names "clarifications/"`);
 });
 
@@ -205,22 +200,19 @@ test('(h) the Phase G architecture reviewer grades the quoted sentence and never
 
 const forkSample = (row) => ({ rel: 'fork.md', text: `# Fork\n\n## Mode contract — bindings\n\n${row}\n\n## Next\n` });
 
-for (const [what, row, asReviewFork, asTaskFork] of [
-  ['the lookup', `${LOOKUP_ROW}\`${LOOKUP}\` — it searches. |`, true, true],
-  ['none', `${LOOKUP_ROW}\`none\` — no phase reads it. |`, false, true],
-  ['another command', `${LOOKUP_ROW}\`grep -rl x y/\` |`, false, false],
-  ['no lookup row', '| `<escalate>` | Stop. |', false, false],
+const NONE_ROW = `${LOOKUP_ROW}\`none\` |`;
+
+for (const [what, row, passes] of [
+  ['the lookup', `${LOOKUP_ROW}\`${LOOKUP}\` — it searches. |`, true],
+  ['none', NONE_ROW, true],
+  ['another command', `${LOOKUP_ROW}\`grep -rl x y/\` |`, false],
+  ['no lookup row', '| `<escalate>` | Stop. |', false],
 ]) {
-  for (const [fork, mayBeNone, passes] of [
-    ['user-review', false, asReviewFork],
-    ['task', true, asTaskFork],
-  ]) {
-    test(`a ${fork} fork with ${what} is ${passes ? 'accepted' : 'refused'}`, () => {
-      const check = () => assertBindsLookup(forkSample(row), { mayBeNone });
-      if (passes) assert.doesNotThrow(check);
-      else assert.throws(check, { name: 'AssertionError', message: /park_answer_lookup/ });
-    });
-  }
+  test(`a fork with ${what} is ${passes ? 'accepted' : 'refused'}`, () => {
+    const check = () => assertBindsLookup(forkSample(row));
+    if (passes) assert.doesNotThrow(check);
+    else assert.throws(check, { name: 'AssertionError', message: /park_answer_lookup/ });
+  });
 }
 
 const SENTENCE = 'Never open the answer.';
@@ -262,6 +254,14 @@ for (const [what, fixes, refusal] of [
     else assert.doesNotThrow(check);
   });
 }
+
+test('a user-review fork that binds none and names no origin passes every check on that fork', () => {
+  const carrier = fixesSample(FIXES_CARRIER, PHASE_G_NO_READ);
+  const fork = { rel: 'fixes.md', text: `${forkSample(NONE_ROW).text}\n${carrier.text}` };
+  assert.ok(!fork.text.includes(ORIGIN), `the sample names "${ORIGIN}"`);
+  assertBindsLookup(fork);
+  assertReviewForkForbidsReading(fork);
+});
 
 const PAIR = 'reads a question and answer pair under `<state_dir>/clarifications/<branch>/`';
 const ENDING = 'whatever origin its question names.';
