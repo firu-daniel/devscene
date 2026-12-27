@@ -33,12 +33,12 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes, UI-test plan update and gates the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
+The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes, UI-test plan update, gates and documentation phase the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
 
 In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes, UI-test plan update and gates the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
+- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes, UI-test plan update, gates and documentation phase the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
 
 ## What the orchestrator may log — rules
 
@@ -47,7 +47,7 @@ In a user-review-fix round's session, `R5o`, the ledger entry the activating Ove
 3. **At most 5 freely observed problems per run.** Trip-wire entries, worked out at Phase D, do not count.
 4. **Never a gate.** Log any failure of this step and go on to the D.2 Done summary, after the revert, re-stage and report duties `## Commit mechanics` names.
 5. **Do not dedupe against the ledger.** Do not search the triage ledger `<state_dir>/improvement_suggestions.md` for duplicates.
-6. **Use the returns you already receive.** Take observations from every sub-agent's return object, `` `docs-writer.notes` `` and `` `docs-reviewer.summary` `` included. Never ask a sub-agent to write this file.
+6. **Use the returns you already receive.** Take observations from every sub-agent's return object. Never ask a sub-agent to write this file.
 7. **Measured, never invented.** An optimization observation is a **count or a comparison over this run's own dispatches**, backed by files on disk. Otherwise do not log it.
 8. **Never propose a structural change**, such as splitting an agent, reordering phases, dropping a reviewer or rewriting a prompt. Say what happened. Add at most one line of hypothesis, labelled as one.
 
@@ -212,7 +212,7 @@ grep -nF -e '<home directory>' -e '<checkout root>' -e '<checkout root>' '<absol
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact observations --push
 ```
 
-Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone and never compounded (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6; `${CLAUDE_PLUGIN_ROOT}/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)`).
+Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone and never compounded (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
 
 **Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it.
 

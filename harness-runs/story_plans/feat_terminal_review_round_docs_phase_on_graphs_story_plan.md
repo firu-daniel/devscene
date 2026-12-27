@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_d
 12. [x] **Task 12** — Name the target list's owner in the run report _(layer: devscene-run-report)_ _(points: 5)_
 13. [x] **Task 13** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
 14. [x] **Task 14** — Document a round's typed docs phase in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-15. [ ] **Task 15** — Take the docs phase out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
+15. [x] **Task 15** — Take the docs phase out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 16** — Take the docs phase out of the round's instructions _(layer: plugin)_ _(points: 15)_
 17. [ ] **Task 17** — Hand the session the round after its docs phase _(layer: plugin)_ _(points: 10)_
 18. [ ] **Task 18** — Let the return-contract check admit the cut docs instructions _(layer: cli)_ _(points: 10)_
