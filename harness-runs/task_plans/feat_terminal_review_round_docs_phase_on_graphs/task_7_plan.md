@@ -21,3 +21,8 @@
 - Every case names the entry handed over, the section headings of the target list and the ledger's first line as literals.
 - What the session needs after the phase is asserted from disk, on a fresh round and on a resumed one: the round's number in the ledger's first line, its fix plan and findings folder, the committed test fix plans, and no uncommitted file of the run's.
 - The module docstring says that the ledger's round is at work until its documentation phase is over.
+
+**Deviations from plan:**
+
+- The existing cases about a newer round after the gates plant `phases.docs` off, so `R5d` is `[-]` there and their expectations stay. The module docstring now says so.
+- `_LATER_PAIR`, the answered question of a phase the session runs after the hand-off, named the docs phase. That phase is no longer the session's, so the pair now names the statistics phase.
