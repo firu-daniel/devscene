@@ -21,7 +21,7 @@
 - There is no fallback to the old way and no setting for it.
 - Conventions documents are not edited.
 
-**Ship order.** The flow host ships before `cli`, the first configured layer, because the shipped texts describe a command that must exist. Its README follows `cli`, whose header it cites. The plugin comes next, then one `cli` test that cleans up after a file the plugin drops. The catch-all layer is last.
+**Ship order.** The flow host ships before `cli`, the first configured layer, because the shipped texts describe a command that must exist. Its README follows `cli`, whose header it cites. The plugin comes next, with one `cli` test task inside it, because a registered check has to admit the cut instruction file before the cut. The catch-all layer follows, with one more `cli` test task inside it: that one removes what the checks no longer need, once the maintainer notes are corrected.
 
 **Top risks:** The clean-up at the end of the phase could discard a document the user is editing, which Task 2 prevents and Task 10 proves in both kinds of checkout. A newer review file could leave the older round's documents unwritten, or an older round's answer could switch the phase off, which Tasks 3 and 4 prevent and Task 7 proves. The two routes could come apart unnoticed, so Task 8 drives the same phase through both and compares them.
 
@@ -48,13 +48,14 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_d
 15. [ ] **Task 15** — Take the docs phase out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 16** — Take the docs phase out of the round's instructions _(layer: plugin)_ _(points: 15)_
 17. [ ] **Task 17** — Hand the session the round after its docs phase _(layer: plugin)_ _(points: 10)_
-18. [ ] **Task 18** — Cut the docs phase's instructions to the prompts' text _(layer: plugin)_ _(points: 15)_
-19. [ ] **Task 19** — Say in the plugin's flow documents who runs a round's docs phase _(layer: plugin)_ _(points: 15)_
-20. [ ] **Task 20** — Drop the check on the removed commit module _(layer: cli)_ _(points: 5)_
+18. [ ] **Task 18** — Let the return-contract check admit the cut docs instructions _(layer: cli)_ _(points: 10)_
+19. [ ] **Task 19** — Cut the docs phase's instructions to the prompts' text _(layer: plugin)_ _(points: 15)_
+20. [ ] **Task 20** — Say in the plugin's flow documents who runs a round's docs phase _(layer: plugin)_ _(points: 15)_
 21. [ ] **Task 21** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 22. [ ] **Task 22** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
-23. [ ] **Task 23** — Document how a typed round takes its docs phase _(layer: general)_ _(points: 20)_
-24. [ ] **Task 24** — Record the decisions and update the reference documents _(layer: general)_ _(points: 15)_
+23. [ ] **Task 23** — Drop the checks the plugin's changes left behind _(layer: cli)_ _(points: 10)_
+24. [ ] **Task 24** — Document how a typed round takes its docs phase _(layer: general)_ _(points: 20)_
+25. [ ] **Task 25** — Record the decisions and update the reference documents _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
@@ -81,15 +82,15 @@ git grep -lE "(typed|started) (in|from) a terminal|terminal_walk\.md|user_review
 | 1 | `plugin/instructions/autonomous_pause_and_ledger.md`, `plugin/instructions/plan_orchestration_instructions_autonomous.md`, `plugin/instructions/task_plan_writing_instructions_autonomous.md`, `plugin/instructions/improvement_observations_instructions.md`, `plugin/instructions/dispatch_discipline_instructions.md` | — | A, B | `change` | Task 15 |
 | 2 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` | — | A | `change` | Task 16 |
 | 3 | `plugin/commands/branch-start-user-review-fix-autonomous.md`, `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` | — | A, B | `change` | Task 17 |
-| 4 | `plugin/instructions/docs_phase_instructions.md`, `plugin/agents/docs-writer.md`, `plugin/agents/docs-reviewer.md` | — | A | `change` | Task 18 |
-| 5 | `plugin/docs/AUTONOMOUS_FLOW.md`, `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` | — | A, B | `change` | Task 19, which also deletes `plugin/instructions/commit_calls.md`, a file neither entry reaches by its text |
+| 4 | `plugin/instructions/docs_phase_instructions.md`, `plugin/agents/docs-writer.md`, `plugin/agents/docs-reviewer.md` | — | A | `change` | Task 19 |
+| 5 | `plugin/docs/AUTONOMOUS_FLOW.md`, `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` | — | A, B | `change` | Task 20, which also deletes `plugin/instructions/commit_calls.md`, a file neither entry reaches by its text |
 | 6 | `plugin/instructions/docs_orchestration_instructions_autonomous.md` | — | A, B | `no-change` | the docs catalog flow |
 | 7 | `plugin/instructions/untrusted_input.md` | — | A | `no-change` | where a writer's report goes is the same whoever drives the phase |
 | 8 | `plugin/commands/branch-start-plan-autonomous.md` | — | A | `no-change` | a task run, whose documentation phase stays as it is |
 | 9 | `plugin/agents/conventions-reviewer.md`, `plugin/agents/conventions-writer.md`, `plugin/agents/layer-implementer.md`, `plugin/commands/README.txt`, `plugin/commands/analyze.md`, `plugin/schemas/docs-writer.return.json`, `plugin/schemas/docs-reviewer.return.json` | — | A | `no-change` | name the phase or its documents only, not who runs it |
 | 10 | `cli/templates/scripts/flow-walker.sh` (header), `cli/templates/scripts/README.md` | template | A, B | `change` | Task 13 |
 | 11 | `cli/templates/state-dir/docs_catalog/README.md`, `cli/templates/state-dir/flow_progress/README.md`, `cli/templates/state-dir/improvement_observations/README.md` | template | A, B | `change` | Task 13 |
-| 12 | `cli/templates/scripts/flows/task_docs_survey.graph.json`, `cli/templates/scripts/flows/user_review_docs_survey.graph.json` | template | A | `no-change` | any change would change the digest of every running run; Task 24 records what a description still says |
+| 12 | `cli/templates/scripts/flows/task_docs_survey.graph.json`, `cli/templates/scripts/flows/user_review_docs_survey.graph.json` | template | A | `no-change` | any change would change the digest of every running run; Task 25 records what a description still says |
 | 13 | `cli/templates/scripts/flows/docs_catalog_documents.graph.json`, and `docs_catalog_setup.graph.json`, `task_plan_writing.graph.json`, `task_setup.graph.json` in the same folder | template | B | `no-change` | other flows |
 | 14 | `cli/templates/scripts/commit-on-branch.sh`, `cli/templates/scripts/lib/harness-run-lib.sh`, `cli/templates/scripts/lib/unit-commit-lib.sh` | template | A | `no-change` | paths, subjects and ids that do not change |
 | 15 | `cli/templates/scripts/autonomous-watcher.sh`, `cli/templates/scripts/prompt-injection-screen.sh`, `cli/templates/scripts/run-summary.sh`, `cli/templates/scripts/run-test-suite.sh` | template | B | `no-change` | headless runs, the screen, the gates, or the summary the round's session still writes |
@@ -102,9 +103,9 @@ git grep -lE "(typed|started) (in|from) a terminal|terminal_walk\.md|user_review
 | 22 | `harness-runs/clarification_digests/README.md`, `harness-runs/plan_revisions/README.md`, `harness-runs/run_summaries/README.md`, `harness-runs/scratch/README.md`, `harness-runs/test_fix_plans/README.md` | self-adopted | B | `no-change` | as row 17 |
 | 23 | `devscene-flow-host/README.md` | — | A, B | `change` | Task 14 |
 | 24 | `docs/instruction-files.md` | — | A, B | `change` | Task 22 |
-| 25 | `docs/cli.md` | — | A, B | `change` | Task 23 |
-| 26 | `docs/flow-graph-walker.md` (a new dated section; older entries keep their text), `docs/watcher.md` | — | A, B | `change` | Task 24 |
-| 27 | `docs/sandbox-record.md` | — | A | `change` | Task 24: the plain commit form loses its last flow caller |
+| 25 | `docs/cli.md` | — | A, B | `change` | Task 24 |
+| 26 | `docs/flow-graph-walker.md` (a new dated section; older entries keep their text), `docs/watcher.md` | — | A, B | `change` | Task 25 |
+| 27 | `docs/sandbox-record.md` | — | A | `change` | Task 25: the plain commit form loses its last flow caller |
 | 28 | `docs/config.md`, `schemas/devscene.config.schema.json` | — | A, B | `no-change` | still true: what `phases.docs` does, and that a typed round gets no end-of-run checks |
 | 29 | `docs/development.md`, `docs/remote-execution.md`, `schemas/README.md`, `README.md`, `ARCHITECTURE.md` | — | A, B | `no-change` | speak of this repository's checks, of jobs, of validated files, of the example run or of what a person types |
 | 30 | `docs/converging-plan-reviews.md`, `docs/sandbox-verification.md`, `docs/typecheck-key-decision.md` | — | B | `no-change` | dated records |

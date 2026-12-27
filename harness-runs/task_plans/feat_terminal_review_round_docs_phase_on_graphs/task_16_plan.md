@@ -23,6 +23,6 @@
 **Verification:**
 
 - `git grep -nE "R5d|Override H|docs_root|docs phase|documentation phase" -- plugin/instructions/user_review_fixes_instructions_autonomous.md`: each hit says that the step is not the session's, names what it left, or belongs to the completion check.
-- Every heading and override letter other files cite still resolves, but for `Override H`, whose citers are changed by Tasks 19 and 22.
+- Every heading and override letter other files cite still resolves, but for `Override H`, whose citers are changed by Tasks 20 and 22.
 - A binding is stated for every one the core declares.
 - Every sentence left in the changed passages tells the session what to do or gives a fact it needs for that.

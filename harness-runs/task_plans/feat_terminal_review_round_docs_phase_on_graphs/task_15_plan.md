@@ -6,7 +6,7 @@
 
 **What the session of a typed round does from now on:** it flips `R4`, `R5s`, `R5o`, `R5c` and `R5`. It resumes at `R4` or at the first open entry after `R5d`. When the first open entry is `R5d`, `RG`, `RU` or an earlier one, it runs nothing and returns to its calling command.
 
-**Where this task stops.** The round's own instruction files are Tasks 16 and 17. `commit_calls.md` is deleted by Task 19, once nothing cites it.
+**Where this task stops.** The round's own instruction files are Tasks 16 and 17. `commit_calls.md` is deleted by Task 20, once nothing cites it.
 
 ### Targets
 

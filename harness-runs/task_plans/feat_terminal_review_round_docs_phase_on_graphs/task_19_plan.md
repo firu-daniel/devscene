@@ -1,29 +1,36 @@
-### Task 19 — Say in the plugin's flow documents who runs a round's docs phase
+### Task 19 — Cut the docs phase's instructions to the prompts' text
 
-**Goal:** The two flow documents say that the flow host drives a typed round through its documentation phase, and the commit module nothing uses any more is gone.
+**Goal:** `docs_phase_instructions.md` holds only the five blocks the flow host builds the docs agents' prompts from and what their tokens stand for. No session runs the phase from it any more.
 
-**Depends on:** Tasks 15 to 18. Task 15 took the pointers to `commit_calls.md` out of `dispatch_discipline_instructions.md` and `improvement_observations_instructions.md`, and Task 18 the one in `docs_phase_instructions.md`. The facts:
+**Depends on:**
 
-- In a round typed in a terminal the flow host walks the first six graphs of a headless round, up to the tick of `R5d`, but for the interactive tests at `R4`. The session runs the closing steps from the first open entry after `R5d`.
-- The session starts the docs agents and puts the questions to the user, a phase found off among them, with the outcomes of a headless round.
-- `docs_phase_instructions.md` is only the source of the docs agents' prompts, on every route.
-- No agent issues a commit whose subject it writes itself.
+- Task 16, which removed the last pointer that has a session follow this file.
+- Task 1, after which no test of the flow host reads anything here but the blocks. The flow host's modules own the target list's format, the paths that need no survey, the commands, the limits and the commits.
+- Task 18, which lets `docs/instruction-files.md` list this file as a citer of `agent_return_contract.md` while the file does not name that module. The loop's steps, which this task removes, hold its only mentions.
+
+**Where this task stops.** The list in `docs/instruction-files.md` still names this file after this task. Task 22 corrects it, so do not edit it here.
+
+**What reads the file.** Both docs graphs name these headings in `promptSource`, and a graph file may not change:
+
+- `## What to survey` → `### The survey dispatch`
+- `## Loop` → `### The document dispatch`, `### The review dispatch`, `### The revision dispatch`, `### The INDEX dispatch`
+
+Each heading carries exactly one fenced block. `plugin/instructions/docs_orchestration_instructions_autonomous.md`, from **The flow host fills the blocks under the two headings below; the session never does.** on, is the form to follow.
 
 ### Targets
 
-- `plugin/docs/AUTONOMOUS_FLOW.md`
-- `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md`
-- `plugin/instructions/commit_calls.md` (deleted)
+- `plugin/instructions/docs_phase_instructions.md`
+- `plugin/agents/docs-writer.md`, `plugin/agents/docs-reviewer.md`
 
 **Work:**
 
-- [ ] `AUTONOMOUS_FLOW.md`, the opening paragraphs and `## The wiring table`: the rows on the routing, the hands-on-review entry point, the session's part, the fix-implementation core, `terminal_walk.md`, the docs phase, which no `Override H` activates now, and the observations. The row on `commit_calls.md` goes.
-- [ ] The same file, the prose: `## The inner loop of a task-prompt run`, its step 6 above all, and each later section that says a round's flow host part ends at the passed gates or that its session runs the docs phase, the parks, the pause, the heartbeat lines, the observations and the dispatch additions among them.
-- [ ] `AUTONOMOUS_FLOW_WHITEBOARD.md`: the same facts where it says who orchestrates a round and who writes its question files.
-- [ ] Delete `plugin/instructions/commit_calls.md` once `git grep -n "commit_calls" -- plugin` shows no other file that points to it.
+- [ ] Keep the five headings with their parents and the five fenced blocks byte for byte. Under each heading, say in one or two lines what the tokens stand for, where the name alone does not.
+- [ ] Remove the rest: where the phase runs, the target list, entering the phase, the ranges and the paths that need no survey, the loop's steps, and `## Commit mechanics`. `## Resolved values` keeps the tokens the file still uses. The title says what the file is now.
+- [ ] `docs-writer.md` and `docs-reviewer.md`: the pointers to `## Loop` step 1, 2 and 3 name the block's heading instead. Nothing else in the two definitions changes.
 
 **Verification:**
 
-- `git grep -nE "passed gates|after .?RG|Override H|commit_calls|session runs the phase itself" -- plugin`: no hit but those that speak of the gates themselves.
-- `### ` and `## ` headings of both documents are unchanged.
-- The two documents state only the flow. They restate no rule of the files they point to.
+- `git diff` shows no change inside a fenced block that stays, and none in the five headings.
+- Each `promptSource` of `cli/templates/scripts/flows/user_review_docs_survey.graph.json` and `cli/templates/scripts/flows/task_docs_survey.graph.json` names a heading of the file under the parent it gives, with one fenced block below it.
+- Every token used in the file is either in `## Resolved values` or explained under its heading, and no row there is unused.
+- `git grep -nE "Loop. step|## The target list|## Commit mechanics" -- plugin/agents plugin/instructions/docs_phase_instructions.md`: no hit that points into this file.

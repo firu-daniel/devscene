@@ -2,7 +2,7 @@
 
 **Goal:** The run report's docstring names the module that owns the target list's format.
 
-**Depends on:** Task 1: the docstring of `devscene-flow-host`'s `host/docs_target_list.py` owns the format. `plugin/instructions/docs_phase_instructions.md` → `## The target list`, which this docstring also names, goes with Task 18.
+**Depends on:** Task 1: the docstring of `devscene-flow-host`'s `host/docs_target_list.py` owns the format. `plugin/instructions/docs_phase_instructions.md` → `## The target list`, which this docstring also names, goes with Task 19.
 
 ### Targets
 

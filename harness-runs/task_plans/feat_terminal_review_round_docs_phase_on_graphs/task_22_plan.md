@@ -2,10 +2,10 @@
 
 **Goal:** `docs/instruction-files.md` tells a maintainer who runs a round's documentation phase, where its rules live now, and what a change to one of them reaches.
 
-**Depends on:** Tasks 1, 2, 15 to 19 for what moved:
+**Depends on:** Tasks 1, 2, 15 to 17, 19 and 20 for what moved:
 
 - The flow host's modules own the target list's format (`host/docs_target_list.py`), the paths that need no survey (`host/docs_survey.py`), the survey's commands (`records/survey_range.py`) and what a takeover writes (`host/docs_target_edits.py`), all under `devscene-flow-host/src/devscene_flow_host/`. `test_docs_survey_agreement.py` is gone.
-- `docs_phase_instructions.md` holds the five dispatch blocks alone. It uses no binding.
+- `docs_phase_instructions.md` holds the five dispatch blocks alone. It uses no binding. It no longer names `agent_return_contract.md`, and its entry in that module's list has to go here: Task 23 then removes the allowance in `cli/test/agent-return-schemas.test.mjs` that let the entry stay until now.
 - `commit_calls.md` is gone, and so is `Override H`.
 - In a typed round the flow host keeps the ledger for the gates and `R5d`, and the fixes fork from `R5s` to `R5`. Before `R5d` is resolved it puts back only what `runs_docs_changes` in `host/docs_phase_changes.py` names.
 

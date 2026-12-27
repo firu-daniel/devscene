@@ -1,6 +1,6 @@
 ### Task 1 — Make the flow host own the docs phase's rules
 
-**Goal:** The rules of the documentation phase that only code follows are stated by the flow host's modules and held by literal tests. No test of this package then needs them in the plugin's instruction file, whose copy Task 18 removes.
+**Goal:** The rules of the documentation phase that only code follows are stated by the flow host's modules and held by literal tests. No test of this package then needs them in the plugin's instruction file, whose copy Task 19 removes.
 
 **What is there.** `plugin/instructions/docs_phase_instructions.md` was the owner while a session ran the phase, and these held the code to it:
 

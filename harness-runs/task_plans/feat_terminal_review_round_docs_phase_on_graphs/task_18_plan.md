@@ -1,30 +1,29 @@
-### Task 18 — Cut the docs phase's instructions to the prompts' text
+### Task 18 — Let the return-contract check admit the cut docs instructions
 
-**Goal:** `docs_phase_instructions.md` holds only the five blocks the flow host builds the docs agents' prompts from and what their tokens stand for. No session runs the phase from it any more.
+**Goal:** The check of who cites `agent_return_contract.md` passes before and after Task 19 cuts `plugin/instructions/docs_phase_instructions.md`, and before and after Task 22 corrects the list.
 
-**Depends on:** Task 16, which removed the last pointer that has a session follow this file. Task 1, after which no test of the flow host reads anything here but the blocks. The flow host's modules own the target list's format, the paths that need no survey, the commands, the limits and the commits.
+**What is there.** `checkRoster(rosterDocText, files)` in `cli/test/agent-return-schemas.test.mjs` holds two sets equal: the plugin files that name `agent_return_contract.md`, and the list in `docs/instruction-files.md` → `` ### `plugin/instructions/agent_return_contract.md` ``. `docs_phase_instructions.md` is in both today. Three later commits change that:
 
-**What reads the file.** Both docs graphs name these headings in `promptSource`, and a graph file may not change:
+- Task 19 removes the file's only mentions of the module. The list still names the file.
+- Task 22 takes the file off the list.
+- Task 23 removes the allowance this task adds.
 
-- `## What to survey` → `### The survey dispatch`
-- `## Loop` → `### The document dispatch`, `### The review dispatch`, `### The revision dispatch`, `### The INDEX dispatch`
-
-Each heading carries exactly one fenced block. `plugin/instructions/docs_orchestration_instructions_autonomous.md`, from **The flow host fills the blocks under the two headings below; the session never does.** on, is the form to follow.
+**Where this task stops.** It edits no plugin file and no document.
 
 ### Targets
 
-- `plugin/instructions/docs_phase_instructions.md`
-- `plugin/agents/docs-writer.md`, `plugin/agents/docs-reviewer.md`
+- `cli/test/agent-return-schemas.test.mjs`
 
 **Work:**
 
-- [ ] Keep the five headings with their parents and the five fenced blocks byte for byte. Under each heading, say in one or two lines what the tokens stand for, where the name alone does not.
-- [ ] Remove the rest: where the phase runs, the target list, entering the phase, the ranges and the paths that need no survey, the loop's steps, and `## Commit mechanics`. `## Resolved values` keeps the tokens the file still uses. The title says what the file is now.
-- [ ] `docs-writer.md` and `docs-reviewer.md`: the pointers to `## Loop` step 1, 2 and 3 name the block's heading instead. Nothing else in the two definitions changes.
+- [ ] `checkRoster` accepts `plugin/instructions/docs_phase_instructions.md` on the list without the file naming the module. That is the only state it newly accepts: the same file naming the module without being listed is still a problem, and every other file stays exact in both directions.
+- [ ] One comment at the allowance says that Task 19 of `feat_terminal_review_round_docs_phase_on_graphs` needs it and Task 23 removes it.
+- [ ] Literal cases, with the list and the files held as inline text:
+  - accepted: the file listed and naming the module; listed and not naming it; neither listed nor naming it.
+  - refused: the file naming the module and not listed; a second file listed and not naming it, also while `docs_phase_instructions.md` is in the allowed state.
 
 **Verification:**
 
-- `git diff` shows no change inside a fenced block that stays, and none in the five headings.
-- Each `promptSource` of `cli/templates/scripts/flows/user_review_docs_survey.graph.json` and `cli/templates/scripts/flows/task_docs_survey.graph.json` names a heading of the file under the parent it gives, with one fenced block below it.
-- Every token used in the file is either in `## Resolved values` or explained under its heading, and no row there is unused.
-- `git grep -nE "Loop. step|## The target list|## Commit mechanics" -- plugin/agents plugin/instructions/docs_phase_instructions.md`: no hit that points into this file.
+- The suite passes on the tree this task leaves, where the plugin file still has its loop.
+- The accepted cases are the states after this task, after Task 19 and after Task 22.
+- The case `bad samples: a roster that differs from the citing files is rejected` is unchanged and passes.

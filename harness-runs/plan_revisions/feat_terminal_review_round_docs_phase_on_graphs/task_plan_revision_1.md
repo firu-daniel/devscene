@@ -1,0 +1,4 @@
+# Revision note — round 1
+- architecture-reviewer 1 (harness-runs/architecture_reviews/feat_terminal_review_round_docs_phase_on_graphs/review_0.md) — files: harness-runs/task_plans/feat_terminal_review_round_docs_phase_on_graphs/task_18_plan.md (new task), task_19_plan.md (was task_18), task_20_plan.md (was task_19), task_22_plan.md, task_23_plan.md (was task_20; now also removes the allowance), task_24_plan.md (was task_23), task_25_plan.md (was task_24), and for moved task numbers alone task_1_plan.md, task_12_plan.md, task_15_plan.md, task_16_plan.md, all in the same folder; harness-runs/story_plans/feat_terminal_review_round_docs_phase_on_graphs_story_plan.md — resolved
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/feat_terminal_review_round_docs_phase_on_graphs/review_0.md) — files: the same files as architecture-reviewer 1 — resolved
+Unrequested changes: none

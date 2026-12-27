@@ -1,35 +1,30 @@
-### Task 24 — Record the decisions and update the reference documents
+### Task 24 — Document how a typed round takes its docs phase
 
-**Goal:** `docs/flow-graph-walker.md` has a dated entry for a user-review round's documentation phase typed in a terminal, and `docs/watcher.md` and `docs/sandbox-record.md` say what holds now.
+**Goal:** `docs/cli.md` tells an adopter how the documentation phase of a user-review round typed in a terminal runs, what they are asked, what happens to their own changes, and which parts of the round the session still does from its instructions.
 
-**Depends on:** Tasks 1 to 19 for the behaviour, and Task 23, whose section of `docs/cli.md` the entry points to.
+**Depends on:** Tasks 2 to 4 for the behaviour, and Tasks 7, 9 and 10, whose suites show it. The facts:
 
-**The decisions to record**, each with its reason and its cost:
-
-- The call that sees the gates pass goes straight on to the documents, and the round is handed over at the first open entry after `R5d`.
-- At the end of the phase a typed round returns only what is shown to be the run's to the last commit. Cost: a stray edit an agent made in a document no target names stays on disk, uncommitted, where a headless round puts it back.
-- The ledger's round stays at work until `R5d` is committed. Cost: a newer review file waits for the documents, unless a headless run starts its round.
-- An answer about the switched-off phase counts only when this round's walk stood at that question. Cost: when that walk was lost, the user is asked again. A headless round still takes an older round's answer that was never used.
-- A tick of `R5d` that no commit holds is taken back at the next `run`. One the user committed ends the phase.
-- The flow host's modules own the target list's format and the survey's range, and the instruction file keeps the prompts' text alone. Cost: a change to them is a change to code.
+- When a gate round passes, the same calls go straight on to the documentation phase where `phases.docs` is on. The user types nothing. With the phase off, the round goes to the closing steps.
+- The survey covers what changed since the branch's last survey, or the whole branch when there is none. Documents an earlier survey left open are taken over. Each document is written, reviewed, revised three times at most and committed with its tick in the target list, the documentation index last.
+- A failed survey, a skipped document and a refused commit do not stop the round. The session tells the user about them.
+- The user is asked about: the phase found off in the middle of the round, where `phases.docs` set back to `true` and committed writes the documents, and `false` finishes without them; a step that failed outright; a commit of the ledger that failed; a push that was held; and a change of the user's in a file the phase would put back or commit.
+- The round in the ledger stays at work until `R5d` is committed. A newer review file waits until then, also when a question is answered or the command is typed again. The next command starts the newer round, and the older round's closing steps are then not done. A headless run goes by the newest file at once, and the documents the older round still had open are taken over by the newer round's own documentation phase.
+- After an interruption nothing committed is done again. After `R5d` the run asks about nothing a later step left.
 
 ### Targets
 
-- `docs/flow-graph-walker.md`
-- `docs/watcher.md`
-- `docs/sandbox-record.md`
+- `docs/cli.md`
 
 **Work:**
 
-- [ ] `docs/flow-graph-walker.md`: a new section `### A user-review round's documentation phase typed in a terminal`, after the one on the gates, opening **Decision 2026-12-27 (`feat_terminal_review_round_docs_phase_on_graphs`).** Follow the form of the section before it: the decisions, what it supersedes above by heading and bullet, that no graph file changed, and **Not yet run.** with the suites that hold the behaviour. Older entries keep their text.
-- [ ] Among what it supersedes: the sentences of the three docs-row sections that hold the code equal to `docs_phase_instructions.md` through `test_docs_survey_agreement.py`, and the reason given there, that a session keeps its own docs phase.
-- [ ] In the same section say that the `description` of `cli/templates/scripts/flows/user_review_docs_survey.graph.json` still says that no session walks this graph, that this is out of date, and why it stays.
-- [ ] `docs/watcher.md`: the passages on who commits through the wrapper, on `flow-walker.sh`'s callers, on who runs a round's docs phase and on which graphs a typed round walks.
-- [ ] `docs/sandbox-record.md`, the bullet **The trailer rests on the commit point.**: the plain commit form has no flow caller left. The fact that it adds no trailer and checks none stays.
+- [ ] §5, **A user-review round typed in a terminal**: the opening, a new bullet **The documentation phase.** between the gates and what follows them, and **What follows the gates.**, which becomes what follows the documentation phase and lists what the session does from its own instructions.
+- [ ] The same section, **What you are asked.** and **What ends the round with no question.**: the questions above, and what STOP, PAUSE, the kill switch and an overload do during the phase.
+- [ ] A new bullet **Your own changes while the documents are written.**, with the cases in which the run cannot tell the user's change from its own. Take them from the docstring of `devscene-flow-host/src/devscene_flow_host/host/docs_phase_changes.py` and from Task 10's suite, in the reader's words. Say that at the end of the phase the run leaves every other changed document as it is.
+- [ ] The passages on a newer review file and on typing the command again, by the facts above.
+- [ ] The other places of the file that say how far the flow host takes a round: the rows on `flow-walker.sh` in §5, and in §6, `### The sandbox block and the permission mode`, the sentence that says the flow host's part ends once the round's fixes are made, which was already out of date.
 
 **Verification:**
 
-- Each heading and bullet the entry supersedes exists above it with the words quoted.
-- Every suite named exists, and no figure of a real run is claimed.
-- `git grep -nE "passed gates|after .?RG|tick of .RG" -- docs/watcher.md`: every hit agrees with the hand-overs at `R4` and after `R5d`.
-- `git grep -n "commit_calls" -- docs ":(exclude,glob)docs/*-research/**"`: no hit but in older dated entries.
+- `git grep -nE "until its gates have passed|after the gates|everything after the gates|fixes are made, so" -- docs/cli.md`: no hit that still ends the flow host's part at the gates or before.
+- Every question the phase can raise in Task 8's suite has its line in **What you are asked.**, and every case of Task 10's that cannot be told apart has its line in the new bullet.
+- Each command a user is told to type is in its own fenced block, one per line. `docs/config.md` §5 stays true: a round typed in a terminal gets no end-of-run checks.
