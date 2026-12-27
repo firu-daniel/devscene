@@ -1,0 +1,15 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — `## Errors`, the bullet on a rendered line a caller parses, says that `run` and `returned` drive the user_review engine only up to its implemented fixes, handing over at the ledger's first open entry after `R3`, and that `observations` hands over the observations of the round's planning and fixes. After this branch they drive it up to its updated UI-test plan and hand over at the first open entry after `RU`, and `observations` covers the update too. Restate by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule`, the bullet on the commit step, says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `R3`, and the session those after it. After this branch the flow host makes every commit up to the tick of `RU`, the UI-test plan's included, and the session those after it. Restate by a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the wire-grammar rule says `run` and `returned` drive the user_review engine only up to its implemented fixes, handing over at the ledger's first open entry after `R3`. After this branch they also drive the UI-test plan update and hand over at the first open entry after `RU`. Restate by hand or with a supervised `/devscene:analyze` re-run on that document.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `R3`, and the session those after it. After this branch the flow host makes every commit up to the tick of `RU`, the UI-test plan's included. Restate by hand or with a supervised `/devscene:analyze` re-run on that document.",
+        "stale-rule: `.claude/context/devscene-flow-host.md`, the rule on rendered lines, says `run` and `returned` drive the user_review engine only up to its implemented fixes and hand over at the first open entry after `R3`, and that `observations` hands over those of the planning and fixes. It should say they drive it up to its updated UI-test plan and hand over at the first open entry after `RU`, and that `observations` also hands over those of the update. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md`, the rule on commit steps, says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R3` and the session those after it. It should say up to the tick of `RU`, the UI-test plan update's commits included. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
