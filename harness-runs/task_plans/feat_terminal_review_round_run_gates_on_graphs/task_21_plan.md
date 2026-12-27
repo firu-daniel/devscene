@@ -27,3 +27,13 @@
 - Each statement on the user's changes has a case in `test_terminal_review_gates_users_changes.py` or `test_terminal_review_gates_interruptions.py` that shows it.
 - `git grep -nE "UI-test plan is updated|the flow host's part|gates" -- docs/cli.md`: no sentence still ends the flow host's part of a round at the update.
 - Every command a user runs stands in a fenced block of its own.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the two named suites were read, not run; they are deferred to the Run gates phase. The statements on the user's changes rest on reading their cases, except these, which no case in either suite shows:
+  - A newer review file added during the interactive tests, or beside a gate step when the command is typed again: `test_terminal_round_starts.py`.
+  - A test fix plan index of the user's own that a commit holds is taken for a finished gate round: the docstring of `host/gate_units.py`, and the same sentence under the task run.
+  - A file a git filter applies to is left as it is and asked about: the docstring of `host/terminal_gates.py`.
+  - A headless run puts files back after the answer about a fifth failed review, and puts nothing back after one about a failed commit: `host/loop_run.py` → `start_fix_drive`. The suite shows only that a blocked attempt's files are committed.
+  - What the session's own commits take during the interactive tests and after the gates: the session's instructions and the header of `commit-on-branch.sh`.
+- **Your own changes after the fixes.** became two items, not one: what holds after the gates, and a short one on the interactive tests, whose fixes the session still commits with the user's uncommitted files.
