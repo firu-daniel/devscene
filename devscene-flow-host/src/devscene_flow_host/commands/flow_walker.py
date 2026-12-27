@@ -20,10 +20,11 @@ under the same prefix. The checks run in bash's order: the command line; the roo
 `git rev-parse --show-toplevel`; `check-round-file`, which reads no configuration or graph; the
 configuration's `stateDir`; the graph file, its loading and its `flow`; the saved walk for `next`
 and `current`; then the verb. `run` and `returned` leave this order after the root and drive the
-engine; `observations` leaves it there too and drives nothing. The four other verbs reach the walk
-only through the host's entry points — `open_walker` with `start_walk`, `record_outcome` and
-`current_step` — never through `Walker`'s own methods, which would skip the round-file
-check, the refusal count and the `refused:` lines.
+engine, a user-review round up to its implemented fixes, handed over at the first open entry after
+`R3`. `observations` leaves it there too, drives nothing, and hands over what that round's planning
+and fixes noticed. The four other verbs reach the walk only through the host's entry points —
+`open_walker` with `start_walk`, `record_outcome` and `current_step` — never through `Walker`'s own
+methods, which would skip the round-file check, the refusal count and the `refused:` lines.
 `current` over a saved pending `Call`, which a run-mode drive leaves, records the call's
 step-mode outcome (`step_mode_outcome`) through `record_outcome`, on this command's own path and
 never `current_step`'s; it is the only `current` that writes the walk.
