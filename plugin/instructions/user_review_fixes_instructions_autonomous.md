@@ -29,7 +29,7 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | **Surface the blocker live.** Stated in full in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
-| `<ask>` | **Surface the questions live**, as the same subsection below states for `<escalate>`. Nothing this session runs raises it. |
+| `<ask>` | **Surface the questions live**, as the same subsection below states for `<escalate>`. |
 | `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in ``### `<escalate>` / `<ask>` — the clarification reroute`` below. |
 | `<repo_root>` | The **current run copy** root, never the main checkout, resolved as `## Resolved values` above states. Derive it **once at session start**. |
 | `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |

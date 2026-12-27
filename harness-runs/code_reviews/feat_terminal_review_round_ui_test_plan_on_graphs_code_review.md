@@ -17,7 +17,7 @@ The Pass 0 sweep ended with exit 0 and no hit. The new exported symbols all have
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Delete the `<ask>` row's sentence that nothing raises the binding _(layer: plugin)_
+1. [x] **Finding 1** — Delete the `<ask>` row's sentence that nothing raises the binding _(layer: plugin)_
 2. [ ] **Finding 2** — State both routes in the three question templates that speak of an uncommitted plan edit _(layer: devscene-flow-host)_
 
 ## Must Fix
