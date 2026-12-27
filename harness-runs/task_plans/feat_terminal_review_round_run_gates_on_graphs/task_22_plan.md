@@ -29,3 +29,10 @@
 - Each heading and bullet the entry supersedes exists above it with the words quoted.
 - Every suite named exists, and no figure of a real run is claimed.
 - `git grep -nE "updated UI-test plan|after .?RU" -- docs/watcher.md`: every hit agrees with the hand-overs at `R4` and after `RG`.
+
+**Deviations from plan:**
+
+- `docs/watcher.md`: the `run-test-suite.sh` row changed too, though the work list does not name it. It named only a task run typed in a terminal as the flow host's use of the script, and a round's gates now start it as well.
+- The entry also records that a `description` statement of the graph, that a gate round goes through the main checkout's launcher, is out of date for a typed round. The plan names only the closing sentence.
+- The entry records two differences from a task run's gates that the plan does not list, both read from the code: an uncommitted tick of `RG` is taken back, where `G`'s is kept (`host/engine_run.py` → `_FIXES_AND_LATER_ENTRIES`), and a headless round that takes over after an answered question at `limit` or `advance` restores its run copy (`host/loop_run.py` → `RERUN_WHOLE_NODES`).
+- Evidence downgrade: the suites the entry names were checked to exist, and their docstrings or case names were read for the four `test_terminal_review_gates_*` suites, `test_terminal_review_round.py`, `test_terminal_round_starts.py` and `test_terminal_round_observations.py`. None was run: deferred to the Run gates phase.
