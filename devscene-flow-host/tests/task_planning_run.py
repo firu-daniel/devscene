@@ -280,7 +280,7 @@ _SCRIPTS_DIR: Final = "bin"
 _IGNORED_GATE_SCRIPT: Final = "/bin/run-test-suite.sh\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _DEADLINE_SECONDS: Final = 60.0
-_HOLD: Final = (
+HOLD: Final = (
     "push-branch.sh: holding the push: the commits to send change a file under "
     ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
     "push-branch.sh: held workflow path: .github/workflows/ci.yml\n"
@@ -587,7 +587,8 @@ class AgentAnswer:
     executables: Sequence[str] = ()
 
     def for_a_session(self) -> dict[str, object]:
-        """An entry of `fake_planning_agent.py`, which saves a reviewer's file itself."""
+        """An entry of `fake_planning_agent.py`, which saves a reviewer's file itself, or none when
+        `writes` lacks the `findings_file` returned."""
         entry: dict[str, object] = {
             "return": dict(self.document),
             "writes": dict(self.writes),
@@ -596,7 +597,7 @@ class AgentAnswer:
         }
         findings = self.document.get("findings_file")
         if isinstance(findings, str):
-            entry["review_text"] = self.writes[findings]
+            entry["review_text"] = self.writes.get(findings)
         return entry
 
 
@@ -1205,7 +1206,7 @@ class TaskPlanningRun:
             self._summary_fails.unlink()
 
     def hold_pushes(self, held: bool = True) -> None:
-        set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
+        set_push_stdout(self._records, HOLD if held else pushed(_BRANCH))
 
     def kill_at_commit(
         self,

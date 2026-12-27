@@ -21,3 +21,9 @@
 
 - Prompts are compared by their whole text.
 - Each case states its commit subjects, bodies and ledger marks as literals too, so two equal wrong runs do not pass.
+
+**Deviations from plan:**
+
+- Two more support modules changed. `fake_planning_agent.py` takes `review_text: null`, a review that saves no file, and `task_planning_run.py` → `AgentAnswer.for_a_session` passes it on when the answer writes no review file. Without them the headless reviewer always saved one. `task_planning_run.py`'s `_HOLD` is now `HOLD`, which `round_planning_run.py` imports.
+- "A commit with no work, redone" is two cases. A fix whose implementer changed nothing and whose review passed is committed at once, with its review and the body record `mark Finding 1 done — …`, because `UnitNotes.report_reviewed` lifts `--require-work`. The commit finds no work, and the fix is done again, only once an answer at `commit` starts a new call over a tree the user has put back, so that case refuses the commit first and undoes the work before the answer.
+- **Assumption:** "a workflow change the user has to push" is the push held at `push` after the first fix's commit. The implementer's blocker case covers a workflow change a person makes by hand, since that is an `outcome` of `blocker`. Reversible: one test case.

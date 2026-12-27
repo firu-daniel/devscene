@@ -48,6 +48,12 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   number, counted from then on, end the process that made it with `SIGKILL`, once: before anything
   is ticked or staged, with `ticked` once a finding's tick is made and nothing staged, or right
   after the commit landed.
+- `refuse_commit_of` makes the wrapper refuse one finding's commit, with nothing ticked or staged,
+  until `take_commits`; such a refusal is none `assert_no_refused_commit` finds.
+- `hold_push_after` and `lose_branch_after` make every push from one finding's landed commit on
+  answer that it was held for a workflow file, or that the remote deleted the branch, until
+  `take_pushes`.
+- `log` is what the headless drives narrated.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
   reviewer included. That session is in `started`, and no `STOP` file is written.
@@ -88,7 +94,13 @@ from devscene_flow_host.host.phases import FIX_ITEMS_PHASE, PHASE_TABLES, SETUP_
 from devscene_flow_host.host.store import walk_state_path, walk_store
 from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
 from docs_catalog_drive_run import FLOWS, SCREEN_REVIEWER, Session
-from drive_scripts import RESTORE_SCRIPT, run_digest
+from drive_scripts import (
+    RESTORE_SCRIPT,
+    push_stdout_path,
+    pushed,
+    run_digest,
+    set_push_stdout,
+)
 from fix_item_drive_run import APP, SERVER, Fix, plan_files
 from fix_plan_drive_run import (
     ARCHITECTURE,
@@ -103,6 +115,7 @@ from fix_plan_drive_run import (
 from round_fixtures import FAIL_BODY, PASS_BODY, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    HOLD,
     IGNORED,
     IMPLEMENTER,
     OBSERVATIONS,
@@ -153,6 +166,11 @@ _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _KILLED_WITHIN_SECONDS: Final = 60.0
+_GONE: Final = (
+    "push-branch.sh: origin no longer has feat_x, which this checkout tracks; not pushing it back "
+    "(a branch deleted on its remote stays deleted). To publish it again on purpose: "
+    "git push --set-upstream origin feat_x\n"
+)
 _KILL_BEFORE: Final = "before"
 _KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
@@ -172,9 +190,15 @@ _AROUND_THE_COMMIT: Final = (
     "  fi\n"
     "fi\n"
     f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
+    'if [ "$(cat "$refuses" 2>/dev/null)" = "$made" ]; then\n'
+    '  echo "error: this commit is refused"; exit 1\n'
+    "fi\n"
     "ended() {\n"
     '  local status="$1"\n'
     '  case "$status" in 0 | 3 | 5) ;; *) echo "$called" >>"$refused" ;; esac\n'
+    '  if [ "$status" -eq 0 ] && [ -e "$push_next.$made" ]; then\n'
+    '    mv "$push_next.$made" "$push_answer"\n'
+    "  fi\n"
     '  if [ "$status" -eq 0 ] && [ "$ends_fixes" = yes ] && [ -e "$stops" ]; then\n'
     '    : >"$stop_file"\n'
     "  fi\n"
@@ -294,6 +318,9 @@ class RoundPlanningRun(FixPlanRun):
         self._stops = root / "stop-after-fixes"
         self._kills = root / "kill-at-commit"
         self._restores = root / "restore-at-start"
+        self._refuses = root / "refuse-commit"
+        self._push_next = root / "push-next"
+        self._records = root / "records"
         self._layers = layers
         # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
         self._scratch = root / "driver-scratch"
@@ -314,6 +341,9 @@ class RoundPlanningRun(FixPlanRun):
                 ("refused", self._refused),
                 ("stops", self._stops),
                 ("kills", self._kills),
+                ("refuses", self._refuses),
+                ("push_next", self._push_next),
+                ("push_answer", push_stdout_path(self._records)),
                 ("lib", FLOWS.parent / "lib" / "unit-commit-lib.sh"),
                 ("staging", root / "fix-commit.stage"),
             )
@@ -346,6 +376,29 @@ class RoundPlanningRun(FixPlanRun):
 
     def restore_at_start(self) -> None:
         self._restores.touch()
+
+    def log(self) -> str:
+        return self._log.read_text(encoding="utf-8")
+
+    # --- commits and pushes that fail -----------------------------------------------------------
+
+    def refuse_commit_of(self, k: int) -> None:
+        self._refuses.write_text(f"finding-{k}", encoding="utf-8")
+
+    def take_commits(self) -> None:
+        self._refuses.unlink()
+
+    def hold_push_after(self, k: int) -> None:
+        self._answer_push_after(k, HOLD)
+
+    def lose_branch_after(self, k: int) -> None:
+        self._answer_push_after(k, _GONE)
+
+    def _answer_push_after(self, k: int, text: str) -> None:
+        Path(f"{self._push_next}.finding-{k}").write_text(text, encoding="utf-8")
+
+    def take_pushes(self) -> None:
+        set_push_stdout(self._records, pushed("feat_x"))
 
     # --- a round already planned ----------------------------------------------------------------
 
@@ -660,10 +713,16 @@ def fix_review_file(k: int, n: int = 0) -> str:
     return _FIX_REVIEW.format(state_dir="state", branch="feat_x", k=k, n=n)
 
 
-def reviews_fix(k: int, n: int = 0, *, passed: bool = True) -> AgentAnswer:
-    """`LAYER_REVIEWER`'s answer about finding `k`; `n` counts on over the finding's layers."""
+def reviews_fix(
+    k: int, n: int = 0, *, passed: bool = True, layer: str | None = None, saved: bool = True
+) -> AgentAnswer:
+    """`LAYER_REVIEWER`'s answer about finding `k`; `n` counts on over the finding's layers. A
+    file with no `layer` in its title is, once failed, every layer's. With `saved` false the answer
+    names its review file and writes none."""
     findings = fix_review_file(k, n)
     document: dict[str, object] = {"outcome": "PASS", "findings_file": findings}
     if not passed:
         document |= {"outcome": "FAIL", "must_fix_count": 1}
-    return AgentAnswer(document, {findings: PASS_BODY if passed else FAIL_BODY})
+    title = "" if layer is None else f"# {layer} review — finding {k} — iteration {n}\n\n"
+    body = title + (PASS_BODY if passed else FAIL_BODY)
+    return AgentAnswer(document, {findings: body} if saved else {})
