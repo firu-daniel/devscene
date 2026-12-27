@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_d
 10. [x] **Task 10** — Prove the user's changes survive a round's docs phase _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Prove the docs phase's observations reach the round once _(layer: devscene-flow-host)_ _(points: 10)_
 12. [x] **Task 12** — Name the target list's owner in the run report _(layer: devscene-run-report)_ _(points: 5)_
-13. [ ] **Task 13** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
+13. [x] **Task 13** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
 14. [ ] **Task 14** — Document a round's typed docs phase in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [ ] **Task 15** — Take the docs phase out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 16** — Take the docs phase out of the round's instructions _(layer: plugin)_ _(points: 15)_
