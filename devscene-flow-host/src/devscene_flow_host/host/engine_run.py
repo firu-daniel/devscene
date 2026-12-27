@@ -188,10 +188,11 @@ A `task` drive with a `terminal` differs in this:
 A `user_review` drive with a `terminal` has a `task` drive's `next_entry`, `already_finished` and
 reports commit, and differs from a headless one in this:
 - The caller gives the engine's whole table, and step 4 discards every row's older walk: a headless
-  run that takes over must not find one. Only the rows up to the fix row run. With that row resolved
-  the drive hands off at the ledger's first open entry; the rest is the session's.
-- The fix row's round is the one in the ledger's first line, in its runner and in its resolved
-  check, so a newer review file that comes during the fixes moves no call to another plan.
+  run that takes over must not find one. Only the rows up to the UI-test plan row run. With that row
+  resolved the drive hands off at the ledger's first open entry; the rest is the session's.
+- The fix row's round, in its runner and in its resolved check, and the UI-test plan row's are the
+  one in the ledger's first line, so a newer review file that comes during the fixes or the update
+  moves no call to another plan.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it discards no walk and sets no `restart`; it
   runs that row, then a check of the input files, since one may have changed while the screen's
@@ -201,12 +202,14 @@ reports commit, and differs from a headless one in this:
   the steps in their order.
 - In a pass that ran the fix-planning row, `require_screened_round` comes before the fix row starts,
   so a newer review file dropped during the planning takes the round over. In a pass that ran the
-  fix row, `require_screened_fixes` with the ledger's round comes before the hand-off.
+  fix row or the UI-test plan row, one resumed there included, `require_screened_fixes` with the
+  ledger's round comes before the hand-off.
 - Of step 3's answers, only the one for an open `R1` or `R2` is asked for, and it is `()` when no
   fix-planning walk is saved. With both resolved the paths are `WHOLE_TREE` and no fix is
-  unfinished: while `R3` is open the fix row itself tells the user's files from the run's, and once
-  it is resolved what a later step left is the session's. A resumed setup row is handed the paths
-  too when the ledger is the active round's or its own round's fixes have begun.
+  unfinished: while `R3` is open the fix row itself tells the user's files from the run's, while
+  `RU` is open the UI-test plan row tells the user's plan files from the run's, and once `RU` is
+  resolved what a later step left is the session's. A resumed setup row is handed the paths too
+  when the ledger is the active round's or its own round's fixes have begun.
 - Step 3's `reopen_uncommitted_tick` is given `R3` and every entry after it: the session ticks `R4`,
   `R5s` and `R5o` on disk before their commit, and the setup row would commit such a tick without
   the step's artifact.
@@ -216,9 +219,14 @@ reports commit, and differs from a headless one in this:
   review file needs the older walks discarded and the round's ledger written.
 - After a `PromptEdited`, and in a call resumed at the setup row, those steps go by the ledger's
   round once `fixes_begun` holds for it, not by the newest review file, which would leave the
-  round's open fixes unmade. No walk is discarded, `restart` is unset and the setup row is handed
-  that round as `fixing_round`. A newer review file is screened with the others, and its round
-  starts with the next drive that resumes no row.
+  round's open fixes unmade. A drive that resumes no row goes by it too while that round's UI-test
+  plan update is under way, which would else never be made: `HEAD`'s ledger has `R3` resolved and
+  `RU` open, and there is an open question or an answered pair of the update, an archived one
+  included, or its started-update record or one that cannot be decoded, or a saved walk of its
+  graph, the only sign that a call killed at the lone tick leaves. No walk is discarded, `restart`
+  is unset and the setup row is handed that round as `fixing_round`. A newer review file is
+  screened with the others, and its round starts with the next drive that resumes no row and finds
+  no update under way.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
 digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
 engine's, neither read nor written.
@@ -453,6 +461,7 @@ from devscene_flow_host.records.ledger import (
     USER_REVIEW_RUN_GATES_ENTRY,
     LedgerEntry,
     ledger_path,
+    read_committed_ledger_entries,
     read_ledger_entries,
     read_ledger_header,
     require_ledger,
@@ -460,6 +469,10 @@ from devscene_flow_host.records.ledger import (
 from devscene_flow_host.records.review_park import pending_review_answers
 from devscene_flow_host.records.review_rounds import active_review_round
 from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices
+from devscene_flow_host.records.ui_test_plan_parks import (
+    read_open_update_parks,
+    read_update_pairs,
+)
 from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
@@ -762,7 +775,8 @@ def _left_by_an_earlier_drive(
 
 
 def _round_number(worktree: Path, state_dir: str, branch: str, *, typed: bool) -> int | None:
-    """The round a drive's fixes are of: the ledger's own when `typed`, else the active one."""
+    """The round a drive's fixes and update are of: the ledger's own when `typed`, else the active
+    one."""
     if not typed:
         return active_review_round(worktree, state_dir, branch)
     header = read_ledger_header(worktree, state_dir, branch)
@@ -783,6 +797,29 @@ def _ledger_rounds_fixes_begun(worktree: Path, state_dir: str, branch: str) -> b
         return False
     number = _round_number(worktree, state_dir, branch, typed=True)
     return number is not None and fixes_begun(worktree, state_dir, branch, number)
+
+
+def _update_under_way(worktree: Path, state_dir: str, branch: str) -> bool:
+    """Whether the UI-test plan update of the ledger's round has started and not landed."""
+    if not ledger_path(worktree, state_dir, branch).is_file():
+        return False
+    number = _round_number(worktree, state_dir, branch, typed=True)
+    if number is None:
+        return False
+    committed = read_committed_ledger_entries(worktree, state_dir, branch)
+    marks = {entry.id: entry.mark for entry in committed}
+    if (
+        marks.get(FIX_IMPLEMENTATION_ENTRY) not in RESOLVED_VALUES
+        or marks.get(UI_TEST_PLAN_ENTRY) != OPEN_VALUE
+    ):
+        return False
+    flow = UI_TEST_PLAN_PHASE.flow
+    return (
+        saved_walk_stamp(worktree, state_dir, branch, flow) is not None
+        or bool(unfinished_update_paths(worktree, state_dir, branch, number))
+        or bool(read_open_update_parks(worktree, state_dir, branch, flow, number))
+        or bool(read_update_pairs(worktree, state_dir, branch, flow, number))
+    )
 
 
 async def _require_screened_fixes(request: EngineRequest, state_dir: str) -> None:
@@ -884,9 +921,14 @@ async def _run_start(
     worktree = request.worktree
     branch = request.branch
     of_round = request.engine == USER_REVIEW_ENGINE
-    fixing = (
-        of_round and (resumed or edited) and _ledger_rounds_fixes_begun(worktree, state_dir, branch)
-    )
+    if resumed or edited:
+        fixing = of_round and _ledger_rounds_fixes_begun(worktree, state_dir, branch)
+    else:
+        fixing = (
+            of_round
+            and request.terminal is not None
+            and _update_under_way(worktree, state_dir, branch)
+        )
     own_ledger = fixing or _ledger_is_this_drives(request, state_dir)
     gated = not resumed and own_ledger
     interrupted: tuple[str, ...] = ()
@@ -999,7 +1041,7 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
-        fixes_ran = FIX_ITEMS_PHASE.flow in ended
+        fixes_ran = not ended.isdisjoint((FIX_ITEMS_PHASE.flow, UI_TEST_PLAN_PHASE.flow))
         return await _hand_to_the_session(
             request, state_dir, drive, consumed, entry, fixes_ran=fixes_ran
         )
@@ -1014,7 +1056,7 @@ async def _run_table(
 def _rows_to_run(request: EngineRequest) -> tuple[Phase, ...]:
     if request.terminal is None or request.engine != USER_REVIEW_ENGINE:
         return request.table
-    return request.table[: request.table.index(FIX_ITEMS_PHASE) + 1]
+    return request.table[: request.table.index(UI_TEST_PLAN_PHASE) + 1]
 
 
 async def _run_setup_rows(
@@ -1148,6 +1190,7 @@ async def _hand_to_the_session(
     *,
     fixes_ran: bool = False,
 ) -> EngineOutcome:
+    """`fixes_ran` is whether this pass ran a round's fix row or its UI-test plan row."""
     if fixes_ran:
         await _require_screened_fixes(request, state_dir)
     elif request.row_ran:
@@ -1432,8 +1475,13 @@ async def _run_fix_planning_row(request: EngineRequest, phase: Phase, state_dir:
 
 
 async def _run_ui_test_plan_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    number = None
+    if request.terminal is not None:
+        number = _fix_round(request.worktree, state_dir, request.branch, typed=True)
     outcome = await run_ui_test_plan_row(
-        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+        _single_row_request(request, phase, state_dir),
+        worked_in_this_drive=request.row_ran,
+        round_number=number,
     )
     return _RowResult(outcome.kind, outcome.consumed)
 

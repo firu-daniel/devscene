@@ -1,0 +1,24 @@
+# Architecture review — round 0
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **A second `WriterHandOut` beside the one the host already has** — `task_1_plan.md`, and the text of `task_2_plan.md` that consumes it. Rule source: `.claude/context/conventions.md` → `### Where a new responsibility goes` (*"A responsibility that already has a home does not get a second one."*, *"Before adding a copy of anything, grep for it, and import the owner instead"*).
+   `devscene-flow-host/src/devscene_flow_host/host/fix_plan_dispatch.py` already defines the frozen dataclass `WriterHandOut`, with `owed: Callable[[], bool]` and `users_files: Callable[[], Sequence[str]]`, for the same job: one writer run that spans two calls, starting nothing while the return is owed and asking about the user's files before anything is put back. Task 1 defines another class of the same name in `host/ui_test_plan_dispatch.py`, with the same `owed` field and a `check` in place of `users_files`. Task 2 already imports `UsersFilesInTheWay` from `fix_plan_dispatch.py`, so the row would take the exception from the owner and the hand-out from a copy. The existing shape covers the need: `users_files` runs in a thread before the restore, and an exception it raises propagates, so a callable that first runs `require_screened_fixes` and then returns `users_plan_changes(…)` gives both checks in the order Task 2 asks for.
+   **Raised against:** "`UiTestPlanExecutor(…, hand_out: WriterHandOut | None = None)`, a frozen dataclass of this module with `owed: Callable[[], bool]` and `check: Callable[[], None]`"
+   **Must hold:** The `host` layer has one definition of the writer hand-out, and `UiTestPlanExecutor` and the UI-test plan row import it from its owner; no task defines a second class for that responsibility.
+   **Class:** Broken contract
+   **Failure:** If the implementer does Task 1's bullet "`UiTestPlanExecutor(…, hand_out: WriterHandOut | None = None)`, a frozen dataclass of this module", then `devscene_flow_host.host` holds two different classes named `WriterHandOut` for one responsibility, which the single-home rule forbids.
+   **Fix:** In `task_1_plan.md`, have `UiTestPlanExecutor` take `hand_out: WriterHandOut | None = None` imported from `host/fix_plan_dispatch.py`. While `owed()` is true it skips the start; otherwise it calls `users_files()` before the record is written or a file is put back, raises `UsersFilesInTheWay` with a non-empty answer, and lets any exception from it propagate with nothing changed. Reword the "With `check` raising" verification case to match, covering both a non-empty answer and a raising callable. In `task_2_plan.md`, change the **Depends on** signature to `WriterHandOut(owed, users_files)`, replace the other mentions of `check()`, and describe `users_files` as `require_screened_fixes` first, then `users_plan_changes`. If the class needs a field or docstring wording the fix-plan row does not have, change it in its owner and add `fix_plan_dispatch.py` to Task 1's targets.
+
+2. **Task 2 asks for a test file it neither creates nor edits** — `task_2_plan.md`. Rule source: `plugin/instructions/unit_loop_core.md` → `## The test-run rule`, point 4.
+   The last **Verification** bullet names `test_ui_test_plan_run.py`, an existing file that is not among the task's targets, which are `ui_test_plan_run.py`, `users_files.md` and `test_terminal_ui_test_plan.py`. The rule lets a verification bullet name only a test file the unit creates or edits.
+   **Raised against:** "`test_ui_test_plan_run.py` passes unchanged."
+   **Must hold:** No verification bullet of Task 2 names a test file outside the task's own targets; that a headless drive stays as it was is stated as a property of the code, or is held by a test file the task creates or edits.
+   **Class:** Wrong build
+   **Failure:** If the implementer follows Task 2's verification bullet "`test_ui_test_plan_run.py` passes unchanged.", then it must run a test file its unit neither creates nor edits, a run the test-run rule forbids.
+   **Fix:** Delete that bullet. State the constraint under **Work** instead, for example that without a `terminal` the row takes the active round and its entry, executor, exits and consumed pairs stay as they are. If a headless case is wanted as evidence, add `devscene-flow-host/tests/test_ui_test_plan_run.py` to `### Targets` only together with a real edit to it, such as a case for `round_number`.
+
+## Should Fix
+1. **The README's module list does not gain the new name** — `task_12_plan.md`. `devscene-flow-host/README.md` → `## The layers` lists the names of each `host` module, among them `UiTestUpdateStore`, `plan_changes` and `unfinished_update_paths` for `host/open_ui_test_update.py`. Task 1 adds `users_plan_changes` to that module, and no **Work** bullet of Task 12 updates the row. Add one.

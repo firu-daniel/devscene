@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `UiTestPlanPromptBuilder` builds the writer's prompt
 exactly as the plugin's core states it, with the drive's answered pairs after it in every run, and
 `UiTestPlanExecutor` starts every run from the committed plan and leaves, with the record of the
-update, only what a finished run wrote, touching no file outside the plan.
+update, only what a finished run wrote, touching no file outside the plan. With a `WriterHandOut`
+it leaves an owed return's files alone, starts no writer over a change of the user's, and copies
+what it puts back.
 
 Every repository is planted under `tmp_path`; the graph and the plugin are this checkout's, read
 only. Every expected value is a literal written from the core's block and the task plan's rules.
@@ -12,7 +14,7 @@ Deliberately not covered:
 
 import asyncio
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
@@ -29,6 +31,7 @@ from graphscene import (
     load_graph_file,
 )
 
+from devscene_flow_host.host.fix_plan_dispatch import UsersFilesInTheWay, WriterHandOut
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.open_ui_test_update import UiTestUpdate, UiTestUpdateStore
 from devscene_flow_host.host.refusals import RefusalStore
@@ -371,3 +374,193 @@ def test_no_ui_narrates_its_reason_on_one_line(tmp_path: Path) -> None:
     narrated: list[str] = []
     _run(root, Completed("no_ui"), {"reason": "a library\nonly"}, narrated=narrated)
     assert narrated == ["the UI-test plan writer found no UI to test: a library only"]
+
+
+# --- The executor with a hand-out ----------------------------------------------------------------
+
+
+def _run_handed_out(
+    root: Path,
+    result: NodeResult,
+    document: Mapping[str, object] | None,
+    *,
+    act: Callable[[Path], object] = _update,
+    owed: bool = False,
+    users_files: Callable[[], Sequence[str]] = tuple,
+) -> tuple[NodeResult | Exception, _Writer, list[str]]:
+    """The result or the exception of one run over round 2, the writer, and the narrated lines."""
+    writer = _Writer(root, act, result)
+    narrated: list[str] = []
+    executor = UiTestPlanExecutor(
+        writer,
+        graph=_graph(2),
+        documents={"ui_tests_writer": document}.get,
+        repo_root=root,
+        state_dir="state",
+        branch="feat_x",
+        review_round=2,
+        narrate=narrated.append,
+        hand_out=WriterHandOut(owed=lambda: owed, users_files=users_files),
+    )
+    try:
+        return asyncio.run(executor.run(_DISPATCH)), writer, narrated
+    except (UsersFilesInTheWay, LookupError) as error:
+        return error, writer, narrated
+
+
+def _start_record(root: Path, written: Mapping[str, str] | None = None) -> None:
+    UiTestUpdateStore(root, "state", "feat_x").write(2, written)
+
+
+def _copies(root: Path) -> tuple[list[str], dict[str, str]]:
+    """The copies' folders, and every copy by the path it was taken from."""
+    folders = sorted((root / "state/scratch/set-aside-feat_x").glob("*"))
+    return [folder.relative_to(root).as_posix() for folder in folders], {
+        path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8")
+        for folder in folders
+        for path in folder.rglob("*")
+        if path.is_file()
+    }
+
+
+def _bytes(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in root.rglob("*")
+        if path.is_file()
+    }
+
+
+def _nothing(root: Path) -> None:
+    pass
+
+
+def _named() -> Sequence[str]:
+    return (_TEST_3, _INDEX)
+
+
+def _unreadable() -> Sequence[str]:
+    raise LookupError("unreadable")
+
+
+def test_an_owed_return_is_taken_with_its_files_untouched(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _start_record(root)
+    _update(root)
+    result = Completed("returned")
+    taken, writer, narrated = _run_handed_out(
+        root, result, _PATHS, act=_nothing, owed=True, users_files=_unreadable
+    )
+    assert taken is result
+    assert writer.seen == [(_WRITTEN, UiTestUpdate(round=2, written=None))]
+    assert _files(root)[0] == _WRITTEN
+    assert _record(root) == UiTestUpdate(
+        round=2, written={_INDEX: _NEW, _TEST_1: "absent", _TEST_3: _NEW}
+    )
+    assert narrated == []
+    assert _copies(root) == ([], {})
+
+
+@pytest.mark.parametrize("record", [None, {_INDEX: "absent"}])
+@pytest.mark.parametrize(
+    ("users_files", "kind", "text"),
+    [
+        (_named, UsersFilesInTheWay, f"{_TEST_3}, {_INDEX}"),
+        (_unreadable, LookupError, "unreadable"),
+    ],
+)
+def test_a_users_file_or_a_failed_check_stops_the_start_with_nothing_changed(
+    tmp_path: Path,
+    users_files: Callable[[], Sequence[str]],
+    kind: type[Exception],
+    text: str,
+    record: dict[str, str] | None,
+) -> None:
+    root = _repo(tmp_path)
+    _update(root)
+    if record is not None:
+        _start_record(root, record)
+    before = _bytes(root)
+    raised, writer, narrated = _run_handed_out(
+        root, Completed("returned"), _PATHS, users_files=users_files
+    )
+    assert _bytes(root) == before
+    assert type(raised) is kind
+    assert str(raised) == text
+    if isinstance(raised, UsersFilesInTheWay):
+        assert raised.paths == (_TEST_3, _INDEX)
+    assert writer.seen == []
+    assert narrated == []
+
+
+def _ignored(root: Path) -> str:
+    """Plants a file git ignores in the plan's folder."""
+    _write(root, ".git/info/exclude", "*.tmp\n")
+    rel = f"{_FOLDER}notes.tmp"
+    _write(root, rel, "ignored\n")
+    return rel
+
+
+def _put_back_line(folder: str) -> str:
+    return (
+        "UI-test plan files put back to what HEAD holds: state/ui_test_plans/feat_x/test_1.md, "
+        "state/ui_test_plans/feat_x/test_3.md, state/ui_test_plans/feat_x_ui_test_plan.md; "
+        f"what they held is kept in {folder}"
+    )
+
+
+def test_a_cut_writers_files_are_put_back_with_copies(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    committed = {**_COMMITTED, _ignored(root): "ignored\n"}
+    _start_record(root)
+    _update(root)
+    _, writer, narrated = _run_handed_out(root, Completed("returned"), _PATHS, act=_nothing)
+    assert writer.seen == [(committed, UiTestUpdate(round=2, written=None))]
+    assert _files(root)[0] == committed
+    folders, copies = _copies(root)
+    assert len(folders) == 1
+    assert copies == {_INDEX: "new\n", _TEST_3: "new\n"}
+    assert narrated == [_put_back_line(folders[0])]
+
+
+def test_a_blocker_after_the_writer_wrote_puts_its_files_back_with_copies(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    committed = {**_COMMITTED, _ignored(root): "ignored\n"}
+    result = Completed("blocker")
+    taken, _, narrated = _run_handed_out(root, result, {"blocker": "unreadable"})
+    assert taken is result
+    assert _files(root)[0] == committed
+    assert _record(root) is None
+    folders, copies = _copies(root)
+    assert len(folders) == 1
+    assert copies == {_INDEX: "new\n", _TEST_3: "new\n"}
+    assert narrated == [_put_back_line(folders[0])]
+
+
+def test_with_nothing_changed_there_is_no_copy_and_no_line(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    document = {"blocker": "unreadable"}
+    _, _, narrated = _run_handed_out(root, Completed("blocker"), document, act=_nothing)
+    assert narrated == []
+    assert _copies(root) == ([], {})
+
+
+def test_a_deleted_file_alone_is_put_back_with_no_folder_named(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / _TEST_1).unlink()
+    _, _, narrated = _run_handed_out(root, Completed("returned"), _PATHS, act=_nothing)
+    assert _files(root)[0] == _COMMITTED
+    assert narrated == [
+        "UI-test plan files put back to what HEAD holds: state/ui_test_plans/feat_x/test_1.md"
+    ]
+    assert _copies(root) == ([], {})
+
+
+def test_questions_naming_the_index_record_what_the_writer_left(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    result = Completed("questions")
+    assert _run_handed_out(root, result, {"ui_test_index": _INDEX})[0] is result
+    assert _files(root)[0] == _WRITTEN
+    assert _record(root) == UiTestUpdate(
+        round=2, written={_INDEX: _NEW, _TEST_1: "absent", _TEST_3: _NEW}
+    )

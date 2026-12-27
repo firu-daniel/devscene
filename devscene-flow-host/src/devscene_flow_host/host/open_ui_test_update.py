@@ -21,13 +21,22 @@ The rule:
 - `unfinished_update_paths` is `plan_paths` while `RU` is open in `HEAD`'s ledger and the record
   names the round given or cannot be decoded, and `()` otherwise, so with no record a person's edit
   of the plan stays a person's. A `RecordError` propagates.
+- `users_plan_changes` is the paths of `plan_changes` that are the user's, sorted, less those
+  `stored_as_committed` names. With no record, or one of another round, that is every one of them.
+  With `written` holding states, it is each whose state is not its entry there. While `written` is
+  `null`, and for a record that cannot be decoded, it is `()`, since nothing tells them apart. A
+  `RecordError` propagates.
 
-**What cannot be told apart:** while an update is unfinished, a person's uncommitted edit of the
-plan is taken for the update's own and dropped with it.
+**What cannot be told apart:** to `unfinished_update_paths`, a person's uncommitted edit of the plan
+is the update's own while an update is unfinished. To `users_plan_changes`, it is only while
+`written` is `null` or the record cannot be decoded: an edit made while the writer is out, or after
+a session or a run ended with it out.
 
 Deliberately not covered:
 - Restoring the plan's files, and committing them: the callers'.
 - Removing a finished branch's file.
+- A plan file a git filter applies to: `stored_as_committed` never names it, so `users_plan_changes`
+  can name one that nobody changed.
 """
 
 import json
@@ -41,7 +50,7 @@ from urllib.parse import quote
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import UI_TEST_FILES_TEMPLATE, UI_TEST_INDEX
-from devscene_flow_host.records.git_tracked import uncommitted_changes
+from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
 from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     UI_TEST_PLAN_ENTRY,
@@ -132,6 +141,23 @@ def unfinished_update_paths(
     if started is None or started.round != number:
         return ()
     return plan_paths(state_dir, branch)
+
+
+def users_plan_changes(
+    repo_root: Path, state_dir: str, branch: str, number: int
+) -> tuple[str, ...]:
+    try:
+        started = UiTestUpdateStore(repo_root, state_dir, branch).read()
+    except ValueError:
+        return ()
+    written: Mapping[str, str] | None = {}
+    if started is not None and started.round == number:
+        written = started.written
+    if written is None:
+        return ()
+    changes = plan_changes(repo_root, state_dir, branch)
+    users = [rel for rel, state in changes.items() if written.get(rel) != state]
+    return tuple(sorted(set(users) - stored_as_committed(repo_root, users)))
 
 
 def _decode(raw: bytes) -> UiTestUpdate:

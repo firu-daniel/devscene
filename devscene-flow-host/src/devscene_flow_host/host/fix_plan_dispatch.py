@@ -264,7 +264,7 @@ class UsersFilesInTheWay(Exception):
 @dataclass(frozen=True)
 class WriterHandOut:
     """`owed` tells whether the writer's return is there to be taken. `users_files` names the user's
-    changes among `writer_files`, and runs in a thread."""
+    changes among the files the writer's start returns to `HEAD`, and runs in a thread."""
 
     owed: Callable[[], bool]
     users_files: Callable[[], Sequence[str]]
