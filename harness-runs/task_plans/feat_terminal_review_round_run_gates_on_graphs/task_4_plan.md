@@ -36,3 +36,11 @@
   - Each function's failure asked, answered and gone on from. An answer of the task run's gates or of round 1 is in no prompt of round 2 and is not consumed.
 - The same row with a review file of round 2 on disk and `round_number=1` works on round 1's lane, plans and pairs.
 - `test_review_gates_run.py` and `test_run_gates_run.py` need no edit.
+
+**Deviations from plan:**
+
+- The plan continues any saved `Call` in a fresh call. A saved `Call` at `resolve` is a start there instead, so `prepare_gates` runs: `host/gate_units.py` keeps the recorded unit open at `resolve` for a call killed right after it started the walk again, and continuing would leave the writer's half-written plan in place. `test_an_interrupted_writer_is_put_back_before_the_walk_starts_again` holds it.
+- `host/loop_run.py` is not a target. Its `_RERUN_WHOLE_NODES` became `RERUN_WHOLE_NODES`, so that this row imports the `limit` and `advance` set rather than copying it.
+- The pieces both rows share stay in `host/run_gates_run.py` as public functions, as `round_cap_exit_park` and `gates_exit_park` already do, rather than in a new module.
+- **Assumption:** `round_number` and `call_ends` given without a `terminal` are ignored, not refused — reversible, since no caller passes them yet.
+- `test_review_gates_run.py` and `test_run_gates_run.py` have no edit, and this unit did not run them: deferred to the Run gates phase.

@@ -117,6 +117,11 @@ these differ:
 - The questions that say how to have the round run again name its `.verdict` file, not `.commit`: a
   verdict over uncommitted files is kept without reading `.commit`.
 
+`run_gates_walk`, `gates_sessions`, `gates_leave_out`, `path_cleaner` and `end_typed_call` are the
+one place a Run gates walk is composed, run and ended, for this row and for a user-review round's
+(`host/review_gates_run.py`), whose `GateScope` and ledger entry `run_gates_walk` takes. Their
+`call` is `None` in a drive without a terminal.
+
 Deliberately not covered:
 - The engine's row loop, its resolved check, which faults an `End` with `G` still open, the hand-off
   line and reporting the held pairs on a park: `host/engine_run.py`.
@@ -128,11 +133,11 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, TypeAlias, TypeVar
 
 from graphscene import (
     Call,
@@ -140,6 +145,7 @@ from graphscene import (
     Dispatch,
     DispatchCounter,
     End,
+    ExecutionLimits,
     Executor,
     Failed,
     FlowGraph,
@@ -192,6 +198,7 @@ from devscene_flow_host.host.gate_rounds import (
     TASK_GATE_KEY,
     resolve_gate_round,
 )
+from devscene_flow_host.host.gate_units import TASK_GATES, GateScope
 from devscene_flow_host.host.gates_dispatch import (
     ANSWER_ARM,
     BLOCKER_OUTCOME,
@@ -240,6 +247,7 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATES_EXEMPT,
     RunGatesFunctions,
 )
+from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.terminal_drive import (
     AgentsNeeded,
     TerminalDrive,
@@ -323,8 +331,13 @@ class RunGatesOutcome:
     consumed: tuple[int, ...] = ()
 
 
+GatesRequest: TypeAlias = RunGatesRequest | RowRequest
+_Outcome = TypeVar("_Outcome")
+
+
 def _executor(
-    request: RunGatesRequest,
+    request: GatesRequest,
+    gate_key: str,
     sessions: NodeSessions,
     memory: GatesMemory,
     answers: ReviewAnswers,
@@ -343,6 +356,7 @@ def _executor(
         memory=memory,
         answer_pairs=answers.deliver,
         fix_prompt=fix_loop.prompt,
+        gate_key=gate_key,
     )
     contracts = graph_contracts(graph, plugin_dir)
     agents: Executor
@@ -384,6 +398,7 @@ def _executor(
         documents=sessions.return_document,
         narrate=request.narrate,
         fix=fix,
+        gate_key=gate_key,
         heartbeat=None if call is None else call.say_heartbeat,
     )
 
@@ -401,8 +416,13 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
         state_dir=request.state_dir,
         branch=request.branch,
     )
+    return await end_typed_call(call, _run_walk(request, walker, call))
+
+
+async def end_typed_call(call: TerminalGates, walk: Awaitable[_Outcome]) -> _Outcome:
+    """Awaits `walk`, then ends `call` by how it ended."""
     try:
-        outcome = await _run_walk(request, walker, call)
+        outcome = await walk
     except AgentsNeeded:
         await asyncio.to_thread(call.hold)
         raise
@@ -477,7 +497,7 @@ async def _run_walk(
             repo_root=worktree,
             state_dir=state_dir,
             branch=branch,
-            clean=_path_cleaner(request),
+            clean=path_cleaner(request),
             narrate=request.narrate,
         )
         if refusal is not None:
@@ -499,7 +519,6 @@ async def _run_walk(
         for pair in pairs
         if origin_node(graph, pair.raised_by) in graph.nodes and pair.index not in pending
     ]
-    leave_out = _nothing_left_out if call is None else call.files.leave_out_file
     memory = GatesMemory() if call is None else call.memory
     answers = (
         ReviewAnswers(gate_round.pairs, GATES_ANSWER_LABEL)
@@ -514,35 +533,12 @@ async def _run_walk(
         observations=request.observations,
         narrate=request.narrate,
         answers=finding_answers,
-        leave_out=leave_out,
+        leave_out=gates_leave_out(call),
     )
     if call is not None:
         fix_loop = call.fix_loop(fix_loop)
 
-    limits = planning_limits()
-    sessions: NodeSessions
-    if call is not None:
-        limits = call.drive.limits(limits)
-        sessions = TerminalSessions(
-            drive=call.drive,
-            log_path=request.log_path,
-            formatter=request.formatter,
-            observations=request.observations,
-            narrate=request.narrate,
-            backoff_seconds=limits.backoff_seconds,
-            undelivered_limit=UNDELIVERED_LIMIT,
-            run_reports=request.run_reports,
-        )
-    else:
-        sessions = NodeSessions(
-            log_path=request.log_path,
-            formatter=request.formatter,
-            observations=request.observations,
-            narrate=request.narrate,
-            backoff_seconds=limits.backoff_seconds,
-            undelivered_limit=UNDELIVERED_LIMIT,
-            run_reports=request.run_reports,
-        )
+    sessions = gates_sessions(request, call)
     signals = KillSwitchSignals(
         FileRunSignals(
             worktree,
@@ -557,12 +553,75 @@ async def _run_walk(
         ),
         request.main_repo,
     )
-    run_signals: RunSignals = signals
 
     def consumed() -> tuple[int, ...]:
         return tuple(sorted({*unread, *answers.consumed(), *finding_answers.consumed()}))
 
-    exit_: RunExit
+    exit_ = await run_gates_walk(
+        request,
+        walker,
+        call,
+        scope=TASK_GATES,
+        entry=RUN_GATES_ENTRY,
+        read_process_table=request.read_process_table,
+        sessions=sessions,
+        signals=signals,
+        memory=memory,
+        answers=answers,
+        fix_loop=fix_loop,
+        consumed=consumed,
+        continuing=continuing,
+        outcome=outcome,
+    )
+    return await _act(request, walker, sessions, signals, memory, exit_, consumed())
+
+
+def gates_sessions(request: GatesRequest, call: TerminalGates | None) -> NodeSessions:
+    backoff_seconds = _limits(call).backoff_seconds
+    if call is not None:
+        return TerminalSessions(
+            drive=call.drive,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrate,
+            backoff_seconds=backoff_seconds,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            run_reports=request.run_reports,
+        )
+    return NodeSessions(
+        log_path=request.log_path,
+        formatter=request.formatter,
+        observations=request.observations,
+        narrate=request.narrate,
+        backoff_seconds=backoff_seconds,
+        undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
+    )
+
+
+async def run_gates_walk(
+    request: GatesRequest,
+    walker: Walker,
+    call: TerminalGates | None,
+    *,
+    scope: GateScope,
+    entry: str,
+    read_process_table: ProcessTableReader,
+    sessions: NodeSessions,
+    signals: RunSignals,
+    memory: GatesMemory,
+    answers: ReviewAnswers,
+    fix_loop: GateFixLoop,
+    consumed: Callable[[], tuple[int, ...]],
+    continuing: bool,
+    outcome: str | None,
+) -> RunExit:
+    """Runs the walk to its exit and closes `sessions`. With `continuing` the saved step goes on
+    with `outcome`; otherwise the walk starts at the graph's start. `consumed` answers the pairs
+    used so far."""
+    worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
+    limits = _limits(call)
     try:
         file_counter = FileDispatchCounter(worktree, state_dir)
         if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
@@ -576,22 +635,26 @@ async def _run_walk(
             narrate=request.narrate,
             environ=session_env(request.environ, venv=request.venv),
             observations=request.observations,
-            read_process_table=request.read_process_table,
+            read_process_table=read_process_table,
             on_plan_committed=lambda: answers.review_committed(GATES_ANSWER_LABEL),
             fix_loop=fix_loop,
-            leave_out=leave_out,
+            gate_key=scope.gate_key,
+            entry=entry,
+            leave_out=gates_leave_out(call),
             terminal=None if call is None else call.terminal_round,
         )
         executor: Executor
         if call is None:
             executor = FirstDispatchExecutor(
-                lambda: _executor(request, sessions, memory, answers, fix_loop, None)
+                lambda: _executor(
+                    request, scope.gate_key, sessions, memory, answers, fix_loop, None
+                )
             )
         else:
             executor = call.drive.wrap(
-                _executor(request, sessions, memory, answers, fix_loop, call)
+                _executor(request, scope.gate_key, sessions, memory, answers, fix_loop, call)
             )
-            run_signals = call.drive.signals(signals)
+            signals = call.drive.signals(signals)
             counter = call.drive.counter(counter)
             functions = GuardedGatesFunctions(
                 functions,
@@ -600,15 +663,16 @@ async def _run_walk(
                 repo_root=worktree,
                 state_dir=state_dir,
                 branch=branch,
-                clean=_path_cleaner(request),
+                clean=path_cleaner(request),
                 narrate=request.narrate,
+                scope=scope,
             )
             call.walk_moves(consumed)
         if continuing:
-            exit_ = await continue_run(
+            return await continue_run(
                 walker,
                 executor,
-                signals=run_signals,
+                signals=signals,
                 counter=counter,
                 sink=sessions,
                 limits=limits,
@@ -618,31 +682,37 @@ async def _run_walk(
                 functions=functions,
                 call_sink=sessions,
             )
-        else:
-            exit_ = await start_run(
-                walker,
-                executor,
-                signals=run_signals,
-                counter=counter,
-                sink=sessions,
-                limits=limits,
-                failure_outcome=FAILURE_OUTCOME,
-                undelivered_limit=UNDELIVERED_LIMIT,
-                functions=functions,
-                call_sink=sessions,
-            )
+        return await start_run(
+            walker,
+            executor,
+            signals=signals,
+            counter=counter,
+            sink=sessions,
+            limits=limits,
+            failure_outcome=FAILURE_OUTCOME,
+            undelivered_limit=UNDELIVERED_LIMIT,
+            functions=functions,
+            call_sink=sessions,
+        )
     finally:
         sessions.close()
 
-    return await _act(request, walker, sessions, signals, memory, exit_, consumed())
+
+def _limits(call: TerminalGates | None) -> ExecutionLimits:
+    limits = planning_limits()
+    return limits if call is None else call.drive.limits(limits)
 
 
-def _path_cleaner(request: RunGatesRequest) -> Callable[[str], str]:
+def path_cleaner(request: GatesRequest) -> Callable[[str], str]:
     return machine_path_cleaner(
         worktree=str(request.worktree),
         main_repo=str(request.main_repo),
         home=request.environ.get("HOME"),
     )
+
+
+def gates_leave_out(call: TerminalGates | None) -> Callable[[], str | None]:
+    return _nothing_left_out if call is None else call.files.leave_out_file
 
 
 def _nothing_left_out() -> str | None:
