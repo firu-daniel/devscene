@@ -17,7 +17,7 @@ This review ran no test suite; the Run gates phase does that. The new test suite
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Delete the filler line under the document dispatch heading _(layer: plugin)_
-2. [ ] **Finding 1** — Show the user every docs-phase failure note, a stopped phase and an unreadable list included _(layer: plugin)_
+2. [x] **Finding 1** — Show the user every docs-phase failure note, a stopped phase and an unreadable list included _(layer: plugin)_
 3. [ ] **Finding 3** — Say that a document that still fails its review gets no note _(layer: general)_
 
 ---
