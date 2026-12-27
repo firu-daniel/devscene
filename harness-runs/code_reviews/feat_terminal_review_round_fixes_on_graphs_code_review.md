@@ -22,7 +22,7 @@ Layers with no finding:
 
 1. [x] **Finding 3** — Remove the statement that asks for nothing from step 3 of the session's part _(layer: plugin)_
 2. [x] **Finding 2** — Remove two reasons the session does not act on from Override I _(layer: plugin)_
-3. [ ] **Finding 1** — Take the round's first ledger write as `<ledger_hash>`, not the newest one _(layer: plugin)_
+3. [x] **Finding 1** — Take the round's first ledger write as `<ledger_hash>`, not the newest one _(layer: plugin)_
 
 ---
 

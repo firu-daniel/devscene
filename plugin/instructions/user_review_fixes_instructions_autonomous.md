@@ -206,7 +206,7 @@ This fork binds `<per_unit_review>` **`on`**, so **Reviewer overlap** and **Zero
 
 **D.2 Done summary.** Only on Override M's fallback arm, emit the module's bullet (`📋 <N> improvement observation(s) logged → …`, omitted when none were logged) beside the branch-statistics bullet, `<N>` being the entries the `observations` call added plus this session's own. A session that skipped this override takes `<N>` from what the run driver logged in this round:
 
-1. Run `git log --format='%h %s'` and read it newest first, down to the first `chore: Add flow-progress ledger for <branch>`, the round's own ledger write; that line's hash is `<ledger_hash>`.
+1. Read the first line of `<state_dir>/flow_progress/<branch>_progress.md`. Run `git log --format='%h %s'` and read it newest first. At each `chore: Add flow-progress ledger for <branch>` line, run `git show <hash>:<state_dir>/flow_progress/<branch>_progress.md` with that line's hash and compare its first line with the one you read. Go on while the two are equal, and stop at the first that differs or at the end of the log. The last hash whose first line was equal is `<ledger_hash>`.
 2. Count the lines opening `## ` in `git show HEAD:<state_dir>/improvement_observations/<branch>.md`, and in `git show <ledger_hash>:<state_dir>/improvement_observations/<branch>.md`. A commit that does not hold the file counts 0.
 3. `<N>` is the first count less the second. Leave the bullet out when `<N>` is 0 or less.
 
