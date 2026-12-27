@@ -21,3 +21,10 @@
 - The file at `HEAD` is read whole: any line no expected entry explains fails the case.
 - The improvement observations file is in no commit of the gates.
 - The docstring says that the entries after `RG` are still ticked by hand, and lists the gates among the parts whose entries are handed over.
+
+**Deviations from plan:**
+
+- The plan asks for one case per kind of entry. In the gates the writer's questions, the fifth failed round, a refused commit, a held push the gates ask about and a PAUSE make no entry of their own on either route: `host/review_gates_exits.py` writes those parks, and `act_on_halt` that pause, without an observation. Their cases assert that the session table is all there is. No source was changed, since both routes agree.
+- **Assumption:** that silence is intended and not a defect to fix here. Reversible: an entry added later is one more literal in each of those cases.
+- Added a case for a push still held after the first answer, which the next start asks about and which does have an entry. It holds a fix's push: a headless drive of `round_planning_run.py` ends as `RG`'s tick lands, before that tick's push.
+- One more difference between the routes is in the docstring: a headless drive that noticed nothing and made the file leaves its bare heading. No entry differs.
