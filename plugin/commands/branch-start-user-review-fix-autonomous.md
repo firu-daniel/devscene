@@ -24,8 +24,8 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything up to the implemented fixes** is the flow host's: the fix plan, and each fix with its reviews and its commit. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The UI-test plan update and everything after it** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Everything up to the updated UI-test plan** is the flow host's: the fix plan, each fix with its reviews and its commit, and the UI-test plan update. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The interactive tests and everything after them** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -41,7 +41,7 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run the rest of the round**, from the entry `next:` named. First read what `## Retaining improvement observations` below names. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it to its end, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Where it returns you to this command because `R3` or an earlier entry is open, go back to step 5 at once and issue the first command again.
+6. **Run the rest of the round**, from the entry `next:` named. First read what `## Retaining improvement observations` below names. Then read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it to its end, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Where it returns you to this command because `RU` or an earlier entry is open, go back to step 5 at once and issue the first command again.
 
 ## Hard boundary
 

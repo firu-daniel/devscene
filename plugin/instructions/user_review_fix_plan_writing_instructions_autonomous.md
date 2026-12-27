@@ -1,4 +1,4 @@
-# Autonomous user-review round — the session's part up to the implemented fixes
+# Autonomous user-review round — the session's part up to the updated UI-test plan
 
 ---
 
@@ -18,7 +18,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the round up to the implemented fixes.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the round up to the updated UI-test plan.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
