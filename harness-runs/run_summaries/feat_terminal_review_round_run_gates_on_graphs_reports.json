@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — `.claude/context/devscene-flow-host.md`: under `## Errors`, the bullet on rendered lines says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan, handing over at the ledger's first open entry after `RU`, and that `observations` hands over the observations of the round's planning, fixes and UI-test plan update. After this branch they hand over at an open `R4`, then drive the gates and hand over at the first open entry after `RG`, and `observations` covers the gates too. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule — `.claude/context/plugin.md`: under `## Cores, forks and the single-owner rule`, the bullet on commit steps says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of the ledger's `RU`, and the session those after it. After this branch the flow host also makes every commit of the round's gates up to the tick of `RG`, and the session makes those of the interactive tests, the tick of `R4` included, and those after `RG`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — `.claude/context/devscene-flow-host.md`: under `## Errors`, the bullet on rendered lines says that `run` and `returned` drive the user_review engine only up to its updated UI-test plan, handing over at the ledger's first open entry after `RU`, and that `observations` hands over the observations of the round's planning, fixes and UI-test plan update. After this branch they drive it through the round's gates, handing over at an open `R4` and then at the first open entry after `RG`, and `observations` covers the gates too. The provenance line's closing clause names the UI-test plan update as the last hand edit. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
