@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_f
 2. [x] **Task 2** — Keep an answer to its own fix and a check to its own round _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Let one call of a typed run hold a round's fix _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Run a round's fixes in a typed round _(layer: devscene-flow-host)_ _(points: 20)_
-5. [ ] **Task 5** — Drive a round's fixes from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
+5. [x] **Task 5** — Drive a round's fixes from a terminal _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Show in the command what a typed round does up to its fixes _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Let the shared planted round implement its fixes _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Prove that a round starts its fixes, and a fixed one goes straight on _(layer: devscene-flow-host)_ _(points: 15)_

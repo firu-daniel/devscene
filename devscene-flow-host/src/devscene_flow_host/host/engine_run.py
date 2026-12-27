@@ -188,22 +188,37 @@ A `task` drive with a `terminal` differs in this:
 A `user_review` drive with a `terminal` has a `task` drive's `next_entry`, `already_finished` and
 reports commit, and differs from a headless one in this:
 - The caller gives the engine's whole table, and step 4 discards every row's older walk: a headless
-  run that takes over must not find one. Only the rows up to the fix-planning row run. With that
-  row resolved the drive hands off at the ledger's first open entry; the rest is the session's.
+  run that takes over must not find one. Only the rows up to the fix row run. With that row resolved
+  the drive hands off at the ledger's first open entry; the rest is the session's.
+- The fix row's round is the one in the ledger's first line, in its runner and in its resolved
+  check, so a newer review file that comes during the fixes moves no call to another plan.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it discards no walk and sets no `restart`; it
-  runs that row, then `require_screened_round`, since a newer review file may have come while the
-  screen's reviewer was out, then the gate, then the table. Resumed at the fix-planning row, it goes
-  straight to the table. Any other takes the steps in their order.
-- Of step 3's answers, a started fix, a started test fix and an unfinished end-of-run fix are not
-  asked for: the session cannot take over a headless fixer's edits, so the setup row's tree check
-  asks about them. While `R1` or `R2` is open and no fix-planning walk is saved, the paths are `()`.
-  A resumed setup row is handed the paths too when the ledger is the active round's.
-- `PromptEdited` out of the fix-planning row, out of the check after a resumed setup row, or out of
-  `require_screened_round` before the hand-off of a pass that ran a row, is narrated as
+  runs that row, then a check of the input files, since one may have changed while the screen's
+  reviewer was out, then the gate, then the table. The check is `require_screened_fixes` when
+  `host/fix_item_entry.py` → `fixes_begun` holds for the ledger's round, else
+  `require_screened_round`. Resumed at a table row, it goes straight to the table. Any other takes
+  the steps in their order.
+- In a pass that ran the fix-planning row, `require_screened_round` comes before the fix row starts,
+  so a newer review file dropped during the planning takes the round over. In a pass that ran the
+  fix row, `require_screened_fixes` with the ledger's round comes before the hand-off.
+- Of step 3's answers, only the one for an open `R1` or `R2` is asked for, and it is `()` when no
+  fix-planning walk is saved. With both resolved the paths are `WHOLE_TREE` and no fix is
+  unfinished: while `R3` is open the fix row itself tells the user's files from the run's, and once
+  it is resolved what a later step left is the session's. A resumed setup row is handed the paths
+  too when the ledger is the active round's or its own round's fixes have begun.
+- Step 3's `reopen_uncommitted_tick` is given `R3` and every entry after it: the session ticks `R4`,
+  `R5s` and `R5o` on disk before their commit, and the setup row would commit such a tick without
+  the step's artifact.
+- `PromptEdited` out of a table row or out of one of these checks is narrated as
   `ROUND_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and
   `Observations.abandon_sessions` and takes steps 3 to 5 again, not the setup row alone: a newer
   review file needs the older walks discarded and the round's ledger written.
+- After a `PromptEdited` out of the fix row or out of `require_screened_fixes`, and in a call
+  resumed at the setup row once `fixes_begun` holds, those steps go by the ledger's round, not by
+  the newest review file, which would leave the round's open fixes unmade. No walk is discarded,
+  `restart` is unset and the setup row is handed that round as `fixing_round`. A newer review file
+  is screened with the others, and its round starts with the next drive that resumes no row.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
 digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
 engine's, neither read nor written.
@@ -289,6 +304,7 @@ from devscene_flow_host.host.end_of_run_record import (
 )
 from devscene_flow_host.host.entry_loop import LoopRow, loop_path
 from devscene_flow_host.host.fix_item_entry import (
+    fixes_begun,
     fixes_resolved,
     reopen_uncommitted_tick,
     unfinished_fix,
@@ -382,6 +398,7 @@ from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.screened_prompt import (
     PromptEdited,
+    require_screened_fixes,
     require_screened_prompt,
     require_screened_round,
 )
@@ -416,6 +433,7 @@ from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
     DOCS_ENTRY,
     DONE_VALUE,
+    FIX_IMPLEMENTATION_ENTRY,
     FIX_PLANNING_ENTRIES,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
@@ -423,6 +441,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_DOCS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
+    REVIEW_QA_ENTRY,
     REVIEW_STATISTICS_ENTRY,
     ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
@@ -435,6 +454,7 @@ from devscene_flow_host.records.ledger import (
     LedgerEntry,
     ledger_path,
     read_ledger_entries,
+    read_ledger_header,
     require_ledger,
 )
 from devscene_flow_host.records.review_park import pending_review_answers
@@ -469,6 +489,18 @@ HELD_PUSH_PHASE: Final = "held push"
 HELD_PUSH_NEXT_STEP: Final = "push the commits that change a workflow file by hand"
 HELD_PUSH_PROBLEM: Final = "A held push parked the run"
 HELD_PUSH_COST: Final = "run parked"
+NO_LEDGER_ROUND: Final = "{path}: the first line names no user-review round"
+_FIXES_AND_LATER_ENTRIES: Final = (
+    FIX_IMPLEMENTATION_ENTRY,
+    UI_TEST_PLAN_ENTRY,
+    USER_REVIEW_RUN_GATES_ENTRY,
+    REVIEW_QA_ENTRY,
+    REVIEW_DOCS_ENTRY,
+    REVIEW_STATISTICS_ENTRY,
+    REVIEW_OBSERVATIONS_ENTRY,
+    REVIEW_DIGEST_ENTRY,
+    ROUND_COMPLETE_ENTRY,
+)
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
 
@@ -542,6 +574,11 @@ class EngineOutcome:
 class _RowResult:
     kind: StopKind
     consumed: tuple[int, ...]
+
+
+class _FixesEdited(PromptEdited):
+    """An input file was edited during a round's fixes: the start after it goes by the ledger's
+    round."""
 
 
 _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResult]]
@@ -679,10 +716,10 @@ def _left_by_an_earlier_drive(
     request: EngineRequest, state_dir: str
 ) -> tuple[tuple[str, ...], bool]:
     """The paths an interrupted drive may have left modified, and whether it left a fix
-    unfinished, which a drive with a `terminal` never says: it runs no fix."""
+    unfinished, which a drive with a `terminal` never says: its fix row finds that out itself."""
     worktree, branch = request.worktree, request.branch
     typed = request.terminal is not None
-    number = active_review_round(worktree, state_dir, branch)
+    number = _round_number(worktree, state_dir, branch, typed=typed)
     if number is None:
         return (), False
     entries = read_ledger_entries(worktree, state_dir, branch)
@@ -694,13 +731,15 @@ def _left_by_an_earlier_drive(
             return (), False
         walker = open_walker(worktree, branch, bind_review_round(graph, number))
         return interrupted_paths(walker, state_dir, branch), False
-    if not typed and unfinished_fix(worktree, state_dir, branch, fix_item_row(number)):
+    if typed:
+        return (WHOLE_TREE,), False
+    if unfinished_fix(worktree, state_dir, branch, fix_item_row(number)):
         return (WHOLE_TREE,), True
     updates = unfinished_update_paths(worktree, state_dir, branch, number)
     if updates:
         return updates, False
     try:
-        started = not typed and unfinished_gate_fix(worktree, state_dir, branch, number)
+        started = unfinished_gate_fix(worktree, state_dir, branch, number)
     except RecordError:
         # A committed index with no readiness section establishes no started fix; the row
         # reads it itself.
@@ -722,16 +761,42 @@ def _left_by_an_earlier_drive(
     summary_paths = unfinished_summary_paths(worktree, state_dir, branch)
     if summary_paths:
         return summary_paths, False
-    if not typed and unfinished_end_of_run(worktree, state_dir, branch):
+    if unfinished_end_of_run(worktree, state_dir, branch):
         return (WHOLE_TREE,), False
     return (), False
 
 
-def _active_fix_row(worktree: Path, state_dir: str, branch: str) -> LoopRow:
-    number = active_review_round(worktree, state_dir, branch)
-    if number is None:
-        raise RecordError(NO_REVIEW.format(branch=branch))
-    return fix_item_row(number)
+def _round_number(worktree: Path, state_dir: str, branch: str, *, typed: bool) -> int | None:
+    """The round a drive's fixes are of: the ledger's own when `typed`, else the active one."""
+    if not typed:
+        return active_review_round(worktree, state_dir, branch)
+    header = read_ledger_header(worktree, state_dir, branch)
+    return None if header is None else header.round_number
+
+
+def _fix_round(worktree: Path, state_dir: str, branch: str, *, typed: bool) -> int:
+    number = _round_number(worktree, state_dir, branch, typed=typed)
+    if number is not None:
+        return number
+    if typed:
+        raise RecordError(NO_LEDGER_ROUND.format(path=ledger_path(worktree, state_dir, branch)))
+    raise RecordError(NO_REVIEW.format(branch=branch))
+
+
+def _ledger_rounds_fixes_begun(worktree: Path, state_dir: str, branch: str) -> bool:
+    if not ledger_path(worktree, state_dir, branch).is_file():
+        return False
+    number = _round_number(worktree, state_dir, branch, typed=True)
+    return number is not None and fixes_begun(worktree, state_dir, branch, number)
+
+
+async def _require_screened_fixes(request: EngineRequest, state_dir: str) -> None:
+    worktree, branch = request.worktree, request.branch
+    number = _fix_round(worktree, state_dir, branch, typed=True)
+    try:
+        await asyncio.to_thread(require_screened_fixes, worktree, state_dir, branch, number)
+    except PromptEdited as error:
+        raise _FixesEdited(str(error)) from error
 
 
 async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
@@ -780,19 +845,25 @@ async def _run_rows(
     drive = request.narrator(DRIVE_NARRATION)
     of_round = request.engine == USER_REVIEW_ENGINE
     start_is_due = resumed not in [phase.flow for phase in request.table]
-    edited = False
+    edited = fixing = False
     while True:
         try:
             if start_is_due:
                 stopped, request = await _run_start(
-                    request, state_dir, drive, consumed, resumed=resumed is not None
+                    request,
+                    state_dir,
+                    drive,
+                    consumed,
+                    resumed=resumed is not None,
+                    fixing=fixing,
                 )
                 if stopped is not None:
                     return stopped
             outcome = await _run_table(request, state_dir, drive, consumed)
-        except PromptEdited:
+        except PromptEdited as error:
             if request.terminal is None:
                 raise
+            fixing = isinstance(error, _FixesEdited)
             # Only a pass that ran a row, or a round's resumed setup row, raises it.
             edited = True
             drive(ROUND_EDITED_NARRATION if of_round else PROMPT_EDITED_NARRATION)
@@ -814,17 +885,25 @@ async def _run_start(
     consumed: list[int],
     *,
     resumed: bool,
+    fixing: bool,
 ) -> tuple[EngineOutcome | None, EngineRequest]:
     """The outcome that stops the drive, or `None`; then the request the table runs with. With
-    `resumed`, the drive goes on in the setup row, so the gate comes after it."""
+    `resumed`, the drive goes on in the setup row, so the gate comes after it. `fixing` is whether
+    an input file was edited during the round's fixes."""
     worktree = request.worktree
     branch = request.branch
     of_round = request.engine == USER_REVIEW_ENGINE
-    gated = not resumed and _ledger_is_this_drives(request, state_dir)
+    if of_round and resumed:
+        fixing = _ledger_rounds_fixes_begun(worktree, state_dir, branch)
+    own_ledger = fixing or _ledger_is_this_drives(request, state_dir)
+    gated = not resumed and own_ledger
     interrupted: tuple[str, ...] = ()
     if gated:
         if of_round:
-            reopen_uncommitted_tick(worktree, state_dir, branch)
+            if request.terminal is None:
+                reopen_uncommitted_tick(worktree, state_dir, branch)
+            else:
+                reopen_uncommitted_tick(worktree, state_dir, branch, _FIXES_AND_LATER_ENTRIES)
             interrupted, unfinished = _left_by_an_earlier_drive(request, state_dir)
             request = replace(request, fix_unfinished=unfinished)
         else:
@@ -834,7 +913,7 @@ async def _run_start(
             return stopped, request
     elif of_round and not resumed:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
-    elif of_round and _ledger_is_this_drives(request, state_dir):
+    elif of_round and own_ledger:
         interrupted, _ = _left_by_an_earlier_drive(request, state_dir)
 
     stopped, _ = await _run_setup_rows(
@@ -843,11 +922,14 @@ async def _run_start(
         consumed,
         restart=of_round and not gated and not resumed,
         interrupted=interrupted,
+        fixing_round=_fix_round(worktree, state_dir, branch, typed=True) if fixing else None,
     )
     if stopped is not None:
         return stopped, request
-    if of_round and resumed:
-        # With `R2` ticked the table would hand off without looking for a newer review file.
+    if fixing and resumed:
+        await _require_screened_fixes(request, state_dir)
+    elif of_round and resumed:
+        # With `R2` ticked the table would start the fixes without looking for a newer review file.
         await asyncio.to_thread(require_screened_round, worktree, state_dir, branch)
 
     try:
@@ -909,6 +991,8 @@ async def _run_table(
             return await _hand_to_the_session(request, state_dir, drive, consumed, unowned)
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
+        if typed and phase.flow == FIX_ITEMS_PHASE.flow and request.fixes_planned:
+            await asyncio.to_thread(require_screened_round, worktree, state_dir, branch)
         result = await _committing_reports(request, runner(request, phase, state_dir))
         _extend(request, consumed, result.consumed)
         if result.kind != "handed_off":
@@ -923,7 +1007,10 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
-        return await _hand_to_the_session(request, state_dir, drive, consumed, entry)
+        fixes_ran = FIX_ITEMS_PHASE.flow in ended
+        return await _hand_to_the_session(
+            request, state_dir, drive, consumed, entry, fixes_ran=fixes_ran
+        )
     if entry is not None:
         owner = owning_phase(request.table, entry)
         if owner is not None:
@@ -935,7 +1022,7 @@ async def _run_table(
 def _rows_to_run(request: EngineRequest) -> tuple[Phase, ...]:
     if request.terminal is None or request.engine != USER_REVIEW_ENGINE:
         return request.table
-    return request.table[: request.table.index(FIX_PLANNING_PHASE) + 1]
+    return request.table[: request.table.index(FIX_ITEMS_PHASE) + 1]
 
 
 async def _run_setup_rows(
@@ -945,6 +1032,7 @@ async def _run_setup_rows(
     *,
     restart: bool,
     interrupted: tuple[str, ...] = (),
+    fixing_round: int | None = None,
 ) -> tuple[EngineOutcome | None, str | None]:
     """The outcome that stops the drive, or `None` when every row passed; then the last row's
     `screened_checklist`."""
@@ -977,6 +1065,7 @@ async def _run_setup_rows(
                     restart=restart,
                     interrupted_paths=interrupted,
                     terminal=request.terminal,
+                    fixing_round=fixing_round,
                 ),
             ),
         )
@@ -1064,8 +1153,12 @@ async def _hand_to_the_session(
     drive: Callable[[str], None],
     consumed: Sequence[int],
     entry: str | None,
+    *,
+    fixes_ran: bool = False,
 ) -> EngineOutcome:
-    if request.row_ran:
+    if fixes_ran:
+        await _require_screened_fixes(request, state_dir)
+    elif request.row_ran:
         of_round = request.engine == USER_REVIEW_ENGINE
         check = require_screened_round if of_round else require_screened_prompt
         await asyncio.to_thread(check, request.worktree, state_dir, request.branch)
@@ -1206,11 +1299,17 @@ async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) ->
 
 
 async def _run_fix_items_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
-    row = _active_fix_row(request.worktree, state_dir, request.branch)
+    typed = request.terminal is not None
+    number = _fix_round(request.worktree, state_dir, request.branch, typed=typed)
     fix_items = FixItems(
-        unfinished=request.fix_unfinished, planned_in_this_drive=request.fixes_planned
+        unfinished=request.fix_unfinished,
+        planned_in_this_drive=request.fixes_planned,
+        round_number=number if typed else None,
     )
-    return await _drive_loop(request, phase, state_dir, row, fix_items)
+    try:
+        return await _drive_loop(request, phase, state_dir, fix_item_row(number), fix_items)
+    except PromptEdited as error:
+        raise _FixesEdited(str(error)) from error
 
 
 async def _drive_loop(
@@ -1464,7 +1563,7 @@ def _resolved(
             walker, worktree, state_dir, branch, FIX_PLANNING_ENTRIES[-1], call_is_open=True
         )
     if phase.flow == FIX_ITEMS_PHASE.flow:
-        fixes = _active_fix_row(worktree, state_dir, branch)
+        fixes = fix_item_row(_fix_round(worktree, state_dir, branch, typed=typed))
         return fixes_resolved(walker, worktree, state_dir, branch, fixes)
     if phase.flow == UI_TEST_PLAN_PHASE.flow:
         return _function_row_resolved(
