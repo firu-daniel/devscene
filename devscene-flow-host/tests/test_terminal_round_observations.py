@@ -1,14 +1,19 @@
-"""The rule this file exists to enforce: what went wrong in a user-review round up to its committed
-fix plan is in the branch's observations file once the round's own observations step is over, on
-either route and after any change of route, and nothing is there twice.
+"""The rule this file exists to enforce: what went wrong in the planning and in the fixes of a
+user-review round is in the branch's observations file once the round's own observations step is
+over, on either route and after any change of route, and nothing is there twice.
 
 - One case per kind of entry a headless drive makes up to the plan: an agent that failed and went
   out again, one that ended in error, an overloaded return, a push that failed, a park, and work
-  redone after a resume. A typed round's entries are literals, and a headless drive over the same
-  answers leaves the same ones.
+  redone after a resume. One more per kind the fixes make: the first four again, a blocker, the
+  review limit, a refused commit, a held push, a STOP and a PAUSE. A typed round's entries are
+  literals, and a headless drive over the same answers leaves the same ones.
+- An entry from the planning and one from the fixes are handed over by one call, in order.
 - One typed start that noticed something is one section, however often the round is typed again.
 - A round that changed its route has its entries from the headless run's step or from the session's
   call, never from both.
+- The flow host makes no entry for a fix closed as `prohibited`, nor for one that took three
+  reviews: the session's own block has those.
+- The file is in no fix's commit.
 - A finished round's entries are not written again by the next round, also when a person took them
   out of the file. A step whose commit was refused loses them.
 - No typed call commits the file: only the session's step or a headless drive does.
@@ -17,16 +22,18 @@ These differences between the routes are allowed, and each is asserted:
 - a session's duration and cost, `-` in a typed round, and its refused calls, which have no entry
   there;
 - the number of a session, which a headless run counts on across its drives;
-- the `STOP` file by which `round_planning_run.py` ends a headless drive after the plan, which is an
-  entry of that drive.
+- the `STOP` file by which `round_planning_run.py` ends a headless drive after the fixes, which is
+  an entry of that drive.
 
 The runs and the session's step at `R5o` are `round_planning_run.py`'s, and the session up to the
-plan is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written from the
-graphs, the entry's form and the hosts' problem texts, never taken from the output of the code under
-test.
+end of the fixes is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
+from the graphs, the entry's form and the hosts' problem texts, never taken from the output of the
+code under test.
 
 Deliberately not covered:
-- The fixes and what follows them: their ledger entries are ticked by hand.
+- What follows the fixes: its ledger entries are ticked by hand.
+- An interrupted fix that left files, which a headless drive notes as restored and a session does
+  not: `tests/test_terminal_observations_agreement.py`. The ones interrupted here left none.
 - A change of the user's own in the file before the step, and a hand-over that cannot be written:
   `tests/test_observations.py`.
 """
@@ -42,22 +49,27 @@ import pytest
 
 from docs_catalog_drive_run import ScriptedAnswer
 from drive_scripts import pushed
+from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, Cut
 from round_fixtures import git
 from round_planning_run import (
+    FINDING,
+    LAYER_REVIEWER,
     ROUND_WRITER,
     RoundPlanningRun,
     gate,
-    round_index,
+    reviews_fix,
     writes_round_plan,
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    IMPLEMENTER,
     OBSERVATIONS,
     AgentAnswer,
     Script,
     answers_in_a_terminal,
     asks,
+    implements,
 )
 from terminal_docs_run import SessionCut, drive_session, overload
 
@@ -70,6 +82,10 @@ _DRIVE: Final = "# Run driver"
 _ROUND_1: Final = "# User-review fix round 1"
 _ROUND_2: Final = "# User-review fix round 2"
 _OWN: Final = "## The test server was started twice"
+_OWN_BLOCK: Final = (
+    f"\n{_OWN}\n- **category:** flow-efficiency\n- **evidence:** two starts\n"
+    "- **cost this run:** one minute\n\n"
+)
 _TASK_RUN: Final = "# Task run"
 _SESSIONS: Final = "## Agent sessions of this drive"
 _REDISPATCHED: Final = (
@@ -82,7 +98,7 @@ _ASKED: Final = "## A writer's questions parked script-driven planning"
 _ESCALATED: Final = "## A walker escalation parked script-driven planning"
 _REDONE: Final = "## Work was redone after a resume"
 _REFUSED_CALLS: Final = "## Agent sessions had refused tool calls"
-_STOPPED: Final = "## A STOP file ended the run"
+_STOPPED: Final = "## A STOP file ended the A loop"
 _NONE: Final = "observations: none\n"
 
 
@@ -127,12 +143,15 @@ def _headings(run: RoundPlanningRun) -> list[str]:
 
 
 def _sections(run: RoundPlanningRun) -> list[_Section]:
-    """The entries of each drive's section, read whole: any other line fails the case."""
+    """The entries of each drive's section. The file is read whole: any other line but the session's
+    own block of round 1 fails the case."""
     first, *parts = _DRIVE_HEADING.split(_committed(run))
     assert first == ""
     sections = []
     for part in parts:
-        body = part.partition(f"{_ROUND_1}\n")[0].removeprefix("\n\n")
+        body, label, own = part.partition(f"{_ROUND_1}\n")
+        assert own == (_OWN_BLOCK if label else ""), own
+        body = body.removeprefix("\n\n")
         found = list(_ENTRY.finditer(body))
         assert "".join(each[0] for each in found) == body, body
         sections.append(tuple(_Entry(**each.groupdict()) for each in found))
@@ -140,15 +159,22 @@ def _sections(run: RoundPlanningRun) -> list[_Section]:
 
 
 def _as_typed(sections: Sequence[_Section]) -> list[_Section]:
+    """`_unmeasured`, without the entry of the `STOP` file that ended the last drive."""
+    *earlier, last = sections
+    assert last[-1].heading == _STOPPED, last
+    return _unmeasured([*earlier, last[:-1]])
+
+
+def _unmeasured(sections: Sequence[_Section]) -> list[_Section]:
     """A headless run's sections less what a typed round cannot know, with each drive's sessions
-    numbered from 1 and without the entry of the `STOP` file that ended the last drive."""
+    numbered from 1."""
     typed = []
     before = 0
     for section in sections:
         count = 0
         entries = []
         for entry in section:
-            if entry.heading in (_REFUSED_CALLS, _STOPPED):
+            if entry.heading == _REFUSED_CALLS:
                 continue
             if entry.heading == _SESSIONS:
                 rows = entry.evidence.removeprefix(_TABLE).split("; ")
@@ -248,36 +274,29 @@ def _typed(
     )
     assert _commits(run) == commits
     if cut is None:
-        assert (action.kind, action.next_entry) == ("done", "R3"), action
+        assert (action.kind, action.next_entry) == ("done", "RG"), action
 
 
 def _headless(run: RoundPlanningRun, script: Script) -> None:
-    """One drive, up to the committed plan."""
+    """One drive, up to the tick of `R3`."""
     run.script(script)
     status, out, err = run.drive_headless()
     assert (status, out.splitlines()[0], err) == (3, "stopped: stop", "")
 
 
-def _tick(run: RoundPlanningRun, *entries: str, number: int = 1) -> None:
-    """Resolves the entries by hand, and with `R3` the round's one finding."""
-    index = round_index(number)
-    lines = {LEDGER: [rf"- \[ \] {entry}\. " for entry in entries]}
-    if "R3" in entries:
-        lines[index] = [r"1\. \[ \] "]
-    for path, patterns in lines.items():
-        text = run.read(path)
-        for pattern in patterns:
-            text, count = re.subn(
-                f"^{pattern}", lambda found: found[0].replace("[ ]", "[x]"), text, flags=re.M
-            )
-            assert count == 1, pattern
-        run.write(path, text)
-    run.commit(*lines)
+def _tick(run: RoundPlanningRun, *entries: str) -> None:
+    """Resolves the entries by hand."""
+    ledger = run.read(LEDGER)
+    for entry in entries:
+        assert ledger.count(f"\n- [ ] {entry}. ") == 1, entry
+        ledger = ledger.replace(f"\n- [ ] {entry}. ", f"\n- [x] {entry}. ")
+    run.write(LEDGER, ledger)
+    run.commit(LEDGER)
 
 
 def _closes(run: RoundPlanningRun, number: int = 1, *, refused: bool = False) -> str:
-    """The session's fixes and its step at `R5o`. What the call for the entries said."""
-    _tick(run, "R3", "RG", "R5s", number=number)
+    """The session's step at `R5o`. What the call for the entries said."""
+    _tick(run, "RG", "R5s")
     commits = _commits(run)
     answer = run.close_observations(number, refused=refused)
     assert len(_commits(run)) == len(commits) + (not refused)
@@ -542,6 +561,380 @@ def test_what_only_a_sessions_stream_says(tmp_path: Path, monkeypatch: pytest.Mo
     )
 
 
+# --- each kind of entry the fixes make ------------------------------------------------------------
+
+_FIX: Final = Fix(1, "Centre the button")
+_NEXT_FIX: Final = Fix(2, "Share the label")
+_CENTRED: Final = implements({"src/a.py": "a = 2\n"})
+_SHARED: Final = implements({"src/label.py": "label\n"})
+_FIXER_ROW: Final = "implement layer-implementer {} - -"
+_FIXER_OUT: Final = "implement layer-implementer running"
+_FIXED: Final = _FIXER_ROW.format("1/3 implemented")
+_REVIEW_ROW: Final = "review layer-reviewer 1/3 {} - -"
+_REVIEWED: Final = _REVIEW_ROW.format("PASS")
+_FIXES_ESCALATED: Final = "## A walker escalation parked the A loop"
+
+
+def _fixes(implementer: Sequence[AgentAnswer], reviewer: Sequence[AgentAnswer]) -> Script:
+    return {IMPLEMENTER: list(implementer), LAYER_REVIEWER: list(reviewer)}
+
+
+def _fix_tried_again(number: int, attempt: int) -> _Entry:
+    """`number` is the session's in its drive."""
+    who = f"#{number} implement (layer-implementer)"
+    return _Entry(
+        _REDISPATCHED,
+        "flow-efficiency",
+        f"{who}: attempt {attempt} of 3: {_BAD_REASON}",
+        "one re-dispatch of implement",
+    )
+
+
+def _parked(heading: str, evidence: str) -> _Entry:
+    return _Entry(heading, "flow-efficiency", evidence, "planning parked")
+
+
+def _does_nothing(_run: RoundPlanningRun) -> None:
+    pass
+
+
+@dataclass(frozen=True)
+class _FixKind:
+    """A round at its committed plan. `arms` plants what goes wrong. A round that asks is answered
+    with `reply` once `remedy` was applied. One that an agent's `signal` file stopped goes on once
+    the file is gone."""
+
+    script: Script
+    sections: Sequence[_Section]
+    fixes: Sequence[Fix] = (_FIX,)
+    arms: Callable[[RoundPlanningRun], None] = _does_nothing
+    remedy: Callable[[RoundPlanningRun], None] = _does_nothing
+    reply: str | None = None
+    signal: str | None = None
+
+    def plant(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> RoundPlanningRun:
+        run = _planted(root, monkeypatch)
+        run.plant_planned(*self.fixes)
+        run.restore_at_start()
+        self.arms(run)
+        return run
+
+    def headings(self) -> list[str]:
+        return [
+            heading
+            for section in self.sections
+            for heading in (_DRIVE, *(entry.heading for entry in section))
+        ]
+
+    def typed(self, run: RoundPlanningRun) -> None:
+        answers = _answers(self.script)
+        if self.signal is not None:
+            action = drive_session(run, "user_review", answers)
+            assert (action.kind, action.reason) == ("stopped", self.signal.lower()), action
+            run.remove(f"state/{self.signal}")
+        action = drive_session(
+            run,
+            "user_review",
+            answers,
+            replies=[] if self.reply is None else [self.reply],
+            before_reply={1: lambda: self.remedy(run)},
+        )
+        assert (action.kind, action.next_entry) == ("done", "RG"), action
+
+    def headless(self, run: RoundPlanningRun) -> None:
+        run.script(self.script)
+        consumed = ""
+        if self.signal is not None:
+            assert run.drive_headless() == (3, f"stopped: {self.signal.lower()}\n", "")
+            # `drive_headless` takes a `STOP` file away itself.
+            if run.exists(f"state/{self.signal}"):
+                run.remove(f"state/{self.signal}")
+        elif self.reply is not None:
+            assert run.drive_headless() == (3, "stopped: park\n", "")
+            self.remedy(run)
+            run.answer(1, self.reply)
+            consumed = "consumed: 1\n"
+        assert run.drive_headless() == (3, f"stopped: stop\n{consumed}", "")
+
+
+_FIX_KINDS: Final = {
+    "failed-and-went-out-again": _FixKind(
+        _fixes([_BAD, _CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(
+                    _FIXER_ROW.format("1/3 failed"),
+                    _FIXER_ROW.format("2/3 implemented"),
+                    _REVIEWED,
+                ),
+                _fix_tried_again(1, 1),
+            )
+        ],
+    ),
+    "ended-in-error": _FixKind(
+        _fixes([_BAD, _BAD, _BAD, _CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(*(_FIXER_ROW.format(f"{n}/3 failed") for n in (1, 2, 3))),
+                _fix_tried_again(1, 1),
+                _fix_tried_again(2, 2),
+                _Entry(
+                    _ERROR,
+                    "silent-failure",
+                    f"#3 implement (layer-implementer): {_BAD_REASON}",
+                    "one dispatch recorded as error",
+                ),
+                _parked(_FIXES_ESCALATED, "binding <escalate> at implement, reason error"),
+            ),
+            (_table(_SCREENED, _FIXED, _REVIEWED),),
+        ],
+        reply=_REPLY,
+    ),
+    "overloaded": _FixKind(
+        _fixes([_Overloaded({}), _CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(_FIXER_ROW.format("1/3 failed"), _FIXED, _REVIEWED),
+                _Entry(
+                    _UNDELIVERED,
+                    "flow-efficiency",
+                    "nodes: implement; consecutive undelivered sets: 1; reason: {overloaded}",
+                    "one re-dispatch per node",
+                ),
+            )
+        ],
+    ),
+    # The remote is down from the first fix's implementer to the second one's: one push.
+    "push-failed": _FixKind(
+        _fixes(
+            [
+                replace(_CENTRED, writes={**_CENTRED.writes, _PUSH_STDOUT: f"{_PUSH_DOWN}\n"}),
+                replace(_SHARED, writes={**_SHARED.writes, _PUSH_STDOUT: pushed("feat_x")}),
+            ],
+            [reviews_fix(1), reviews_fix(2)],
+        ),
+        [
+            (
+                _table(_FIXED, _REVIEWED, _FIXED, _REVIEWED),
+                _Entry(
+                    _NOT_PUSHED,
+                    "silent-failure",
+                    _PUSH_DOWN,
+                    "the landed commit stays unpushed until the next push",
+                ),
+            )
+        ],
+        fixes=(_FIX, _NEXT_FIX),
+    ),
+    "blocker": _FixKind(
+        _fixes(
+            [implements(outcome="blocker", blocker="Which button?"), _CENTRED], [reviews_fix(1)]
+        ),
+        [
+            (
+                _table(_FIXER_ROW.format("1/3 blocker")),
+                _parked(_FIXES_ESCALATED, "binding <escalate> at implement, reason blocker"),
+            ),
+            (_table(_SCREENED, _FIXED, _REVIEWED),),
+        ],
+        reply=_REPLY,
+    ),
+    "review-limit": _FixKind(
+        _fixes(
+            [*[implements()] * 5, _CENTRED],
+            [*(reviews_fix(1, n, passed=False) for n in range(5)), reviews_fix(1, 5)],
+        ),
+        [
+            (
+                _table(*(_FIXED, _REVIEW_ROW.format("FAIL")) * 5),
+                _parked(_FIXES_ESCALATED, "binding <escalate> at review, reason cap"),
+            ),
+            (_table(_SCREENED, _FIXED, _REVIEWED),),
+        ],
+        reply=_REPLY,
+    ),
+    "refused-commit": _FixKind(
+        _fixes([_CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(_FIXED, _REVIEWED),
+                _parked("## A failed function call parked the A loop", "commit_entry at commit"),
+            ),
+            (_table(_SCREENED),),
+        ],
+        arms=lambda run: run.refuse_commit_of(1),
+        remedy=RoundPlanningRun.take_commits,
+        reply=_REPLY,
+    ),
+    "held-push": _FixKind(
+        _fixes([_CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(_FIXED, _REVIEWED),
+                _parked("## A held push parked the A loop", "push_branch at push"),
+            ),
+            (_table(_SCREENED),),
+        ],
+        arms=lambda run: run.hold_push_after(1),
+        remedy=RoundPlanningRun.take_pushes,
+        reply=_REPLY,
+    ),
+    "stop": _FixKind(
+        _fixes([implements({"state/STOP": ""}), _CENTRED], [reviews_fix(1)]),
+        [
+            (
+                _table(_FIXED),
+                _Entry(_STOPPED, "flow-efficiency", "state/STOP present", "no further dispatch"),
+            ),
+            (_table(_FIXED, _REVIEWED),),
+        ],
+        signal="STOP",
+    ),
+    "pause": _FixKind(
+        _fixes(
+            [replace(_CENTRED, writes={**_CENTRED.writes, "state/PAUSE": ""}), _SHARED],
+            [reviews_fix(1), reviews_fix(2)],
+        ),
+        [
+            (
+                _table(_FIXED, _REVIEWED),
+                _Entry(
+                    "## A PAUSE request paused the A loop at a unit boundary",
+                    "flow-efficiency",
+                    "before pick",
+                    "planning paused",
+                ),
+            ),
+            (_table(_FIXED, _REVIEWED),),
+        ],
+        fixes=(_FIX, _NEXT_FIX),
+        signal="PAUSE",
+    ),
+}
+
+
+def _assert_in_no_fixs_commit(run: RoundPlanningRun, fixes: int = 1) -> None:
+    landed = git(run.copy, "log", "--format=%H", "--grep=^fix: User review finding ").split()
+    assert len(landed) == fixes
+    for sha in landed:
+        files = git(run.copy, "show", "--format=", "--name-only", sha).splitlines()
+        assert OBSERVATIONS not in files
+
+
+@pytest.mark.parametrize("kind", _FIX_KINDS.values(), ids=_FIX_KINDS.keys())
+def test_each_kind_of_entry_the_fixes_make_is_in_the_rounds_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: _FixKind
+) -> None:
+    run = kind.plant(tmp_path / "terminal", monkeypatch)
+    kind.typed(run)
+    assert not run.exists(OBSERVATIONS)
+
+    assert _closes(run) == _added(sum(len(section) for section in kind.sections))
+
+    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
+    assert _sections(run) == _overload_reason(kind.sections, "API Error: 529 Overloaded")
+    _assert_in_no_fixs_commit(run, len(kind.fixes))
+    _assert_nothing_left(run)
+
+    headless = kind.plant(tmp_path / "headless", monkeypatch)
+    kind.headless(headless)
+    assert _headings(headless) == [*kind.headings(), _STOPPED]
+    assert _as_typed(_sections(headless)) == _overload_reason(kind.sections, "API Error: 529")
+    _assert_in_no_fixs_commit(headless, len(kind.fixes))
+
+
+_PROHIBITED: Final = implements(
+    {FINDING: "### 1. Centre the button\n\n## Disposition\n\n**Cause:** the write is refused\n"},
+    outcome="prohibited",
+    cause="the write is refused",
+)
+
+
+@pytest.mark.parametrize(
+    ("script", "rows"),
+    [
+        pytest.param(
+            _fixes([_PROHIBITED], []), [_FIXER_ROW.format("1/3 prohibited")], id="prohibited"
+        ),
+        pytest.param(
+            _fixes(
+                [_CENTRED] * 3,
+                [*(reviews_fix(1, n, passed=False) for n in (0, 1)), reviews_fix(1, 2)],
+            ),
+            [*(_FIXED, _REVIEW_ROW.format("FAIL")) * 2, _FIXED, _REVIEWED],
+            id="three-reviews",
+        ),
+    ],
+)
+def test_what_the_session_reads_in_the_committed_files_has_no_entry_of_the_flow_host(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: Script, rows: Sequence[str]
+) -> None:
+    run = _planted(tmp_path, monkeypatch)
+    run.plant_planned(_FIX)
+    _typed(run, script)
+    assert _closes(run) == _added(1)
+    assert _headings(run) == [_DRIVE, _SESSIONS, _ROUND_1, _OWN]
+    assert _sections(run) == [(_table(*rows),)]
+    _assert_in_no_fixs_commit(run)
+
+
+# --- the planning and the fixes together ----------------------------------------------------------
+
+_PLANNED_ROWS: Final = (
+    _SCREENED,
+    _WRITER_ROW.format("1/3 failed"),
+    _WRITER_ROW.format("2/3 returned"),
+    _PASSED,
+)
+_FIXED_AGAIN_ROWS: Final = (
+    _FIXER_ROW.format("1/3 failed"),
+    _FIXER_ROW.format("2/3 implemented"),
+    _REVIEWED,
+)
+_FIXED_AGAIN: Final = _fixes([_BAD, _CENTRED], [reviews_fix(1)])
+# What a start leaves that takes up a fix whose implementer was out.
+_AFTER_A_CUT: Final[_Section] = (
+    _redone("implement (layer-implementer)"),
+    _table(*_FIXED_AGAIN_ROWS),
+    _fix_tried_again(1, 1),
+)
+
+
+@pytest.mark.parametrize("sessions", [1, 2])
+def test_one_call_hands_over_the_entries_of_the_planning_and_of_the_fixes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sessions: int
+) -> None:
+    run = _planted(tmp_path, monkeypatch)
+    planning = _script([_BAD, writes_round_plan(fixes=[_FIX])])
+    expected: list[_Section]
+    if sessions == 1:
+        _typed(run, {**planning, **_FIXED_AGAIN})
+        expected = [
+            (
+                _table(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS),
+                _tried_again(1),
+                _fix_tried_again(5, 1),
+            )
+        ]
+    else:
+        # The fifth agent is the fix's implementer.
+        _typed(run, planning, cut=SessionCut(5, wrote=False))
+        _typed(run, _FIXED_AGAIN)
+        expected = [
+            (_table(*_PLANNED_ROWS, _FIXER_OUT), _tried_again(1)),
+            _AFTER_A_CUT,
+        ]
+
+    assert run.take_over_observations() == _added(sum(len(section) for section in expected))
+    assert run.take_over_observations() == _NONE
+    assert _closes(run) == _NONE
+
+    assert _sections(run) == expected
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_fixs_commit(run)
+    _assert_nothing_left(run)
+
+
 # --- a round typed again --------------------------------------------------------------------------
 
 
@@ -574,37 +967,36 @@ def test_a_round_interrupted_and_typed_again_twice(
 def test_a_round_typed_again_during_the_fixes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The first start after the plan asks about a modified file and screens the answer. The second
-    one notices nothing."""
+    """The second start only asks again and the last one finds the fixes closed: neither notices
+    anything."""
     run = _planted(tmp_path, monkeypatch)
-    _typed(run, _script())
-    run.write("src/a.py", "a = 2\n")
-    _typed(
-        run,
-        {},
-        replies=["Put back.\n"],
-        before_reply={1: lambda: run.write("src/a.py", "a = 1\n")},
-    )
+    run.plant_planned(_FIX)
+    kind = _FIX_KINDS["blocker"]
+    answers = _answers(kind.script)
+    for _ in range(2):
+        assert drive_session(run, "user_review", answers).kind == "ask"
+    action = drive_session(run, "user_review", answers, replies=[_REPLY])
+    assert (action.kind, action.next_entry) == ("done", "RG"), action
     _typed(run, {})
 
-    assert _closes(run) == _added(2)
+    assert _closes(run) == _added(3)
 
-    assert _headings(run) == [_DRIVE, _SESSIONS, _DRIVE, _SESSIONS, _ROUND_1, _OWN]
-    assert _sections(run) == [(_table(_SCREENED, _WRITTEN, _PASSED),), (_table(_SCREENED),)]
+    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
+    assert _sections(run) == kind.sections
 
 
 # --- changes of route -----------------------------------------------------------------------------
 
 
 def _headless_step(run: RoundPlanningRun) -> None:
-    """The fixes and the later entries are ticked, so the drive makes its step and ends."""
-    _tick(run, "R3", "RG", "R5s", "R5c", "R5")
+    """The other entries after the fixes are ticked, so the drive makes its step and ends."""
+    _tick(run, "RG", "R5s", "R5c", "R5")
     run.script({})
     assert run.drive_headless() == (0, "consumed:\nnext: done\n", "")
     assert "\n- [x] R5o. " in git(run.copy, "show", f"HEAD:{LEDGER}")
 
 
-def test_a_headless_run_that_takes_over_at_the_fixes_writes_the_entries(
+def test_a_headless_run_that_takes_over_after_the_fixes_writes_the_entries(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
@@ -640,7 +1032,7 @@ def test_a_headless_run_that_takes_over_the_planning_writes_the_sessions_entries
     assert len(_commits(run)) == 1
     assert _headings(run) == [*_CUT_AT_THE_WRITER, _STOPPED]
 
-    # The session is back for the fixes. The headless run has written everything.
+    # The session is back after the fixes. The headless run has written everything.
     _typed(run, {})
     assert _closes(run) == _NONE
 
@@ -660,6 +1052,56 @@ def test_a_session_that_takes_over_from_a_killed_headless_run_writes_its_entries
     assert _closes(run) == _added(2)
 
     assert _headings(run) == [*_CUT_AT_THE_WRITER, _ROUND_1, _OWN]
+    _assert_nothing_left(run)
+
+
+_CUT_AT_THE_FIXER: Final[_Section] = (
+    _table(_FIXER_ROW.format("1/3 failed"), _FIXER_OUT),
+    _fix_tried_again(1, 1),
+)
+
+
+def test_a_headless_run_that_takes_over_during_the_fixes_writes_every_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted(tmp_path, monkeypatch)
+    run.plant_planned(_FIX)
+    run.restore_at_start()
+    _typed(run, _fixes([_BAD], []), cut=SessionCut(2, wrote=False))
+    _headless(run, _FIXED_AGAIN)
+    assert len(_commits(run)) == 1
+
+    # The session is back after the fixes. The headless run has written everything.
+    _typed(run, {})
+    assert _closes(run) == _NONE
+
+    typed, headless = _sections(run)
+    assert typed == _CUT_AT_THE_FIXER
+    assert _as_typed([headless]) == [_AFTER_A_CUT]
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_fixs_commit(run)
+    _assert_nothing_left(run)
+
+
+def test_a_session_that_takes_over_during_the_fixes_adds_its_own_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted(tmp_path, monkeypatch)
+    run.plant_planned(_FIX)
+    run.script(_FIXED_AGAIN)
+    run.drive_until_killed(Cut("layer-implementer", 2))
+    # A killed drive leaves its file uncommitted.
+    assert run.exists(OBSERVATIONS)
+    _typed(run, _FIXED_AGAIN)
+
+    # The killed drive's entries are in the file already.
+    assert _closes(run) == _added(len(_AFTER_A_CUT))
+
+    headless, typed = _sections(run)
+    assert _unmeasured([headless]) == [_CUT_AT_THE_FIXER]
+    assert typed == _AFTER_A_CUT
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_fixs_commit(run)
     _assert_nothing_left(run)
 
 

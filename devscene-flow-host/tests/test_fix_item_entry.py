@@ -7,6 +7,10 @@
   and leaves a `[-]` when asked for `[x]` alone.
 - `restore_fix_files` returns the state directory's modified tracked files to `HEAD`, less the
   branch's observations file and run reports record, and removes no file `HEAD` lacks.
+- `fixes_begun` holds on a committed `R3` mark, on a tick in the round's committed plan, or on a
+  record of one of its fixes or one that cannot be decoded, each alone; never on a tick on disk
+  alone, on a record of another round, on a record with no committed plan, or on a committed plan
+  that cannot be read.
 - `fixes_resolved` needs the `R3` tick committed and no fix open.
 
 Every repository is planted under `tmp_path`; the graph is the real
@@ -26,6 +30,7 @@ import pytest
 from graphscene import Call, Dispatch, Walker, load_graph_file
 
 from devscene_flow_host.host.fix_item_entry import (
+    fixes_begun,
     fixes_resolved,
     reopen_uncommitted_tick,
     restore_fix_files,
@@ -218,6 +223,68 @@ def test_nothing_is_unfinished_with_no_open_fix_in_head(tmp_path: Path) -> None:
     git(root, "rm", "-q", "--cached", "--", _INDEX)
     git(root, "commit", "-q", "-m", "two")
     assert _unfinished(root) is False
+
+
+# --- fixes_begun -------------------------------------------------------------------------------
+
+
+def _begun(root: Path, number: int = 1) -> bool:
+    return fixes_begun(root, "state", _BRANCH, number)
+
+
+def test_a_committed_plan_with_every_fix_open_has_not_begun(tmp_path: Path) -> None:
+    assert _begun(_repo(tmp_path)) is False
+
+
+@pytest.mark.parametrize("mark", ["x", "-"])
+def test_a_committed_fixes_mark_alone_is_begun(tmp_path: Path, mark: str) -> None:
+    root = _repo(tmp_path, ledger_mark=mark)
+    assert _begun(root) is True
+
+
+def test_a_committed_landed_fix_alone_is_begun_for_its_own_round(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "x ")
+    assert _begun(root) is True
+    assert _begun(root, 2) is False
+
+
+@pytest.mark.parametrize("k", [1, 2])
+def test_a_picked_fix_alone_is_begun(tmp_path: Path, k: int) -> None:
+    root = _repo(tmp_path)
+    _start(root, f"Finding {k} of user-review round 1")
+    assert _begun(root) is True
+
+
+def test_ticks_on_disk_alone_are_not_begun(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _write(root, _INDEX, _index("x "))
+    _write(root, _LEDGER, _ledger("x"))
+    assert _begun(root) is False
+
+
+@pytest.mark.parametrize(
+    "unit", ["Finding 1 of user-review round 2", "Finding 3 of user-review round 1"]
+)
+def test_a_record_of_no_fix_of_the_plan_is_not_begun(tmp_path: Path, unit: str) -> None:
+    root = _repo(tmp_path)
+    _start(root, unit)
+    assert _begun(root) is False
+
+
+def test_an_undecodable_record_is_begun_only_with_a_committed_plan(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = open_fix_path(root, "state", _BRANCH)
+    path.parent.mkdir(parents=True)
+    path.write_text("{", encoding="utf-8")
+    assert _begun(root) is True
+    assert _begun(root, 2) is False
+
+
+def test_a_committed_plan_that_cannot_be_read_has_not_begun(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _start(root, "Finding 1 of user-review round 1")
+    commit(root, [_write(root, _INDEX, "no readiness section\n")], "two")
+    assert _begun(root) is False
 
 
 # --- reopen_uncommitted_tick and fixes_resolved ------------------------------------------------

@@ -22,19 +22,26 @@ Over a review row it stops for the reviewer, the meta-reviewer and each finding'
 - a review's commits leave the user's files out and ask once about a file of both that they take;
 - a review question's pair is used by the call whose commit lands after its delivery;
 - the row's state comes back in a new call, and a wrong shape of it is refused.
+For a fix of a user-review round, `TerminalLoop` and `GuardedLoopFunctions` alone:
+- an interrupted fix is put back and copied aside, but its review files stay, count and go into its
+  commit; one the user edited is asked about before that commit;
+- a file of both is asked about once and is then the user's;
+- no agent goes out over an edited review file of the round, and a newer round's changes nothing;
+- an answer is used once the walk left its node, one that names a fix once that fix landed.
 
-The graphs are the real `task_implementation`, `task_architecture_review`, `task_branch_review` and
-`task_skeptic_review`, the rows and the plugin's prompts the real ones, and the commit wrapper a
-copy of the real `commit-on-branch.sh`; all are read only. One checkout, the main one, is planted
-under `tmp_path`, its push and restore scripts the suite's fakes. The test plays the session, its
-agents and the user. Every expected value is a literal written from the task plan's rules, the
-graph, the prompt template and the plugin's prompt block.
+The graphs are the real `task_implementation`, `task_architecture_review`, `task_branch_review`,
+`task_skeptic_review` and `user_review_fixes`, the rows and the plugin's prompts the real ones, and
+the commit wrapper a copy of the real `commit-on-branch.sh`; all are read only. One checkout, the
+main one, is planted under `tmp_path`, its push and restore scripts the suite's fakes. The test
+plays the session, its agents and the user. Every expected value is a literal written from the task
+plan's rules, the graph, the prompt template and the plugin's prompt block.
 
 Deliberately not covered:
 - Whose a file is, case by case: `test_task_files.py`. How one is put back: `test_set_aside.py`.
 - Attempts and overloads over a drive: `test_terminal_drive.py`.
 - The setup row, the screening of an edited prompt and the printed actions: the engine's suites.
 - The drive without a terminal, but for one case of an index left on disk: `test_loop_run.py`.
+- `run_entry_loop` over a round's fixes: `test_terminal_fixes.py`.
 """
 
 import asyncio
@@ -48,9 +55,22 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Call, End, Failed, Halt, Interrupt, Stop, load_graph_file
+from graphscene import (
+    Call,
+    Completed,
+    Dispatch,
+    End,
+    Failed,
+    Halt,
+    Interrupt,
+    NodeResult,
+    Stop,
+    load_graph_file,
+)
 
-from devscene_flow_host.host.entry_loop import LoopRow, UnitNotes
+from devscene_flow_host.host.entry_loop import EntryLoopFunctions, LoopRow, UnitNotes, open_unit
+from devscene_flow_host.host.fix_item_row import fix_item_row
+from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_ROW,
@@ -58,7 +78,7 @@ from devscene_flow_host.host.loop_rows import (
     SKEPTIC_REVIEW_ROW,
     TASK_ROW,
 )
-from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
+from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore, loop_units
@@ -218,6 +238,12 @@ class _Run:
         logged = git(self.root, "log", "--format=%H %s").splitlines()
         [sha] = [line.split(" ", 1)[0] for line in logged if line.endswith(f" {subject}")]
         return git(self.root, "show", "--format=", "--name-only", sha).splitlines()
+
+    def last_commit(self) -> list[str]:
+        return git(self.root, "show", "--format=", "--name-only", "HEAD").splitlines()
+
+    def left_out(self) -> str:
+        return self.read("state/.flow_walker_state/task_files/feat_x.leave-out")
 
     def status(self) -> list[str]:
         return git(self.root, "status", "--porcelain", "--untracked-files=all").splitlines()
@@ -798,13 +824,6 @@ def test_a_state_that_does_not_decode_is_refused_naming_the_flow(
     )
 
 
-def test_fix_items_are_refused_with_a_terminal(run: _Run) -> None:
-    request = run.request()
-    for row, name in ((TASK_ROW, "A"), (ARCHITECTURE_ROW, "A2")):
-        with pytest.raises(ValueError, match=f"^row {name}: fix items do not run in a terminal$"):
-            replace(request, row=row, fix_items=FixItems(unfinished=False))
-
-
 class _NeverRun:
     def provides(self, function: str) -> bool:
         return True
@@ -923,12 +942,6 @@ class _Review(_Run):
         self.write(rel, f"meta {number}\n")
         more: dict[str, object] = {"must_fix_count": 1} if outcome == "FAIL" else {}
         self.gives("meta", outcome=outcome, findings_file=rel, **more)
-
-    def last_commit(self) -> list[str]:
-        return git(self.root, "show", "--format=", "--name-only", "HEAD").splitlines()
-
-    def left_out(self) -> str:
-        return self.read("state/.flow_walker_state/task_files/feat_x.leave-out")
 
     def unit(self) -> str | None:
         record = TaskFilesStore(self.root, "state", "feat_x").read()
@@ -1627,3 +1640,281 @@ def test_a_check_before_a_review_that_raises_refuses_and_names_no_machine_path(
     assert refusal is not None
     assert refusal.startswith("the files could not be checked for your changes: git ")
     assert str(arch.root.parent) not in refusal
+
+
+# --- the pieces for a fix of a user-review round --------------------------------------------------
+
+_FIX_PLAN: Final = "state/user_reviews/feat_x_fix_plan.md"
+_USER_REVIEW: Final = "state/user_reviews/feat_x_review.md"
+_FIX_REVIEWS: Final = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_1/"
+_FIX: Final = "Finding 1 of user-review round 1"
+_FAILED_REVIEW: Final = "# general review — 1. fix\n\n## Must Fix\n\n1. **It breaks.**\n"
+
+
+class _Fixes(_Run):
+    """The same checkout with round 1's committed fix plan of two open findings. Each test drives
+    the walk itself, over the real functions behind the guard."""
+
+    graph = _SCRIPTS / "flows" / "user_review_fixes.graph.json"
+    row = fix_item_row(1)
+
+    def __init__(self, home: Path) -> None:
+        super().__init__(home)
+        self.write(_USER_REVIEW, "- fix it\n")
+        self.write(
+            _FIX_PLAN,
+            "# Fix plan\n\n## Must Fix\n\n### 1. fix\n\n### 2. tidy\n\n"
+            "## Phase 2 Readiness — Ordered Fix List\n\n"
+            "1. [ ] **Finding 1** — fix _(layer: general)_\n"
+            "2. [ ] **Finding 2** — tidy _(layer: general)_\n",
+        )
+        digest = hashlib.sha256(b"- fix it\n").hexdigest()
+        self.write(
+            _LEDGER,
+            "# Flow progress\n\n## Planning\n"
+            + _screened("# Task\n")
+            + f"  - screened: {_USER_REVIEW} sha256={digest}\n- [ ] R3. Fixes\n",
+        )
+        self.commit(_USER_REVIEW, _FIX_PLAN, _LEDGER)
+        self.new_call()
+
+    def new_call(self) -> None:
+        """What a command typed again after a cut session builds."""
+        self.forget()
+        self.drive = self._new_drive()
+        self.loop = TerminalLoop(
+            self.drive,
+            open_walker(self.root, "feat_x", load_graph_file(self.graph)),
+            self.row,
+            repo_root=self.root,
+            state_dir="state",
+            branch="feat_x",
+            fix_round=1,
+        )
+        root = str(self.root)
+        self.functions = GuardedLoopFunctions(
+            EntryLoopFunctions(
+                self.row,
+                repo_root=self.root,
+                state_dir="state",
+                branch="feat_x",
+                commit_wrapper=self._wrapper,
+                push_script=self.root / "bin" / "push-branch.sh",
+                observations=Observations(),
+                narrate=self.said.append,
+                notes=self.loop.notes,
+                leave_out=self.loop.files.leave_out_file,
+            ),
+            self.loop.files,
+            self.loop.notes,
+            repo_root=self.root,
+            state_dir="state",
+            branch="feat_x",
+            index=_FIX_PLAN,
+            clean=machine_path_cleaner(worktree=root, main_repo=root, home=None),
+            narrate=self.said.append,
+            row=self.row,
+        )
+
+    def picks(self) -> NodeResult:
+        step = self.loop.walker.start("pick")
+        assert isinstance(step, Call), step
+        return asyncio.run(self.functions.run(step))
+
+    def sends_out(self) -> None:
+        """The implementer goes out, once the pick answered `next`."""
+        self.loop.walker.next("next")
+        step = self.loop.walker.next("within")
+        assert isinstance(step, Dispatch), step
+        assert self.loop.screened(lambda _dispatch: "the prompt")(step) == "the prompt"
+        self.loop.hold()
+
+    def comes_back(self) -> None:
+        self.loop.files.returned()
+        self.loop.end()
+
+    def reaches_commit(self) -> Call:
+        for outcome in ("implemented", "PASS", "last_layer"):
+            step = self.loop.walker.next(outcome)
+        assert isinstance(step, Call), step
+        return step
+
+    def commits(self, step: Call) -> NodeResult:
+        return asyncio.run(self.functions.run(step))
+
+
+@pytest.fixture
+def fixes(tmp_path: Path) -> _Fixes:
+    return _Fixes(tmp_path)
+
+
+@pytest.mark.parametrize("returned", [True, False], ids=["returned", "still_out"])
+def test_an_interrupted_fix_is_put_back_but_for_its_reviews(fixes: _Fixes, returned: bool) -> None:
+    reviews = [f"{_FIX_REVIEWS}review_0.md", f"{_FIX_REVIEWS}review_1.md"]
+    fixes.write("mine.txt", "mine\n")
+    assert fixes.picks() == Completed("next")
+    fixes.sends_out()
+    assert fixes.loop.files.unit == _FIX
+    fixes.write("a.txt", "half done\n")
+    fixes.write("new.txt", "half done too\n")
+    for rel in reviews:
+        fixes.write(rel, _FAILED_REVIEW)
+    if returned:
+        fixes.comes_back()
+
+    fixes.new_call()
+    assert fixes.picks() == Completed("next")
+    assert fixes.read("a.txt") == "a\n"
+    assert not (fixes.root / "new.txt").exists()
+    assert fixes.copies() == {"a.txt": "half done\n", "new.txt": "half done too\n"}
+    assert [fixes.read(rel) for rel in reviews] == [_FAILED_REVIEW, _FAILED_REVIEW]
+    assert fixes.loop.files.unit == _FIX
+    entry = open_unit(fixes.row, repo_root=fixes.root, state_dir="state", branch="feat_x")
+    assert entry is not None
+    counted = LayerReviews(
+        fixes.row,
+        repo_root=fixes.root,
+        state_dir="state",
+        branch="feat_x",
+        cap=2,
+        answered_after=lambda _unit, _layer: -1,
+    )
+    assert counted.spent(entry, 0) == (
+        f"{_FIX}: 2 failed reviews of layer general, the latest {reviews[1]}"
+    )
+
+    fixes.sends_out()
+    fixes.write("b.txt", "fixed\n")
+    fixes.comes_back()
+    assert fixes.commits(fixes.reaches_commit()) == Completed("committed")
+    assert fixes.left_out() == "mine.txt\0"
+    assert fixes.committed("fix: User review finding 1 — fix") == ["b.txt", *reviews, _FIX_PLAN]
+    assert fixes.status() == ["?? mine.txt"]
+    assert fixes.loop.files.unit is None
+
+
+def test_an_interrupted_fix_with_no_review_is_closed(fixes: _Fixes) -> None:
+    fixes.picks()
+    fixes.sends_out()
+    fixes.write("a.txt", "half done\n")
+    fixes.new_call()
+    assert fixes.loop.files.unit == _FIX
+    assert fixes.picks() == Completed("next")
+    assert fixes.loop.files.unit is None
+    assert fixes.status() == []
+
+
+def test_a_file_an_interrupted_fix_shares_is_asked_about_once_then_the_users(
+    fixes: _Fixes,
+) -> None:
+    review = f"{_FIX_REVIEWS}review_0.md"
+    fixes.write("a.txt", "mine\n")
+    fixes.picks()
+    fixes.sends_out()
+    fixes.write("a.txt", "mine and the agent's\n")
+    fixes.write("b.txt", "half done\n")
+    fixes.write(review, _FAILED_REVIEW)
+    fixes.comes_back()
+
+    fixes.new_call()
+    assert fixes.picks() == Failed("agent", _undo_text(_FIX, "a.txt"))
+    assert fixes.read("b.txt") == "half done\n"
+    fixes.new_call()
+    assert fixes.picks() == Completed("next")
+    assert fixes.read("a.txt") == "mine and the agent's\n"
+    assert fixes.copies() == {"b.txt": "half done\n"}
+
+    fixes.sends_out()
+    fixes.write("c.txt", "fixed\n")
+    fixes.comes_back()
+    assert fixes.commits(fixes.reaches_commit()) == Completed("committed")
+    assert fixes.left_out() == "a.txt\0"
+    assert fixes.last_commit() == ["c.txt", review, _FIX_PLAN]
+
+
+@pytest.mark.parametrize("interrupted", [True, False])
+@pytest.mark.parametrize("at_the_answer", ["mine\n", _FAILED_REVIEW], ids=["kept", "taken_out"])
+def test_a_fixs_review_the_user_edited_is_asked_about_before_the_commit(
+    fixes: _Fixes, interrupted: bool, at_the_answer: str
+) -> None:
+    review = f"{_FIX_REVIEWS}review_0.md"
+    fixes.picks()
+    fixes.sends_out()
+    fixes.write("a.txt", "fixed\n")
+    fixes.write(review, _FAILED_REVIEW)
+    fixes.comes_back()
+    fixes.write(review, "mine\n")
+    if interrupted:
+        fixes.new_call()
+        assert fixes.picks() == Completed("next")
+        assert fixes.read(review) == "mine\n"
+        fixes.sends_out()
+        fixes.write("a.txt", "fixed\n")
+        fixes.comes_back()
+
+    step = fixes.reaches_commit()
+    assert fixes.commits(step) == Failed("agent", _commit_text(_FIX, review))
+    fixes.write(review, at_the_answer)
+    assert fixes.commits(step) == Completed("committed")
+    assert fixes.last_commit() == ["a.txt", review, _FIX_PLAN]
+    assert git(fixes.root, "show", f"HEAD:{review}") == at_the_answer
+
+
+def test_with_no_fix_open_the_question_before_the_commit_names_the_finding(fixes: _Fixes) -> None:
+    fixes.picks()
+    fixes.loop.walker.next("next")
+    fixes.loop.walker.next("within")
+    fixes.write(_FIX_PLAN, fixes.read(_FIX_PLAN) + "\nmine\n")
+    assert fixes.commits(fixes.reaches_commit()) == Failed(
+        "agent", _commit_text("the finding", _FIX_PLAN)
+    )
+
+
+def test_no_fix_goes_out_over_an_edited_review_file_of_its_round(fixes: _Fixes) -> None:
+    fixes.write("state/user_reviews/feat_x_review_2.md", "- a newer round\n")
+    fixes.picks()
+    fixes.sends_out()
+
+    fixes.new_call()
+    fixes.write(_USER_REVIEW, "- fix it, edited\n")
+    fixes.picks()
+    with pytest.raises(PromptEdited) as raised:
+        fixes.sends_out()
+    assert str(raised.value) == f"the review file {_USER_REVIEW} was not screened as it is now"
+
+
+def test_a_fixs_answers_are_used_once_the_walk_left_their_node(fixes: _Fixes) -> None:
+    escalation = "The A loop escalated at `{node}`, reason `{reason}`, on {unit}.\n"
+    questions = {
+        1: ("pick", "The call failed.\n"),
+        2: ("implement", "The walk was refused.\n"),
+        3: ("push", escalation.format(node="push", reason="branch_gone", unit=_FIX)),
+        4: ("implement", escalation.format(node="implement", reason="blocker", unit=_FIX)),
+    }
+    for number, (node, text) in questions.items():
+        fixes.write(
+            f"{_CLARIFICATIONS}/question_{number}.md",
+            f"Raised by: user_review_fixes {node} (script-driven planning)\n\n{text}",
+        )
+        fixes.answers(f"Ruling {number}.\n", number)
+    loop = fixes.loop
+    answers = loop.fix_answers()
+    notes = answers.notes_for(_FIX)
+    assert "Ruling 4." in notes
+    assert "Ruling 3." not in notes
+    loop.walker.start("pick")
+    assert loop.consumed() == ()
+
+    loop.walk_moves()
+    assert loop.consumed() == (2, 3)
+    assert isinstance(loop.walker.next("error"), Interrupt)
+    assert loop.consumed() == (1, 2, 3)
+
+    loop.walker.start("pick")
+    loop.walker.next("next")
+    assert isinstance(loop.walker.next("within"), Dispatch)
+    assert loop.consumed() == (1, 3)
+    assert isinstance(loop.walker.next("blocker"), Stop)
+    assert loop.consumed() == (1, 2, 3)
+    answers.unit_committed(_FIX)
+    assert loop.consumed() == (1, 2, 3, 4)

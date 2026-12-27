@@ -1,5 +1,6 @@
 """No agent goes out over an input file that was not screened: `require_screened_prompt` on the task
-engine, `require_screened_round` on the user-review engine.
+engine, `require_screened_round` on the user-review engine while a round is planned, and
+`require_screened_fixes` there once the round's fixes have begun.
 
 The rule: a file on disk is screened when its path and the SHA-256 of its bytes are one of the
 ledger's `screened:` lines, whichever of them.
@@ -12,11 +13,19 @@ ledger's `screened:` lines, whichever of them.
   - a review file of the branch, of whichever round, is not screened (`records/review_rounds.py` →
     `review_files`);
   - the task prompt exists and is not screened. A branch with no task prompt passes without one.
+- `require_screened_fixes` raises it with the same messages, in this order:
+  - round `number`'s own review file is missing;
+  - a review file of round `number` or an earlier one is not screened;
+  - the task prompt, as above.
+  A review file of a later round changes nothing, screened or not: its round starts once this one is
+  finished.
 - A `RecordError` of `read_screened_lines` propagates.
 
 Deliberately not covered:
 - Screening again, which the caller `PromptEdited` reaches does.
 - The clarification answers: the next `run` screens them before anything reads them.
+- Whether the ledger is round `number`'s, in `require_screened_fixes`: the caller takes the number
+  from the ledger.
 """
 
 import os
@@ -34,6 +43,7 @@ from devscene_flow_host.records.ledger import (
 )
 from devscene_flow_host.records.review_rounds import (
     active_review_round,
+    has_review_round,
     review_files,
     round_review_path,
 )
@@ -59,8 +69,22 @@ def require_screened_prompt(repo_root: Path, state_dir: str, branch: str) -> Non
 def require_screened_round(repo_root: Path, state_dir: str, branch: str) -> None:
     if not holds_active_round(repo_root, state_dir, branch):
         raise PromptEdited(_other_round_cause(repo_root, state_dir, branch))
+    _require_screened(repo_root, state_dir, branch, review_files(repo_root, state_dir, branch))
+
+
+def require_screened_fixes(repo_root: Path, state_dir: str, branch: str, number: int) -> None:
+    if not has_review_round(repo_root, state_dir, branch, number):
+        missing = round_review_path(state_dir, branch, number)
+        raise PromptEdited(REVIEW_MISSING_CAUSE.format(path=missing))
+    reviews = review_files(repo_root, state_dir, branch, through=number)
+    _require_screened(repo_root, state_dir, branch, reviews)
+
+
+def _require_screened(
+    repo_root: Path, state_dir: str, branch: str, reviews: tuple[str, ...]
+) -> None:
     screened = read_screened_lines(repo_root, state_dir, branch)
-    for rel in review_files(repo_root, state_dir, branch):
+    for rel in reviews:
         if not _is_screened(repo_root, rel, screened):
             raise PromptEdited(REVIEW_NOT_SCREENED_CAUSE.format(path=rel))
     prompt = TASK_PROMPT.format(state_dir=state_dir, branch=branch)

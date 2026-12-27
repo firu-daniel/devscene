@@ -1,10 +1,10 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
 in a terminal drives a docs catalog run or a task run to its end, or a user-review round up to its
-committed fix plan.
+implemented fixes.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
 `observations_call`: its `observations`, by which the session takes over what the round's planning
-noticed.
+and its fixes noticed.
 
 The rule:
 - `run` and `returned` hold the record's `lock()` for the whole call.
@@ -21,9 +21,9 @@ The rule:
     row. The call that ends that row goes on to the four closing rows: the statistics, whose writer
     is their one agent, the observations, the clarification digest and the run-complete row. A tick
     set by hand at `Ds` to `D` counts as that step being done.
-  - On `user_review` it runs the round's start and its fix planning, and hands off at the ledger's
-    first open entry, `R3` after a fresh plan. `end_drive` never follows it, also when no entry is
-    open: the rest of the round, its end included, is the session's.
+  - On `user_review` it runs the round's start, its fix planning and its fixes, and hands off at the
+    ledger's first open entry after `R3`. `end_drive` never follows it, also when no entry is open:
+    the rest of the round, its end included, is the session's.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
@@ -42,7 +42,8 @@ The rule:
   archives nothing.
   - On `docs`, the pairs that were answered when the drive began.
   - On `task` and `user_review`, exactly `TerminalDrive.consumed()`: the session reads a pair
-    another phase raised later, and a writer has used its pair only once it returned.
+    another phase raised later, a writer has used its pair only once it returned, and a fix its
+    pair only once it is committed.
 - The text is one `note: <line>` per narrated line, then one action, each a `key: value` line:
   - `action: dispatch`; per agent `node:`, `agent: <plugin>:<agent>`, `heartbeat:` with its dispatch
     number, `return_file:` and `prompt: <<` followed by a token, the prompt's lines, and the token

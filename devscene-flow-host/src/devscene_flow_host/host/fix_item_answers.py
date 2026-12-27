@@ -9,10 +9,12 @@ The rule:
 - With `round_line`, the pairs are `records/round_parks.py` → `read_round_pairs` for that line, and
   a pair is archived when its index is not a top-level answered pair's. With `nodes`, a pair is
   kept only when `call_failures.origin_node` reads one of them from its origin.
-- A question names a fix when `names` holds for its escalation unit.
-- The defaults — `names_fix`, no `round_line`, no `nodes` — are the fixes row's.
-- `notes_for` and `unit_committed` are `host/loop_answers.py` → `UnitAnswers`' over the kept pairs,
-  with `function_parks=True`.
+- A question names a fix when `names` holds for its escalation unit, except that one raised at a
+  node of `undelivered` names none. It is for the nodes reached after the commit, where the open fix
+  a question names is already the next one.
+- The defaults — `names_fix`, no `round_line`, no `nodes`, no `undelivered` — are the fixes row's.
+- `notes_for` and `unit_committed` are `host/loop_answers.py` → `UnitAnswers`' over the kept pairs
+  not raised at an `undelivered` node, with `function_parks=True`.
 - `answered_after(unit, layer)` is the highest review number `records/review_limit.py` →
   `parse_review_limit` reads, for that layer, from a question naming that fix; `-1` with none.
 - `consumed(pending_nodes)` is top-level indices only, ascending: a pair naming a fix that landed
@@ -72,12 +74,14 @@ class FixItemAnswers:
         names: Callable[[str], bool] = names_fix,
         round_line: str | None = None,
         nodes: Collection[str] | None = None,
+        undelivered: Collection[str] = (),
     ) -> None:
         self._row = row
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
         self._names = names
+        self._undelivered = frozenset(undelivered)
         if round_line is None:
             top_level = {
                 pair.index: pair
@@ -102,7 +106,12 @@ class FixItemAnswers:
         pairs = [
             pair for pair in read if nodes is None or origin_node(graph, pair.raised_by) in nodes
         ]
-        self._units = UnitAnswers(pairs, graph, row.row, repo_root=repo_root, function_parks=True)
+        delivered = [
+            pair for pair in pairs if origin_node(graph, pair.raised_by) not in self._undelivered
+        ]
+        self._units = UnitAnswers(
+            delivered, graph, row.row, repo_root=repo_root, function_parks=True
+        )
         self._questions = [
             self._question(graph, pair, archived=pair.index not in top_level) for pair in pairs
         ]
@@ -144,10 +153,11 @@ class FixItemAnswers:
 
     def _question(self, graph: FlowGraph, pair: AnsweredPair, *, archived: bool) -> _Question:
         text = read_pair_text(self._repo_root, pair.question)
-        unit = escalation_unit(text, self._row.row)
+        node = origin_node(graph, pair.raised_by)
+        unit = None if node in self._undelivered else escalation_unit(text, self._row.row)
         return _Question(
             index=pair.index,
-            node=origin_node(graph, pair.raised_by),
+            node=node,
             fix=unit if unit is not None and self._names(unit) else None,
             limit=parse_review_limit(text),
             archived=archived,

@@ -1,0 +1,27 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Errors`, the rule on rendered lines a caller parses, says that `run` and `returned` drive the user_review engine only up to its committed fix plan, handing over at the ledger's first open entry, and that `observations` hands over the round's planning observations. They now drive it up to its implemented fixes, hand over at the first open entry after `R3`, and `observations` hands over the fixes' observations too. Follow-up: a hand edit of that rule, or `/devscene:analyze` on that document.",
+        "stale-rule: .claude/context/plugin.md, `## Cores, forks and the single-owner rule`, the commit-step rule, says that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan and the session those from the ledger's `R3` on. The flow host now makes every commit up to and including the tick of `R3`, and the session those after it. Follow-up: a hand edit of that rule, or `/devscene:analyze` on that document."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → ## Errors: the rule on rendered lines says `run` and `returned` drive the user_review engine \"only up to its committed fix plan\" and that `observations` hands \"the round's planning observations\" over. They now drive it up to the implemented fixes (the tick of `R3`), hand over at the first open entry after `R3`, and `observations` hands over those of the planning and the fixes. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit that restates it.",
+        "stale-rule — .claude/context/plugin.md → ## Cores, forks and the single-owner rule: the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit \"up to the committed fix plan, and the session those from the ledger's `R3` on\". The flow host now makes every commit up to and including the tick of `R3`, and the session those after it. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit that restates it."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — `## Errors`, the bullet on a rendered line a caller parses, says that `run` and `returned` drive the user_review engine only up to its committed fix plan, and that `observations` hands over the round's planning observations. This branch drives it up to its implemented fixes, with the hand-over at the first open entry after `R3`, and `observations` covers the planning and the fixes. Restate both in a supervised `/devscene:analyze devscene-flow-host` re-run or by a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule`, the commit-step bullet, says that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan and the session those from the ledger's `R3` on. After this branch the flow host makes every commit up to the flip of `R3`, each fix's included, and the session those after it. Restate it in a supervised `/devscene:analyze plugin` re-run or by a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the rule on rendered lines says that `run` and `returned` drive the user_review engine only up to its committed fix plan and that `observations` hands over the round's planning observations. After this branch they drive it through the round's fixes, up to the resolved `R3`, and hand over at the first open entry after it, and the observations include those of the fixes. Restate it by a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the rule on commit steps says that in a user-review round typed in a terminal the flow host makes every commit up to the committed fix plan, and the session those from the ledger's `R3` on. After this branch the flow host also makes the fixes' commits and `R3`'s, and the session those after `R3`. Restate it by a supervised `/devscene:analyze` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}

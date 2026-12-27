@@ -1,7 +1,7 @@
 """What `run_entry_loop` needs beside the headless drive's pieces when a row runs in a run typed in
 a terminal: `TerminalLoop`, one call's own state, and `GuardedLoopFunctions`, which keeps the user's
 files out of the run's commits and out of what an interrupted unit loses. A unit is a task, a
-finding or a review, as `host/task_files.py` defines it.
+finding, a fix of a user-review round or a review, as `host/task_files.py` defines it.
 
 The rule:
 - `TerminalLoop` is built before anything moves the walk, because `TaskFiles` judges by the saved
@@ -13,8 +13,9 @@ The rule:
   is the generator's label, at any other the first open entry's. `end` is every other end of the
   call: it saves `TaskFiles`, since a walk that moved past its record would read as a headless
   run's.
-- No prompt, a reviewer's included, is built over a task prompt that was not screened:
-  `PromptEdited`. A return that is owed is taken before any prompt is built.
+- No prompt, a reviewer's included, is built over a task prompt that was not screened or, with
+  `fix_round`, over inputs `require_screened_fixes` refuses: `PromptEdited`. A return that is owed
+  is taken before any prompt is built.
 - `TaskFiles.returned` runs before the return file is removed, so a call killed in between still
   finds the return, or a record by which the files are the unit's.
 - `say_heartbeat` is the `heartbeat` of `EntryLoopExecutor`: that line is given to the agent and not
@@ -36,12 +37,19 @@ The rule:
   row's index, is used once a commit of the review lands after its delivery. Every other pair a
   function node of the graph raised, a push failure at `questions_push` among them, is used when
   the walk starts or goes on, so an old answer never opens a later park.
+- `fix_answers` takes the place of `answers` on a round's fixes: a `FixItemAnswers` that delivers
+  nothing raised at `push` or `close_push`, which come after the commit. `consumed` is then empty
+  until `walk_moves`, and after it `FixItemAnswers.consumed` of the node of the walk's pending
+  dispatch or call, of none once the walk parked or ended.
 - `GuardedLoopFunctions` makes its checks and repairs, saves `TaskFiles`, then calls the function.
   Whatever its checks refuse or raise is `Failed("agent", …)`, which the graph asks about.
   - At `pick_entry` a tick no commit holds is taken back, and any other change of the row's index
     refuses. With a unit open, what it left is put back and copied aside, and it is closed. Where
     the pick follows a commit of this call that found no work, nothing is put back and the unit
     stays open, as in a headless drive.
+  - At `pick_entry` on a row with a `findings_folder`, the open fix's files under its own findings
+    folder stay on disk, where `LayerReviews` counts them. With one left the fix stays open, so that
+    its commit takes them; one that holds changes of both is asked about before that commit.
   - At `commit_entry` the user's files are left out. Where the user committed a file they were asked
     about, the commit does not demand work: the unit's work may be in their commit.
   - At `commit_review` and `commit_questions` the user's files are left out, and only the index, the
@@ -53,8 +61,8 @@ The rule:
 
 Deliberately not covered:
 - Whose a file is, and what cannot be told apart: `host/task_files.py`.
-- Composing the drive, calling `prepare_review` and asking what it refuses: `host/loop_run.py`. A
-  row with fix items.
+- Composing the drive, calling `prepare_review` and asking what it refuses: `host/loop_run.py`.
+- Counting a fix's failed reviews: `host/layer_reviews.py`.
 - Asking the user, printing the agents and archiving the used pairs: the caller's.
 - The Run gates row's own steps: `host/terminal_gates.py`, which applies `GuardedLoopFunctions` to
   its fixes.
@@ -82,14 +90,18 @@ from devscene_flow_host.host.entry_loop import (
     loop_path,
     meta_folder,
     open_unit,
+    park_unit,
     review_findings_dir,
-    unit_label,
 )
+from devscene_flow_host.host.fix_item_answers import FixItemAnswers
 from devscene_flow_host.host.fix_loop import COMMIT_NODE
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
 from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory, state_unit
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
-from devscene_flow_host.host.screened_prompt import require_screened_prompt
+from devscene_flow_host.host.screened_prompt import (
+    require_screened_fixes,
+    require_screened_prompt,
+)
 from devscene_flow_host.host.set_aside import reopen_index_ticks, set_aside
 from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
@@ -124,6 +136,8 @@ PUT_BACK_LINE: Final = "{unit} is done again from the start: put back {paths}"
 COPIES_CLAUSE: Final = "; what they held is kept in {folder}"
 NO_OPEN_TASK: Final = "{index} has no [ ] entry to hand out"
 
+# The nodes after a fix's commit, where the open fix is already the next one.
+_AFTER_COMMIT_NODES: Final = ("push", "close_push")
 _PICKED_KEY: Final = "picked"
 _NOTES_KEY: Final = "notes"
 _CLAUSES_KEY: Final = "clauses"
@@ -135,7 +149,8 @@ _ANSWERS_KEY: Final = "answers"
 class TerminalLoop:
     """One call. `notes`, `picked`, `review` and `review_answers` are what the call that handed the
     agent out remembered, or fresh ones. The last two are `None` on a row without a review
-    generator."""
+    generator. `fix_round` is the user-review round whose fixes the row makes, `None` for any other
+    row."""
 
     def __init__(
         self,
@@ -146,6 +161,7 @@ class TerminalLoop:
         repo_root: Path,
         state_dir: str,
         branch: str,
+        fix_round: int | None = None,
     ) -> None:
         self.drive = drive
         self.walker = walker
@@ -153,6 +169,7 @@ class TerminalLoop:
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
+        self._fix_round = fix_round
         self._flow = walker.graph.flow
         self.resumes = drive.resumes(self._flow)
         self.notes = UnitNotes()
@@ -178,11 +195,14 @@ class TerminalLoop:
             walker,
             loop_units(repo_root, state_dir, branch, row),
             resumes=self.resumes,
+            fix_round=fix_round,
         )
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
         self._heartbeat = ""
         self._answers: UnitAnswers | None = None
+        self._fix_answers: FixItemAnswers | None = None
+        self._walk_moved = False
         self._function_pairs: tuple[int, ...] = ()
         self._used: tuple[int, ...] = ()
 
@@ -244,12 +264,19 @@ class TerminalLoop:
 
     def screened(self, inner: AgentPromptBuilder) -> AgentPromptBuilder:
         def build(dispatch: Dispatch) -> str:
-            require_screened_prompt(self._repo_root, self._state_dir, self._branch)
+            self._require_screened()
             prompt = inner(dispatch)
             self._out = self._unit_at(dispatch.node)
             return prompt
 
         return build
+
+    def _require_screened(self) -> None:
+        root, state_dir, branch = self._repo_root, self._state_dir, self._branch
+        if self._fix_round is None:
+            require_screened_prompt(root, state_dir, branch)
+        else:
+            require_screened_fixes(root, state_dir, branch, self._fix_round)
 
     def _unit_at(self, node: str) -> str:
         generator = self._row.generator
@@ -260,7 +287,7 @@ class TerminalLoop:
         )
         if entry is None:
             raise ValueError(NO_OPEN_TASK.format(index=self._index()))
-        return unit_label(self._row, entry)
+        return park_unit(self._row, entry)
 
     def taking(self, inner: UsageSink) -> UsageSink:
         return TakenReturns(inner, self.files)
@@ -333,10 +360,28 @@ class TerminalLoop:
         )
         return answers
 
+    def fix_answers(self) -> FixItemAnswers:
+        self._fix_answers = FixItemAnswers(
+            self.walker.graph,
+            self._row,
+            repo_root=self._repo_root,
+            state_dir=self._state_dir,
+            branch=self._branch,
+            undelivered=_AFTER_COMMIT_NODES,
+        )
+        return self._fix_answers
+
     def walk_moves(self) -> None:
         self._used = self._function_pairs
+        self._walk_moved = True
 
     def consumed(self) -> tuple[int, ...]:
+        if self._fix_answers is not None:
+            if not self._walk_moved:
+                return ()
+            step = self.walker.current()
+            pending = (step.node,) if isinstance(step, Dispatch | Call) else ()
+            return self._fix_answers.consumed(pending)
         committed = () if self._answers is None else self._answers.consumed()
         reviewed = () if self.review_answers is None else self.review_answers.consumed()
         return (*self._used, *committed, *reviewed)
@@ -365,8 +410,9 @@ class TakenReturns:
 
 
 class GuardedLoopFunctions:
-    """`index` is the row's repo-relative index and `generator` the row's, without which a review's
-    commit is refused. `clean` takes this machine's paths out of a text."""
+    """`index` is repo-relative. With no `row`, or one without a generator, a review's commit is
+    refused; with none, or one without a findings folder, an interrupted unit is put back whole.
+    `clean` takes this machine's paths out of a text."""
 
     def __init__(
         self,
@@ -380,7 +426,7 @@ class GuardedLoopFunctions:
         index: str,
         clean: Callable[[str], str],
         narrate: Callable[[str], None],
-        generator: ReviewGenerator | None = None,
+        row: LoopRow | None = None,
     ) -> None:
         self._inner = inner
         self._files = files
@@ -391,7 +437,7 @@ class GuardedLoopFunctions:
         self._index = index
         self._clean = clean
         self._narrate = narrate
-        self._generator = generator
+        self._row = row
         self._redoes = False
 
     def provides(self, function: str) -> bool:
@@ -435,32 +481,60 @@ class GuardedLoopFunctions:
         unit = files.unit
         if unit is None or redoes:
             return None
+        reviews = self._reviews_of(unit)
         refusal, _ = put_back(
             files,
             unit,
-            but=None,
+            but=reviews,
             repo_root=root,
             state_dir=self._state_dir,
             branch=self._branch,
             narrate=self._narrate,
         )
-        if refusal is None:
-            files.closed()
-        return refusal
+        if refusal is not None:
+            return refusal
+        if reviews is not None:
+            left = files.for_commit(self._index, (reviews,))
+            kept = [rel for rel in left.runs if PurePosixPath(rel).is_relative_to(reviews)]
+            if kept or left.shared:
+                files.restarted(kept, left.shared)
+                return None
+        files.closed()
+        return None
+
+    def _reviews_of(self, unit: str) -> str | None:
+        """The findings folder of `unit`, `None` when the row has none or `unit` has landed."""
+        row = self._row
+        if row is None or row.findings_folder is None:
+            return None
+        entry = open_unit(
+            row, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
+        )
+        if entry is None or park_unit(row, entry) != unit:
+            return None
+        return loop_path(
+            row.findings_folder,
+            state_dir=self._state_dir,
+            branch=self._branch,
+            k=entry.id,
+            n=str(entry.position),
+        )
 
     def _before_commit(self) -> str | None:
         files = self._files
         found = files.for_commit(self._index)
         if found.shared:
             files.ask(found.shared)
-            unit = files.unit or ("the task" if self._generator is None else "the finding")
+            finds = self._row is not None and self._row.word == "Finding"
+            unit = files.unit or ("the finding" if finds else "the task")
             return COMMIT_SHARED_CAUSE.format(unit=unit, paths=listed(found.shared))
         if found.asked_is_committed:
             self._notes.report_reviewed()
         return None
 
     def _before_review_commit(self, function: str) -> str | None:
-        generator, files = self._generator, self._files
+        files = self._files
+        generator = None if self._row is None else self._row.generator
         if generator is None:
             raise ValueError(f"{function} on a row without a review generator")
         within = [self._index, review_findings_dir(self._index)]

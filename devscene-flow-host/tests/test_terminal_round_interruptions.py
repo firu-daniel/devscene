@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: a user-review round cut at any step up to its committed fix
 plan goes on when it is started again, whichever way it ran before and runs next, and ends as an
 uninterrupted one does: the same fix plan and review files, ledger marks and commits, each round and
-the plan committed once, and every commit made before the cut still there.
+the plan committed once, and every commit made before the cut still there. Every run ends once `R3`
+is ticked, with no fix left to implement: the plan's one finding is `[x]`.
 
 The round has a lesson, a review round that fails and a revision that passes. It is cut at these
 points, each taken up by the command typed again and by a headless drive when a session was cut, and
@@ -9,15 +10,14 @@ by a session when a headless drive was:
 - an agent handed out, and an agent that wrote its files and whose return was never handed back:
   every agent of the round. It goes out again. A headless screen has only the first point, since its
   reviewer writes no file;
-- a process killed inside a call, before and right after each commit landed. With the plan landed, a
-  headless drive goes on to the first finding.
+- a process killed inside a call, before and right after each commit up to the plan's landed.
 With the parity phase on, a round one gate of which had answered closes once, and both gates go out
 again.
 
 The stops, each with its `go_on:` line, then continued both ways:
 - STOP, PAUSE and the kill switch placed while a gate is out: its return is kept and its round is
-  committed before the run stops. A PAUSE placed during the round that passes stops nothing, since
-  no agent goes out after it;
+  committed before the run stops. A PAUSE placed during the round that passes stops the run once the
+  plan is committed, before the fixes;
 - PAUSE placed while the writer is out: its draft is committed;
 - three overloaded returns, of a gate and of the writer, whose half-written work reaches no commit;
 - a question left unanswered, asked again with nothing changed. Its answer goes into the plan once,
@@ -67,13 +67,11 @@ from round_planning_run import (
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
-    IMPLEMENTER,
     OBSERVATIONS,
     PARITY_REVIEWER,
     AgentAnswer,
     answers_in_a_terminal,
     asks,
-    blocks,
     marked,
 )
 from terminal_docs_run import (
@@ -116,6 +114,7 @@ _LESSONS_SUBJECT: Final = "chore: Record lessons for feat_x"
 _DRAFT_SUBJECT: Final = "chore: Fix plan 1 round {k} partial for feat_x"
 _ROUND_SUBJECT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add user-review fix plan for feat_x"
+_FIXED_SUBJECT: Final = "chore: Flow progress R3 for feat_x"
 _SUBJECTS: Final = (
     "fixture",
     _LEDGER_SUBJECT,
@@ -127,6 +126,7 @@ _SUBJECTS: Final = (
     "chore: Fix plan 1 round 1 partial for feat_x",
     "chore: Fix plan 1 round 1 for feat_x",
     _PLAN_SUBJECT,
+    _FIXED_SUBJECT,
 )
 # How many of `_SUBJECTS` have landed when each of `_STEPS` goes out.
 _LANDED: Final = (2, 4, 6, 7, 8)
@@ -136,7 +136,7 @@ _FILES: Final = {
     INDEX: (
         "# User-review fix plan\n\nDraft 1.\n\n### 1. Fix 1\n\n"
         "## Phase 2 Readiness — Ordered Fix List\n\n"
-        "1. [ ] **Finding 1** — Fix 1 _(layer: general)_\n"
+        "1. [x] **Finding 1** — Fix 1 _(layer: general)_\n"
     ),
     FINDING: "### 1. Fix 1\n\nDraft 1.\n",
     LESSONS: _LESSON,
@@ -204,7 +204,7 @@ def _files(run: RoundPlanningRun) -> dict[str, bytes]:
 def _typed_again(run: RoundPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
     answers = answers_in_a_terminal(_script(left))
     action = drive_session(run, "user_review", answers, replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "R3"), action
+    assert (action.kind, action.next_entry) == ("done", "RG"), action
 
 
 def _headless(run: RoundPlanningRun, left: Sequence[_Step], replies: Sequence[str]) -> None:
@@ -236,7 +236,7 @@ def _assert_ended_whole(
     for once in (*(_ROUND_SUBJECT.format(k=k) for k in (0, 1)), _PLAN_SUBJECT):
         assert found.count(once) == 1
     assert outcome.files == {**_FILES, **(more_files or {})}
-    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2")
+    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3")
     assert marked(outcome.ledger, "-") == ("RU", "R4", "R5d")
     assert outcome.uncommitted == tuple(uncommitted)
 
@@ -252,7 +252,7 @@ def _goes_on(
     replies: Sequence[str] = (),
     more_files: Mapping[str, str] | None = None,
 ) -> None:
-    """Goes on to the committed plan. `left` is the agents still to go out, `made` the subjects
+    """Goes on to the end of `R3`. `left` is the agents still to go out, `made` the subjects
     there are, and `rest` those to come."""
     assert [each.subject for each in outcome_of(run).commits] == list(made)
     before, started = _log(run, "%H"), len(run.started)
@@ -397,9 +397,6 @@ def test_a_call_killed_at_a_commit_is_taken_up(
     assert _started(run) == list(_STEPS[: kill.answered])
 
     made = kill.before + landed
-    if go_on is _headless and made == len(_SUBJECTS):
-        _assert_a_headless_drive_goes_to_the_first_finding(run)
-        return
     rest = _rest_after_a_kill(kill, landed)
     _goes_on(run, go_on, _STEPS[kill.answered :], made=_SUBJECTS[:made], rest=rest)
 
@@ -410,18 +407,6 @@ def _rest_after_a_kill(kill: _Kill, landed: bool) -> tuple[str, ...]:
     if kill == _KILLS["screened-mark"] and not landed:
         return (_LEDGER_SUBJECT, *_SUBJECTS[kill.before + 1 :])
     return _SUBJECTS[kill.before + landed :]
-
-
-def _assert_a_headless_drive_goes_to_the_first_finding(run: RoundPlanningRun) -> None:
-    before = _log(run, "%H")
-    run.script({IMPLEMENTER: [blocks("no access")]})
-    started = len(run.started)
-    assert run.drive_headless() == _PARKED
-    (only,) = run.started[started:]
-    assert only.agent == IMPLEMENTER
-    assert only.prompt.splitlines()[0] == f"Implement 1. Fix 1 from {FINDING}."
-    assert _log(run, "%H")[: len(before)] == before
-    _assert_ended_whole(run, _SUBJECTS)
 
 
 @_around_it
@@ -536,20 +521,12 @@ def test_a_signal_placed_while_the_gate_is_out_keeps_its_return(
     _goes_on(run, go_on, _STEPS[out + 1 :], made=_SUBJECTS[:landed], rest=_SUBJECTS[landed:])
 
 
-def test_a_pause_placed_while_the_last_gate_is_out_stops_nothing(
+def test_a_pause_placed_while_the_last_gate_is_out_stops_before_the_fixes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A pause falls before an agent goes out, and none does after the round that passes."""
     run = _run(tmp_path, monkeypatch)
-    pause = run.copy / "state/PAUSE"
-    answers = answers_in_a_terminal(_script(_STEPS))
-
-    action = drive_session(run, "user_review", answers, while_out={len(_STEPS): pause.touch})
-
-    assert (action.kind, action.next_entry) == ("done", "R3")
-    assert pause.exists()
-    assert _started(run) == list(_STEPS)
-    _assert_ended_whole(run, _SUBJECTS)
+    _stopped_by(run, "PAUSE", "pause", while_out=_STEPS[-1])
+    _goes_on(run, _typed_again, (), made=_SUBJECTS[:-1], rest=[_FIXED_SUBJECT])
 
 
 @_both_ways

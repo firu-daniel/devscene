@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: a user-review round typed in a terminal, up to its
 committed fix plan, neither discards nor commits a change the user made. An input file is the one
 exception: an edit of the review file or of the task prompt is screened before the next agent goes
-out, and is then committed.
+out, and is then committed. A round that is not stopped ends once `R3` is ticked, with no fix left
+to implement: the plan's one finding is `[x]`.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. The round's first
 review fails and its revision passes. The user edits one file before the first call, while the
@@ -42,9 +43,6 @@ Deliberately not covered:
 """
 
 import hashlib
-import os
-import shlex
-import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +58,7 @@ from round_planning_run import (
     INDEX,
     LESSONS,
     ROUND_WRITER,
+    RecordedGit,
     RoundPlanningRun,
     gate,
     gate_file,
@@ -90,6 +89,11 @@ _REVIEW_1: Final = gate_file(ARCHITECTURE_REVIEWER, 1)
 
 # A carriage return and no last newline show whether the bytes were rewritten.
 _MINE: Final = f"{_MARK}\r\nno newline at the end"
+# A plan with no fix left, for an index no writer replaces: the fixes read it.
+_MY_PLAN: Final = (
+    f"{_MARK}\r\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [x] **Finding 1** — Fix 1 _(layer: general)_"
+)
 _LESSONS_TEXT: Final = "# Lessons\n"
 _MY_LESSONS: Final = f"{_LESSONS_TEXT}{_MARK}\n"
 _THEIR_LESSON: Final = "- **Centre every button** _(taught by: feat_x)_"
@@ -119,6 +123,7 @@ _LESSONS_COMMIT: Final[_Commit] = ("chore: Record lessons for feat_x", (LESSONS,
 _DRAFT_0: Final = "chore: Fix plan 1 round 0 partial for feat_x"
 _ROUND_0: Final = "chore: Fix plan 1 round 0 for feat_x"
 _DRAFT_1: Final = "chore: Fix plan 1 round 1 partial for feat_x"
+_PLAN_COMMIT: Final[_Commit] = ("chore: Add user-review fix plan for feat_x", (LEDGER, REVIEW))
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _COMMITS: Final[tuple[_Commit, ...]] = (
     ("chore: Add flow-progress ledger for feat_x", (LEDGER,)),
@@ -128,7 +133,8 @@ _COMMITS: Final[tuple[_Commit, ...]] = (
     (_ROUND_0, (_REVIEW_0,)),
     (_DRAFT_1, (_NOTE, INDEX, FINDING)),
     ("chore: Fix plan 1 round 1 for feat_x", (_REVIEW_1, LEDGER)),
-    ("chore: Add user-review fix plan for feat_x", (LEDGER, REVIEW)),
+    _PLAN_COMMIT,
+    ("chore: Flow progress R3 for feat_x", (LEDGER,)),
 )
 # How many of `_COMMITS` there are once the round started, and once each of its files landed.
 _STARTED: Final = 3
@@ -143,7 +149,7 @@ _FILES: Final = {
     INDEX: (
         "# User-review fix plan\n\nDraft 1.\n\n### 1. Fix 1\n\n"
         "## Phase 2 Readiness — Ordered Fix List\n\n"
-        "1. [ ] **Finding 1** — Fix 1 _(layer: general)_\n"
+        "1. [x] **Finding 1** — Fix 1 _(layer: general)_\n"
     ),
     FINDING: "### 1. Fix 1\n\nDraft 1.\n",
     _NOTE: "- Revision 1\n",
@@ -231,11 +237,6 @@ _MOMENTS: Final = (_BEFORE, _SCREEN, _WRITING, _GATE, _STOP)
 # The agent out at each moment, by its number in `_STEPS`, counted from 1.
 _OUT: Final = {_SCREEN: 1, _WRITING: 2, _GATE: 3, _LAST_GATE: 5}
 
-_PUTS_BACK: Final = {
-    *("apply", "checkout", "checkout-index", "clean", "mv", "read-tree", "reset", "restore"),
-    *("rm", "stash", "switch"),
-}
-
 
 class _Round:
     """A planted round whose lessons ledger is committed, and the task prompt too when it has one.
@@ -250,9 +251,12 @@ class _Round:
         lessons: Sequence[str | None] = (None, None),
         prompt: bool = False,
         observed: bool = False,
+        text: str | None = None,
     ) -> None:
         """`lessons` is the text each of the two writers leaves in the lessons ledger. With
-        `observed` a commit holds the improvement observations."""
+        `observed` a commit holds the improvement observations. `text` is what the user writes, by
+        default `_mine`'s."""
+        self._text = text
         self.run = RoundPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout)
         assert (self.run.main_repo == self.run.copy) == main_checkout
         planted = {LESSONS: _LESSONS_TEXT}
@@ -273,23 +277,12 @@ class _Round:
             ],
         }
         self.answers = answers_in_a_terminal(self.script)
-        self._git_log = tmp_path / "git-commands.log"
-        self._record_git(tmp_path / "recording-git" / "git", monkeypatch)
-
-    def _record_git(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        real = shutil.which("git")
-        assert real is not None
-        path.parent.mkdir()
-        path.write_text(
-            "#!/usr/bin/env bash\n"
-            f"printf '%s\\n' \"$*\" >>{shlex.quote(str(self._git_log))}\n"
-            f'exec {shlex.quote(real)} "$@"\n',
-            encoding="utf-8",
-        )
-        path.chmod(0o755)
-        monkeypatch.setenv("PATH", str(path.parent), prepend=os.pathsep)
+        self._git = RecordedGit(tmp_path, monkeypatch)
 
     # --- the session and the user ---------------------------------------------------------------
+
+    def mine(self, path: str) -> str:
+        return _mine(path) if self._text is None else self._text
 
     def drive(
         self,
@@ -305,7 +298,7 @@ class _Round:
         """The action the round ends in once the user wrote `path` at `moment`."""
 
         def edits() -> None:
-            self.run.write(path, _mine(path))
+            self.run.write(path, self.mine(path))
 
         if moment == _BEFORE:
             edits()
@@ -349,7 +342,7 @@ class _Round:
     def committed_by_me(self, path: str) -> bool:
         """The user's commit holds the user's bytes, unchanged."""
         [sha] = git(self.run.copy, "log", "--format=%H", f"--grep={_MY_COMMIT}").splitlines()
-        data = _mine(path).encode("utf-8")
+        data = self.mine(path).encode("utf-8")
         blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
         return git(self.run.copy, "rev-parse", f"{sha}:{path}").strip() == blob
 
@@ -389,7 +382,7 @@ class _Round:
         assert asked.read_text(encoding="utf-8") == question.replace("{path}", path)
         assert self.agents() == list(agents)
         assert self.commits() == list(_COMMITS[:landed])
-        assert self.bytes_of(path) == _mine(path).encode("utf-8")
+        assert self.bytes_of(path) == self.mine(path).encode("utf-8")
 
     def assert_planned(
         self,
@@ -404,7 +397,7 @@ class _Round:
     ) -> None:
         """`files` are those that differ from `_FILES`, and `mine_in` the commits that add the
         user's text."""
-        assert (action.kind, action.next_entry) == ("done", "R3"), action
+        assert (action.kind, action.next_entry) == ("done", "RG"), action
         assert self.agents() == list(agents)
         assert self.commits() == list(commits)
         assert self.added_in(_MARK) == list(mine_in)
@@ -415,22 +408,7 @@ class _Round:
         self.assert_no_file_put_back_by_git()
 
     def assert_no_file_put_back_by_git(self) -> None:
-        commands = self._git_log.read_text(encoding="utf-8").splitlines()
-        # The wrapper's own, so the run's commands are among those recorded.
-        assert any(" add -A -- " in command for command in commands)
-        for command in commands:
-            assert _PUTS_BACK.isdisjoint(_subcommand(command)), command
-
-
-def _subcommand(command: str) -> set[str]:
-    """The first word that is no option of `git` itself, as a set of one, or of none."""
-    words = iter(command.split(" "))
-    for word in words:
-        if word in ("-C", "-c"):
-            next(words)
-        elif not word.startswith("-"):
-            return {word}
-    return set()
+        self._git.assert_puts_no_file_back(" add -A -- ")
 
 
 _in_every_checkout: Final = pytest.mark.parametrize(
@@ -444,7 +422,8 @@ _in_every_checkout: Final = pytest.mark.parametrize(
 @dataclass(frozen=True)
 class _InTheWay:
     """The run asks once `out` of `_STEPS` went out and `landed` of `_COMMITS` were made. `stays`
-    tells that no agent writes the file afterwards."""
+    tells that no agent writes the file afterwards, and `text` is what the user wrote, by default
+    `_mine`'s."""
 
     path: str
     moment: str
@@ -452,6 +431,7 @@ class _InTheWay:
     out: int
     landed: int
     stays: bool = False
+    text: str | None = None
 
 
 _IN_THE_WAY: Final = {
@@ -471,7 +451,7 @@ _IN_THE_WAY: Final = {
         _InTheWay(INDEX, _SCREEN, _RESTORE, 1, _STARTED),
         _InTheWay(INDEX, _GATE, _FAILED_ROUND_REFUSED, 3, _DRAFTED),
         _InTheWay(INDEX, _STOP, _RESTORE, 3, _ROUND_CLOSED),
-        _InTheWay(INDEX, _LAST_GATE, _PASSED_ROUND_REFUSED, 5, _REVISED, stays=True),
+        _InTheWay(INDEX, _LAST_GATE, _PASSED_ROUND_REFUSED, 5, _REVISED, stays=True, text=_MY_PLAN),
     ],
     "finding": [
         _InTheWay(FINDING, _BEFORE, _RESTORE, 1, _STARTED),
@@ -506,7 +486,7 @@ _IN_THE_WAY: Final = {
 def test_a_file_in_the_runs_way_is_asked_about_until_the_user_committed_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: _InTheWay, main_checkout: bool
 ) -> None:
-    planned = _Round(tmp_path, monkeypatch, main_checkout)
+    planned = _Round(tmp_path, monkeypatch, main_checkout, text=case.text)
     path = case.path
 
     action = planned.drive_with_an_edit(path, case.moment)
@@ -527,7 +507,7 @@ def test_a_file_in_the_runs_way_is_asked_about_until_the_user_committed_it(
         # The answer is screened, which adds a line to the ledger.
         agents=[*_STEPS[: case.out], SCREEN_REVIEWER, *steps],
         commits=[*_COMMITS[: case.landed], (_MY_COMMIT, (path,)), _SCREENED, *commits],
-        files={path: _mine(path)} if case.stays else {},
+        files={path: planned.mine(path)} if case.stays else {},
         mine_in=[_MY_COMMIT],
         asked=1,
     )
@@ -627,7 +607,7 @@ def test_an_edit_of_the_observations_is_asked_about_until_the_user_committed_it(
         *(pytest.param(_DRAFT, each, f"?? {_DRAFT}", id=f"untracked-{each}") for each in _MOMENTS),
         *(
             pytest.param(_SOURCE, each, f" M {_SOURCE}", id=f"source-{each}")
-            for each in (_WRITING, _GATE)
+            for each in (_WRITING, _GATE, _LAST_GATE)
         ),
         pytest.param(LESSONS, _LAST_GATE, f" M {LESSONS}", id=f"lessons-{_LAST_GATE}"),
     ],
@@ -735,7 +715,7 @@ def test_an_edit_of_the_review_file_is_screened_and_committed_with_the_plan(
     action = planned.drive_with_an_edit(REVIEW, moment)
 
     planned.assert_planned(
-        action, agents=agents, commits=commits, files={REVIEW: _MINE}, mine_in=[_COMMITS[-1][0]]
+        action, agents=agents, commits=commits, files={REVIEW: _MINE}, mine_in=[_PLAN_COMMIT[0]]
     )
 
 

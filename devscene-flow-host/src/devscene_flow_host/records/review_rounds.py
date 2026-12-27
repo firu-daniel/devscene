@@ -7,8 +7,11 @@ highest, `None` when no file names a round of 1 or more, a missing directory inc
 `review_files` is the repo-relative path of every review file of the branch, as
 `cli/templates/scripts/prompt-injection-screen.sh` → `PLAN` lists them for `user_review`:
 `<branch>_review.md`, then every `<branch>_review_<n>.md` ascending by `<n>`, a dangling link
-included. `review_path` is the repo-relative path of round 1's file, and `round_review_path` that of
-round `n`'s. `round_suffix` is the suffix a round's file names carry, as `ucl_artifact` derives it
+included; with `through`, only those of that round or an earlier one. `has_review_round` is whether
+a file of round `n`, by any spelling `active_review_round` counts, exists. `is_review_file` is
+whether a repo-relative path is spelled as one of them, on disk or not. `review_path` is the
+repo-relative path of round 1's file, and `round_review_path` that of round `n`'s. `round_suffix`
+is the suffix a round's file names carry, as `ucl_artifact` derives it
 (`cli/templates/scripts/lib/unit-commit-lib.sh`): empty for round 1, `_<n>` for round `n` above it;
 a number below 1 is a `ValueError`. The module returns values and decides nothing with them.
 
@@ -19,7 +22,7 @@ Deliberately not covered:
 
 import os
 import re
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 REVIEWS_DIRECTORY: Final = "user_reviews"
@@ -41,18 +44,39 @@ def round_suffix(number: int) -> str:
 
 
 def active_review_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
+    return max(_rounds_on_disk(repo_root / review_path(state_dir, branch)), default=0) or None
+
+
+def has_review_round(repo_root: Path, state_dir: str, branch: str, number: int) -> bool:
+    return number in _rounds_on_disk(repo_root / review_path(state_dir, branch))
+
+
+def review_files(
+    repo_root: Path, state_dir: str, branch: str, *, through: int | None = None
+) -> tuple[str, ...]:
     first = repo_root / review_path(state_dir, branch)
+    files = [first] if os.path.lexists(first) else []
+    files.extend(
+        file
+        for number, file in sorted(_numbered_files(first))
+        if through is None or number <= through
+    )
+    return tuple(f"{state_dir}/{REVIEWS_DIRECTORY}/{file.name}" for file in files)
+
+
+def is_review_file(state_dir: str, branch: str, rel: str) -> bool:
+    stem = str(PurePosixPath(review_path(state_dir, branch)).with_suffix(""))
+    if not rel.startswith(stem):
+        return False
+    rest = rel.removeprefix(stem)
+    return rest == ".md" or _ROUND_SUFFIX.fullmatch(rest) is not None
+
+
+def _rounds_on_disk(first: Path) -> list[int]:
     rounds = [number for number, file in _numbered_files(first) if file.exists()]
     if first.exists():
         rounds.append(1)
-    return max(rounds, default=0) or None
-
-
-def review_files(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
-    first = repo_root / review_path(state_dir, branch)
-    files = [first] if os.path.lexists(first) else []
-    files.extend(file for _, file in sorted(_numbered_files(first)))
-    return tuple(f"{state_dir}/{REVIEWS_DIRECTORY}/{file.name}" for file in files)
+    return rounds
 
 
 def _numbered_files(first: Path) -> list[tuple[int, Path]]:

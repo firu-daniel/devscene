@@ -13,7 +13,9 @@ review file, else `missing` with round 1's path; `check_docs_checklist` is `pres
 regular file at the branch's checklist path, else `missing` with that path; `write_ledger` for the
 `user_review` engine writes
 the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
-and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
+and is `Failed("agent")` with no graph files or no review file; with `fixing_round` it leaves the
+ledger alone as `present` over a newer review file, and is `Failed("agent")` naming that round's own
+review file when it is missing; `check_tree` is `modified`, naming
 each modified tracked file but the branch's run reports record, its observations file, unless
 `observations_edited` returns `True`, which is asked only when that file is modified, and every path
 equal to or under one of `interrupted_paths`, `WHOLE_TREE` covering them all, else `unmodified`,
@@ -57,6 +59,7 @@ from round_fixtures import commit, git
 _PROMPT = "state/task_prompts/feat_x_task_prompt.md"
 _LEDGER = "state/flow_progress/feat_x_progress.md"
 _REVIEW = "state/user_reviews/feat_x_review.md"
+_REVIEW_2 = "state/user_reviews/feat_x_review_2.md"
 _CHECKLIST = "state/docs_catalog/feat_x_docs.md"
 _OBSERVATIONS = "state/improvement_observations/feat_x.md"
 _RUN_REPORTS = "state/run_summaries/feat_x_reports.json"
@@ -212,6 +215,7 @@ def _ledger_host(
     engine: str = "task",
     *,
     skips_interactive_tests: bool = True,
+    fixing_round: int | None = None,
 ) -> SetupFunctions:
     return SetupFunctions(
         repo_root=tmp_path / "worktree",
@@ -223,6 +227,7 @@ def _ledger_host(
         graph_files=graph_files,
         remote_skipped=remote_skipped,
         skips_interactive_tests=skips_interactive_tests,
+        fixing_round=fixing_round,
     )
 
 
@@ -550,6 +555,46 @@ def test_a_rounds_ledger_with_no_review_file_is_an_agent_failure(tmp_path: Path)
     assert _write_round_ledger(tmp_path) == Failed(
         "agent", "no user-review file exists for branch 'feat_x'"
     )
+
+
+def _fixing_host(tmp_path: Path, fixing_round: int | None) -> SetupFunctions:
+    _plant_worktree(tmp_path / "worktree", {"parity": False, "qa": True})
+    return _ledger_host(
+        tmp_path,
+        _plant_graphs(tmp_path / "flows"),
+        engine="user_review",
+        skips_interactive_tests=False,
+        fixing_round=fixing_round,
+    )
+
+
+def test_the_round_being_fixed_keeps_its_ledger_over_a_newer_review_file(tmp_path: Path) -> None:
+    worktree = tmp_path / "worktree"
+    _plant(worktree, _REVIEW, "1. An observation\n")
+    _plant(worktree, _REVIEW_2, "1. Another\n")
+    text = _ROUND_LEDGER.format(skipped="none", mark=" ")
+    ledger = _plant(worktree, _LEDGER, text)
+
+    assert _run(_fixing_host(tmp_path, 1), "write_ledger") == Completed("present")
+    assert ledger.read_bytes() == text.encode("utf-8")
+
+    assert _run(_fixing_host(tmp_path, None), "write_ledger") == Completed("written")
+    header = "# Flow progress — feat_x   (engine: user_review, round 2)"
+    assert _ledger_lines(tmp_path)[0] == header
+
+
+def test_the_round_being_fixed_with_its_review_file_missing_is_an_agent_failure(
+    tmp_path: Path,
+) -> None:
+    worktree = tmp_path / "worktree"
+    _plant(worktree, _REVIEW_2, "1. Another\n")
+    text = _ROUND_LEDGER.format(skipped="none", mark=" ")
+    ledger = _plant(worktree, _LEDGER, text)
+
+    assert _run(_fixing_host(tmp_path, 1), "write_ledger") == Failed(
+        "agent", "the review file state/user_reviews/feat_x_review.md is missing"
+    )
+    assert ledger.read_bytes() == text.encode("utf-8")
 
 
 def _plant_repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

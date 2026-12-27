@@ -22,7 +22,9 @@ Every walk it saves stays in the setup flow's own store.
 
 On the `user_review` engine it parks a missing review and a modified tree, the second listing at
 most 20 paths and leaving out the `interrupted_paths` it is given, and re-runs each check on its
-answer. A user's line in the tracked observations file parks no headless round.
+answer. With `fixing_round` a walk from its start keeps that round's ledger over a newer review
+file, and parks at `write_ledger` when the round's own is missing.
+A user's line in the tracked observations file parks no headless round.
 A walk saved past the screen, its park
 answered or its call pending, starts again, so the screen runs again. A saved check whose answered
 pair was archived starts again once no question is open, where the `task` engine still parks. With
@@ -280,6 +282,7 @@ def _run(
     restart: bool = False,
     interrupted_paths: tuple[str, ...] = (),
     observations: Observations | None = None,
+    fixing_round: int | None = None,
 ) -> SetupOutcome:
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
@@ -306,6 +309,7 @@ def _run(
         graph_files=((flow, graph),),
         remote_skipped=remote_skipped,
         restart=restart,
+        fixing_round=fixing_round,
     )
     return asyncio.run(run_setup(request))
 
@@ -752,6 +756,7 @@ def test_a_held_push_of_a_passed_edit_raises_and_the_next_launch_screens_again(
 
 
 _REVIEW: Final = "state/user_reviews/feat_x_review.md"
+_REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
 _TRACKED: Final = "src/a.txt"
 _FOREIGN_QUESTION: Final = "# Another question\n\nRaised by: someone else\n\n## Q1 — Which?\n"
 _STILL_PARKED_TREE: Final = (
@@ -812,6 +817,38 @@ def test_a_round_with_its_review_and_a_clean_tree_passes(tmp_path: Path) -> None
     assert _questions(root) == []
     lines = (root / _LEDGER).read_text(encoding="utf-8").split("\n")
     assert lines[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
+
+
+def test_the_round_being_fixed_keeps_its_ledger_over_a_newer_review(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed")
+    ledger = (root / _LEDGER).read_bytes()
+    _write(root / _REVIEW_2, "1. Another\n")
+    screened = screen_record(_records(tmp_path))
+
+    fixing = _run(tmp_path, root, [], engine="user_review", fixing_round=1)
+
+    assert fixing == SetupOutcome("passed")
+    assert (root / _LEDGER).read_bytes() == ledger
+    assert len(screen_record(_records(tmp_path))) > len(screened)
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed")
+    header = (root / _LEDGER).read_text(encoding="utf-8").split("\n")[0]
+    assert header == "# Flow progress — feat_x   (engine: user_review, round 2)"
+
+
+def test_the_round_being_fixed_with_its_review_missing_parks_naming_it(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed")
+    (root / _REVIEW).unlink()
+    _write(root / _REVIEW_2, "1. Another\n")
+
+    fixing = _run(tmp_path, root, [], engine="user_review", fixing_round=1)
+
+    assert fixing == SetupOutcome("park")
+    text = _question(root, 1)
+    assert "Raised by: user_review_setup write_ledger (script-driven planning)" in text
+    assert "the review file state/user_reviews/feat_x_review.md is missing" in text
 
 
 def test_a_missing_review_parks_naming_its_file_and_both_routes(tmp_path: Path) -> None:

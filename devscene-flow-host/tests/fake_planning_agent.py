@@ -19,7 +19,8 @@ session that ends with no result event; `denials`, how many refused calls the re
 `no_return_block`, a result text with no return block; `writes`, an object of paths, relative to the
 working directory, to the text written there before answering; `deletes`, a list of such paths, each
 file removed after the writes; `executables`, a list of such paths, each file then made executable;
-`review_text`, the whole text of the `review_<n>.md` a flat review saves, in place of the one below.
+`review_text`, the whole text of the `review_<n>.md` a flat review saves, in place of the one below,
+or `null` for a review that saves none.
 Both `overloaded` and `no_result` read as `undelivered`; such a session changes only the files of
 its `writes`, `deletes` and `executables`.
 
@@ -216,7 +217,9 @@ def _answer(
                 document[field] = index
     elif folder and iteration:
         default = "verdict: PASS\n" if outcome == "PASS" else _FAIL_BODY
-        path = _write(f"{folder}/review_{iteration}.md", str(entry.get("review_text", default)))
+        text = entry.get("review_text", default)
+        relative = f"{folder}/review_{iteration}.md"
+        path = Path.cwd() / relative if text is None else _write(relative, str(text))
         if "findings_file" not in document and _declares(
             plugin_dir, agent, outcome, "findings_file"
         ):

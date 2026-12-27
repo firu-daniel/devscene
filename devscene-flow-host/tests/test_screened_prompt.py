@@ -2,7 +2,8 @@
 are those of any one of the ledger's `screened:` lines, and raises `PromptEdited` for an edited or a
 missing one. `require_screened_round` passes a round whose ledger is the active round's and whose
 review files, of every round, and task prompt, where there is one, are screened; otherwise it raises
-`PromptEdited` naming the file.
+`PromptEdited` naming the file. `require_screened_fixes` judges the same files up to its own
+round's, and lets a later round's review file pass, screened or not.
 
 The files and the ledger are planted under `tmp_path`; every digest is a literal.
 
@@ -16,6 +17,7 @@ import pytest
 
 from devscene_flow_host.host.screened_prompt import (
     PromptEdited,
+    require_screened_fixes,
     require_screened_prompt,
     require_screened_round,
 )
@@ -170,3 +172,66 @@ def test_a_task_prompt_that_came_after_the_screen_is_refused(tmp_path: Path) -> 
     assert _refusal(tmp_path) == (
         "the task prompt state/task_prompts/feat_x_task_prompt.md was not screened as it is now"
     )
+
+
+# --- a round whose fixes have begun ---------------------------------------------------------------
+
+
+def _fixes_refusal(root: Path, number: int) -> str:
+    with pytest.raises(PromptEdited) as raised:
+        require_screened_fixes(root, "state", "feat_x", number)
+    return str(raised.value)
+
+
+@pytest.mark.parametrize("paths", [(_REVIEW,), (_PROMPT, _REVIEW)], ids=["no-prompt", "prompt"])
+def test_a_newer_review_file_passes_while_fixing(tmp_path: Path, paths: tuple[str, ...]) -> None:
+    _plant_round(tmp_path, 1, *paths)
+    require_screened_fixes(tmp_path, "state", "feat_x", 1)
+    _write(tmp_path, _REVIEW_2, b"never screened")
+    require_screened_fixes(tmp_path, "state", "feat_x", 1)
+    _plant_round(tmp_path, 1, *paths, _REVIEW_2)
+    require_screened_fixes(tmp_path, "state", "feat_x", 1)
+
+
+@pytest.mark.parametrize(
+    ("number", "removed", "message"),
+    [
+        (1, _REVIEW, "the review file state/user_reviews/feat_x_review.md is missing"),
+        (2, _REVIEW_2, "the review file state/user_reviews/feat_x_review_2.md is missing"),
+    ],
+    ids=["round-1", "round-2"],
+)
+def test_the_fixed_rounds_own_review_file_missing_is_refused(
+    tmp_path: Path, number: int, removed: str, message: str
+) -> None:
+    _plant_round(tmp_path, number, _REVIEW, _REVIEW_2, _REVIEW_3)
+    (tmp_path / removed).unlink()
+    assert _fixes_refusal(tmp_path, number) == message
+
+
+@pytest.mark.parametrize(
+    ("edited", "message"),
+    [
+        (
+            _REVIEW,
+            "the review file state/user_reviews/feat_x_review.md was not screened as it is now",
+        ),
+        (
+            _REVIEW_2,
+            "the review file state/user_reviews/feat_x_review_2.md was not screened as it is now",
+        ),
+        (
+            _PROMPT,
+            "the task prompt state/task_prompts/feat_x_task_prompt.md was not screened as it is"
+            " now",
+        ),
+    ],
+    ids=["earlier-round", "own-round", "prompt"],
+)
+def test_an_edited_file_up_to_the_fixed_round_is_refused(
+    tmp_path: Path, edited: str, message: str
+) -> None:
+    _plant_round(tmp_path, 2, _PROMPT, _REVIEW, _REVIEW_2)
+    _write(tmp_path, _REVIEW_3, b"abc")
+    _write(tmp_path, edited, b"abcd")
+    assert _fixes_refusal(tmp_path, 2) == message

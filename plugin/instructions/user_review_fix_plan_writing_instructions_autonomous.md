@@ -1,4 +1,4 @@
-# Autonomous user-review round — the session's part up to the committed fix plan
+# Autonomous user-review round — the session's part up to the implemented fixes
 
 ---
 
@@ -18,7 +18,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the round up to its committed fix plan.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the round up to the implemented fixes.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -31,7 +31,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
    - `<fix_plan_path>` — `<state_dir>/user_reviews/<branch>_fix_plan.md` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>.md` above it.
    - `<fix_finding_dir>` — `<state_dir>/user_reviews/<branch>_fix_plan/` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>/` above it.
 
-   Then go to the calling command's step for the fixes, straight on in this session. There is no approval gate: do not pause or ask.
+   Then go to the calling command's step for the rest of the round, straight on in this session. There is no approval gate: do not pause or ask.
 4. **On `action: done` with no `next:` line**, tell the user that the round is finished, show the `## User-review round <n>` section of the file the `summary:` line names, word for word, with `<n>` taken as in step 3, and end. With no `summary:` line, show the `note:` lines that say why there is none, those of this session's earlier calls included. When none says why, say that the branch holds no committed summary of this round.
 
 These bind every step above:

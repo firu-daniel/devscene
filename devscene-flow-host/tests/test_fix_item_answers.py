@@ -6,6 +6,7 @@ not, to the one fix of the one round it names, and takes no pair of any other or
   that cannot be read closes no fix.
 - A round line keeps only the questions carrying it, `nodes` only those raised at one of them, and
   `names` decides which unit is a fix.
+- A question raised at an `undelivered` node names no fix, archived or not.
 
 The graph is the real `cli/templates/scripts/flows/user_review_fixes.graph.json`, read only; the
 questions and the plan are planted under `tmp_path`. Every expected value is a literal written from
@@ -19,6 +20,7 @@ from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Final
 
+import pytest
 from graphscene import Failed, FunctionNode, load_graph_file
 
 from devscene_flow_host.host.call_failures import function_failure_park
@@ -148,6 +150,68 @@ def test_a_pair_of_any_other_origin_is_never_taken(tmp_path: Path) -> None:
     answers = _answers(tmp_path)
     assert answers.notes_for(_ROUND_1) == ""
     answers.unit_committed(_ROUND_1)
+    assert answers.consumed(()) == ()
+
+
+# --- Undelivered nodes -------------------------------------------------------------------------
+
+
+_NEXT_FIX: Final = "Finding 2 of user-review round 1"
+
+
+def _after_commit_answers(root: Path) -> FixItemAnswers:
+    return FixItemAnswers(
+        _GRAPH,
+        fix_item_row(1),
+        repo_root=root,
+        state_dir="state",
+        branch="feat_x",
+        undelivered=("push", "close_push"),
+    )
+
+
+@pytest.mark.parametrize("node", ["push", "close_push"])
+def test_an_undelivered_nodes_answer_reaches_no_fix_and_is_consumed_once_the_walk_left(
+    tmp_path: Path, node: str
+) -> None:
+    _plan(tmp_path, "x ")
+    body = _escalation(_NEXT_FIX, node=node, reason="branch_gone")
+    _plant(tmp_path, 1, f"user_review_fixes {node}", body)
+
+    delivering = _answers(tmp_path)
+    assert "Ruling 1." in delivering.notes_for(_NEXT_FIX)
+    assert delivering.consumed(()) == ()
+
+    answers = _after_commit_answers(tmp_path)
+    assert answers.notes_for(_NEXT_FIX) == ""
+    answers.unit_committed(_NEXT_FIX)
+    assert answers.consumed((node,)) == ()
+    assert answers.consumed(()) == (1,)
+
+
+def test_an_answer_at_commit_is_delivered_beside_the_undelivered_nodes(tmp_path: Path) -> None:
+    _plan(tmp_path, "x ")
+    body = _escalation(_NEXT_FIX, node="commit", reason="no_work")
+    _plant(tmp_path, 1, "user_review_fixes commit", body)
+    answers = _after_commit_answers(tmp_path)
+    assert "Ruling 1." in answers.notes_for(_NEXT_FIX)
+    assert answers.consumed(()) == ()
+    answers.unit_committed(_NEXT_FIX)
+    assert answers.consumed(()) == (1,)
+
+
+def test_an_archived_answer_at_an_undelivered_node_reaches_no_fix(tmp_path: Path) -> None:
+    _plan(tmp_path, "x ")
+    at_push = _escalation(_NEXT_FIX, node="push", reason="branch_gone")
+    _plant(tmp_path, 1, "user_review_fixes push", at_push, archived=True)
+    at_commit = _escalation(_NEXT_FIX, node="commit", reason="no_work")
+    _plant(tmp_path, 2, "user_review_fixes commit", at_commit, archived=True)
+
+    assert "Ruling 1." in _answers(tmp_path).notes_for(_NEXT_FIX)
+    answers = _after_commit_answers(tmp_path)
+    notes = answers.notes_for(_NEXT_FIX)
+    assert "Ruling 1." not in notes
+    assert "Ruling 2." in notes
     assert answers.consumed(()) == ()
 
 

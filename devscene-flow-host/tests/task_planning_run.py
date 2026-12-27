@@ -127,7 +127,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   outcome with the ledger a headless run has when the QA phase is on: `E` at `[-]` and
   `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once the tests passed, and
   says `none`. It fails when either line is not there once. A user-review round's `entry` is `R4`.
-- `set_aside_copies` is what a session kept of the interrupted tasks it put back.
+- `set_aside_copies` is what a session kept of the interrupted tasks or fixes it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
@@ -280,7 +280,7 @@ _SCRIPTS_DIR: Final = "bin"
 _IGNORED_GATE_SCRIPT: Final = "/bin/run-test-suite.sh\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _DEADLINE_SECONDS: Final = 60.0
-_HOLD: Final = (
+HOLD: Final = (
     "push-branch.sh: holding the push: the commits to send change a file under "
     ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
     "push-branch.sh: held workflow path: .github/workflows/ci.yml\n"
@@ -507,7 +507,7 @@ _SUMMARY_SCRIPT: Final = (
     "sed -n '/^## Task run$/,$p' \"$file\"\n"
 )
 # Called as `[--job] <copy>`. The untracked files are listed after the tracked ones are back.
-_RESTORER: Final = (
+RESTORER: Final = (
     "if [ ! -e \"$restores\" ]; then echo 'restored: none'; exit 0; fi\n"
     'cd "${*: -1}" || exit 1\n'
     "outside=(-- . ':(top,exclude,literal)state')\n"
@@ -587,7 +587,8 @@ class AgentAnswer:
     executables: Sequence[str] = ()
 
     def for_a_session(self) -> dict[str, object]:
-        """An entry of `fake_planning_agent.py`, which saves a reviewer's file itself."""
+        """An entry of `fake_planning_agent.py`, which saves a reviewer's file itself, or none when
+        `writes` lacks the `findings_file` returned."""
         entry: dict[str, object] = {
             "return": dict(self.document),
             "writes": dict(self.writes),
@@ -596,7 +597,7 @@ class AgentAnswer:
         }
         findings = self.document.get("findings_file")
         if isinstance(findings, str):
-            entry["review_text"] = self.writes[findings]
+            entry["review_text"] = self.writes.get(findings)
         return entry
 
 
@@ -998,7 +999,7 @@ class TaskPlanningRun:
         settings = "".join(f"{name}={shlex.quote(str(path))}\n" for name, path in places.items())
         _script(bin_dir / "commit-on-branch.sh", settings + _WRAPPER)
         restores = f"restores={shlex.quote(str(self._restores))}\n"
-        _script(bin_dir / RESTORE_SCRIPT, restores + _RESTORER)
+        _script(bin_dir / RESTORE_SCRIPT, restores + RESTORER)
         fails = f"fails={shlex.quote(str(self._summary_fails))}\n"
         _script(bin_dir / "run-summary.sh", fails + _SUMMARY_SCRIPT)
         for check in checks:
@@ -1205,7 +1206,7 @@ class TaskPlanningRun:
             self._summary_fails.unlink()
 
     def hold_pushes(self, held: bool = True) -> None:
-        set_push_stdout(self._records, _HOLD if held else pushed(_BRANCH))
+        set_push_stdout(self._records, HOLD if held else pushed(_BRANCH))
 
     def kill_at_commit(
         self,
@@ -1424,7 +1425,7 @@ def _as_headless(ledger: str, entry: str) -> str:
     return ledger
 
 
-def set_aside_copies(run: TaskPlanningRun) -> dict[str, str]:
+def set_aside_copies(run: RecordedRun) -> dict[str, str]:
     """Every file set aside, by its path in the run copy."""
     folder = run.copy / _SET_ASIDE
     return {
