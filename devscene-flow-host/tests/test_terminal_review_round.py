@@ -1,19 +1,23 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine user_review` and
-`returned --engine user_review` drive a user-review round up to its implemented fixes, and print the
-actions a task run gets.
+`returned --engine user_review` drive a user-review round up to its updated UI-test plan, and print
+the actions a task run gets.
 
 - The screen's reviewer goes out first, then the fix plan's writer, then the round's gate. The call
   that commits the plan hands out the first fix's implementer. Each fix's implementer and reviewer
-  go out one by one, and the call that commits the last fix ends in the first open entry after `R3`,
-  as the one that commits a plan with no finding does.
+  go out one by one. With `phases.qa` off, the call that commits the last fix ends in the first open
+  entry after `R3`, as the one that commits a plan with no finding does.
+- With `phases.qa` on, that call hands out the writer of the UI-test plan update, and the call that
+  commits the update ends in the first open entry after `RU`. A fixed round typed again hands the
+  writer out in one call, with nothing asked.
 - A planned round typed again hands out its first implementer in one call, and a fixed one ends in
   its first open entry. A finished one says that it was finished, and names the run summary only
   when `HEAD` holds the active round's section. No end-of-run check runs.
-- A missing review file, a modified source file and an implementer's blocker are asked about, and an
-  answer goes on in the same round.
+- A missing review file, a modified source file, an implementer's blocker and the update writer's
+  questions are asked about, and an answer goes on in the same round.
 - `unsafe` names every file the park names, and the active round's review file when it names none.
   Every other `stopped` reason names the file to delete, if any, and the command to type.
-- A call archives only the answered pairs it used: a fix's answer once that fix is committed.
+- A call archives only the answered pairs it used: a fix's answer once that fix is committed, and
+  the update writer's once the update is.
 - `returned` with the token of an earlier step exits `1` and changes nothing.
 - What the drive noticed is kept in the observations' record, and the branch's file is not written.
 - No call starts an agent session.
@@ -32,6 +36,7 @@ Deliberately not covered:
 - What the fix-planning row does with each kind of return, and whose a changed file is:
   `test_terminal_fix_planning.py`.
 - What the fix row does with each kind of return: `test_terminal_fixes.py`.
+- What the update's row does with each kind of return: `test_terminal_ui_test_plan.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -100,6 +105,15 @@ _ESCALATION: Final = (
 _FIX_1: Final = "fix: User review finding 1 — Centre the button."
 _FIX_2: Final = "fix: User review finding 2 — Share the label."
 _FIXES_CLOSED: Final = "chore: Flow progress R3 for feat_x"
+_UI_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
+_UPDATE_PROMPT: Final = (
+    "Augment the UI-test plan. Branch: feat_x. Additional input: user-review fix plan "
+    "state/user_reviews/feat_x_fix_plan.md (+ its finding_<K>.md files under "
+    "state/user_reviews/feat_x_fix_plan/). Index: state/ui_test_plans/feat_x_ui_test_plan.md. "
+    "Per-test files: state/ui_test_plans/feat_x/."
+)
+_UPDATE_HEARTBEAT: Final = "[QA · ui-test-augment · iter 0] → ui-tests-plan-writer"
+_UPDATED: Final = "chore: Add UI-test plan for feat_x"
 # The state directory's run files, and the scripts planted in the checkout.
 _IGNORED: Final = (
     "/bin/\nstate/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\n"
@@ -161,6 +175,15 @@ class _Session:
             encoding="utf-8",
         )
         wrapper.chmod(0o755)
+
+    def turns_qa_on(self) -> None:
+        """Before the first call, since the ledger is seeded from it."""
+        for root in (self.copy, self.main):
+            config = root / "devscene.config.json"
+            document = json.loads(config.read_text(encoding="utf-8"))
+            document["phases"]["qa"] = True
+            config.write_text(json.dumps(document), encoding="utf-8")
+        self.round.commit("devscene.config.json")
 
     def _script(self, path: Path, mark: Path) -> None:
         path.write_text(f"#!/usr/bin/env bash\ntouch {shlex.quote(str(mark))}\n", encoding="utf-8")
@@ -249,6 +272,16 @@ class _Session:
         self.round.write(rel, "# app review\n\nNo Must Fix.\n")
         self.returns("review", return_block({"outcome": "PASS", "findings_file": rel}))
 
+    def update_returns(self) -> None:
+        self.round.write(_UI_INDEX, "updated\n")
+        document = {
+            "outcome": "returned",
+            "ui_test_index": _UI_INDEX,
+            "ui_test_files_dir": "state/ui_test_plans/feat_x/",
+            "tests_count": 1,
+        }
+        self.returns("ui_tests_writer", return_block(document))
+
     # --- a round up to one of its steps -----------------------------------------------------------
 
     def screened(self, lines: list[str], *files: str) -> list[str]:
@@ -282,6 +315,13 @@ class _Session:
         self.reviewer_returns(k)
         return self.then(lines)
 
+    def at_the_update(self) -> list[str]:
+        """The lines of the call that hands out the update's writer, over a plan with no finding."""
+        self.turns_qa_on()
+        lines = self.planned(())
+        self.updates_writer_is_out(lines, 1)
+        return lines
+
     def resolves(self, *entries: str) -> None:
         """Commits the ledger with `entries` ticked, or every open entry when none is given."""
         ledger = self.round.read(LEDGER)
@@ -309,6 +349,12 @@ class _Session:
             f"then: bash {_WALKER} returned --engine user_review --branch feat_x "
             f"--plugin-dir '{self.plugin}' --step {found.group(1)}"
         )
+
+    def updates_writer_is_out(self, lines: list[str], number: int) -> None:
+        """`lines` hand out the update's writer as dispatch `number`, its prompt with no answer."""
+        heartbeat = f"{_UPDATE_HEARTBEAT}  (#{number})"
+        self.handed_out(lines, "ui_tests_writer", "ui-tests-plan-writer", heartbeat)
+        assert _prompt(lines, "ui_tests_writer") == _UPDATE_PROMPT
 
     def asks(self, n: int) -> list[str]:
         return [
@@ -513,6 +559,103 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
     assert _action(lines) == ["action: done", *summary]
     assert _notes(lines)[-1] == "note: the run was already finished"
     assert session.head() == head
+
+
+# --- the UI-test plan update ----------------------------------------------------------------------
+
+
+def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_the_entry_after_ru(
+    session: _Session,
+) -> None:
+    session.turns_qa_on()
+    lines = session.fixed(session.fixed(session.planned(), 1), 2)
+    session.updates_writer_is_out(lines, 5)
+    marks = session.round.marks("HEAD")
+    assert [marks[entry] for entry in ("R3", "RU", "R4")] == ["x", " ", " "]
+
+    head = session.head()
+    session.update_returns()
+    lines = session.then(lines)
+    resolved = [
+        "note: phase user_review_fix_planning: resolved",
+        "note: phase user_review_fixes: resolved",
+    ]
+    # The rows are gone over again after the one that ran.
+    assert lines == [
+        *resolved,
+        f"note: QA: UI-test plan updated: {session.head().strip()} {_UPDATED}",
+        *resolved,
+        "note: phase user_review_ui_test_plan: resolved",
+        "note: hand-off: next R4",
+        "action: done",
+        "next: R4",
+    ]
+    assert session.subjects(head) == [_UPDATED]
+    assert git(session.copy, "show", f"HEAD:{_UI_INDEX}") == "updated\n"
+    marks = session.round.marks("HEAD")
+    assert [marks[entry] for entry in ("R3", "RU", "R4")] == ["x", "x", " "]
+
+
+def test_a_fixed_round_typed_again_hands_out_the_updates_writer_in_one_call(
+    session: _Session,
+) -> None:
+    session.at_the_update()
+    head = session.head()
+    session.updates_writer_is_out(session.run(), 2)
+    assert session.head() == head
+    assert not session.exists("state/clarifications/feat_x")
+
+
+def test_returned_with_the_token_of_the_updates_earlier_writer_is_refused_and_changes_nothing(
+    session: _Session,
+) -> None:
+    earlier = session.at_the_update()
+    session.returns("ui_tests_writer", "")
+    lines = session.then(earlier)
+    session.update_returns()
+    head, files = session.head(), session.files()
+    step = _then(earlier)[-1]
+    assert session.then_answers(earlier) == (
+        1,
+        "",
+        f"flow-walker: step {step} is not the one handed out last; type {_TYPED} again\n",
+    )
+    assert (session.head(), session.files()) == (head, files)
+    # The step handed out last still goes on.
+    assert _action(session.then(lines)) == ["action: done", "next: R4"]
+
+
+def test_the_updates_questions_are_asked_and_their_answer_is_archived_once_it_is_committed(
+    session: _Session,
+) -> None:
+    lines = session.at_the_update()
+    document = {"outcome": "questions", "questions": ["Which screen?"]}
+    session.returns("ui_tests_writer", return_block(document))
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert "\nRaised by: user_review_ui_test_plan ui_tests_writer (" in question
+    assert "\n## Q1 — Which screen?\n" in question
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    session.round.answer(1, "The start screen.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    prompt = _prompt(lines, "ui_tests_writer")
+    assert prompt.startswith(f"{_UPDATE_PROMPT}\n")
+    assert "\nThe start screen.\n" in prompt
+    header = session.round.read(LEDGER).split("\n", 1)[0]
+    assert header.endswith("(engine: user_review, round 1)")
+    assert session.round.read(_QUESTION.format(n=1)) == question
+    assert session.round.read(_ANSWER.format(n=1)) == "The start screen.\n"
+    assert not session.exists("state/clarifications/feat_x/answered")
+
+    session.update_returns()
+    assert _action(session.then(lines)) == ["action: done", "next: R4"]
+    assert not session.exists(_QUESTION.format(n=1))
+    assert not session.exists(_ANSWER.format(n=1))
+    assert session.round.read(_ARCHIVED.format(name="question", n=1)) == question
+    assert session.round.read(_ARCHIVED.format(name="answer", n=1)) == "The start screen.\n"
 
 
 # --- what is asked --------------------------------------------------------------------------------
@@ -771,5 +914,62 @@ def test_three_overloaded_returns_of_an_implementer_stop_the_round_as_undelivere
     for number in (1, 2, 3):
         assert f"heartbeat: {_IMPLEMENTER_1}  (#{number})" in lines
         session.returns("implement", "")
+        lines = session.then(lines)
+    assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
+
+
+@pytest.mark.parametrize(
+    ("checkout", "file", "reason"),
+    [("copy", "state/STOP", "stop"), ("main", "state/AUTONOMOUS_STOP", "kill-switch")],
+    ids=["stop", "kill-switch"],
+)
+def test_a_stop_while_the_updates_writer_is_out_names_its_file_and_the_next_run_commits_the_update(
+    session: _Session, checkout: str, file: str, reason: str
+) -> None:
+    lines = session.at_the_update()
+    head = session.head()
+    session.update_returns()
+    path = {"copy": session.copy, "main": session.main}[checkout] / file
+    path.touch()
+    assert _action(session.then(lines)) == _stopped(
+        reason, f"Delete {path}, then type {_TYPED} to go on."
+    )
+    assert session.subjects(head) == []
+
+    path.unlink()
+    assert _action(session.run()) == ["action: done", "next: R4"]
+    assert session.subjects(head) == [_UPDATED]
+
+
+def test_a_pause_before_the_updates_writer_goes_out_names_its_file(session: _Session) -> None:
+    session.at_the_update()
+    session.round.write("state/PAUSE", "")
+    assert _action(session.run()) == _stopped(
+        "pause", f"Delete {session.copy}/state/PAUSE, then type {_TYPED} to go on."
+    )
+
+    session.round.remove("state/PAUSE")
+    assert _prompt(session.run(), "ui_tests_writer") == _UPDATE_PROMPT
+
+
+def test_a_pause_while_the_updates_writer_is_out_waits_for_the_updates_commit(
+    session: _Session,
+) -> None:
+    lines = session.at_the_update()
+    head = session.head()
+    session.update_returns()
+    session.round.write("state/PAUSE", "")
+    # The drive's part ends with that commit, so nothing is left to pause.
+    assert _action(session.then(lines)) == ["action: done", "next: R4"]
+    assert session.subjects(head) == [_UPDATED]
+
+
+def test_three_overloaded_returns_of_the_updates_writer_stop_the_round_as_undelivered(
+    session: _Session,
+) -> None:
+    lines = session.at_the_update()
+    for number in (1, 2, 3):
+        session.updates_writer_is_out(lines, number)
+        session.returns("ui_tests_writer", "")
         lines = session.then(lines)
     assert _action(lines) == _stopped("undelivered", f"Type {_TYPED} to go on.")
