@@ -7,6 +7,13 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule`, the commit-step bullet. It still gives the session of a typed user-review round the documentation phase's commits, limits the flow host's commits to the tick of `RG`, and cites the deleted `plugin/instructions/commit_calls.md` and the removed `## Commit mechanics` heading of `docs_phase_instructions.md`. The flow host now makes every commit up to `R5d` except those of the interactive tests. Follow-up: `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, the wire-grammar bullet. It says `run` and `returned` drive the user_review engine only up to its passed gates and hand over at the first open entry after `RG`, and that `observations` covers the round only up to its gates. They now drive through the documentation phase and hand over after `R5d`, and `observations` covers that phase too. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule`, the commit-step bullet, says the docs phase of a user-review round typed in a terminal is the exception whose session commits each document through the wrapper's subject form, cites `plugin/instructions/docs_phase_instructions.md` → `## Commit mechanics` and `plugin/instructions/commit_calls.md`, and says the session makes the commits after `RG`. This branch gives that phase to the flow host, removes that section and deletes `commit_calls.md`. Restatement: no session commits through the subject form; in a typed round the flow host makes every commit up to the tick of `R5d` except those of the interactive tests, the tick of `R4` included, and the session makes those after `R5d`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
