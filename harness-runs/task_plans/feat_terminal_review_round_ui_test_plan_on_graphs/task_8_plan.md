@@ -21,3 +21,8 @@
 
 - Every case ends with the plan's files, the ledger marks and the commit subjects of the uninterrupted update. An added commit is a literal where it occurs.
 - `RU` is ticked by exactly one commit in every case, and no `chore: Add UI-test plan for feat_x` that ticks it appears twice.
+
+**Deviations from plan:**
+
+- The plan asks that each stop's `go_on:` name the file and the command. A PAUSE placed while the writer is out prints no `go_on:`: the drive's part ends with the update's commit, so the action is `done`. `test_terminal_review_round.py` → `test_a_pause_while_the_updates_writer_is_out_waits_for_the_updates_commit` already holds this. Three overloaded returns name the command alone, since there is no file to delete.
+- A headless drive that takes over a session's round first commits the ledger with `R4` skipped, `chore: Add flow-progress ledger for feat_x`. Those cases end with that commit and that mark besides the uninterrupted update's.

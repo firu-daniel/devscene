@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_u
 5. [x] **Task 5** — Let the shared planted round update its UI-test plan _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Prove that an updated round goes straight on _(layer: devscene-flow-host)_ _(points: 15)_
 7. [x] **Task 7** — Hold a typed update equal to a headless one _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Prove interruptions, stops and changes of route in the update _(layer: devscene-flow-host)_ _(points: 20)_
+8. [x] **Task 8** — Prove interruptions, stops and changes of route in the update _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Prove the user's changes survive the update _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Prove the update's observations reach the round once _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_

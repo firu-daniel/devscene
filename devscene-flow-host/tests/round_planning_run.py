@@ -62,9 +62,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `walks` is every saved walk of the branch by its flow.
 - `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind or one finding's
   number, counted from then on, end the process that made it with `SIGKILL`, once: before anything
-  is ticked or staged, with `ticked` once a finding's tick is made and nothing staged, or right
-  after the commit landed. The kind `ledger-flip-<entry>` is that entry's own `ledger-flip` alone,
-  and `ui-test-plan-RU` the `ui-test-plan` commit that ticks `RU`.
+  is ticked or staged, with `ticked` once a finding's tick, or the `RU` of the plan's commit, is
+  made and nothing staged, or right after the commit landed. The kind `ledger-flip-<entry>` is that
+  entry's own `ledger-flip` alone, and `ui-test-plan-RU` the `ui-test-plan` commit that ticks `RU`.
 - `kill_at_push_after`, `refuse_commit_of`, `hold_push_after` and `lose_branch_after` name a commit
   as `kill_at_commit` does. An artifact's commit is pushed by the wrapper itself, a finding's by the
   push script.
@@ -200,6 +200,7 @@ _FIXED: Final = (*_PLANNED, "R3")
 _CONFIG: Final = "devscene.config.json"
 _SCRIPTS_DIR: Final = "bin"
 _STOP: Final = "state/STOP"
+_UPDATE_COMMIT: Final = "ui-test-plan-RU"
 _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
@@ -212,6 +213,9 @@ _GONE: Final = (
 _KILL_BEFORE: Final = "before"
 _KILL_TICKED: Final = "ticked"
 _KILL_AFTER: Final = "after"
+_KILLED_ONCE_TICKED: Final = (
+    f'if [ "$killed" = {_KILL_TICKED} ]; then trap - EXIT; kill -9 "$PPID"; exit 1; fi\n'
+)
 # Put in front of the planted wrapper, which stays the process the driver started. A commit is named
 # `$made`, its kind or `finding-<k>`, or `$ticking`, its kind and the entry it ticks. The file
 # `kills` holds when to kill, one of those names, and how many of its calls are left up to the one
@@ -339,9 +343,7 @@ _FIX_COMMIT: Final = (
     "else\n"
     '  ucl_tick "$plan" "$lineno" && ucl_entry_find "$plan" Finding "$number" || fail "no tick"\n'
     '  flipped="$UCL_ENTRY_LINE"\n'
-    "fi\n"
-    f'if [ "$killed" = {_KILL_TICKED} ]; then trap - EXIT; kill -9 "$PPID"; exit 1; fi\n'
-    "staged=()\n"
+    "fi\n" + _KILLED_ONCE_TICKED + "staged=()\n"
     'for path in "${paths[@]}"; do\n'
     # `git add` refuses the path of a deletion that is already staged.
     '  if [ -e "$path" ] || [ -L "$path" ] || [ -n "$(g ls-files -- "$path")" ]; then\n'
@@ -380,6 +382,8 @@ _COMMITS_ITS_PATHS: Final = (
     'g commit -q -m "$UCL_SUBJECT" --only -- "${staged[@]}" >&2 || refuse "git commit failed"\n'
     "landed; own_push\n"
 )
+# Where that wrapper has ticked the entry `--flip` names and has staged nothing.
+_ENTRY_TICKED: Final = f"  paths+=({LEDGER})\nfi\n"
 _PUTS_BACK: Final = {
     *("apply", "checkout", "checkout-index", "clean", "mv", "read-tree", "reset", "restore"),
     *("rm", "stash", "switch"),
@@ -481,6 +485,8 @@ class RoundPlanningRun(FixPlanRun):
         assert planted.startswith(_SHEBANG)
         assert planted.count(_COMMITS_ALL_STAGED) == 1
         planted = planted.replace(_COMMITS_ALL_STAGED, _COMMITS_ITS_PATHS)
+        assert planted.count(_ENTRY_TICKED) == 1
+        planted = planted.replace(_ENTRY_TICKED, _ENTRY_TICKED + _KILLED_ONCE_TICKED)
         settings = "".join(
             f"{name}={shlex.quote(str(path))}\n"
             for name, path in (
@@ -696,9 +702,10 @@ class RoundPlanningRun(FixPlanRun):
     def kill_at_commit(
         self, kind: str | int, nth: int = 1, *, landed: bool, ticked: bool = False
     ) -> None:
-        """`kind` is an artifact's, `ledger-flip-<entry>`, `ui-test-plan-RU`, or a finding's number,
-        which alone takes `ticked`."""
-        assert not ticked or (isinstance(kind, int) and not landed)
+        """`kind` is an artifact's, `ledger-flip-<entry>`, `ui-test-plan-RU`, or a finding's number.
+        The last two alone take `ticked`."""
+        ticks = isinstance(kind, int) or kind == _UPDATE_COMMIT
+        assert not ticked or (ticks and not landed)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kills.write_text(f"{when} {_commit_name(kind)} {nth}\n", encoding="utf-8")
 
