@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_u
 15. [x] **Task 15** — Send the round's command on after the update _(layer: plugin)_ _(points: 10)_
 16. [x] **Task 16** — Say in the plugin's flow documents who updates the UI-test plan _(layer: plugin)_ _(points: 10)_
 17. [x] **Task 17** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
-18. [ ] **Task 18** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
+18. [x] **Task 18** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 19. [ ] **Task 19** — Document how a typed round updates its UI-test plan _(layer: general)_ _(points: 15)_
 20. [ ] **Task 20** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
 

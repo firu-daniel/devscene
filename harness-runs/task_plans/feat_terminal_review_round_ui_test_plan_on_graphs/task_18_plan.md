@@ -16,6 +16,11 @@
 - [ ] The notes on the improvement observations and on `next:`: the hand-over call covers the planning, the fixes and the update, and `next:` names the first open entry after `RU`.
 - [ ] The lists of who cites each shared module, where Tasks 13 to 16 added or removed a citation.
 
+**Deviations from plan:**
+
+- Tasks 13 to 16 added and removed no file that cites a shared module, so no list changed on their account. The check found one older omission, and it is fixed: `.claude/context/plugin.md` cites `plugin/instructions/commit_calls.md` and was missing from that list.
+- The first verification bullet holds one way for every list: each file named is one `git grep` finds. The other way it does not hold for all of them. `git grep` also finds citers outside the plugin that some lists leave out, for example `docs/structured-agent-returns.md` and `devscene-flow-host/src/devscene_flow_host/host/agent_reply.py` for `agent_return_contract.md`. These are older than this branch, and are left as they were.
+
 **Verification:**
 
 - For each list in section 1, the files it names are the ones a `git grep` for the module finds.
