@@ -19,7 +19,7 @@
 - [x] A2g.    Branch architecture review resolved (index committed, with or without findings)
 - [x] A2f.    Architecture findings fixed (findings index all [x], or listing none)
 - [x] Bg.     Branch review generated & committed
-- [ ] Bm.     Review-plan meta-review PASS (B.2)
+- [x] Bm.     Review-plan meta-review PASS (B.2)
 - [ ] C.      Code-review findings fixed
 - [ ] C2g.    Skeptic review resolved (index committed, with or without findings)
 - [ ] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
