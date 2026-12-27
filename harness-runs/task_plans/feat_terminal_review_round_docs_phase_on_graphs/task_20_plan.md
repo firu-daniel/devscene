@@ -27,3 +27,7 @@
 - `git grep -nE "passed gates|after .?RG|Override H|commit_calls|session runs the phase itself" -- plugin`: no hit but those that speak of the gates themselves.
 - `### ` and `## ` headings of both documents are unchanged.
 - The two documents state only the flow. They restate no rule of the files they point to.
+
+**Deviations from plan:**
+
+- `AUTONOMOUS_FLOW_WHITEBOARD.md` also publishes the number of files in `plugin/instructions/`, which the deletion changes. The published number was already one or more behind, so it was set from `ls plugin/instructions/*.md | wc -l` (39 before the deletion, `README.md` included): thirty-seven instruction files, thirty-eight `.md` files.

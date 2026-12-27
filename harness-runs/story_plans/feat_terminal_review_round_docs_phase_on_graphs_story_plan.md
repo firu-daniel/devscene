@@ -50,7 +50,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_d
 17. [x] **Task 17** — Hand the session the round after its docs phase _(layer: plugin)_ _(points: 10)_
 18. [x] **Task 18** — Let the return-contract check admit the cut docs instructions _(layer: cli)_ _(points: 10)_
 19. [x] **Task 19** — Cut the docs phase's instructions to the prompts' text _(layer: plugin)_ _(points: 15)_
-20. [ ] **Task 20** — Say in the plugin's flow documents who runs a round's docs phase _(layer: plugin)_ _(points: 15)_
+20. [x] **Task 20** — Say in the plugin's flow documents who runs a round's docs phase _(layer: plugin)_ _(points: 15)_
 21. [ ] **Task 21** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 22. [ ] **Task 22** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
 23. [ ] **Task 23** — Drop the checks the plugin's changes left behind _(layer: cli)_ _(points: 10)_
