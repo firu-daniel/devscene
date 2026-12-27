@@ -7,6 +7,8 @@ file, `<stateDir>/.flow_walker_state/open_ui_test_update/<quote(b, safe="")>.jso
 - `plan_changes` is every new, changed and deleted file of the branch's plan, and no other file.
 - `unfinished_update_paths` is the plan's paths only while `RU` is open in `HEAD` and the record
   names the round or cannot be decoded.
+- `users_plan_changes` is every changed file of the plan with no record of the round, those that are
+  not as `written` has them once the writer returned, and none while the run cannot tell.
 
 Every file and repository is planted under `tmp_path`; every expected value is a literal written
 from the rules.
@@ -29,6 +31,7 @@ from devscene_flow_host.host.open_ui_test_update import (
     plan_changes,
     plan_paths,
     unfinished_update_paths,
+    users_plan_changes,
 )
 from devscene_flow_host.host.store import walk_state_path
 from round_fixtures import commit, git, init_repo
@@ -270,3 +273,95 @@ def test_nothing_is_unfinished_when_head_holds_no_ledger(tmp_path: Path) -> None
     git(root, "rm", "-q", "--cached", "--", _LEDGER)
     git(root, "commit", "-q", "-m", "two")
     assert _unfinished(root) == ()
+
+
+# --- users_plan_changes ------------------------------------------------------------------------
+
+
+def _edited(tmp_path: Path) -> Path:
+    """A planted repository with a changed, a new and a deleted plan file."""
+    root = _repo(tmp_path)
+    _write(root, _INDEX, "new\n")
+    _write(root, _TEST_3, "new\n")
+    (root / _TEST_1).unlink()
+    _write(root, "src/app.py", "new\n")
+    return root
+
+
+def _users(root: Path) -> tuple[str, ...]:
+    return users_plan_changes(root, "state", _BRANCH, 2)
+
+
+def test_with_no_record_every_changed_plan_file_is_the_users(tmp_path: Path) -> None:
+    assert _users(_repo(tmp_path / "clean")) == ()
+    assert _users(_edited(tmp_path)) == (
+        "state/ui_test_plans/feat_x/test_1.md",
+        "state/ui_test_plans/feat_x/test_3.md",
+        "state/ui_test_plans/feat_x_ui_test_plan.md",
+    )
+
+
+@pytest.mark.parametrize("written", [None, {_TEST_1: "absent", _TEST_3: _NEW, _INDEX: _NEW}])
+def test_with_a_record_of_another_round_every_changed_plan_file_is_the_users(
+    tmp_path: Path, written: dict[str, str] | None
+) -> None:
+    root = _edited(tmp_path)
+    UiTestUpdateStore(root, "state", _BRANCH).write(1, written)
+    assert _users(root) == (
+        "state/ui_test_plans/feat_x/test_1.md",
+        "state/ui_test_plans/feat_x/test_3.md",
+        "state/ui_test_plans/feat_x_ui_test_plan.md",
+    )
+
+
+@pytest.mark.parametrize(
+    ("written", "users"),
+    [
+        ({_TEST_1: "absent", _TEST_3: _NEW, _INDEX: _NEW}, ()),
+        # The writer left another text, no file, and a file.
+        (
+            {_TEST_1: "absent", _TEST_3: _NEW, _INDEX: "100644 " + "0" * 40},
+            ("state/ui_test_plans/feat_x_ui_test_plan.md",),
+        ),
+        (
+            {_TEST_1: "absent", _TEST_3: "absent", _INDEX: _NEW},
+            ("state/ui_test_plans/feat_x/test_3.md",),
+        ),
+        (
+            {_TEST_1: _NEW, _TEST_3: _NEW, _INDEX: _NEW},
+            ("state/ui_test_plans/feat_x/test_1.md",),
+        ),
+        # No entry, and an entry of a file that is back at `HEAD`.
+        (
+            {_TEST_2: _NEW, _INDEX: _NEW},
+            ("state/ui_test_plans/feat_x/test_1.md", "state/ui_test_plans/feat_x/test_3.md"),
+        ),
+    ],
+)
+def test_after_the_return_a_file_not_as_the_writer_left_it_is_the_users(
+    tmp_path: Path, written: dict[str, str], users: tuple[str, ...]
+) -> None:
+    root = _edited(tmp_path)
+    UiTestUpdateStore(root, "state", _BRANCH).write(2, written)
+    assert _users(root) == users
+
+
+def test_while_the_writer_has_not_returned_no_change_is_the_users(tmp_path: Path) -> None:
+    root = _edited(tmp_path)
+    UiTestUpdateStore(root, "state", _BRANCH).write(2, None)
+    assert _users(root) == ()
+
+
+def test_with_a_record_that_cannot_be_decoded_no_change_is_the_users(tmp_path: Path) -> None:
+    root = _edited(tmp_path)
+    _write(root, "state/.flow_walker_state/open_ui_test_update/feat_x.json", "{")
+    assert _users(root) == ()
+
+
+def test_a_file_equal_to_head_in_the_form_git_stores_is_not_the_users(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    git(root, "config", "core.autocrlf", "input")
+    (root / _TEST_1).write_bytes(b"one\r\n")
+    (root / _TEST_2).write_bytes(b"mine\r\n")
+    assert set(plan_changes(root, "state", _BRANCH)) == {_TEST_1, _TEST_2}
+    assert _users(root) == ("state/ui_test_plans/feat_x/test_2.md",)
