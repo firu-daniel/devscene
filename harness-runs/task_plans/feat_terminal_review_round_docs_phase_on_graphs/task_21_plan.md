@@ -19,3 +19,5 @@ This checkout keeps no copy of `docs_catalog/README.md`, because its own `phases
 
 - `git diff --no-index` between the script and its template prints nothing, and the script keeps its executable mode.
 - `git diff --no-index` between each README and its template prints only what it printed before this task.
+
+**Deviations from plan:** `git diff --no-index` between the script and its template prints two mode lines (`100755` against `100644`) and no content hunk. The template is tracked non-executable, so the copy cannot both keep its executable mode and give an empty diff.
