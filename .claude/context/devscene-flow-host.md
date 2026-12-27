@@ -79,10 +79,10 @@
 - **Async code is driven with `asyncio.run(…)` inside synchronous test functions; a test of timed code asserts no duration, its only clocks bounded waits on a file or an event** (`devscene-flow-host/tests/test_session_process.py` → *"No case asserts a duration"*, `_BOUNDED_WAIT_SECONDS`; `devscene-flow-host/tests/test_claude_executor.py` → *"`duration_seconds` is checked only as a non-negative `float`"*).
 - **A scanner or contract is tested against planted input under `tmp_path`, one case per clause it enforces asserting the exact violation text, plus one clean case, plus one case against the real package** (`devscene-flow-host/tests/test_boundary.py` → `_plant`, `test_a_clean_module_produces_no_violation`, `test_the_real_package_stays_inside_its_boundary`; `devscene-flow-host/tests/test_layers.py` → `_CLEAN_PLANT`, `_VIOLATIONS`, `test_the_real_package_keeps_every_layer_contract`).
 - **A test whose failure has a fixed remedy names the command in its assertion message** (`devscene-flow-host/tests/test_graphscene_dependency.py` → `_RELOCK`).
-- **One test file on its own**, run from the repository root as one plain command, with the path relative to `devscene-flow-host/`:
+- **Test files are always run on 5 workers**, a single file included, from the repository root as one plain command, with paths relative to `devscene-flow-host/`. `--workers 5` comes straight after `test`. Name every file you need in one call rather than one call per file:
 
   ```
-  bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py
+  bash scripts/python-service.sh --package devscene-flow-host test --workers 5 tests/<file>.py tests/<other_file>.py
   ```
 
   (`devscene-flow-host/README.md` → `## Running the toolchain`).
