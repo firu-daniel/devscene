@@ -10,7 +10,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Say that a refused skip of `R5d` brings the question about the phase back _(layer: general)_
+1. [x] **Finding 1** — Say that a refused skip of `R5d` brings the question about the phase back _(layer: general)_
 
 ---
 
