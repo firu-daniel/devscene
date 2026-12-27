@@ -22,9 +22,8 @@ are both given; a malformed one is the `RecordError` `parse_docs_targets` raises
 `HEAD` holds none. `docs_list_text` is the text of the list on disk with its line endings kept,
 `None` when the file is missing and a `RecordError` when it is not UTF-8. `has_survey_section` is
 true when any line opens with `SURVEY_HEADING_PREFIX`, whichever run's section it heads.
-Every line form read here is written by `plugin/instructions/docs_phase_instructions.md` →
-`## The target list` or by `host/docs_target_list.py`. No bash reader of them exists. It reads
-values and decides no wording.
+Every line form read here is the format `host/docs_target_list.py` states. No bash reader of them
+exists. It reads values and decides no wording.
 
 Deliberately not covered:
 - A section after `run`'s own: only `has_survey_section` sees it. One before it is read by

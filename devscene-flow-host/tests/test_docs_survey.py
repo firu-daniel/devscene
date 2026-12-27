@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: a branch needs a docs survey when it changed any path that
 is neither under a listed directory nor has a listed file name, and a directory configured as unset,
 empty or `.` covers nothing. A file moved into a listed directory needs one, because
-`read_survey_range` gives both its names.
+`read_survey_range` gives both its names. The two lists are held whole and in order.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -9,7 +9,6 @@ taken from the output of the code under test.
 
 Deliberately not covered:
 - The range's base, commands, exclusions and refusals: `tests/test_survey_range.py`.
-- Whether the list is the instructions': `tests/test_docs_survey_agreement.py`.
 """
 
 import os
@@ -18,7 +17,11 @@ from types import MappingProxyType
 
 import pytest
 
-from devscene_flow_host.host.docs_survey import needs_survey
+from devscene_flow_host.host.docs_survey import (
+    NO_SURVEY_DIRECTORIES,
+    NO_SURVEY_FILE_NAMES,
+    needs_survey,
+)
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.survey_range import read_survey_range
 from round_fixtures import commit, git
@@ -60,6 +63,33 @@ def _commit(root: Path, *names: str) -> None:
 
 def _names(root: Path) -> tuple[str, ...]:
     return read_survey_range(root, _config(), "feat_x").names
+
+
+def test_the_listed_directories_and_file_names_are_these() -> None:
+    assert NO_SURVEY_DIRECTORIES == (
+        "<state_dir>/",
+        "<docs_root>/",
+        "<scripts_dir>/",
+        ".claude/",
+        ".github/workflows/",
+    )
+    assert NO_SURVEY_FILE_NAMES == (
+        "*.test.*",
+        "devscene.config.json",
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lock",
+        "bun.lockb",
+        "uv.lock",
+        "poetry.lock",
+        "Pipfile.lock",
+        "Cargo.lock",
+        "Gemfile.lock",
+        "composer.lock",
+        "go.sum",
+    )
 
 
 def test_a_branch_of_only_listed_paths_needs_no_survey(tmp_path: Path) -> None:

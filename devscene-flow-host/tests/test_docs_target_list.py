@@ -1,8 +1,7 @@
 """The rule this file exists to enforce: `host/docs_target_list.py` builds a run's section of the
-target list in the format `plugin/instructions/docs_phase_instructions.md` →
-`## The target list` fixes, adds it to a list without changing a byte already there, refuses with a
-one-line `ValueError` every value the reader would refuse or misread, and what it builds reads back
-through `records/docs_targets.py`.
+target list in the format its docstring fixes, adds it to a list without changing a byte already
+there, refuses with a one-line `ValueError` every value the reader would refuse or misread, and what
+it builds reads back through `records/docs_targets.py`.
 
 Every expected text is a literal written from that format, never taken from the module's output.
 

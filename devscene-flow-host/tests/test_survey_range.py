@@ -13,7 +13,6 @@ taken from the output of the code under test. A commit id is read back from the 
 Deliberately not covered:
 - An `OSError` launching `git`, which propagates unchanged.
 - Both names of a renamed file: `tests/test_docs_survey.py`, with the survey they call for.
-- Whether the commands are the instructions': `tests/test_docs_survey_agreement.py`.
 """
 
 import os
@@ -123,10 +122,13 @@ def test_without_the_remote_ref_the_local_default_branch_is_the_base(tmp_path: P
     _repo(tmp_path, remote=False)
     _commit(tmp_path, "src/new.py")
     head = git(tmp_path, "rev-parse", "HEAD").strip()
-    found = read_survey_range(tmp_path, _CONFIG, "feat_x")
-    assert found.names == ("src/new.py",)
-    assert found.names_command.startswith(f"git diff --name-only --no-renames dev...{head} -- ")
-    assert found.diff_command.startswith(f"git diff dev...{head} -- ")
+    excluded = "':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x") == SurveyRange(
+        surveyed=head,
+        names=("src/new.py",),
+        names_command=f"git diff --name-only --no-renames dev...{head} -- {excluded}",
+        diff_command=f"git diff dev...{head} -- {excluded}",
+    )
 
 
 def test_neither_base_existing_is_a_record_error(tmp_path: Path) -> None:
@@ -290,9 +292,12 @@ def test_since_a_commit_without_the_remote_ref_the_local_branch_is_the_base(
     since = _id(tmp_path)
     _commit(tmp_path, "src/new.py")
     head = _id(tmp_path)
-    found = read_survey_range(tmp_path, _CONFIG, "feat_x", since=since)
-    assert found.names == ("src/new.py",)
-    assert found.names_command.startswith(
-        f"git log -c --name-only --no-renames --format= {since}..{head} --not dev -- "
+    excluded = "':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x", since=since) == SurveyRange(
+        surveyed=head,
+        names=("src/new.py",),
+        names_command=(
+            f"git log -c --name-only --no-renames --format= {since}..{head} --not dev -- {excluded}"
+        ),
+        diff_command=f"git log -c -p --format=%h {since}..{head} --not dev -- {excluded}",
     )
-    assert found.diff_command.startswith(f"git log -c -p --format=%h {since}..{head} --not dev -- ")

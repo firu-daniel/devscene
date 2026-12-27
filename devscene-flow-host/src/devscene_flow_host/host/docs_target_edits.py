@@ -5,9 +5,8 @@ moves in every target an earlier section left open. `missed_slug` cleans a repor
 index's repo-relative path, `section_text` gives a run's section as it stands, and
 `taken_over_slugs` tells which of its targets were taken over.
 
-The rule: the format is `plugin/instructions/docs_phase_instructions.md` → `## The target list`,
-read as `records/docs_targets.py` reads it, and every byte outside the changed or added entry is
-kept.
+The rule: the format is the one `host/docs_target_list.py` states, read as `records/docs_targets.py`
+reads it, and every byte outside the changed or added entry is kept.
 - `with_written`, `with_skipped`, `with_missed` and `with_index` read and change the section of
   `run` alone, also where another section holds the same slug and path.
 - An entry is found by its slug and path together, whatever its mark; none is a `ValueError`. Where
@@ -21,8 +20,7 @@ kept.
 - A text with no section of targets for `run` is a `ValueError`; a malformed section, one with no
   entry included, is the reader's `RecordError`.
 
-The rule of a takeover, that document's **Carry open entries over.** and its two conditions of a
-carried target, holds for any `run`:
+The rule of a takeover, which this module owns, holds for any `run`:
 - Every open entry of a section before the run's own is marked skipped there with `MOVED_CAUSE`. Its
   own lines, less a cause, are copied into the run's section unless that holds the slug, whatever
   the mark and path. An entry for the index stays last.

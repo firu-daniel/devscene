@@ -33,3 +33,7 @@
 - `git grep -nE "test_docs_survey_agreement|## The target list|### Paths that need no survey" -- devscene-flow-host`: no hit in a source or a test.
 - The five edited suites pass. No expected value in them is taken from the module under test.
 - The diff of the six source modules touches docstrings and comments alone.
+
+**Deviations from plan:**
+
+- **Assumption:** "names no document for the docs paths" in `branch_artifacts.py` covers `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, the three that cited `docs_phase_instructions.md`. `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` still cite `docs_orchestration_instructions_autonomous.md`, a different document this task does not discuss. Reversible: a docstring sentence.

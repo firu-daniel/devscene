@@ -31,7 +31,7 @@
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_docs_phase_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Make the flow host own the docs phase's rules _(layer: devscene-flow-host)_ _(points: 15)_
+1. [x] **Task 1** — Make the flow host own the docs phase's rules _(layer: devscene-flow-host)_ _(points: 15)_
 2. [ ] **Task 2** — Put back only the run's own files at the end of the phase _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Run the round's docs row in a typed round _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Drive a round's docs phase after its gates _(layer: devscene-flow-host)_ _(points: 20)_

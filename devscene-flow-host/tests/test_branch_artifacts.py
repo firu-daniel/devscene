@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: each state-directory name a `host` module uses is the
-`records/branch_artifacts.py` object, and each keeps its value; `DOCS_TARGETS`, which no `host`
-module uses, is the path `plugin/instructions/docs_phase_instructions.md` names; `LESSONS_PATH` and
+`records/branch_artifacts.py` object, and each keeps its value, `DOCS_TARGETS` with them;
+`LESSONS_PATH` and
 `PLAN_REVISIONS_FOLDER` are the paths `plugin/agents/user-review-fix-plan-writer.md` names;
 `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
