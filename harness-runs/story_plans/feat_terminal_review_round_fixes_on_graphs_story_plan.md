@@ -53,7 +53,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_f
 20. [x] **Task 20** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 21. [x] **Task 21** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 22. [x] **Task 22** — Document how a typed round makes its fixes _(layer: general)_ _(points: 20)_
-23. [ ] **Task 23** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
+23. [x] **Task 23** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
 
 ## Scope register
 

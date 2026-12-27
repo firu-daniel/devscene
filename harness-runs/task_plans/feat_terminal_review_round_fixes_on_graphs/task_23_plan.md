@@ -27,3 +27,9 @@
 - No older decision's text is rewritten: the new section says what changed.
 - Each path, symbol, suite and heading the new text names exists.
 - No figure is given for time or cost: none was measured.
+
+**Deviations from plan:**
+
+- The plan says that the description of `user_review_fixes.graph.json` still names the run driver as its only reader. It names no reader. The section says so, and that the sentence is still in the descriptions of `user_review_setup.graph.json` and `user_review_fix_planning.graph.json`.
+- `docs/watcher.md`: the row of `commit-on-branch.sh` changed too. It said that the flow host commits in such a round only up to the fix plan and only through `--artifact`.
+- That an answer given while a newer review file is on disk starts the newer round rests on reading `host/engine_run.py` and on Task 22's note, not on a test. The section says so.
