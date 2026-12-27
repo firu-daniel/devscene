@@ -200,9 +200,10 @@ _QUESTIONS_HEAD: Final = (
     "`ui-tests-plan-writer` needs the answers below to go on with the UI-test plan. "
     "Its next run reads them and starts from the committed plan.\n"
     "\n"
-    "Commit or revert any edit you make to the UI-test plan before you answer: "
-    "an uncommitted change to a plan file already committed parks the round again "
-    "at its next start, and an uncommitted new file is removed.\n"
+    "Commit or revert any edit you make to the UI-test plan before you answer. "
+    "A headless run parks the round again at its next start over an uncommitted change "
+    "to a plan file already committed, and removes an uncommitted new file. "
+    "A round typed in a terminal asks about either before it starts the writer.\n"
     "\n"
 )
 
@@ -278,9 +279,10 @@ _NOT_DONE_TAIL: Final = (
     "Remove the cause, then answer. "
     "The writer's next run reads your answer and starts from the committed plan.\n"
     "\n"
-    "Commit or revert any edit you make to the UI-test plan before you answer: "
-    "an uncommitted change to a plan file already committed parks the round again "
-    "at its next start, and an uncommitted new file is removed.\n"
+    "Commit or revert any edit you make to the UI-test plan before you answer. "
+    "A headless run parks the round again at its next start over an uncommitted change "
+    "to a plan file already committed, and removes an uncommitted new file. "
+    "A round typed in a terminal asks about either before it starts the writer.\n"
 )
 
 
@@ -432,7 +434,8 @@ def test_a_plan_that_keeps_changing_is_one_question_with_its_cause(tmp_path: Pat
         "\n"
         "1. Stop whatever edits `state/ui_test_plans/feat_x_ui_test_plan.md` or the files in "
         "`state/ui_test_plans/feat_x/`.\n"
-        "2. Commit any edit you want to keep: an uncommitted one is dropped.\n"
+        "2. Commit any edit you want to keep. A headless run drops an uncommitted one. "
+        "A round typed in a terminal asks about it before it starts the writer.\n"
         "3. Answer this question.\n"
         "\n"
         "The next run starts the writer from the committed plan. "

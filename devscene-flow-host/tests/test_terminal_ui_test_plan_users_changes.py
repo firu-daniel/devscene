@@ -226,9 +226,10 @@ _BLOCKED_ASKS: Final = (
     "Remove the cause, then answer. The writer's next run reads your answer and starts from the "
     "committed plan.\n"
     "\n"
-    "Commit or revert any edit you make to the UI-test plan before you answer: an uncommitted "
-    "change to a plan file already committed parks the round again at its next start, and an "
-    "uncommitted new file is removed.\n"
+    "Commit or revert any edit you make to the UI-test plan before you answer. A headless run "
+    "parks the round again at its next start over an uncommitted change to a plan file already "
+    "committed, and removes an uncommitted new file. A round typed in a terminal asks about "
+    "either before it starts the writer.\n"
 )
 _REFUSED_ASKS: Final = (
     "# A call failed at commit_update (commit_ui_test_update)\n"
