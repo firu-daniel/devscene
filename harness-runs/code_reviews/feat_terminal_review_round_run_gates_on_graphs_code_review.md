@@ -16,7 +16,7 @@ The Pass 0 sweep had one hit, `Machine path` in `devscene-flow-host/tests/test_r
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Say in two docstrings what the answer lookup now follows _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Say in two docstrings what the answer lookup now follows _(layer: devscene-flow-host)_
 
 ## Should Fix
 
