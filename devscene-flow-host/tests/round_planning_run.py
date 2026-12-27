@@ -29,7 +29,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   `layer-reviewer`, whose answer is `reviews_fix`, are scripted as the planning's agents are.
 - `plant_planned` commits a round whose planning is over: its review, its plan with `fixes` open,
   the gates' files and a ledger at `R3` with the graphs' own hash. With `phases.qa` on, that ledger
-  is a headless round's, or with `typed` a session's.
+  is a headless round's, or with `typed` a session's. With a `prompt`, that text is the task prompt,
+  committed and screened too.
+- An artifact's commit leaves a file staged before the call out, as the real wrapper's does.
 - For `--unit review_item` the wrapper commits every change but those `--leave-out` lists, the
   observations and the run reports, deletions included, with the subject, the body record and the
   tick of the real `unit-commit-lib.sh`. It leaves a file staged before the call out of the commit.
@@ -64,12 +66,14 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   one entry under `# User-review fix round <n>`, commits the file with `R5o` ticked, and returns
   that line. With `refused` the commit is refused once: the session puts a tracked file back and
   ticks `R5o` alone.
+- `RecordedGit` puts a `git` first on `PATH` that records every command, the case's own and the
+  scripts' included, from when it is built or `forget` was last called.
+  `assert_puts_no_file_back` fails on one that puts a file back or sets it aside. After `kill_once`
+  the first command that finds a text in a file ends the process that ran it with `SIGKILL`.
 
 Deliberately not covered:
 - The rows after the fixes, and what each route prints or logs on the way.
 - What the real commit wrapper refuses: the `cli` suite's.
-- A file staged before an artifact's commit, which the planted wrapper commits with it and the real
-  one does not.
 """
 
 import hashlib
@@ -298,6 +302,76 @@ _FIX_COMMIT: Final = (
     "exit 0\n"
     "fi\n"
 )
+# The end of `fix_plan_drive_run.py`'s wrapper, which commits all that is staged, and what takes its
+# place: the call's own paths alone.
+_COMMITS_ALL_STAGED: Final = (
+    'if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi\n'
+    'files="$(g diff --cached --name-only | grep -c .)"\n'
+    'g commit -q -m "$UCL_SUBJECT" >&2 || refuse "git commit failed"\n'
+)
+_COMMITS_ITS_PATHS: Final = (
+    "staged=()\n"
+    'for path in "${paths[@]}"; do\n'
+    '  if ! g diff --cached --quiet --no-renames -- "$path"; then staged+=("$path"); fi\n'
+    "done\n"
+    'if [ "${#staged[@]}" -eq 0 ]; then echo "error: nothing to commit"; exit 3; fi\n'
+    'files="$(g diff --cached --name-only -- "${staged[@]}" | grep -c .)"\n'
+    'g commit -q -m "$UCL_SUBJECT" --only -- "${staged[@]}" >&2 || refuse "git commit failed"\n'
+)
+_PUTS_BACK: Final = {
+    *("apply", "checkout", "checkout-index", "clean", "mv", "read-tree", "reset", "restore"),
+    *("rm", "stash", "switch"),
+}
+
+
+class RecordedGit:
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """`root` is outside the run copy and the main checkout."""
+        real = shutil.which("git")
+        assert real is not None
+        self._log = root / "git-commands.log"
+        self._kill = root / "git-kill.sh"
+        path = root / "recording-git" / "git"
+        path.parent.mkdir()
+        log, kill = shlex.quote(str(self._log)), shlex.quote(str(self._kill))
+        path.write_text(
+            f"{_SHEBANG}printf '%s\\n' \"$*\" >>{log}\n"
+            f"if [ -e {kill} ]; then . {kill}; fi\n"
+            f'exec {shlex.quote(real)} "$@"\n',
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        monkeypatch.setenv("PATH", str(path.parent), prepend=os.pathsep)
+
+    def forget(self) -> None:
+        self._log.unlink(missing_ok=True)
+
+    def kill_once(self, text: str, path: Path) -> None:
+        kill = shlex.quote(str(self._kill))
+        self._kill.write_text(
+            f"if grep -qF -- {shlex.quote(text)} {shlex.quote(str(path))} 2>/dev/null; then\n"
+            f'  rm {kill}; kill -9 "$PPID"; exit 1\n'
+            "fi\n",
+            encoding="utf-8",
+        )
+
+    def assert_puts_no_file_back(self, recorded: str = " diff ") -> None:
+        """`recorded` is in a command the run makes itself, so its commands are recorded."""
+        commands = self._log.read_text(encoding="utf-8").splitlines()
+        assert any(recorded in command for command in commands)
+        for command in commands:
+            assert _subcommand(command) not in _PUTS_BACK, command
+
+
+def _subcommand(command: str) -> str | None:
+    """The first word that is no option of `git` itself."""
+    words = iter(command.split(" "))
+    for word in words:
+        if word in ("-C", "-c"):
+            next(words)
+        elif not word.startswith("-"):
+            return word
+    return None
 
 
 class RoundPlanningRun(FixPlanRun):
@@ -341,6 +415,8 @@ class RoundPlanningRun(FixPlanRun):
         wrapper = self._main / _SCRIPTS_DIR / "commit-on-branch.sh"
         planted = wrapper.read_text(encoding="utf-8")
         assert planted.startswith(_SHEBANG)
+        assert planted.count(_COMMITS_ALL_STAGED) == 1
+        planted = planted.replace(_COMMITS_ALL_STAGED, _COMMITS_ITS_PATHS)
         settings = "".join(
             f"{name}={shlex.quote(str(path))}\n"
             for name, path in (
@@ -414,10 +490,11 @@ class RoundPlanningRun(FixPlanRun):
 
     # --- a round already planned ----------------------------------------------------------------
 
-    def plant_planned(self, *fixes: Fix, typed: bool = False) -> None:
+    def plant_planned(self, *fixes: Fix, typed: bool = False, prompt: str | None = None) -> None:
         """`fixes` is in plan order."""
         assert self._layers, "an open fix needs `layers`"
-        planted = {REVIEW: self.read(REVIEW), **writes_round_plan(fixes=fixes).writes}
+        inputs = {**({} if prompt is None else {PROMPT: prompt}), REVIEW: self.read(REVIEW)}
+        planted = {**inputs, **writes_round_plan(fixes=fixes).writes}
         for agent in (ARCHITECTURE_REVIEWER, *([PARITY_REVIEWER] if self._parity else [])):
             planted |= gate(agent).writes
         ledger = render_ledger(
@@ -427,7 +504,7 @@ class RoundPlanningRun(FixPlanRun):
             remote_skipped=("qa",) if self._qa and not typed else (),
             digest=run_digest(FLOWS, _ROUND_FLOWS),
             round_number=1,
-            screened=[screened_line(REVIEW, planted[REVIEW])],
+            screened=[screened_line(path, text) for path, text in inputs.items()],
         )
         for entry in _PLANNED:
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger

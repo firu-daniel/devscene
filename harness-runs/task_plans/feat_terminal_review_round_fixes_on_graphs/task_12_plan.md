@@ -22,3 +22,12 @@
 - Each case compares the working tree, git's index and every commit's files with literals, and states each question's text.
 - The module docstring lists what cannot be told apart, each with the case that shows it.
 - No case finds a `git stash`, a reset or a restore issued by the typed route: a `git` first on `PATH` records every command.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/test_terminal_round_users_changes.py` is edited too: its recording `git` moved to `round_planning_run.py` as `RecordedGit`, which both suites use.
+- The artifact commits of `round_planning_run.py`'s planted wrapper took a file the user had staged, which the real wrapper leaves out. They now commit their own paths alone. The other suites over that run were not run here: deferred to the Run gates phase.
+- With a reviewer out, a passed fix is committed before the edited input is screened, so nothing of it is done again. The fix that is done again is a failed one. Both are cases.
+- An edit made after a call killed at a commit is told apart. The one that is not follows a call killed after the walk reached an agent and before its hand-out was saved, so `RecordedGit.kill_once` makes that kill.
+- An untracked file under the state directory that a headless run finds in an unfinished fix is not discarded: it goes into the fix's commit. The case and the docstring say so, for the documentation to list.
+- **Assumption:** an edit made at a blocker's question in a file the agent did touch is left to `test_terminal_loop.py`, since the plan names only the untouched one. Reversible: one test case.

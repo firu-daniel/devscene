@@ -43,9 +43,6 @@ Deliberately not covered:
 """
 
 import hashlib
-import os
-import shlex
-import shutil
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -61,6 +58,7 @@ from round_planning_run import (
     INDEX,
     LESSONS,
     ROUND_WRITER,
+    RecordedGit,
     RoundPlanningRun,
     gate,
     gate_file,
@@ -239,11 +237,6 @@ _MOMENTS: Final = (_BEFORE, _SCREEN, _WRITING, _GATE, _STOP)
 # The agent out at each moment, by its number in `_STEPS`, counted from 1.
 _OUT: Final = {_SCREEN: 1, _WRITING: 2, _GATE: 3, _LAST_GATE: 5}
 
-_PUTS_BACK: Final = {
-    *("apply", "checkout", "checkout-index", "clean", "mv", "read-tree", "reset", "restore"),
-    *("rm", "stash", "switch"),
-}
-
 
 class _Round:
     """A planted round whose lessons ledger is committed, and the task prompt too when it has one.
@@ -284,21 +277,7 @@ class _Round:
             ],
         }
         self.answers = answers_in_a_terminal(self.script)
-        self._git_log = tmp_path / "git-commands.log"
-        self._record_git(tmp_path / "recording-git" / "git", monkeypatch)
-
-    def _record_git(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-        real = shutil.which("git")
-        assert real is not None
-        path.parent.mkdir()
-        path.write_text(
-            "#!/usr/bin/env bash\n"
-            f"printf '%s\\n' \"$*\" >>{shlex.quote(str(self._git_log))}\n"
-            f'exec {shlex.quote(real)} "$@"\n',
-            encoding="utf-8",
-        )
-        path.chmod(0o755)
-        monkeypatch.setenv("PATH", str(path.parent), prepend=os.pathsep)
+        self._git = RecordedGit(tmp_path, monkeypatch)
 
     # --- the session and the user ---------------------------------------------------------------
 
@@ -429,22 +408,7 @@ class _Round:
         self.assert_no_file_put_back_by_git()
 
     def assert_no_file_put_back_by_git(self) -> None:
-        commands = self._git_log.read_text(encoding="utf-8").splitlines()
-        # The wrapper's own, so the run's commands are among those recorded.
-        assert any(" add -A -- " in command for command in commands)
-        for command in commands:
-            assert _PUTS_BACK.isdisjoint(_subcommand(command)), command
-
-
-def _subcommand(command: str) -> set[str]:
-    """The first word that is no option of `git` itself, as a set of one, or of none."""
-    words = iter(command.split(" "))
-    for word in words:
-        if word in ("-C", "-c"):
-            next(words)
-        elif not word.startswith("-"):
-            return {word}
-    return set()
+        self._git.assert_puts_no_file_back(" add -A -- ")
 
 
 _in_every_checkout: Final = pytest.mark.parametrize(
