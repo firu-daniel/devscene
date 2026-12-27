@@ -24,9 +24,10 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   `cap_detail.md`.
 - A writer's `questions` park without the clause puts `rerun_note.md` before the questions: no
   agent reads its answer, so the note states when a resumed run runs the gates again and names
-  `commit_path`, the file whose deletion makes it do so: the round's `.commit` file in a headless
-  run and in a user-review round, its `.verdict` file in a run typed in a terminal, which may keep
-  a verdict without reading `.commit`. Under the clause the answer is read, and no note is added.
+  `commit_path`, the file whose deletion makes it do so: the gate round's `.commit` file in a
+  headless task run or user-review round, its `.verdict` file in one typed in a terminal, which may
+  keep a verdict without reading `.commit`. Under the clause the answer is read, and no note is
+  added.
 - Each `questions` item is `## Q<k> — <first line>`, its remaining lines, leading blank lines
   dropped, as the body, as `host/run_exits.py` renders an ask park. A `blocker` is quoted; `error`
   quotes the dispatch's recorded failure reason, `failure`, else `call_failures.NOT_CAPTURED`;
@@ -37,7 +38,8 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   at `MAX_GATE_ROUNDS`: every log in the order given, the latest index, and `rerun_note.md`. No
   log is a `ValueError`, since the round that failed always has one.
 - `users_files_park` is `users_files_park.md` around the refusal `host/terminal_gates.py` →
-  `prepare_gates` answered. It names no round and no test fix plan, since no walk has started.
+  `prepare_gates` answered. It names no round and no test fix plan, since no walk has started; a
+  user-review round's line is put above it by `host/review_gates_exits.py` → `park_users_files`.
 - An unknown reason, a node outside `write`/`revise`/`arch`/`unfixable_push`, a reason the node
   does not raise, `questions` with no item, `blocker` with none, `cap` with no `findings_file`,
   or `questions` without the clause and with no `commit_path` is a `ValueError`.

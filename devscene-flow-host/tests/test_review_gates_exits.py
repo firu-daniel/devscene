@@ -6,7 +6,9 @@ so `records/round_parks.py` finds it for that round and for no other; a not-fixa
 changes nothing written; a stop in the fix loop parks as the loop does, naming the finding by its
 gate round and user-review round and, on a spent review limit, the latest review; a halt names the
 user-review command; an `End` hands off with nothing narrated and no ledger read; any other exit is
-a `ValueError`.
+a `ValueError`. In a round typed in a terminal, the round-cap park and a writer's questions name the
+gate round's `.verdict` file, in a headless one its `.commit` file. `park_users_files` raises the
+question about the user's files at `resolve`, with its round's line and no machine path.
 
 Every record is planted under `tmp_path`, the worktree a `git init` repository. The graph is the
 real `cli/templates/scripts/flows/user_review_run_gates.graph.json`, read only, and every exit but
@@ -49,7 +51,7 @@ from devscene_flow_host.host.gates_dispatch import GatesMemory
 from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
+from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit, park_users_files
 from devscene_flow_host.host.run_control import FileRunSignals, KillSwitchSignals
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.walking import open_walker
@@ -124,7 +126,13 @@ class _Run:
         self.sessions.record(_usage(node, result, document))
         self.sessions.record(Launch(1, node, f"{node}-agent", 1, 3, result))
 
-    def act(self, exit_: RunExit | Step, *, failed_review: FailedReview | None = None) -> StopKind:
+    def act(
+        self,
+        exit_: RunExit | Step,
+        *,
+        failed_review: FailedReview | None = None,
+        typed: bool = False,
+    ) -> StopKind:
         assert isinstance(exit_, (End, Halt, Interrupt, Stop)), exit_
         return asyncio.run(
             act_on_review_gates_exit(
@@ -143,6 +151,22 @@ class _Run:
                 observations=Observations(),
                 narrate=self.narrated.append,
                 failed_review=failed_review,
+                typed=typed,
+            )
+        )
+
+    def park_users_files(self, refusal: str) -> None:
+        asyncio.run(
+            park_users_files(
+                refusal,
+                graph=self.graph,
+                repo_root=self.root,
+                main_repo=self.main,
+                home="/home/someone",
+                state_dir="state",
+                branch="feat_x",
+                review_round=self.number,
+                narrate=self.narrated.append,
             )
         )
 
@@ -332,6 +356,77 @@ def test_a_failed_call_is_raised_by_the_flow_and_its_node(tmp_path: Path) -> Non
     )
     assert _body(run.question())[0] == "Run gates: user-review round 1"
     assert run.open_parks(1) == [(1, "user_review_run_gates resolve (script-driven planning)")]
+    assert run.narrated == [_PARKED_LINE]
+
+
+@pytest.mark.parametrize(
+    ("typed", "named"),
+    [
+        (False, "delete `state/test_run_logs/feat_x/review_2_round_5.commit`."),
+        (True, "delete `state/test_run_logs/feat_x/review_2_round_5.verdict`."),
+    ],
+)
+def test_a_round_cap_park_names_the_file_to_delete(tmp_path: Path, typed: bool, named: str) -> None:
+    run = _Run(tmp_path, number=2)
+    for j in range(1, 5):
+        run.index(j, "1. [x] **Finding 1** — a\n")
+    _write(run.root / _LANE / "review_2_round_5.log", "failed\n")
+
+    assert run.act(run.walk("run", "round_cap"), typed=typed) == "park"
+    question = run.question()
+    assert named in question
+    assert question.count("delete `") == 1
+    assert str(run.root) not in question
+
+
+@pytest.mark.parametrize(
+    ("typed", "named"),
+    [
+        (False, "delete `state/test_run_logs/feat_x/review_2_round_2.commit`."),
+        (True, "delete `state/test_run_logs/feat_x/review_2_round_2.verdict`."),
+    ],
+)
+def test_a_writers_questions_park_names_the_file_to_delete(
+    tmp_path: Path, typed: bool, named: str
+) -> None:
+    run = _Run(tmp_path, number=2)
+    run.index(1, "1. [x] **Finding 1** — a\n")
+    run.memory.record_questions(["Which suite owns the flake?"])
+
+    assert run.act(run.walk("run", "failed", "questions"), typed=typed) == "park"
+    question = run.question()
+    assert named in question
+    assert question.count("delete `") == 1
+    assert str(run.root) not in question
+
+
+def test_the_users_files_park_is_its_rounds_and_raised_at_resolve(tmp_path: Path) -> None:
+    run = _Run(tmp_path, number=2)
+
+    run.park_users_files(f"{run.root}/a.txt holds your changes and the run's.")
+    assert run.questions() == ["question_1.md"]
+    assert run.question() == (
+        "# Phase G: a check for your changes held the gates back\n"
+        "\n"
+        "Raised by: user_review_run_gates resolve (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        "Origin: Phase G gates\n"
+        "\n"
+        "The gates could not start:\n"
+        "\n"
+        "```text\n"
+        "a.txt holds your changes and the run's.\n"
+        "```\n"
+        "\n"
+        "## Q1 — Can the gates start now?\n"
+        "\n"
+        "Answering has the files checked again, and the gates start once nothing holds them "
+        "back. No agent reads the answer."
+    )
+    assert run.open_parks(2) == [(1, "user_review_run_gates resolve (script-driven planning)")]
+    assert run.open_parks(1) == []
     assert run.narrated == [_PARKED_LINE]
 
 

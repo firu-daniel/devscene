@@ -1,5 +1,7 @@
 """`act_on_review_gates_exit`: what the run driver does once a walk of `user_review_run_gates` has
-stopped — the hand-off, the parks, the pauses and the stops — returning the stop kind.
+stopped — the hand-off, the parks, the pauses and the stops — returning the stop kind; and
+`park_users_files`, the park a round typed in a terminal raises when the user's changes hold its
+gates back.
 
 The rule:
 - An `End` is `handed_off`, with no ledger read.
@@ -17,7 +19,12 @@ The rule:
     `review_gate_key(review_round)`;
   - a `Stop` whose reason is in `GATES_PARK_REASONS` is `host/run_gates_run.py` →
     `gates_exit_park`'s with `review_gate_key(review_round)` and `entry`
-    `USER_REVIEW_RUN_GATES_ENTRY` (`RG`).
+    `USER_REVIEW_RUN_GATES_ENTRY` (`RG`);
+  - `park_users_files`' is `gates_parks.users_files_park`'s over the refusal, raised by the graph's
+    start node, `resolve`. That is a function node, so its answer reaches no agent.
+- With `typed`, for a round typed in a terminal, the round-cap park and a writer's questions name
+  the gate round's `gate_verdict_path` as the file to delete for a fresh gate run, since such a
+  round may keep a verdict without reading `.commit`. Without it they name its `gate_commit_path`.
 - Every park is raised as `<flow> <node>`, its body `RUN_GATES_PARK_LINE` of `review_round`, a blank
   line, then the text above passed through `machine_path_cleaner`; it is written by
   `run_records.write_park`, never `park_once`, which goes by the raiser alone and so would let an
@@ -31,6 +38,7 @@ The rule:
 Deliberately not covered:
 - A still-open park of the round before a walk, running the walk, and the `consumed` pairs: the
   caller's.
+- When the user's changes hold the gates back: `host/terminal_gates.py` → `prepare_gates`.
 - An `End` with `RG` still open, which is a fault: `host/engine_run.py`'s resolved check.
 - The task run's Run gates exits: `host/run_gates_run.py`.
 - The park texts: `host/gates_parks.py`, `host/call_failures.py` and `host/loop_exits.py`.
@@ -59,6 +67,7 @@ from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, LIMIT_NODE, RE
 from devscene_flow_host.host.fix_loop import review_gate_fix_row
 from devscene_flow_host.host.gate_rounds import resolve_gate_round
 from devscene_flow_host.host.gates_dispatch import GatesMemory
+from devscene_flow_host.host.gates_parks import users_files_park
 from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_run import LoopOutcome
@@ -84,6 +93,7 @@ from devscene_flow_host.host.run_gates_run import (
 )
 from devscene_flow_host.host.run_records import write_park
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
+from devscene_flow_host.records.gate_lane import gate_verdict_path
 from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE, USER_REVIEW_RUN_GATES_ENTRY
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.round_parks import RUN_GATES_PARK_LINE
@@ -109,6 +119,7 @@ async def act_on_review_gates_exit(
     observations: Observations,
     narrate: Callable[[str], None],
     failed_review: FailedReview | None = None,
+    typed: bool = False,
 ) -> StopKind:
     reentry_command = REENTRY_COMMANDS[USER_REVIEW_ENGINE]
     if isinstance(exit_, End):
@@ -139,6 +150,7 @@ async def act_on_review_gates_exit(
         branch=branch,
         review_round=review_round,
         narrate=narrate,
+        typed=typed,
     )
     if isinstance(exit_, Interrupt) and exit_.binding == ASK_BINDING:
         node = graph.nodes.get(exit_.node)
@@ -189,6 +201,63 @@ async def act_on_review_gates_exit(
     )
 
 
+async def park_users_files(
+    refusal: str,
+    *,
+    graph: FlowGraph,
+    repo_root: Path,
+    main_repo: Path,
+    home: str | None,
+    state_dir: str,
+    branch: str,
+    review_round: int,
+    narrate: Callable[[str], None],
+) -> None:
+    park = users_files_park(refusal)
+    await _write_round_park(
+        graph.start,
+        park.title,
+        park.body,
+        graph=graph,
+        repo_root=repo_root,
+        main_repo=main_repo,
+        home=home,
+        state_dir=state_dir,
+        branch=branch,
+        review_round=review_round,
+        narrate=narrate,
+    )
+
+
+async def _write_round_park(
+    node: str,
+    title: str,
+    body: str,
+    *,
+    graph: FlowGraph,
+    repo_root: Path,
+    main_repo: Path,
+    home: str | None,
+    state_dir: str,
+    branch: str,
+    review_round: int,
+    narrate: Callable[[str], None],
+) -> None:
+    clean = machine_path_cleaner(worktree=str(repo_root), main_repo=str(main_repo), home=home)
+    line = RUN_GATES_PARK_LINE.format(number=review_round)
+    await asyncio.to_thread(
+        write_park,
+        repo_root,
+        state_dir,
+        branch,
+        raised_by=f"{graph.flow} {node}",
+        title=title,
+        body=f"{line}\n\n{clean(body)}",
+    )
+    directory = f"{state_dir}/{CLARIFICATIONS_DIRECTORY}/{branch}"
+    narrate(PARKED_LINE.format(branch=branch, directory=directory))
+
+
 class _Parks:
     def __init__(
         self,
@@ -203,6 +272,7 @@ class _Parks:
         branch: str,
         review_round: int,
         narrate: Callable[[str], None],
+        typed: bool,
     ) -> None:
         self._graph = graph
         self._sessions = sessions
@@ -215,10 +285,24 @@ class _Parks:
         self._review_round = review_round
         self._gate_key = review_gate_key(review_round)
         self._narrate = narrate
+        self._typed = typed
+
+    async def _rerun_file(self) -> str | None:
+        """`rerun_file` of the tree's gate round, `None` for the default."""
+        if not self._typed:
+            return None
+        resolved = await asyncio.to_thread(
+            resolve_gate_round, self._repo_root, self._state_dir, self._branch, self._gate_key
+        )
+        return gate_verdict_path(self._state_dir, self._branch, self._gate_key, resolved.number)
 
     async def round_cap(self, exit_: Stop) -> None:
         park = await round_cap_exit_park(
-            self._repo_root, self._state_dir, self._branch, self._gate_key
+            self._repo_root,
+            self._state_dir,
+            self._branch,
+            self._gate_key,
+            rerun_file=await self._rerun_file(),
         )
         await self.write(exit_.node, park.title, park.body)
 
@@ -233,22 +317,21 @@ class _Parks:
             self._memory,
             self._sessions,
             self._graph.counters[ITERATION_COUNTER].cap,
+            rerun_file=await self._rerun_file(),
         )
         await self.write(exit_.node, park.title, park.body)
 
     async def write(self, node: str, title: str, body: str) -> None:
-        clean = machine_path_cleaner(
-            worktree=str(self._repo_root), main_repo=str(self._main_repo), home=self._home
+        await _write_round_park(
+            node,
+            title,
+            body,
+            graph=self._graph,
+            repo_root=self._repo_root,
+            main_repo=self._main_repo,
+            home=self._home,
+            state_dir=self._state_dir,
+            branch=self._branch,
+            review_round=self._review_round,
+            narrate=self._narrate,
         )
-        line = RUN_GATES_PARK_LINE.format(number=self._review_round)
-        await asyncio.to_thread(
-            write_park,
-            self._repo_root,
-            self._state_dir,
-            self._branch,
-            raised_by=f"{self._graph.flow} {node}",
-            title=title,
-            body=f"{line}\n\n{clean(body)}",
-        )
-        directory = f"{self._state_dir}/{CLARIFICATIONS_DIRECTORY}/{self._branch}"
-        self._narrate(PARKED_LINE.format(branch=self._branch, directory=directory))

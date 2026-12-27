@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_r
 
 1. [x] **Task 1** — Tell a round's gate files from the user's _(layer: devscene-flow-host)_ _(points: 20)_
 2. [x] **Task 2** — Guard the user's files in a round's gates _(layer: devscene-flow-host)_ _(points: 20)_
-3. [ ] **Task 3** — Word a typed round's gate questions _(layer: devscene-flow-host)_ _(points: 10)_
+3. [x] **Task 3** — Word a typed round's gate questions _(layer: devscene-flow-host)_ _(points: 10)_
 4. [ ] **Task 4** — Run the round's Run gates row in a typed round _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Drive a round's gates after the interactive tests _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Show in the command what a typed round does up to its gates _(layer: devscene-flow-host)_ _(points: 15)_
