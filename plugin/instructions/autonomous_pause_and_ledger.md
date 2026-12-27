@@ -156,16 +156,16 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | Fork | Entries |
 |---|---|
 | orchestrator | `E` |
-| fixes fork | `RU`, `R4`, `RG`, `R5d`, `R5s`, `R5o`, `R5c` and `R5` |
+| fixes fork | `R4`, `RG`, `R5d`, `R5s`, `R5o`, `R5c` and `R5` |
 
 Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
 run's session flips none of them.
 
-In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1`, `R2` and `R3`:
-the session flips none of them. On a headless round, the run driver also flips `RU` when it updated the round's
-UI-test plan, flips `RG` when the round's Run gates passed in its drive, flips `R5s` when it updated the round's
-branch statistics, flips `R5o` when it wrote the round's closing observations, and flips `R5c` when it ran the
-round's clarification-digest step. **Sub-agents never touch the ledger.**
+In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1`, `R2`, `R3`
+and `RU`: the session flips none of them. On a headless round, the run driver also flips `RG` when the round's
+Run gates passed in its drive, flips `R5s` when it updated the round's branch statistics, flips `R5o` when it
+wrote the round's closing observations, and flips `R5c` when it ran the round's clarification-digest step.
+**Sub-agents never touch the ledger.**
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
 
@@ -240,14 +240,13 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
    re-commit. This holds step by step inside a user-review round's closing phase: start at its first `[ ]`
    closing entry and run no resolved step again.
-4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**. **`RU`** has no
-   detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
+4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
 5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
 
 **A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
 nothing and returns to its calling command, whose steps start the flow host.
 
-**A user-review round's session resumes at the first `[ ]` entry after `R3`.** When the first `[ ]` entry is `R3`
+**A user-review round's session resumes at the first `[ ]` entry after `RU`.** When the first `[ ]` entry is `RU`
 or an earlier one, it runs nothing and returns to its calling command, whose steps start the flow host.
 
 **The Run gates entry of a round.** `RG` has no detail index: within

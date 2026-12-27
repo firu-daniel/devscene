@@ -33,12 +33,12 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning and fixes the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
+The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes and UI-test plan update the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
 
 In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning and fixes the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
+- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes and UI-test plan update the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
 
 ## What the orchestrator may log — rules
 

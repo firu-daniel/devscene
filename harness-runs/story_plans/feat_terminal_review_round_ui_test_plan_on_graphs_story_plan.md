@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_u
 10. [x] **Task 10** — Prove the update's observations reach the round once _(layer: devscene-flow-host)_ _(points: 10)_
 11. [x] **Task 11** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 12. [x] **Task 12** — Document the typed update in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-13. [ ] **Task 13** — Take the update out of the shared autonomous modules _(layer: plugin)_ _(points: 10)_
+13. [x] **Task 13** — Take the update out of the shared autonomous modules _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Start the round's instructions after the update _(layer: plugin)_ _(points: 15)_
 15. [ ] **Task 15** — Send the round's command on after the update _(layer: plugin)_ _(points: 10)_
 16. [ ] **Task 16** — Say in the plugin's flow documents who updates the UI-test plan _(layer: plugin)_ _(points: 10)_

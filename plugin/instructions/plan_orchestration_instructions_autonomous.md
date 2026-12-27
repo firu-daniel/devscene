@@ -163,10 +163,9 @@ The heading a point cites states what a refusal does.
 
 **User-review-fix flow**, in run order; the flips and the dispatch-additions record recur through the round:
 
-- The round's start, its fix planning and its fixes, from a re-screened input edit and the ledger's creation to the flip of `R3`, every flip up to that one, the lessons ledger, each review round of the fix plan, and every fix's commit and review file included: one point, made by the flow host before the session goes on. Commit none of it here.
-- Every flip after `R3` — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
+- The round's start, its fix planning, its fixes and its UI-test plan update, from a re-screened input edit and the ledger's creation to the flip of `RU`, every flip up to that one, the lessons ledger, each review round of the fix plan, every fix's commit and review file, and the committed UI-test plan included: one point, made by the flow host before the session goes on. Commit none of it here.
+- Every flip after `RU` — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
 - The dispatch-additions record, at the end of each phase that owes one and before that phase's flip — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The QA.0 UI-test plan augment, before E.0 — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override L — commit the QA.0 UI-test plan augment (autonomous fork only)`.
 - The docs target list and the documents, in Phase D before the post-user-review statistics — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
 - The post-user-review statistics, in Phase D — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)`.
 - The round's improvement observations, in Phase D — the same file → `## Override I — improvement observations intake (autonomous fork only)`.
