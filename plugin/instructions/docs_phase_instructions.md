@@ -37,8 +37,6 @@ Docs tree: <docs_root>/
 
 ### The document dispatch
 
-Every token has the value stated above.
-
 ```
 mode: update
 Target: action: <action>, doc_slug: <slug>, output_path: <output_path>
