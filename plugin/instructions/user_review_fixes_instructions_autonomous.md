@@ -177,7 +177,7 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 **Then the session's own.** Record the harness / workflow / architecture problems this session met from the hand-off on: read `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, and follow it with these values:
 
 - **Best-effort — never a gate.** Log any failure and go on.
-- **Nothing from before the hand-off.** Add no entry for it, a `note:` line of the flow host's calls included. The flow host makes no entry for the exceptions below, so derive them from committed files. For the last two, take only commits after `<ledger_hash>`, which step 1 of **D.2 Done summary.** below finds: an earlier round's findings carry the same tokens.
+- **Nothing from before the hand-off.** Add no entry for it, a `note:` line of the flow host's calls included. The flow host makes no entry for the exceptions below, so derive them from committed files. For the last two, take only commits after `<ledger_hash>`, which step 1 of **D.2 Done summary.** below finds.
   - the fix plan's round count, **(a)** below;
   - the fixes' review rounds, **Per-unit layer-reviewer rounds of the fixes** below;
   - each finding closed without a fix, **Each dispositioned item is one observation** below;
@@ -193,7 +193,7 @@ bash <MAIN_REPO>/<scripts_dir>/flow-walker.sh observations --branch <branch>
 
 - **(a) Fix-plan convergence gates** — the two gate findings folders that `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Dispatch blocks` names in the `findings_folder:` lines of the business-parity gate's block (gated on `phases.parity`) and the architecture gate's block. This cycle's rounds are the `review_<k>.md` files under its own `user_review_<N>/` in both. The fix plan's round count is the number of distinct `<k>` across the two, never a file count (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`). A failed round is one whose files carry a `verdict: FAIL` line.
 - **The fixes** — the index at `<fix_plan_path>`, each finding's detail under `<fix_finding_dir>` (`finding_<K>.md`).
-- **Per-unit layer-reviewer rounds of the fixes** — `<per_item_findings_root>` (`item_<K>/review_<i>.md`), which every round of the branch shares. Count only the files `git log --diff-filter=A --format= --name-only <ledger_hash>..HEAD -- <per_item_findings_root>` prints.
+- **Per-unit layer-reviewer rounds of the fixes** — `<per_item_findings_root>` (`item_<K>/review_<i>.md`). Count only the files `git log --diff-filter=A --format= --name-only <ledger_hash>..HEAD -- <per_item_findings_root>` prints.
 - **QA rounds (Phase QA)** — `<qa_review_findings_dir>`, with the per-item reviewer findings under `<qa_fix_findings_root>` (`item_<N>/`). Count round folders as the module's **round-suffixed folder** text states, and only those this cycle created: from the `<round>` QA.1+ resolved onward, and none where the QA run was skipped.
 - **Test-fix rounds (Phase G)** — the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>` and the per-item reviewer findings under `<test_fix_findings_root>` (`item_<N>/`). Count only this cycle's `<gate_key>`.
 - **Rework after resume** — the ledger and pause log `## Override G` names, counting only work redone from the hand-off on.
