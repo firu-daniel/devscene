@@ -6,7 +6,7 @@ Branch `feat_terminal_review_round_fixes_on_graphs`, reviewed 2026-12-27 as the 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Decide from the records, not from memory, that a restarted round is in its fixes _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Decide from the records, not from memory, that a restarted round is in its fixes _(layer: devscene-flow-host)_
 
 ## Should Fix
 

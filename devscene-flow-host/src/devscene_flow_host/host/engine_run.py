@@ -214,11 +214,11 @@ reports commit, and differs from a headless one in this:
   `ROUND_EDITED_NARRATION` with `DRIVE_NARRATION`. The drive then calls `TerminalDrive.abandon` and
   `Observations.abandon_sessions` and takes steps 3 to 5 again, not the setup row alone: a newer
   review file needs the older walks discarded and the round's ledger written.
-- After a `PromptEdited` out of the fix row or out of `require_screened_fixes`, and in a call
-  resumed at the setup row once `fixes_begun` holds, those steps go by the ledger's round, not by
-  the newest review file, which would leave the round's open fixes unmade. No walk is discarded,
-  `restart` is unset and the setup row is handed that round as `fixing_round`. A newer review file
-  is screened with the others, and its round starts with the next drive that resumes no row.
+- After a `PromptEdited`, and in a call resumed at the setup row, those steps go by the ledger's
+  round once `fixes_begun` holds for it, not by the newest review file, which would leave the
+  round's open fixes unmade. No walk is discarded, `restart` is unset and the setup row is handed
+  that round as `fixing_round`. A newer review file is screened with the others, and its round
+  starts with the next drive that resumes no row.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
 digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
 engine's, neither read nor written.
@@ -576,11 +576,6 @@ class _RowResult:
     consumed: tuple[int, ...]
 
 
-class _FixesEdited(PromptEdited):
-    """An input file was edited during a round's fixes: the start after it goes by the ledger's
-    round."""
-
-
 _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResult]]
 
 
@@ -793,10 +788,7 @@ def _ledger_rounds_fixes_begun(worktree: Path, state_dir: str, branch: str) -> b
 async def _require_screened_fixes(request: EngineRequest, state_dir: str) -> None:
     worktree, branch = request.worktree, request.branch
     number = _fix_round(worktree, state_dir, branch, typed=True)
-    try:
-        await asyncio.to_thread(require_screened_fixes, worktree, state_dir, branch, number)
-    except PromptEdited as error:
-        raise _FixesEdited(str(error)) from error
+    await asyncio.to_thread(require_screened_fixes, worktree, state_dir, branch, number)
 
 
 async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
@@ -845,7 +837,7 @@ async def _run_rows(
     drive = request.narrator(DRIVE_NARRATION)
     of_round = request.engine == USER_REVIEW_ENGINE
     start_is_due = resumed not in [phase.flow for phase in request.table]
-    edited = fixing = False
+    edited = False
     while True:
         try:
             if start_is_due:
@@ -855,15 +847,14 @@ async def _run_rows(
                     drive,
                     consumed,
                     resumed=resumed is not None,
-                    fixing=fixing,
+                    edited=edited,
                 )
                 if stopped is not None:
                     return stopped
             outcome = await _run_table(request, state_dir, drive, consumed)
-        except PromptEdited as error:
+        except PromptEdited:
             if request.terminal is None:
                 raise
-            fixing = isinstance(error, _FixesEdited)
             # Only a pass that ran a row, or a round's resumed setup row, raises it.
             edited = True
             drive(ROUND_EDITED_NARRATION if of_round else PROMPT_EDITED_NARRATION)
@@ -885,16 +876,17 @@ async def _run_start(
     consumed: list[int],
     *,
     resumed: bool,
-    fixing: bool,
+    edited: bool,
 ) -> tuple[EngineOutcome | None, EngineRequest]:
     """The outcome that stops the drive, or `None`; then the request the table runs with. With
-    `resumed`, the drive goes on in the setup row, so the gate comes after it. `fixing` is whether
-    an input file was edited during the round's fixes."""
+    `resumed`, the drive goes on in the setup row, so the gate comes after it. `edited` is whether
+    an input file was edited earlier in this drive."""
     worktree = request.worktree
     branch = request.branch
     of_round = request.engine == USER_REVIEW_ENGINE
-    if of_round and resumed:
-        fixing = _ledger_rounds_fixes_begun(worktree, state_dir, branch)
+    fixing = (
+        of_round and (resumed or edited) and _ledger_rounds_fixes_begun(worktree, state_dir, branch)
+    )
     own_ledger = fixing or _ledger_is_this_drives(request, state_dir)
     gated = not resumed and own_ledger
     interrupted: tuple[str, ...] = ()
@@ -1306,10 +1298,7 @@ async def _run_fix_items_row(request: EngineRequest, phase: Phase, state_dir: st
         planned_in_this_drive=request.fixes_planned,
         round_number=number if typed else None,
     )
-    try:
-        return await _drive_loop(request, phase, state_dir, fix_item_row(number), fix_items)
-    except PromptEdited as error:
-        raise _FixesEdited(str(error)) from error
+    return await _drive_loop(request, phase, state_dir, fix_item_row(number), fix_items)
 
 
 async def _drive_loop(

@@ -43,3 +43,7 @@ This is a Should Fix: no wrong result of the present code was found.
 - `test_an_edit_found_before_the_fixes_or_before_the_hand_off_takes_the_whole_start_again`
 
 Their expected values stay as they are. If a fixture stands in for the fix row without leaving the records the real row leaves, change the fixture, not the expectation.
+
+**Deviations from plan:**
+- The `fixing` expression has the finding's terms on one line, as `ruff format` requires.
+- The four tests of `devscene-flow-host/tests/test_engine_run.py` named under **Tests** were not run, since this unit does not edit that file: deferred to the Run gates phase. That they still pass rests on reading them and `_fake_fixes`, which commits `R3` resolved as the real row does.
