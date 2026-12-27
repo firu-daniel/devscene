@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_r
 16. [x] **Task 16** — Take the gates out of the round's instructions _(layer: plugin)_ _(points: 20)_
 17. [x] **Task 17** — Send the round's command back to the flow host after the tests _(layer: plugin)_ _(points: 10)_
 18. [x] **Task 18** — Say in the plugin's flow documents who runs a typed round's gates _(layer: plugin)_ _(points: 10)_
-19. [ ] **Task 19** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
+19. [x] **Task 19** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 20. [ ] **Task 20** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 21. [ ] **Task 21** — Document how a typed round takes its gates _(layer: general)_ _(points: 20)_
 22. [ ] **Task 22** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_

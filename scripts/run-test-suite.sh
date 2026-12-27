@@ -75,9 +75,9 @@
 # `pending` means only "issue the same call again", so the suite may take any
 # length of time.
 # The run driver issues the run form directly, in a session of its own, when
-# `launch-sandboxed-gates.sh` answers `in-session`. In a task run typed in a
-# terminal, the flow host issues it the same way for every round, asking no
-# launcher. To end that round it finds
+# `launch-sandboxed-gates.sh` answers `in-session`. In a task run or a
+# user-review round typed in a terminal, the flow host issues it the same way for
+# every gate round, asking no launcher. To end that round it finds
 # the worker by its `args`, `bash <scripts dir>/run-test-suite.sh <label>`: they
 # are the driver's contract, so keep the detach line's `exec bash … "$label"` in
 # that shape.
