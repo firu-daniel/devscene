@@ -21,3 +21,10 @@
 - Every case names the entry handed over, the label of each gate round started and the ledger's first line as literals.
 - What the session needs after the gates is asserted from disk, on a fresh round and on a resumed one: the round's number in the ledger's first line, its fix plan and findings folder, the committed test fix plans, and the UI-test index where there is one.
 - The module docstring no longer says that the entries after `RU` are the session's.
+
+**Deviations from plan:**
+
+- The task run's and round 1's open questions cannot stay open through the second round: a typed `run` asks every open question, whoever raised it, before it drives anything (`commands/terminal_run.py` → *"with a question still open, answers `ask` with nothing driven"*). The case answers both first, and asserts that nothing had run by then, that neither answer is in a prompt of the round's gates, and that all four pairs stay where they were.
+- The prompts and commits that must hold nothing of the older gates leave out the screen's. The screen reads every answered question on the branch, whoever raised it, so its prompts name those files and the ledger gets their `screened:` lines.
+- The older gate rounds, plans, questions and reviews of that case are planted as files, not driven.
+- The case of an updated round typed again with `RG` open and other files uncommitted is gone: such a round now starts its gates. A user's files during the gates are Task 11's.
