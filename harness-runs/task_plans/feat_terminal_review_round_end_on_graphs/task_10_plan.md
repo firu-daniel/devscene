@@ -26,3 +26,10 @@
 
 - Each case asserts the ledger's first line, the round in every new commit and the bytes of the older round's section.
 - One place of the round is enough where the code takes the same branch. The docstring names the places left out.
+
+**Deviations from plan:**
+
+- The case of an uncommitted tick of `R5c` moved: its planted digest is now the user's change, which the digest's step asks about, and that is Task 12's. The tick taken back is proved by a third variant of the case about a documented round's first open step.
+- A round with `R5o` resolved and a later step's leftovers has no case of its own any more. That third variant and the finished round typed again cover it.
+- The bytes of the older round's section are compared before and after the newer round's start, not with a literal: the section's text is Task 8's literal. Its title, heading and outcome line are literals here.
+- The case of what a round leaves planted an answered question of the digest's step, which the session ran then. The flow host runs that step now, so the case expects the pair archived.
