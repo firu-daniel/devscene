@@ -33,7 +33,9 @@ The rule: one drive, in this order —
    is kept. Before it, on the `user_review` engine, in this order:
    - `host/fix_item_entry.py` → `reopen_uncommitted_tick`, since the gate and the setup row each
      commit the ledger as it is on disk, and `R3`'s, `R5c`'s and `R5`'s ticks must each land in
-     their own commit;
+     their own commit. A headless drive also reopens an uncommitted tick of `R5s` or `R5o` while
+     `ClosingFilesRecord` holds a digest of that step's file that is not the SHA-256 of the file's
+     bytes at `HEAD`;
    - while `R1` or `R2` is open, `host/fix_plan_entry.py` → `interrupted_paths`, read over the
      graph bound to the active round, since the gate's `continue` discards the walk it goes by;
    - with both resolved, `host/fix_item_entry.py` → `unfinished_fix`. The answer is kept for the
@@ -304,6 +306,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import hashlib
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -317,6 +320,7 @@ from devscene_flow_host.host.call_failures import raised_by_node, setup_origin
 from devscene_flow_host.host.catalog_run import run_catalog_row
 from devscene_flow_host.host.catalog_ticks import reopen_uncommitted_ticks
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
+from devscene_flow_host.host.closing_files import ClosingFilesRecord
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
@@ -355,7 +359,7 @@ from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import LOOP_ROWS
 from devscene_flow_host.host.loop_run import FixItems, LoopRequest, run_entry_loop
 from devscene_flow_host.host.node_sessions import RunReportsTarget
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, observations_path
 from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.open_docs_step import unfinished_docs_paths
 from devscene_flow_host.host.open_review_gates import unfinished_gate_fix, unfinished_gate_paths
@@ -434,11 +438,12 @@ from devscene_flow_host.host.setup_functions import WHOLE_TREE
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
+from devscene_flow_host.host.statistics_step import statistics_path
 from devscene_flow_host.host.store import saved_walk_stamp
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import TerminalRecordStore
 from devscene_flow_host.host.ui_test_plan_run import run_ui_test_plan_row
-from devscene_flow_host.host.users_changes import ChecklistEdited
+from devscene_flow_host.host.users_changes import ChecklistEdited, bytes_at_head, plain_path
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.clarifications import (
@@ -972,6 +977,9 @@ async def _run_start(
         if of_round:
             if request.terminal is None:
                 reopen_uncommitted_tick(worktree, state_dir, branch)
+                left = _steps_a_session_left(worktree, state_dir, branch)
+                if left:
+                    reopen_uncommitted_tick(worktree, state_dir, branch, left)
             else:
                 reopen_uncommitted_tick(worktree, state_dir, branch, _FIXES_AND_LATER_ENTRIES)
                 number = _fix_round(worktree, state_dir, branch, typed=True)
@@ -1019,6 +1027,25 @@ async def _run_start(
         if stopped is not None:
             return stopped, request
     return None, request
+
+
+def _steps_a_session_left(worktree: Path, state_dir: str, branch: str) -> tuple[str, ...]:
+    """`R5s` and `R5o`, each while `ClosingFilesRecord` holds a digest of its file that is not the
+    SHA-256 of the file's bytes at `HEAD`: a typed call left it and its commit did not land. The
+    file on disk is not asked, since `Observations.start` has dropped the block by then."""
+    digests = ClosingFilesRecord(worktree, state_dir, branch).read()
+    files = {
+        REVIEW_STATISTICS_ENTRY: plain_path(statistics_path(state_dir, branch)),
+        REVIEW_OBSERVATIONS_ENTRY: observations_path(worktree, state_dir, branch)
+        .relative_to(worktree)
+        .as_posix(),
+    }
+
+    def is_at_head(rel: str) -> bool:
+        head = bytes_at_head(worktree, rel)
+        return head is not None and hashlib.sha256(head).hexdigest() == digests[rel]
+
+    return tuple(entry for entry, rel in files.items() if rel in digests and not is_at_head(rel))
 
 
 def _reopen_loop_ticks(worktree: Path, state_dir: str, branch: str) -> None:

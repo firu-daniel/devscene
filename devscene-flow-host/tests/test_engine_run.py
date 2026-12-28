@@ -266,7 +266,8 @@ out, beside that row's question or between two of its calls. With no sign of an 
 `R3` open, with `R5o` resolved in `HEAD` or in a headless drive the newer round starts at once. A
 review file edited while the survey is out is screened in the call that commits its list, with the
 round kept, and the document's writer then goes out. An `R4`, `R5s` or `R5o` ticked on disk alone is
-open again, in no commit, its artifact as it was.
+open again, in no commit, its artifact as it was. In a headless drive, with no digest of the step's
+file held, an `R5s` or `R5o` ticked so is committed with the ledger as it is on disk.
 
 A tick that no commit holds is taken back in a headless drive too: a task's in the story index and a
 finding's in a review index send the implementer out again, `A2g` the reviewer, and `A` and `C2f`
@@ -7510,6 +7511,23 @@ def test_a_later_steps_tick_that_no_commit_holds_is_taken_back_and_its_artifact_
         assert f"- [x] {entry}. " not in git(root, "show", f"{sha}:{_LEDGER}")
     assert path.read_text(encoding="utf-8") == "the step's artifact\n"
     assert git(root, "ls-files", "--", artifact) == ""
+
+
+@pytest.mark.parametrize(("resolved", "ran"), [(8, (0, 1, 0)), (9, (0, 0, 1))], ids=["r5s", "r5o"])
+def test_a_headless_round_commits_a_closing_tick_with_no_digest_as_it_is_on_disk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, ran: tuple[int, int, int]
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=resolved))
+    statistics = _fake_round_statistics(monkeypatch, RowOutcome("park"))
+    observations = _fake_round_observations(monkeypatch, RowOutcome("park"))
+    digest = _fake_round_digest(monkeypatch, RowOutcome("park"))
+    on_disk = _round_ledger(1, _round_digest(), resolved=resolved + 1)
+    (root / _LEDGER).write_text(on_disk, encoding="utf-8")
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert (len(statistics), len(observations), len(digest)) == ran
+    assert _subjects(root)[0] == "chore: Add flow-progress ledger for feat_x"
+    entry = "R5s" if resolved == 8 else "R5o"
+    assert f"- [x] {entry}. " in git(root, "show", f"HEAD:{_LEDGER}")
 
 
 @pytest.mark.parametrize(

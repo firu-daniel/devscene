@@ -11,10 +11,12 @@ observations file of the task run too. The points the round is cut at:
   of either entry: before the commit, with the tick made and nothing committed, and right after the
   commit landed. The host makes a lone tick before it asks for its commit, so there the first two
   are one;
-- a call that ends between the observations' write and the note of their digest.
+- a call that ends between the observations' write and the note of their digest;
+- a session with no note of its own, killed with `R5o` ticked, between two headless drives.
 The first two are a session taken up both ways, and a headless drive taken up by a session. No
 order of them is left out: each route leaves another record of its observations. The third is a
-session's alone, since a headless drive notes no digest.
+session's alone, since a headless drive notes no digest. In the fourth the round's block is all the
+session added, so the start of the next drive leaves the file as `HEAD` has it.
 
 The stops, each with its `go_on:` line and continued on one route: STOP while the writer is out and
 once its return is there, the kill switch at the first, PAUSE at the second, and three overloaded
@@ -35,11 +37,8 @@ whole. These differences are allowed, and each is a literal where it occurs:
   observations' step.
 
 What a headless drive does otherwise than a session, asserted as it is today: it does not take back
-a tick of `R5s` or `R5o` that no commit holds. It commits the ledger as it is on disk, under another
-subject, and goes on at the node the walk is saved at:
-- the statistics are committed without their tick, and the writer does not go out again;
-- the observations are committed without their tick and without the round's block, which the start
-  of the drive dropped as uncommitted. That block is lost.
+a lone tick of `R5s` or `R5o` that no commit holds. It commits the ledger as it is on disk, under
+another subject, and goes on.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graphs and the commit-message
@@ -259,16 +258,23 @@ class _Variant:
     labelled: bool = True
 
     def plant(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, observed: bool = True
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        observed: bool = True,
+        noted: bool = True,
     ) -> RoundPlanningRun:
-        """With `observed`, `HEAD` holds the task run's observations."""
+        """With `observed`, `HEAD` holds the task run's observations. With `noted`, the session has
+        noted something about the interactive tests."""
         run = RoundPlanningRun(tmp_path, monkeypatch)
         run.restore_at_start()
         if observed:
             run.write(OBSERVATIONS, "# Task run\n")
             run.commit(OBSERVATIONS)
         run.plant_documented(typed=True, statistics=_BEFORE)
-        run.notes_tests()
+        if noted:
+            run.notes_tests()
         self.before(run)
         return run
 
@@ -328,8 +334,11 @@ def _headless(run: RoundPlanningRun, script: Script, reply: _Reply | None = None
     if over and reply is not None:
         run.stop_at_the_answer()
     until = "R5c" if over and reply is None else "R5o"
+    _drive_headless(run, script, until, consumed="" if reply is None else "consumed: 1\n")
+
+
+def _drive_headless(run: RoundPlanningRun, script: Script, until: str, consumed: str = "") -> None:
     run.script(script)
-    consumed = "" if reply is None else "consumed: 1\n"
     assert run.drive_headless(until=until) == (3, f"stopped: stop\n{consumed}", ""), run.log()
 
 
@@ -349,6 +358,11 @@ def _drives(*sections: _Section) -> list[_Block]:
     return [(_DRIVE, section) for section in sections if section]
 
 
+def _commits_changing(run: RoundPlanningRun, text: str, relative: str) -> list[str]:
+    """The commits that change how often `text` is in the file."""
+    return git(run.copy, "log", "--format=%H", f"-S{text}", "--", relative).splitlines()
+
+
 def _assert_ended(
     run: RoundPlanningRun,
     commits: Sequence[_Landed],
@@ -357,15 +371,16 @@ def _assert_ended(
     variant: _Variant = _WHOLE,
     writers: int = 1,
     digested: bool = False,
-    lost: bool = False,
 ) -> None:
     """`writers` is how often the writer went out. With `digested` a headless drive went on to the
-    tick of `R5c`, and with `lost` it dropped the round's block."""
+    tick of `R5c`."""
     log = _log(run)
     assert log == list(commits)
     assert _observed(run) == list(observed)
     labels = git(run.copy, "show", f"HEAD:{OBSERVATIONS}").count(_LABEL)
-    assert labels == (variant.labelled and not lost)
+    assert labels == variant.labelled
+    labelling = _commits_changing(run, _LABEL, OBSERVATIONS)
+    assert labelling == (_commits_changing(run, "- [x] R5o. ", LEDGER) if variant.labelled else [])
     subjects = [each.subject for each in log]
     assert subjects.count(_UPDATED.subject) == (variant.statistics == _AFTER)
     for each in log:
@@ -476,29 +491,30 @@ def test_a_round_killed_at_a_commit_is_taken_up(
     at = 0 if at_the_statistics else 1
     made = variant.commits[: at + (when == "landed")]
     assert _log(run) == list(made)
-    on_disk = when == "ticked" or kind.startswith("ledger-flip")
-    assert (kind[-3:] in marked(run.read(LEDGER), "x")) == (on_disk or when == "landed")
+    lone = kind.startswith("ledger-flip")
+    assert (kind[-3:] in marked(run.read(LEDGER), "x")) == (lone or when != "before")
 
     headless = go_on is _headless
-    # A session takes back a tick `HEAD` lacks, and a headless drive commits it.
-    as_on_disk = headless and on_disk and when != "landed"
-    again = kind == "statistics-update-R5s" and when != "landed" and not as_on_disk
-    go_on(run, _WRITES if again else {})
+    again = kind == "statistics-update-R5s" and when != "landed"
+    script = _WRITES if again else {}
+    if headless and when == "ticked":
+        # The drive takes the tick back, so it ends as after a kill before the commit.
+        _drive_headless(run, script, "R5o")
+    else:
+        go_on(run, script)
 
-    step, after = variant.commits[at], variant.commits[at + 1 :]
     commits = list(variant.commits)
-    if as_on_disk:
-        rest = [] if kind.startswith("ledger-flip") else [step.without_its_tick()]
-        commits = [*made, _ledger_as_on_disk(kind[-3:]), *rest, *after]
-    lost = as_on_disk and kind == "observations-R5o"
-    block = [_ROUND] if variant.labelled and not lost else []
+    # A session takes back a lone tick `HEAD` lacks, and a headless drive commits it.
+    if headless and lone and when != "landed":
+        commits = [*made, _ledger_as_on_disk(kind[-3:]), *variant.commits[at + 1 :]]
+    block = [_ROUND] if variant.labelled else []
     # The drive that writes the observations takes the note over.
     first: _Section = (*variant.at_the_writer, _NOTED)
     second: _Section = ()
     if at_the_statistics:
         first = variant.at_the_writer
         second = (_WROTE, _NOTED) if again else (_NOTED,)
-    digested = headless and not at_the_statistics and (on_disk or when == "landed")
+    digested = headless and not at_the_statistics and (lone or when == "landed")
     if digested:
         # What a refused commit left is in the one commit at that drive's end.
         kept = commits if variant.labelled else commits[:-1]
@@ -516,8 +532,25 @@ def test_a_round_killed_at_a_commit_is_taken_up(
         variant=variant,
         writers=1 + again,
         digested=digested,
-        lost=lost,
     )
+
+
+def test_a_block_that_is_all_a_killed_session_added_is_written_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _WHOLE.plant(tmp_path, monkeypatch, noted=False)
+    _drive_headless(run, _WRITES, "R5s")
+    run.kill_at_commit("observations-R5o", landed=False, ticked=True)
+    _drive_to_the_kill(run, {}, headless=False)
+    assert _log(run) == [_UPDATED, _AT_THE_END]
+    assert "R5o" in marked(run.read(LEDGER), "x")
+    assert run.read(OBSERVATIONS).count(f"{_LABEL}\n") == 1
+
+    _drive_headless(run, {}, "R5o")
+
+    commits = [_UPDATED, _AT_THE_END, _OBSERVED, _AT_THE_END]
+    sections = _drives((_WROTE, _STOPPED), (_STOPPED,))
+    _assert_ended(run, commits, [_TASK_RUN, *sections, _ROUND])
 
 
 # --- a kill between the observations' write and the note of its digest ----------------------------
