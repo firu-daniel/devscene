@@ -10,7 +10,7 @@ Branch `feat_terminal_review_round_statistics_and_observations_on_graphs`, revie
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 3** — Run the user's-changes cases once where the checkout proves nothing new _(layer: devscene-flow-host)_
+1. [x] **Finding 3** — Run the user's-changes cases once where the checkout proves nothing new _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — Commit a typed round's observations after both refusals at `R5o` _(layer: devscene-flow-host, general)_
 3. [ ] **Finding 2** — Reopen a tick a killed session left before a headless run commits it _(layer: devscene-flow-host, general)_
 

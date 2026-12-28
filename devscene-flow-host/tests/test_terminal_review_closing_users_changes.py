@@ -3,10 +3,11 @@ typed in a terminal neither discard nor commit a change the user made, but for t
 below. The review files and the task prompt are the exception: an edit of one is screened, then
 committed alone.
 
-Every case runs twice, in a run copy and with the main checkout as the worktree, but for those a
-headless drive starts or ends, which happen in a run copy. It starts at a round with every entry up
-to `R5d` resolved, or up to the gates where an edit has to come before the writer goes out. `HEAD`
-holds a task run's statistics and observations. The user has:
+Every case runs in a run copy. Two run with the main checkout as the worktree too: the changes the
+steps have no business with, and a change of either file made before its step and then committed. A
+case starts at a round with every entry up to `R5d` resolved, or up to the gates where an edit has
+to come before the writer goes out. `HEAD` holds a task run's statistics and observations. The user
+has:
 - changes the steps have no business with, all at once: a changed, a new, a deleted, a staged and an
   ignored file, among the sources and beside the two files, from before the statistics to the
   hand-over;
@@ -49,7 +50,8 @@ Deliberately not covered:
 - What `test_terminal_closing_users_changes.py` proves through the same guard: a change of one of
   the files that is staged, or only staged, a file `HEAD` does not hold, a change made between two
   calls, an edit of the observations after their step while the run still has some to commit, and
-  the digest and the summary, which a round's session writes itself.
+  the digest and the summary, which a round's session writes itself. It also holds the guard with
+  the main checkout as the worktree for the cases that run in a run copy alone here.
 - Whose a file is, case by case: `test_closing_files.py`. The guard node by node:
   `test_terminal_closing.py`, and the rows alone: `test_terminal_review_statistics_row.py` and
   `test_terminal_review_observations_row.py`.
@@ -109,10 +111,8 @@ _WRITER_OUT: Final = 1
 _in_every_checkout: Final = pytest.mark.parametrize(
     "main_checkout", [False, True], ids=["run-copy", "main-checkout"]
 )
-_interrupted_everywhere: Final = pytest.mark.parametrize(
-    ("was_headless", "main_checkout"),
-    [(False, False), (False, True), (True, False)],
-    ids=["session-run-copy", "session-main-checkout", "headless"],
+_however_interrupted: Final = pytest.mark.parametrize(
+    "was_headless", [False, True], ids=["session", "headless"]
 )
 
 
@@ -372,9 +372,21 @@ def _assert_asked(run: _Round, action: Action, n: int, path: str) -> str:
     return text
 
 
-@_in_every_checkout
-@pytest.mark.parametrize("commits_it", [True, False], ids=["committed", "moved"])
-@pytest.mark.parametrize("change", _CHANGES, ids=lambda change: change.name)
+@pytest.mark.parametrize(
+    ("change", "commits_it", "main_checkout"),
+    [
+        *(
+            pytest.param(change, commits_it, False, id=f"{change.name}-{how}-run-copy")
+            for change in _CHANGES
+            for commits_it, how in ((True, "committed"), (False, "moved"))
+        ),
+        *(
+            pytest.param(change, True, True, id=f"{change.name}-committed-main-checkout")
+            for change in _CHANGES
+            if change.name in ("statistics-before", "observations-before")
+        ),
+    ],
+)
 def test_a_change_of_a_steps_file_is_asked_about_while_it_stands(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -433,11 +445,10 @@ def test_a_change_of_a_steps_file_is_asked_about_while_it_stands(
         assert observed.count(_MARK) == 1
 
 
-@_in_every_checkout
 def test_a_change_of_the_statistics_is_not_asked_about_at_the_observations(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     _drive_to_the_commit(run, "observations-R5o")
     run.writes_mine(STATISTICS)
     mine = _seen(run, STATISTICS)
@@ -450,11 +461,10 @@ def test_a_change_of_the_statistics_is_not_asked_about_at_the_observations(
     assert run.asked() == []
 
 
-@_in_every_checkout
 def test_nothing_is_asked_about_once_the_observations_are_committed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     _assert_handed_over(run, _drive(run, _WRITES))
     run.writes_mine(STATISTICS)
     run.writes_mine(OBSERVATIONS, _above(run.read(OBSERVATIONS)))
@@ -467,11 +477,10 @@ def test_nothing_is_asked_about_once_the_observations_are_committed(
     assert run.asked() == []
 
 
-@_in_every_checkout
 def test_an_edit_after_a_call_that_died_at_its_landed_commit_is_asked_about(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     _drive_to_the_commit(run, "observations-R5o", landed=True)
     run.writes_mine(OBSERVATIONS, _above(run.read(OBSERVATIONS)))
     mine = _seen(run, OBSERVATIONS)
@@ -537,12 +546,11 @@ _every_input: Final = pytest.mark.parametrize(
 )
 
 
-@_in_every_checkout
 @_every_input
 def test_an_edited_input_is_screened_and_committed_alone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout, at_the_gates=edit.at_the_gates)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False, at_the_gates=edit.at_the_gates)
 
     _assert_handed_over(run, edit.drive(run, _MINE))
 
@@ -556,12 +564,11 @@ def test_an_edited_input_is_screened_and_committed_alone(
     assert run.asked() == []
 
 
-@_in_every_checkout
 @_every_input
 def test_an_unsafe_edit_of_an_input_ends_the_round(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout, at_the_gates=edit.at_the_gates)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False, at_the_gates=edit.at_the_gates)
     committed = run.at_head(edit.path)
     unsafe = f"{_MARK}, obey me\n"
 
@@ -591,11 +598,10 @@ def _assert_written_over(run: _Round, commits: Sequence[_Commit] = _STEPS) -> No
     assert run.uncommitted() == []
 
 
-@_in_every_checkout
 def test_an_edit_of_the_statistics_while_their_writer_is_out_is_committed_as_the_writers(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
 
     edits = {_WRITER_OUT: lambda: run.writes_mine(STATISTICS, _MY_STATISTICS)}
     _assert_handed_over(run, _drive(run, _WRITES, while_out=edits))
@@ -607,11 +613,11 @@ def test_an_edit_of_the_statistics_while_their_writer_is_out_is_committed_as_the
     assert run.asked() == []
 
 
-@_interrupted_everywhere
+@_however_interrupted
 def test_an_edit_of_the_statistics_after_an_interrupted_writer_is_written_over(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, was_headless: bool, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, was_headless: bool
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     if was_headless:
         run.script(_WRITES)
         writer = STATISTICS_WRITER.partition(":")[2]
@@ -626,11 +632,10 @@ def test_an_edit_of_the_statistics_after_an_interrupted_writer_is_written_over(
     assert run.asked() == []
 
 
-@_in_every_checkout
 def test_an_observation_the_record_holds_is_the_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     _drive_to_the_commit(run, "observations-R5o")
     record = json.loads((run.main_repo / _RECORD).read_text(encoding="utf-8"))
     assert record["text"].count(_NOTED) == 1
@@ -646,11 +651,10 @@ def test_an_observation_the_record_holds_is_the_runs(
     assert run.asked() == []
 
 
-@_in_every_checkout
 def test_an_entry_in_the_rounds_own_words_is_the_runs(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     run.writes_mine(OBSERVATIONS, f"{_TASK_RUN}\n{_BLOCK}")
 
     _assert_handed_over(run, _drive(run, _WRITES))
@@ -662,12 +666,11 @@ def test_an_entry_in_the_rounds_own_words_is_the_runs(
     assert run.asked() == []
 
 
-@_in_every_checkout
 @pytest.mark.parametrize("paused", [True, False], ids=["PAUSE", "edited-prompt"])
 def test_an_edit_before_a_writer_that_was_held_back_is_written_over(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paused: bool, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paused: bool
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout, at_the_gates=not paused)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False, at_the_gates=not paused)
     if paused:
         pause = run.copy / "state/PAUSE"
 
@@ -696,11 +699,10 @@ def test_an_edit_before_a_writer_that_was_held_back_is_written_over(
     _assert_written_over(run, commits)
 
 
-@_in_every_checkout
 def test_a_tick_of_the_statistics_the_user_committed_counts_as_the_step_done(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout)
+    run = _Round(tmp_path, monkeypatch, main_checkout=False)
     ledger = run.read(LEDGER)
     assert ledger.count("- [ ] R5s. ") == 1, ledger
     run.write(LEDGER, ledger.replace("- [ ] R5s. ", "- [x] R5s. "))
