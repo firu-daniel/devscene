@@ -1,5 +1,13 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says `run` and `returned` drive the user_review engine only through its improvement observations, handing over at an open `R4` and then at the ledger's first open entry after `R5o`. They now drive the round to `R5` and hand over at `R4` alone. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit.",
+        "stale-rule — .claude/context/plugin.md: `## Cores, forks and the single-owner rule` says that in a user-review round typed in a terminal the session makes the commits after `R5o`. The flow host now makes every commit but those of the interactive tests, the tick of `R4` included. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit.",
+        "stale-rule — .claude/context/devscene-run-report.md: the `render` row of `## The internal layers`, the `put_back_summary` rule in `## Rendering and the summary file`, and the `put-back <branch>` verb, its fault and its output in `## Errors and output` describe a module and a verb this branch removes. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md — its rule on what `run` and `returned` drive says the user_review engine runs only through its improvement observations and hands over at an open `R4` and then at the first open entry after `R5o`. After this branch it runs the whole table and hands over at `R4` alone, still with no end-of-run checks. Follow-up: a supervised `/devscene:analyze` re-run or a hand edit.",
