@@ -15,6 +15,15 @@ found off and a ledger entry that could not be committed park.
   of an empty survey, which carries the tick, keeping the list. Each path is one
   `LEFT_PUT_BACK_LINE`, each failure or raised error one `LEFT_NOT_PUT_BACK_LINE`; none changes an
   outcome or parks. A task run gets no put-back.
+- `users_checkout`, for a round working in the user's own checkout, narrows that put-back to the
+  paths of `host/docs_phase_changes.py` → `runs_docs_changes`. An error while finding them is one
+  `LEFT_NOT_PUT_BACK_LINE`, and nothing is put back. These then stay on disk although a headless
+  round would put them back:
+  - what is shown to be the user's;
+  - a document no target names, whoever changed it, since a writer's stray edit cannot be told from
+    the user's;
+  - without a section of targets for `run` on disk, an empty survey included, everything but the
+    list, since nothing else can then be shown to be the run's.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
   1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `NO_SURVEY_LINE`
      and `PHASE_OFF_OUTCOME`. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
@@ -53,7 +62,7 @@ found off and a ledger entry that could not be committed park.
 - The list is put back by `host/docs_files.py` → `put_back`. A failure is `NOT_PUT_BACK_LINE` and
   changes no outcome; one to unstage the list leaves it on disk.
 - `settle_docs_phase_off` is `host/docs_phase_off.py` → `DocsPhaseOff`, whose `used_answers` is
-  `used_phase_off_answers`.
+  `used_phase_off_answers`; the ones given to `DocsSurveyFunctions` are used from the start.
 - `next_docs_target` is `host/docs_next_target.py` → `NextDocsTarget`; `commit_docs_document`,
   `close_docs_target` and `finish_docs_list` are `host/docs_document_commits.py` →
   `DocsDocumentCommits`' `save`, `close` and `finish`.
@@ -71,7 +80,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -99,6 +108,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
 )
 from devscene_flow_host.host.docs_files import put_back
 from devscene_flow_host.host.docs_next_target import NextDocsTarget
+from devscene_flow_host.host.docs_phase_changes import runs_docs_changes
 from devscene_flow_host.host.docs_phase_off import (
     PHASE_OFF_OUTCOME,
     SKIPPED_OUTCOME,
@@ -203,6 +213,8 @@ class DocsSurveyFunctions:
         entry: str = DOCS_ENTRY,
         flow: str = DOCS_SURVEY_PHASE.flow,
         leave_clean: bool = False,
+        users_checkout: bool = False,
+        used_phase_off_answers: Iterable[int] = (),
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -215,6 +227,7 @@ class DocsSurveyFunctions:
         self._run = run
         self._entry = entry
         self._leave_clean = leave_clean
+        self._users_checkout = users_checkout
         self._rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
         self._path = repo_root / self._rel
         self._next = NextDocsTarget(
@@ -251,6 +264,7 @@ class DocsSurveyFunctions:
             narrate=narrate,
             observations=observations,
             latch=latch,
+            used_answers=used_phase_off_answers,
         )
 
     @property
@@ -494,10 +508,12 @@ class DocsSurveyFunctions:
     async def _put_back_left(self, *, keep: Sequence[str] = ()) -> None:
         if not self._leave_clean:
             return
+        copy = (self._repo_root, self._state_dir, self._branch)
+        only: tuple[str, ...] | None = None
         try:
-            result = await asyncio.to_thread(
-                put_back_docs_step, self._repo_root, self._state_dir, self._branch, keep=keep
-            )
+            if self._users_checkout:
+                only = await asyncio.to_thread(runs_docs_changes, *copy, run=self._run)
+            result = await asyncio.to_thread(put_back_docs_step, *copy, keep=keep, only=only)
         except Exception as error:
             self._narrate(LEFT_NOT_PUT_BACK_LINE.format(cause=encodable_line(str(error))))
             return

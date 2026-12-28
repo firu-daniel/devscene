@@ -5,10 +5,9 @@ moves every target an earlier section left open into the section of the run it i
 and leaving none open twice; and `taken_over_slugs` names exactly the targets that were moved, or
 were missed by the review of one that was.
 
-Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
-`## The target list` fixes, and every expected text is a literal written from that format, never
-taken from the module's output. The two literals a takeover is told by are compared with that
-document, a source guard: no behavioural test starts a session that reads it.
+Every list is literal text in the format the docstring of `host/docs_target_list.py` fixes, and
+every expected text is a literal written from that format, never taken from the module's output. The
+two literals a takeover is told by are held as text.
 
 Deliberately not covered:
 - Each value `target_entry` refuses in an open entry: `test_docs_target_list.py`'s.
@@ -43,10 +42,6 @@ from devscene_flow_host.records.docs_targets import (
     earlier_sections,
     parse_docs_section,
     review_round_run,
-)
-
-_INSTRUCTIONS: Final = (
-    Path(__file__).resolve().parents[2] / "plugin/instructions/docs_phase_instructions.md"
 )
 
 _HEAD: Final = """\
@@ -979,7 +974,6 @@ def test_a_round_is_told_by_its_own_cause() -> None:
     assert taken_over_slugs(earlier, section, run=review_round_run(2)) == {"guide"}
 
 
-def test_the_literals_are_those_of_the_instructions() -> None:
-    document = _INSTRUCTIONS.read_text(encoding="utf-8")
-    assert f"`{MOVED_CAUSE.format(run='<run>')}`" in document
-    assert f"`{MISSED_REASON.format(reporter='<slug>')}`" in document
+def test_the_two_literals_of_a_takeover_are_these() -> None:
+    assert MOVED_CAUSE.format(run="<run>") == "moved to <run>"
+    assert MISSED_REASON.format(reporter="<slug>") == "reported as missed by the review of <slug>"

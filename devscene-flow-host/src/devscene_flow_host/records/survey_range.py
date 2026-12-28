@@ -1,10 +1,10 @@
 """Reads the range a docs survey of a branch covers.
 
-The rule: no bash reader of this range exists; the commands are those of
-`plugin/instructions/docs_phase_instructions.md` → `## What to survey`, kept equal to them by
-`tests/test_docs_survey_agreement.py`.
-- `read_survey_range` reads one of two pairs, up to `HEAD` or the commit `end` names. The base
-  of both is `origin/<default_branch>`, or `<default_branch>` where git does not know the first.
+The rule: no bash reader of this range exists; this module owns the two pairs of commands, names
+then diff, and which of them is used when.
+- `read_survey_range` reads one of the pairs, up to `HEAD` or the commit `end` names. The base
+  of both is `origin/<default_branch>`, or `<default_branch>` where git does not know the first, and
+  both leave out the branch's own run artifacts and the docs reviews.
   - The since-last-survey pair, when `since` names a commit that is `end` or an ancestor of it: what
     the commits after `since` changed, the base's own commits left out, a merge giving only the
     paths it changed against every parent.

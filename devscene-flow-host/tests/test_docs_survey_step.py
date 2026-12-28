@@ -17,7 +17,7 @@ have.
 Given a user-review round's run and entry, the same functions read and write that round's section
 after the task run's, and tick `R5d`. With `leave_clean`, what the docs step left modified is back
 at `HEAD` before the commit that carries the tick, a failure of that is logged only, and without it
-nothing is put back.
+nothing is put back. With `users_checkout` too, only what is shown to be the run's goes back.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -34,6 +34,7 @@ Deliberately not covered:
   `tests/test_docs_document_commits.py`.
 - Each answer of `settle_docs_phase_off`: `tests/test_docs_phase_off.py`.
 - Which files the put-back covers, and when: `tests/test_open_docs_step.py`.
+- Which changes are shown to be the run's: `tests/test_docs_phase_changes.py`.
 - The walk over the graph and its exits: the row runner's suite's.
 """
 
@@ -50,7 +51,7 @@ import pytest
 from graphscene import Call, Completed, Failed, FunctionNode, NodeResult, load_graph_file
 
 from devscene_flow_host.host.docs_documents_dispatch import DocsDocumentsState
-from devscene_flow_host.host.docs_progress import DocsProgressStore
+from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState
 from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, DocsSurveyFunctions
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
@@ -201,6 +202,7 @@ class _Run:
         entry: str = "Dd",
         flow: str = "task_docs_survey",
         leave_clean: bool = False,
+        users_checkout: bool = False,
     ) -> None:
         """`calls` is one `(exit code, stdout, action)` per wrapper call, in order; `config` is
         what the run copy's configuration holds beside its fixed keys."""
@@ -271,6 +273,8 @@ class _Run:
             run=run,
             entry=entry,
             leave_clean=leave_clean,
+            users_checkout=users_checkout,
+            used_phase_off_answers=(),
             # A task run's functions take their default flow.
             **({} if flow == "task_docs_survey" else {"flow": flow}),
         )
@@ -1117,7 +1121,13 @@ _PUT_BACK: Final = "D: left uncommitted by the docs step, put back or unstaged: 
 _NOT_PUT_BACK: Final = "D: left uncommitted by the docs step, not put back: "
 
 
-def _round(tmp_path: Path, calls: Sequence[_Returned] = (), *, leave_clean: bool = False) -> _Run:
+def _round(
+    tmp_path: Path,
+    calls: Sequence[_Returned] = (),
+    *,
+    leave_clean: bool = False,
+    users_checkout: bool = False,
+) -> _Run:
     """A round's run whose ledger, register and document `docs/a.md` are at `HEAD`."""
     run = _Run(
         tmp_path,
@@ -1127,6 +1137,7 @@ def _round(tmp_path: Path, calls: Sequence[_Returned] = (), *, leave_clean: bool
         entry="R5d",
         flow="user_review_docs_survey",
         leave_clean=leave_clean,
+        users_checkout=users_checkout,
     )
     register = run.worktree / _REGISTER_REL
     register.parent.mkdir(parents=True)
@@ -1339,6 +1350,134 @@ def test_a_put_back_that_raises_is_logged_and_the_entry_ticked(tmp_path: Path) -
     assert run.tick() == Completed("committed")
     assert run.lines == [
         f"{_NOT_PUT_BACK}no devscene.config.json at {run.worktree}",
+        "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+
+
+_USERS_DOCUMENT: Final = "docs/b.md"
+_USERS: Final = {
+    "docs/INDEX.md": "# My index\n",
+    _USERS_DOCUMENT: "# My b\n",
+    _REGISTER_REL: "register\n- mine\n",
+    "state/docs_catalog/reviews/b/note.md": "my note\n",
+}
+_CUT: Final = "docs/c.md"
+_HELD: Final = "held\n"
+_TWO_OPEN: Final = (
+    f"{_ROUND_TARGETS}- [ ] `c` · update · {_CUT}\n  - reason: new flag\n  - hints:\n"
+)
+
+
+def _checkout(
+    tmp_path: Path, call: _Returned, *, users_checkout: bool, listed: str = _TICKED_TARGETS
+) -> _Run:
+    """A round over `listed` at `HEAD`, whose checkout holds the user's four edits, one of them
+    executable, and the document `docs/c.md` a cut writer left half done."""
+    run = _round(tmp_path, [call], leave_clean=True, users_checkout=users_checkout)
+    paths = [run.worktree / rel for rel in (*_USERS, _CUT)]
+    for path in paths:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_HELD, encoding="utf-8")
+    commit(run.worktree, paths, "chore: Plant documents")
+    run.plant(listed, committed=True)
+    for rel, text in _USERS.items():
+        (run.worktree / rel).write_text(text, encoding="utf-8")
+    (run.worktree / _USERS_DOCUMENT).chmod(0o755)
+    (run.worktree / _CUT).write_text("# Half", encoding="utf-8")
+    run.progress.write(
+        TargetProgress(
+            surveyed="1234567",
+            slug="c",
+            path=_CUT,
+            step="open",
+            fixes=0,
+            rewrites=0,
+            digest=None,
+            review_path=None,
+            summary=None,
+            cause=None,
+            missed=(),
+            reports=(),
+            agent_out=True,
+        )
+    )
+    return run
+
+
+def _on_disk(run: _Run) -> dict[str, str]:
+    return {rel: (run.worktree / rel).read_text(encoding="utf-8") for rel in (*_USERS, _CUT)}
+
+
+def _is_executable(run: _Run) -> bool:
+    return bool((run.worktree / _USERS_DOCUMENT).stat().st_mode & 0o100)
+
+
+def _all_put_back() -> list[str]:
+    return [f"{_PUT_BACK}{rel}" for rel in sorted((*_USERS, _CUT))]
+
+
+@pytest.mark.parametrize("users_checkout", [True, False])
+@pytest.mark.parametrize("function", ["tick_docs_survey", "settle_docs_phase_off"])
+def test_in_the_users_checkout_only_the_runs_leftover_goes_back_before_the_entry_is_resolved(
+    tmp_path: Path, function: str, users_checkout: bool
+) -> None:
+    run = _checkout(
+        tmp_path,
+        _round_tick(),
+        users_checkout=users_checkout,
+        listed=_TICKED_TARGETS + _TWO_OPEN,
+    )
+    resolved = "ticked"
+    if function == "settle_docs_phase_off":
+        resolved = "skipped"
+        _answer_both_flows(run)
+        config = json.loads(run.config.read_text(encoding="utf-8"))
+        config["phases"] = {"docs": False}
+        run.config.write_text(json.dumps(config), encoding="utf-8")
+        commit(run.worktree, [run.config], "chore: Switch the docs phase off")
+    outcome = "committed" if resolved == "ticked" else "skipped"
+    assert run.run(function) == Completed(outcome)
+    assert _on_disk(run) == (
+        {**_USERS, _CUT: _HELD} if users_checkout else dict.fromkeys((*_USERS, _CUT), _HELD)
+    )
+    assert _is_executable(run) is users_checkout
+    assert run.lines == [
+        *([f"{_PUT_BACK}{_CUT}"] if users_checkout else _all_put_back()),
+        f"D: ledger entry R5d {resolved}: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+
+
+@pytest.mark.parametrize("users_checkout", [True, False])
+def test_in_the_users_checkout_an_empty_survey_is_committed_with_nothing_put_back(
+    tmp_path: Path, users_checkout: bool
+) -> None:
+    landed = _commit_return(files=2, flipped="- [x] R5d. Docs phase", action=_LAND)
+    run = _checkout(tmp_path, landed, users_checkout=users_checkout)
+    run.plant(_TICKED_TARGETS + _ROUND_NOTHING)
+    assert run.commit() == Completed("nothing")
+    assert git(run.worktree, "show", f"HEAD:{_LIST_REL}") == _TICKED_TARGETS + _ROUND_NOTHING
+    assert run.list_status == ""
+    assert _on_disk(run) == (
+        {**_USERS, _CUT: "# Half"} if users_checkout else dict.fromkeys((*_USERS, _CUT), _HELD)
+    )
+    assert _is_executable(run) is users_checkout
+    assert run.lines == [*([] if users_checkout else _all_put_back()), _COMMITTED_LINE]
+
+
+def test_an_error_while_finding_the_runs_files_is_one_line_and_puts_nothing_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object, **_options: object) -> None:
+        raise OSError("cannot\nread")
+
+    monkeypatch.setattr("devscene_flow_host.host.docs_survey_step.runs_docs_changes", refuse)
+    run = _checkout(
+        tmp_path, _round_tick(), users_checkout=True, listed=_TICKED_TARGETS + _TWO_OPEN
+    )
+    assert run.tick() == Completed("committed")
+    assert _on_disk(run) == {**_USERS, _CUT: "# Half"}
+    assert run.lines == [
+        f"{_NOT_PUT_BACK}cannot read",
         "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
     ]
 

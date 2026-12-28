@@ -107,7 +107,7 @@ Write one block per dispatch that carried an addition, and one per dispatch whos
 
 ## Commit mechanics
 
-Commit through the main checkout's copy of the wrapper, as its own Bash command. The call stages `<state_dir>/dispatch_additions/<branch>.md` and writes the subject `chore: Log dispatch additions for <branch>`, so name neither. In a flow that pushes its commits:
+Commit through the main checkout's copy of the wrapper. The call stages `<state_dir>/dispatch_additions/<branch>.md` and writes the subject `chore: Log dispatch additions for <branch>`, so name neither. In a flow that pushes its commits:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions --push
@@ -119,7 +119,7 @@ In a flow that pushes none:
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions
 ```
 
-Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/commit_calls.md` → `## Commit mechanics (single source of truth)`.
+Spell every token as the literal text it resolves to, with no `$` anywhere in the command, and make the call the only command in its Bash call.
 
 The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch), 3 (nothing to commit) or 4 (the branch moved or its ref could not be locked, and nothing was committed).
 

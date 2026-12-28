@@ -12,10 +12,9 @@
  * byte-identical `<MAIN_REPO>` `## Resolved values` row (`MAIN_REPO_ROW`); every `EXEMPT` entry
  * carries its reason for needing none;
  * every file with a `<MAIN_REPO>` table row carries the literal-spelling sentence, except
- * `plugin/instructions/main_repo_resolution.md`; a row whose value the citing flow supplies (an
- * inherited row, its files named by `inheritedRowFiles`) carries that sentence and not the resolution
- * clause, so its file is not in the roster; and no plugin file spells the push path as
- * `<scripts_dir>/push-branch.sh` under any prefix but
+ * `plugin/instructions/main_repo_resolution.md`; no file but a binder carries that sentence, so a row
+ * whose value the citing flow supplies (an inherited row) fails; and no plugin file spells the push
+ * path as `<scripts_dir>/push-branch.sh` under any prefix but
  * `<MAIN_REPO>/`, passes it a `$` argument, or resolves `<MAIN_REPO>` through "watcher-supplied" or
  * a pipeline. A mention of the bare name `push-branch.sh` with no `<scripts_dir>/` in front is not
  * policed: wrapper-property and inventory sentences ("`push-branch.sh` is non-fatal") use that name
@@ -161,17 +160,6 @@ export const EXEMPT = {
 /** The autonomous binders, each carrying `MAIN_REPO_ROW` once: the roster minus `EXEMPT`. */
 const ROW_BINDERS = ROSTER.filter((file) => !Object.hasOwn(EXEMPT, file));
 
-/**
- * The files whose `<MAIN_REPO>` row takes its value from the citing flow. `commit_calls.md` is named
- * only when `exists(file)` is true, so the suite holds before and after the change that creates it.
- */
-function inheritedRowFiles(exists) {
-  const commitCalls = 'plugin/instructions/commit_calls.md';
-  return exists(commitCalls) ? [commitCalls] : [];
-}
-
-const inWorkingTree = (file) => existsSync(join(WORKSPACE_ROOT, file));
-
 /** `{ id, root, glob, needle, expected, forbidden }` — `root` repo-relative, `glob` a file-name suffix. */
 export const CASES = [
   {
@@ -201,9 +189,7 @@ export const CASES = [
     root: 'plugin',
     glob: '.md',
     needle: LITERAL_SPELLING,
-    expected: Object.fromEntries(
-      [...ROW_BINDERS, ...inheritedRowFiles(inWorkingTree)].map((file) => [file, 1]),
-    ),
+    expected: Object.fromEntries(ROW_BINDERS.map((file) => [file, 1])),
     forbidden: [],
   },
 ];
@@ -275,12 +261,4 @@ test('every `<MAIN_REPO>` table row carries the literal-spelling sentence, the r
   );
   // `MODULE` produces the value and spells no command with it, so it carries no sentence.
   assert.deepEqual(rowFiles.sort(), [...spellers, MODULE].sort());
-});
-
-test('inheritedRowFiles names commit_calls.md when it exists', () => {
-  assert.deepEqual(inheritedRowFiles(() => true), ['plugin/instructions/commit_calls.md']);
-});
-
-test('inheritedRowFiles leaves commit_calls.md out when it does not exist', () => {
-  assert.deepEqual(inheritedRowFiles(() => false), []);
 });

@@ -1,10 +1,9 @@
 """Decides from a branch's changed paths whether it needs a docs survey.
 
-The rule: this is `plugin/instructions/docs_phase_instructions.md` → `### Paths that need no
-survey`, kept equal to it by `tests/test_docs_survey_agreement.py`. `needs_survey` is true when any
-name is neither under a directory of `NO_SURVEY_DIRECTORIES` nor has a file name of
-`NO_SURVEY_FILE_NAMES`, so a path it cannot place is surveyed. A directory whose configured value is
-unset, empty or `.` covers nothing.
+The rule: this module owns the list of paths that need no survey, `NO_SURVEY_DIRECTORIES` and
+`NO_SURVEY_FILE_NAMES`; a path is added to it only by changing those tuples. `needs_survey` is true
+when any name is neither under a listed directory nor has a listed file name, so a path it cannot
+place is surveyed. A directory whose configured value is unset, empty or `.` covers nothing.
 
 Deliberately not covered:
 - Reading the changed paths: `records/survey_range.py` → `read_survey_range`.

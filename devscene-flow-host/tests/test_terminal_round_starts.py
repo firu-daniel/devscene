@@ -1,18 +1,25 @@
 """The rule this file exists to enforce: a user-review round typed in a terminal starts over
-whatever the branch's earlier runs left, goes on from the first thing still open, stays the round at
-work until its gates have passed, and at each hand-off leaves the session all it needs for the steps
-that follow.
+whatever the branch's earlier runs left, goes on from the first thing still open, and at each
+hand-off leaves the session all it needs for the steps that follow. The ledger's round is at work
+until its documentation phase is over: until `HEAD` holds `R5d` as `[x]` or `[-]`.
 
-- One command goes from the review file to the first open entry after `RG`, `R5d` or with the docs
-  phase off `R5s`: with interactive tests that ran, with `phases.qa` off, with `R4` skipped by a
-  headless run, and with a branch that has no UI-test plan.
+- One command goes from the review file to `R5s`, with the documentation phase on, with it off and
+  with a branch that needs no survey; and each of these with interactive tests that ran, with
+  `phases.qa` off, with `R4` skipped by a headless run, and with a branch that has no UI-test plan.
 - While `R4` is open no gate round starts, also when the session ticked it and could not commit.
 - A newer review file dropped during the interactive tests, while a gate round runs, while an agent
-  of the gates is out or beside an open question changes nothing in the call that follows or in a
-  fresh `run`: the gates, the test fix plan and the fixes are the older round's, up to `RG`. The
-  `run` after that starts the newer round, with its own ledger and none of the older one's walks.
+  of the gates or of the documentation phase is out or beside an open question changes nothing in
+  the call that follows or in a fresh `run`: the gates, the test fix plan, the fixes, the section of
+  the target list and the documents are the older round's, up to `R5d`. The `run` after that starts
+  the newer round, with its own ledger and none of the older one's walks. In the cases about the
+  gates `R5d` is `[-]`, so that is the `run` after `RG`.
+- A headless run starts the newer round while the older one still has open targets. A session that
+  goes on from there writes each of them once, in the newer round's section.
 - The gate rounds, test fix plans, questions and failed reviews of the task run and of an older
   round are in no prompt, count or commit of a round's gates.
+- Over the sections of a task run and of a first round, a second round surveys what changed since
+  the last of them and takes over their open targets alone. Nothing else in them changes. An answer
+  either gave about the switched-off phase settles nothing in the second round, which asks itself.
 
 - A first round over a finished task run and a second round over a finished first one, each after a
   headless and after a typed run: the ledger is the new round's and carries every `screened:` line
@@ -26,19 +33,19 @@ that follow.
   when none is open.
 - A round with `R3` resolved and `RU` open, typed again, hands out the update's writer first, with
   nothing asked. Over an uncommitted change of the plan it asks about that file and starts none.
-- A round with `R4` open, or with `RG` resolved, typed again, ends in its first open entry with no
+- A round with `R4` open, or with `R5d` resolved, typed again, ends in its first open entry with no
   question, no agent, no gate round and no commit, and every file a later step left uncommitted
-  keeps its bytes.
+  keeps its bytes, a document included.
 - A tick of `R4`, `R5s` or `R5o` that no commit holds is taken back, so its step comes next, and
   what the step wrote keeps its bytes. One of `RU` is taken back and the update is made.
-- An older round's update under way is finished, and its gates pass, before a newer review file's
-  round starts, unless a headless run already started that round: then the update is not gone on
-  with, and what it left is in no commit.
+- An older round's update under way is finished, its gates pass and its `R5d` is resolved, before a
+  newer review file's round starts, unless a headless run already started that round: then the
+  update is not gone on with, and what it left is in no commit.
 - At the hand-off, on a fresh and on a resumed round, with findings and with none: the round's
   number is in the ledger's first line, its index and folder are at `HEAD` with every entry `[x]`,
-  so are the test fix plans of its gates, no file is uncommitted, and an answered pair of a later
-  phase is where it was. With the QA phase on, the UI-test plan is at `HEAD` as the writer left it,
-  or absent when the branch has none.
+  so are the test fix plans of its gates and the target list with the round's section, no file is
+  uncommitted, and an answered pair of a later phase is where it was. With the QA phase on, the
+  UI-test plan is at `HEAD` as the writer left it, or absent when the branch has none.
 - A headless round's `R4` stays `[-]` through a typed update. With `phases.qa` off no writer starts.
 - In every case the agent CLI first on `PATH` is never called: the typed route starts no agent
   session.
@@ -51,21 +58,35 @@ and `ucl_subject`.
 Deliberately not covered:
 - An older round that stopped or parked before its plan was committed, a cut at each step of the
   planning, and a change of route before the plan is committed.
-- What an interrupted fix of the same round leaves, and a file the user changes during the fixes or
-  the gates.
+- What an interrupted fix of the same round leaves, and a file the user changes during the fixes,
+  the gates or the documentation phase.
+- A documentation phase cut before each agent wrote, or at each of its commits.
 """
 
-import json
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Final
 
 import pytest
 
-from docs_catalog_drive_run import SCREEN_REVIEWER
+from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, SCREEN_REVIEWER
+from docs_drive_run import (
+    GUIDE,
+    GUIDE_TARGET,
+    ROUND_1,
+    ROUND_2,
+    SETUP,
+    SETUP_TARGET,
+    phase_off_question,
+    section_list,
+    survey_section,
+    target,
+)
+from docs_drive_run import INDEX as INDEX_ENTRY
 from fake_launcher import ends, runs_on
 from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW
+from review_docs_drive_run import PlantedSection, moved, since_commands, whole_branch_commands
 from round_fixtures import FAIL_BODY, git
 from round_planning_run import (
     ARCHIVED_ANSWER,
@@ -88,6 +109,7 @@ from round_planning_run import (
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     OBSERVATIONS,
@@ -102,9 +124,13 @@ from task_planning_run import (
     answers_in_a_terminal,
     blocks,
     checks_fix_plan,
+    finds_docs_off,
     forbid_agent_cli,
     implements,
     marked,
+    reviews_document,
+    surveys_documents,
+    writes_document,
     writes_fix_plan,
 )
 from terminal_docs_run import Action, SessionCut, WaitCut, drive_session
@@ -132,6 +158,13 @@ _TESTED_SUBJECT: Final = "chore: Flow progress R4 for feat_x"
 _GATED_SUBJECT: Final = "chore: Flow progress RG for feat_x"
 _TEST_PLAN_SUBJECT: Final = "chore: add code review for feat_x"
 _TEST_FIX_SUBJECT: Final = "fix: Test fix 1 — Mend the test"
+_LIST_SUBJECT: Final = "chore: Record docs targets for feat_x"
+_GUIDE_SUBJECT: Final = "docs: new Guide"
+_DOCUMENTED_SUBJECT: Final = "chore: Flow progress R5d for feat_x"
+_TASK_SECTION: Final = "## Survey — task"
+_ROUND_1_SECTION: Final = "## Survey — user_review round 1"
+_ROUND_2_SECTION: Final = "## Survey — user_review round 2"
+_GUIDE_DOC: Final = "docs/guide.md"
 _MENDED: Final = "src/mended.py"
 _TEST_FIX_PLAN: Final = "state/test_fix_plans/feat_x_review_1_round_1.md"
 _TEST_FIX_FILES: Final = {
@@ -226,6 +259,14 @@ def _mends_a_test(number: int = 1) -> Script:
     }
 
 
+def _writes_the_guide() -> Script:
+    """What the agents of a documentation phase with one document and no `INDEX` answer."""
+    return {
+        DOCS_WRITER: [surveys_documents(GUIDE_TARGET), writes_document(_GUIDE_DOC, "# Guide\n")],
+        DOCS_REVIEWER: [reviews_document("guide")],
+    }
+
+
 def _then(first: Script, later: Script) -> Script:
     """Each agent's answers of `first`, then those of `later`."""
     return {agent: [*first.get(agent, ()), *later.get(agent, ())] for agent in {**first, **later}}
@@ -277,6 +318,20 @@ def _agents(run: RoundPlanningRun) -> list[str]:
     return [each.agent for each in run.started]
 
 
+def _sections(run: RoundPlanningRun) -> list[str]:
+    """The headings of the target list at `HEAD`."""
+    if not _at_head(run, DOCS_LIST):
+        return []
+    lines = git(run.copy, "show", f"HEAD:{DOCS_LIST}").splitlines()
+    return [line for line in lines if line.startswith("## ")]
+
+
+def _surveyed(run: RoundPlanningRun) -> str:
+    """The commit the last survey ended at, on which its list was committed."""
+    listed = git(run.copy, "log", "-1", "--format=%H", f"--grep=^{_LIST_SUBJECT}$").strip()
+    return git(run.copy, "rev-parse", f"{listed}~1").strip()
+
+
 def _screened(run: RoundPlanningRun) -> list[str]:
     """The files the reviewer was asked about, in order."""
     prompts = [each.prompt for each in run.started if each.agent == SCREEN_REVIEWER]
@@ -305,10 +360,12 @@ def _assert_ready_for_the_session(
     uncommitted: Sequence[str] = (),
     starts: Sequence[str] = (),
     test_fixes: set[str] | None = None,
+    sections: Sequence[str] = (),
 ) -> None:
     """`files` is the round's index and folder at `HEAD`, `listed` its readiness list, `ticked` the
-    ledger's `[x]` entries, `uncommitted` the status lines of files that are not the round's, and
-    `test_fixes` the test fix plans at `HEAD` with their findings."""
+    ledger's `[x]` entries, `uncommitted` the status lines of files that are not the round's,
+    `test_fixes` the test fix plans at `HEAD` with their findings, and `sections` the headings of
+    the target list there."""
     _assert_at_work(run, number, starts)
     ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
     assert run.read(LEDGER) == ledger
@@ -317,6 +374,7 @@ def _assert_ready_for_the_session(
     folder = f"{index.removesuffix('.md')}/"
     assert _at_head(run, index, folder) == files
     assert _at_head(run, "state/test_fix_plans/") == (test_fixes or set())
+    assert _sections(run) == list(sections)
     text = git(run.copy, "show", f"HEAD:{index}")
     readiness = text.partition("## Phase 2 Readiness — Ordered Fix List\n\n")[2]
     assert readiness.partition("\n## ")[0] == listed
@@ -1250,35 +1308,34 @@ def test_a_second_rounds_gates_hold_nothing_of_the_task_runs_or_of_the_first_rou
             assert foreign not in each.prompt, each.prompt
 
 
-# --- one command from the review file to the step after the gates ---------------------------------
+# --- one command from the review file to the step after the documents -----------------------------
 
 
-def _turn_docs_on(run: RoundPlanningRun) -> None:
-    for checkout in (run.copy, run.main_repo):
-        path = checkout / "devscene.config.json"
-        config = json.loads(path.read_text(encoding="utf-8"))
-        config["phases"]["docs"] = True
-        config["docs"] = {"root": "docs"}
-        path.write_text(json.dumps(config), encoding="utf-8")
-    run.commit("devscene.config.json")
-
-
-@pytest.mark.parametrize(("docs", "next_entry"), [(True, "R5d"), (False, "R5s")])
+@pytest.mark.parametrize("docs", ["docs-on", "docs-off", "no-survey"])
 @pytest.mark.parametrize("tests", ["played", "no-ui", "skipped", "qa-off"])
-def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: str, docs: bool, next_entry: str
+def test_one_command_goes_from_the_review_file_to_the_step_after_the_documents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tests: str, docs: str
 ) -> None:
-    run = RoundPlanningRun(tmp_path, monkeypatch, qa=tests != "qa-off", layers=True)
-    if docs:
-        _turn_docs_on(run)
+    run = RoundPlanningRun(
+        tmp_path,
+        monkeypatch,
+        qa=tests != "qa-off",
+        layers=True,
+        docs=docs != "docs-off",
+        changed=() if docs == "no-survey" else (_SOURCE,),
+    )
+    # A test fix changes the code, which would need a survey.
+    mends = docs != "no-survey"
     before = _head(run)
     if tests == "skipped":
         # A headless run writes the ledger, whose `R4` it skips, and ends.
         run.kill_at_commit("ledger", landed=True)
         run.drive_until_killed()
     started = len(run.started)
-    run.gates(ends("fail"), ends("pass"))
-    script = _then(_plans(writes_round_plan()), _mends_a_test())
+    run.gates(*([ends("fail")] if mends else []), ends("pass"))
+    script = _then(_plans(writes_round_plan()), _mends_a_test() if mends else {})
+    if docs == "docs-on":
+        script = _then(script, _writes_the_guide())
     if tests != "qa-off":
         found = finds_no_ui("the branch renders no UI")
         script = _then(
@@ -1295,25 +1352,30 @@ def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
 
     action = _type(run, script, tests=play)
 
-    assert (action.kind, action.next_entry) == ("done", next_entry), action
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     in_session = tests in ("played", "no-ui")
     assert begun_by_the_tests == ([[]] if in_session else [])
     assert run.questions() == []
+    mended = [FIX_PLAN_WRITER, ARCHITECTURE_REVIEWER, IMPLEMENTER, LAYER_REVIEWER]
     assert _agents(run)[started:] == [
         SCREEN_REVIEWER,
         ROUND_WRITER,
         ARCHITECTURE_REVIEWER,
         *([] if tests == "qa-off" else [UI_WRITER]),
-        FIX_PLAN_WRITER,
-        ARCHITECTURE_REVIEWER,
-        IMPLEMENTER,
-        LAYER_REVIEWER,
+        *(mended if mends else []),
+        *([DOCS_WRITER, DOCS_WRITER, DOCS_REVIEWER] if docs == "docs-on" else []),
     ]
     updated = {
         "played": [_UPDATE_SUBJECT, "fixture", _TESTED_SUBJECT],
         "no-ui": [_NO_UPDATE_SUBJECT, _TESTED_SUBJECT],
         "skipped": [_UPDATE_SUBJECT],
         "qa-off": [],
+    }
+    documented = {
+        "docs-on": [_LIST_SUBJECT, _GUIDE_SUBJECT, _DOCUMENTED_SUBJECT],
+        "docs-off": [],
+        # The list of a survey with nothing to write carries the tick.
+        "no-survey": [_LIST_SUBJECT],
     }
     assert _since(run, before) == [
         _LEDGER_SUBJECT,
@@ -1322,9 +1384,9 @@ def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
         *_planning(1),
         _FIXED_SUBJECT,
         *updated[tests],
-        _TEST_PLAN_SUBJECT,
-        _TEST_FIX_SUBJECT,
+        *([_TEST_PLAN_SUBJECT, _TEST_FIX_SUBJECT] if mends else []),
         _GATED_SUBJECT,
+        *documented[docs],
     ]
     ticked = {
         "played": (*_UPDATED, "R4", "RG"),
@@ -1337,11 +1399,12 @@ def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
         1,
         files={INDEX, FINDING},
         listed=_ONE_LISTED,
-        ticked=ticked[tests],
+        ticked=ticked[tests] if docs == "docs-off" else (*ticked[tests], "R5d"),
         # The killed headless run left its observations uncommitted.
         uncommitted=[f"?? {OBSERVATIONS}"] if tests == "skipped" else [],
-        starts=["review_1_round_1", "review_1_round_2"],
-        test_fixes=_TEST_FIX_FILES,
+        starts=["review_1_round_1", *(["review_1_round_2"] if mends else [])],
+        test_fixes=_TEST_FIX_FILES if mends else None,
+        sections=[] if docs == "docs-off" else [_ROUND_1_SECTION],
     )
     at_head = {
         "played": {**_NEW_UI_FILES, UI_INDEX: _TICKED_UI_PLAN},
@@ -1352,12 +1415,387 @@ def test_one_command_goes_from_the_review_file_to_the_step_after_the_gates(
     assert _ui_tests_at_head(run) == at_head[tests]
 
 
+# --- a newer review file beside the documentation phase -------------------------------------------
+
+_INDEX_DOC: Final = "docs/INDEX.md"
+_REVISED: Final = "# Guide\n\nRevised.\n"
+# The agents of the phase in the order they go out, each with a name and its answer.
+_DOCS_OUT: Final[tuple[tuple[str, str, AgentAnswer], ...]] = (
+    ("survey", DOCS_WRITER, surveys_documents(GUIDE_TARGET)),
+    ("writer", DOCS_WRITER, writes_document(_GUIDE_DOC, "# Guide\n")),
+    ("reviewer", DOCS_REVIEWER, reviews_document("guide", passed=False)),
+    ("reviser", DOCS_WRITER, writes_document(_GUIDE_DOC, _REVISED)),
+    ("second-reviewer", DOCS_REVIEWER, reviews_document("guide", 1)),
+    ("index-writer", DOCS_WRITER, writes_document(_INDEX_DOC, "# Index\n\n- guide\n")),
+)
+_DOCS_AGENTS: Final = [agent for _, agent, _ in _DOCS_OUT]
+
+
+def _documents(first: int = 1) -> Script:
+    """The answers of the phase's agents from the `first` on, counted from 1."""
+    script: dict[str, list[AgentAnswer]] = {}
+    for _, agent, answer in _DOCS_OUT[first - 1 :]:
+        script.setdefault(agent, []).append(answer)
+    return script
+
+
+def _assert_round_1_documented_beside_the_newer_file(
+    run: RoundPlanningRun, action: Action, before: str, agents: Sequence[str]
+) -> None:
+    """`agents` is every agent started but the screen's."""
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert [each for each in _agents(run) if each != SCREEN_REVIEWER] == list(agents)
+    assert [each for each in _since(run, before) if each != _SCREENED_SUBJECT] == [
+        _LIST_SUBJECT,
+        _GUIDE_SUBJECT,
+        "docs: update Index",
+        _DOCUMENTED_SUBJECT,
+    ]
+    prompts = [each.prompt for each in run.started if each.agent != SCREEN_REVIEWER]
+    assert [each for each in prompts if "review_2" in each or "round 2" in each] == []
+    own = survey_section(ROUND_1, _surveyed(run), ("x", GUIDE), ("x", INDEX_ENTRY))
+    assert run.read(DOCS_LIST) == section_list(own)
+    assert git(run.copy, "show", f"HEAD:{_GUIDE_DOC}") == _REVISED
+    assert not run.exists(_INDEX_2)
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG", "R5d"),
+        uncommitted=[f"?? {_REVIEW_2}"],
+        sections=[_ROUND_1_SECTION],
+    )
+
+
+def _assert_the_run_after_the_documents_starts_round_2(run: RoundPlanningRun) -> None:
+    older = run.read(DOCS_LIST)
+    assert "user_review_docs_survey" in run.walks()
+
+    assert _type(run, {}, until="fix_plan_writer").kind == "dispatch"
+
+    _assert_at_work(run, 2)
+    assert "R5d" in marked(run.read(LEDGER), " ")
+    assert set(run.walks()) == {"user_review_setup", "user_review_fix_planning"}
+
+    run.gates(ends("pass"))
+    action = _type(run, _plans(writes_round_plan(number=2), 2))
+
+    # No code changed since the older round's survey, so no docs agent goes out.
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert run.read(DOCS_LIST).startswith(older)
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG", "R5d"),
+        starts=["review_2_round_1"],
+        sections=[_ROUND_1_SECTION, _ROUND_2_SECTION],
+    )
+
+
+@pytest.mark.parametrize("fresh", [False, True], ids=["the-call-that-follows", "a-fresh-run"])
+@pytest.mark.parametrize("number", range(1, 7), ids=[name for name, _, _ in _DOCS_OUT])
+def test_a_newer_review_file_dropped_while_a_docs_agent_is_out_waits_for_the_documents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, number: int, fresh: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=True, index=True)
+    run.plant_gated(typed=True)
+    before = _head(run)
+    answers = answers_in_a_terminal(_documents())
+    drops = {number: lambda: _drop(run)}
+    expected = list(_DOCS_AGENTS)
+    if fresh:
+        cut = SessionCut(number, wrote=True)
+        drive_session(run, "user_review", answers, while_out=drops, cut=cut)
+        # The agent whose return was not handed back goes out again.
+        expected.insert(number, _DOCS_AGENTS[number - 1])
+        action = _type(run, _documents(number))
+    else:
+        action = drive_session(run, "user_review", answers, while_out=drops)
+
+    _assert_round_1_documented_beside_the_newer_file(run, action, before, expected)
+    _assert_the_run_after_the_documents_starts_round_2(run)
+
+
+@pytest.mark.parametrize("answered", ["in-the-session", "at-a-fresh-run", "before-a-fresh-run"])
+def test_a_newer_review_file_dropped_beside_a_docs_question_waits_for_the_documents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answered: str
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=True, index=True)
+    run.plant_gated(typed=True)
+    before = _head(run)
+    # The survey's agent finds the phase off, which the configuration has on.
+    answers = answers_in_a_terminal(_then({DOCS_WRITER: [finds_docs_off()]}, _documents()))
+    replies = ["With them.\n"]
+    if answered == "in-the-session":
+        action = drive_session(
+            run, "user_review", answers, replies=replies, before_reply={1: lambda: _drop(run)}
+        )
+    else:
+        assert drive_session(run, "user_review", answers).kind == "ask"
+        _drop(run)
+        if answered == "before-a-fresh-run":
+            run.answer(1, replies.pop())
+        action = drive_session(run, "user_review", answers, replies=replies)
+
+    agents = [DOCS_WRITER, *_DOCS_AGENTS]
+    _assert_round_1_documented_beside_the_newer_file(run, action, before, agents)
+    question = run.read(f"{PAIRS}/answered/question_1.md")
+    assert question.startswith("# The docs phase was found off at switched_off\n")
+    _assert_the_run_after_the_documents_starts_round_2(run)
+
+
+# --- the documents earlier runs left --------------------------------------------------------------
+
+_USAGE_DOC: Final = "docs/usage.md"
+_WRITES_SETUP: Final = writes_document("docs/setup.md", "# Setup\n\nThe new flag.\n")
+_WRITES_USAGE: Final = writes_document(_USAGE_DOC, "# Usage\n\nThe new usage.\n")
+_USAGE_TARGET: Final = target("usage", "update", _USAGE_DOC, "a new option", "")
+_USAGE: Final = "`usage` · update · docs/usage.md\n  - reason: a new option\n  - hints:\n"
+
+
+@pytest.mark.parametrize("gated", [False, True], ids=["at-its-ledger", "past-its-gates"])
+def test_the_older_rounds_open_targets_are_written_once_in_a_round_a_headless_run_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gated: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=True)
+    run.plant_gated(typed=True)
+    script: Script = {
+        DOCS_WRITER: [surveys_documents(SETUP_TARGET, GUIDE_TARGET, _USAGE_TARGET), _WRITES_SETUP],
+        DOCS_REVIEWER: [reviews_document("setup")],
+    }
+    # The fourth agent is the second document's writer.
+    _type(run, script, cut=SessionCut(4, wrote=False))
+    since = _surveyed(run)
+    left = survey_section(ROUND_1, since, ("x", SETUP), (" ", GUIDE), (" ", _USAGE))
+    assert git(run.copy, "show", f"HEAD:{DOCS_LIST}") == section_list(left)
+    _drop(run)
+    plans = _plans(writes_round_plan(number=2), 2)
+    run.gates(ends("pass"))
+    if gated:
+        run.script(plans)
+        assert run.drive_headless(until="RG") == (3, "stopped: stop\n", "")
+    else:
+        run.kill_at_commit("ledger", landed=True)
+        run.drive_until_killed()
+    assert run.read(LEDGER).splitlines()[0] == _HEADER.format(number=2)
+    assert _sections(run) == [_ROUND_1_SECTION]
+    started = len(run.started)
+    documents: Script = {
+        DOCS_WRITER: [writes_document(_GUIDE_DOC, "# Guide\n"), _WRITES_USAGE],
+        DOCS_REVIEWER: [reviews_document("guide"), reviews_document("usage")],
+    }
+
+    action = _type(run, documents if gated else _then(plans, documents))
+
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert run.questions() == []
+    assert [each for each in _agents(run)[started:] if each != SCREEN_REVIEWER] == [
+        *([] if gated else [ROUND_WRITER, ARCHITECTURE_REVIEWER]),
+        *[DOCS_WRITER, DOCS_REVIEWER] * 2,
+    ]
+    assert [each for each in _since(run, since) if each.startswith("docs: ")] == [
+        "docs: update Setup",
+        _GUIDE_SUBJECT,
+        "docs: update Usage",
+    ]
+    assert git(run.copy, "show", f"HEAD:{DOCS_LIST}") == section_list(
+        survey_section(ROUND_1, since, ("x", SETUP), moved(GUIDE), moved(_USAGE)),
+        survey_section(ROUND_2, _surveyed(run), ("x", GUIDE), ("x", _USAGE)),
+    )
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG", "R5d"),
+        # A headless run that ends by itself commits its observations, and a killed one does not.
+        uncommitted=[] if gated else [f"?? {OBSERVATIONS}"],
+        starts=["review_2_round_1"],
+        sections=[_ROUND_1_SECTION, _ROUND_2_SECTION],
+    )
+
+
+_LOGIN: Final = ("x", "`login` · new · docs/login.md\n  - reason: a new page\n  - hints:\n")
+_FAQ: Final = (
+    "-",
+    "`faq` · update · docs/faq.md\n  - reason: a question was answered\n  - hints:\n"
+    "  - cause: nothing to correct\n",
+)
+_API: Final = ("x", "`api` · new · docs/api.md\n  - reason: a new call\n  - hints:\n")
+_TERMS: Final = (
+    "-",
+    "`terms` · update · docs/terms.md\n  - reason: a term was renamed\n  - hints:\n"
+    "  - cause: the writer gave no answer\n",
+)
+_ROUND_ASKS: Final = phase_off_question("user_review_docs_survey", "R5d", live="false")
+# The answered questions of the task run and of round 1 about the switched-off phase.
+_PHASE_OFF_PAIRS: Final = {
+    f"{PAIRS}/question_1.md": f"{phase_off_question('task_docs_survey', 'Dd', live='false')}\n",
+    f"{PAIRS}/answer_1.md": "The task run's answer.\n",
+    f"{PAIRS}/question_2.md": f"{_ROUND_ASKS}\n",
+    f"{PAIRS}/answer_2.md": "Round 1's answer.\n",
+}
+
+
+def _second_round(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RoundPlanningRun:
+    """Round 2 at its documentation phase, after a task run and a round 1 that each left a written,
+    a skipped and an open target, and an answer about the switched-off phase."""
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=True)
+    sections = [
+        PlantedSection("task", (_LOGIN, _FAQ, (" ", SETUP))),
+        PlantedSection(ROUND_1, (_API, _TERMS, (" ", _USAGE))),
+    ]
+    run.plant_gated(typed=True, number=2, sections=sections)
+    for path, text in _PHASE_OFF_PAIRS.items():
+        run.write(path, text)
+    return run
+
+
+def test_a_second_round_takes_over_the_open_targets_of_the_runs_before_it_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _second_round(tmp_path, monkeypatch)
+    script: Script = {
+        DOCS_WRITER: [
+            surveys_documents(GUIDE_TARGET),
+            writes_document(_GUIDE_DOC, "# Guide\n"),
+            _WRITES_SETUP,
+            _WRITES_USAGE,
+        ],
+        DOCS_REVIEWER: [reviews_document(each) for each in ("guide", "setup", "usage")],
+    }
+
+    action = _type(run, script)
+
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    after_the_task, after_round_1 = run.surveyed
+    surveyed = _surveyed(run)
+    assert git(run.copy, "show", f"HEAD:{DOCS_LIST}") == section_list(
+        survey_section("task", after_the_task, _LOGIN, _FAQ, moved(SETUP)),
+        survey_section(ROUND_1, after_round_1, _API, _TERMS, moved(_USAGE)),
+        survey_section(ROUND_2, surveyed, ("x", GUIDE), ("x", SETUP), ("x", _USAGE)),
+    )
+    sent = [each for each in run.started if each.agent != SCREEN_REVIEWER]
+    assert [each.agent for each in sent] == [DOCS_WRITER, *[DOCS_WRITER, DOCS_REVIEWER] * 3]
+    commands = [
+        tuple(line for line in each.prompt.splitlines() if line.startswith("git ")) for each in sent
+    ]
+    assert commands == [
+        # The survey, then the document it found.
+        *[since_commands(after_round_1, surveyed)] * 3,
+        *[whole_branch_commands(surveyed)] * 4,
+    ]
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG", "R5d"),
+        sections=[_TASK_SECTION, _ROUND_1_SECTION, _ROUND_2_SECTION],
+    )
+
+
+def test_a_second_round_with_its_docs_phase_off_asks_its_own_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _second_round(tmp_path, monkeypatch)
+    listed = run.read(DOCS_LIST)
+    config = "devscene.config.json"
+    run.write(config, run.read(config).replace('"docs": true', '"docs": false'))
+    run.commit(config)
+    asked: list[tuple[str, tuple[str, ...]]] = []
+
+    def ask() -> None:
+        ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
+        asked.append((run.question(3), marked(ledger, " ")))
+
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal({}),
+        replies=["Without them.\n"],
+        before_reply={1: ask},
+    )
+
+    assert asked == [(_ROUND_ASKS, ("R5d", "R5s", "R5o", "R5c", "R5"))]
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert set(_agents(run)) == {SCREEN_REVIEWER}
+    assert marked(run.read(LEDGER), "-") == ("RU", "R4", "R5d")
+    assert run.read(DOCS_LIST) == listed
+    # The task run's answer is none of this graph's, so it stays where it was.
+    assert run.questions() == ["question_1.md"]
+    for number in (2, 3):
+        assert run.exists(f"{PAIRS}/answered/question_{number}.md")
+    _assert_ready_for_the_session(
+        run,
+        2,
+        files={_INDEX_2, _FINDING_2},
+        listed=_ONE_LISTED,
+        ticked=(*_FIXED, "RG"),
+        sections=[_TASK_SECTION, _ROUND_1_SECTION],
+    )
+
+
+# --- a round whose documentation phase is over ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("committed", "ticked", "next_entry"),
+    [((), "R5s", "R5s"), ((), "R5o", "R5s"), (("R5s",), "R5o", "R5o")],
+    ids=["R5s", "R5o-before-R5s", "R5o"],
+)
+def test_a_documented_round_keeps_a_later_steps_files_and_goes_to_its_first_open_entry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    committed: tuple[str, ...],
+    ticked: str,
+    next_entry: str,
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=True)
+    run.plant_gated(typed=True)
+    assert _type(run, _writes_the_guide()).next_entry == "R5s"
+    if committed:
+        _tick(run, *committed)
+        run.commit(LEDGER)
+    head, ledger, started = _head(run), run.read(LEDGER), len(run.started)
+    leftovers = {
+        _SOURCE: "a = 2\n",
+        _GUIDE_DOC: "# Guide\n\nMine.\n",
+        "docs/new.md": "# New\n",
+        STATISTICS: "# Statistics\n",
+        OBSERVATIONS: "# User-review fix round 1\n",
+    }
+    for path, text in leftovers.items():
+        run.write(path, text)
+    _tick(run, ticked)
+
+    action = _type(run)
+
+    assert (action.kind, action.next_entry) == ("done", next_entry)
+    assert (_head(run), len(run.started), run.questions()) == (head, started, [])
+    assert run.read(LEDGER) == ledger
+    assert marked(ledger, "x") == (*_FIXED, "RG", "R5d", *committed)
+    assert {path: run.read(path) for path in leftovers} == leftovers
+    assert set(_uncommitted(run)) == {
+        f" M {_SOURCE}",
+        f" M {_GUIDE_DOC}",
+        "?? docs/new.md",
+        f"?? {STATISTICS}",
+        f"?? {OBSERVATIONS}",
+    }
+    _assert_at_work(run, 1)
+    assert _sections(run) == [_ROUND_1_SECTION]
+
+
 # --- what the session finds at the hand-off -------------------------------------------------------
 
 # An answered question of a phase the session runs after the hand-off.
 _LATER_PAIR: Final = {
     f"{PAIRS}/question_1.md": (
-        "# Asked\n\nRaised by: user_review_docs_survey survey (script-driven planning)\n"
+        "# Asked\n\nRaised by: user_review_branch_statistics write (script-driven planning)\n"
     ),
     f"{PAIRS}/answer_1.md": "The shared cache.\n",
 }
@@ -1408,6 +1846,56 @@ def test_the_hand_off_after_the_gates_leaves_what_the_session_needs(
     plan = git(run.copy, "show", f"HEAD:{_TEST_FIX_PLAN}")
     assert "1. [x] **Finding 1** — Mend the test _(layer: general)_\n" in plan
     assert _ui_tests_at_head(run) == planned
+
+
+@pytest.mark.parametrize("resumed", [False, True], ids=["fresh", "resumed"])
+def test_the_hand_off_after_the_documents_leaves_what_the_session_needs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resumed: bool
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True, docs=True)
+    run.plant_updated(typed=True, ui_tests={UI_INDEX: _UI_PLAN})
+    before = _head(run)
+    run.gates(ends("fail"), ends("pass"))
+    script = _then(_mends_a_test(), _writes_the_guide())
+    if resumed:
+        # Four agents of the gates, the survey's and the writer, then the document's reviewer.
+        cut = _type(run, script, cut=SessionCut(7, wrote=False))
+        assert [each.agent for each in cut.agents] == [DOCS_REVIEWER]
+        assert _uncommitted(run) == [f"?? {_GUIDE_DOC}"]
+        script = {DOCS_REVIEWER: [reviews_document("guide")]}
+
+    action = _type(run, script)
+
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert run.questions() == []
+    assert _agents(run) == [
+        FIX_PLAN_WRITER,
+        ARCHITECTURE_REVIEWER,
+        IMPLEMENTER,
+        LAYER_REVIEWER,
+        *[DOCS_WRITER] * 2,
+        *[DOCS_REVIEWER] * (2 if resumed else 1),
+    ]
+    assert _since(run, before) == [
+        _TEST_PLAN_SUBJECT,
+        _TEST_FIX_SUBJECT,
+        _GATED_SUBJECT,
+        _LIST_SUBJECT,
+        _GUIDE_SUBJECT,
+        _DOCUMENTED_SUBJECT,
+    ]
+    _assert_ready_for_the_session(
+        run,
+        1,
+        files={INDEX, FINDING},
+        listed=_ONE_LISTED,
+        ticked=(*_UPDATED, "R4", "RG", "R5d"),
+        starts=["review_1_round_1", "review_1_round_2"],
+        test_fixes=_TEST_FIX_FILES,
+        sections=[_ROUND_1_SECTION],
+    )
+    assert git(run.copy, "show", f"HEAD:{_GUIDE_DOC}") == "# Guide\n"
+    assert _ui_tests_at_head(run) == {UI_INDEX: _UI_PLAN}
 
 
 @pytest.mark.parametrize("findings", [True, False], ids=["a-finding", "no-findings"])

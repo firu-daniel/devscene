@@ -2,10 +2,16 @@
 `with_section`, the list's text with that section added, and what an edit of an entry is built from:
 `target_entry`, `marked` and `cause_line`.
 
-The rule: the text is the format of `plugin/instructions/docs_phase_instructions.md` →
-`## The target list`, as `records/docs_targets.py` reads it.
-- A section's heading is `SURVEY_HEADING_PREFIX` followed by `run`; nothing else in it depends on
-  the run.
+The rule: this docstring and the templates of `docs_survey_templates/` own the list's format, which
+`records/docs_targets.py` reads.
+- A section's heading is `## Survey — task` for the task run and `## Survey — user_review round <n>`
+  for a user-review round; nothing else in it depends on the run.
+- A section is added only at the end of the list, and an earlier one is never deleted.
+- `surveyed` is the full id of the commit the section's survey ended at.
+- An entry's mark is `[ ]` for an open target, `[x]` for a document written and committed, and `[-]`
+  for a skipped target, whose `cause` line says why. A `[-]` entry is never tried again.
+- An entry's path is repo-relative. The one other value is `none`, only on a `[-]` entry, for a
+  missed document that names no single file.
 - All fixed text but the heading is in `docs_survey_templates/`, package data less its one trailing
   newline. Each template's tokens are replaced in one pass, so a token inside a value stays literal.
 - Every value is flattened by `one_line` and stripped, then checked. Anything the reader would

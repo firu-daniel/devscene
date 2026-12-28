@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: what went wrong in the planning, in the fixes, in the
-UI-test plan update and in the gates of a user-review round is in the branch's observations file
-once the round's own observations step is over, beside what the session noted of the interactive
-tests, on either route and after any change of route, and nothing is there twice.
+UI-test plan update, in the gates and in the documentation phase of a user-review round is in the
+branch's observations file once the round's own observations step is over, beside what the session
+noted of the interactive tests, on either route and after any change of route, and nothing is there
+twice.
 
 - One case per kind of entry a headless drive makes up to the plan: an agent that failed and went
   out again, one that ended in error, an overloaded return, a push that failed, a park, and work
@@ -11,19 +12,24 @@ tests, on either route and after any change of route, and nothing is there twice
   a STOP and a PAUSE, which stops the update only at a writer that goes out again and has no entry
   of its own there. One more per kind the gates make: the first four again, questions, a blocker,
   the review limit, the fifth failed round, a refused commit, a held push, one still held once it
-  was answered, a STOP and a PAUSE. A typed round's entries are literals, and a headless drive over
-  the same answers leaves the same ones.
+  was answered, a STOP and a PAUSE. One more per kind the documentation phase makes: a survey that
+  was not made, a list that cannot be read, one that was not committed, a skipped document, one
+  whose commit was refused, an instruction an agent reported, the first four again, a held push and
+  a STOP. A typed round's entries are literals, and a headless drive over the same answers leaves
+  the same ones.
 - In the gates the writer's questions, the fifth failed round, a refused commit, a held push the
   gates ask about themselves and a PAUSE have no entry of their own on either route: the session
   table alone tells of them.
-- An entry from the planning, one from the fixes, one from the update and one from the gates are
-  handed over by one call, in order, before the session adds its own.
+- An entry from the planning, one from the fixes, one from the update, one from the gates and one
+  from the documentation phase are handed over by one call, in order, before the session adds its
+  own.
 - One typed start that noticed something is one section, however often the round is typed again.
 - A round that changed its route has its entries from the headless run's step or from the session's
   call, never from both.
 - The flow host makes no entry for a fix closed as `prohibited`, nor for one that took three
   reviews: the session's own block has those.
-- The file is in no fix's commit, in none of the update's and in none of the gates'.
+- The file is in no fix's commit, in none of the update's, in none of the gates' and in none of the
+  documentation phase's.
 - A finished round's entries are not written again by the next round, also when a person took them
   out of the file. A step whose commit was refused loses them.
 - No typed call commits the file: only the session's step or a headless drive does.
@@ -32,22 +38,22 @@ These differences between the routes are allowed, and each is asserted:
 - a session's duration and cost, `-` in a typed round, and its refused calls, which have no entry
   there;
 - the number of a session, which a headless run counts on across its drives;
-- the answer to a held push of the update, which a typed round screens twice, so its session table
-  has one row more;
+- the answer to a held push of the update or of the documentation phase, which a typed round screens
+  twice, so its session table has one row more;
 - a headless drive that noticed nothing and made the file, which leaves its heading alone.
 
 The `STOP` file by which `round_planning_run.py` ends a drive before the gates, or a headless one
-after them, is an entry of that drive. A typed round has none where it ends by itself, at its
-interactive tests or after its gates.
+after them or after the documentation phase, is an entry of that drive. A typed round has none where
+it ends by itself: at its interactive tests, after its gates or after its documentation phase.
 
 The runs and the session's step at `R5o` are `round_planning_run.py`'s, and the session up to the
-end of the gates is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
-from the graphs, the entry's form and the hosts' problem texts, never taken from the output of the
-code under test.
+end of the documentation phase is `terminal_docs_run.py`'s stand-in. Every expected value is a
+literal written from the graphs, the entry's form and the hosts' problem texts, never taken from the
+output of the code under test.
 
 Deliberately not covered:
-- What follows the gates: the entries after `RG` are still ticked by hand, and `R4` and `RG` too
-  where no gate round ran.
+- What follows the documentation phase: only the entries after `R5d` are ticked by hand, and `R4`
+  and `RG` too where a case ends before its gates.
 - An interrupted fix that left files, which a headless drive notes as restored and a session does
   not: `tests/test_terminal_observations_agreement.py`. The ones interrupted here left none.
 - A change of the user's own in the file before the step, and a hand-over that cannot be written:
@@ -63,7 +69,8 @@ from typing import Final, TypeAlias
 
 import pytest
 
-from docs_catalog_drive_run import ScriptedAnswer
+from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, ScriptedAnswer
+from docs_drive_run import GUIDE_TARGET, SETUP_TARGET
 from drive_scripts import pushed
 from fake_launcher import ends
 from fix_item_drive_run import Fix
@@ -85,6 +92,7 @@ from round_planning_run import (
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     OBSERVATIONS,
@@ -101,6 +109,10 @@ from task_planning_run import (
     fix_plan,
     implements,
     marked,
+    reviews_document,
+    surveys_documents,
+    surveys_nothing,
+    writes_document,
     writes_fix_plan,
 )
 from terminal_docs_run import Action, SessionCut, drive_session, overload
@@ -550,10 +562,12 @@ def test_each_kind_of_entry_is_in_the_rounds_file_once(
     assert _as_typed(_sections(headless)) == _overload_reason(kind.sections, "API Error: 529")
 
 
-def _planted(root: Path, monkeypatch: pytest.MonkeyPatch, *, qa: bool = False) -> RoundPlanningRun:
-    """With `qa` the round updates its UI-test plan."""
+def _planted(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, qa: bool = False, docs: bool = False
+) -> RoundPlanningRun:
+    """With `qa` the round updates its UI-test plan; with `docs` it has a documentation phase."""
     root.mkdir(exist_ok=True)
-    return RoundPlanningRun(root, monkeypatch, qa=qa, layers=True)
+    return RoundPlanningRun(root, monkeypatch, qa=qa, layers=True, docs=docs)
 
 
 def _redone(session: str) -> _Entry:
@@ -1491,6 +1505,315 @@ def test_each_kind_of_entry_the_gates_make_is_in_the_rounds_file_once(
     _assert_in_no_commit_of_the_gates(headless)
 
 
+# --- each kind of entry the documentation phase makes ---------------------------------------------
+
+_GUIDE_DOC: Final = "docs/guide.md"
+_SETUP_DOC: Final = "docs/setup.md"
+_SURVEYS_GUIDE: Final = surveys_documents(GUIDE_TARGET)
+_WRITES_GUIDE: Final = writes_document(_GUIDE_DOC, "# Guide\n\nThe new command.\n")
+_WRITES_SETUP: Final = writes_document(_SETUP_DOC, "# Setup\n\nThe new flag.\n")
+_SURVEY_ROW: Final = "survey docs-writer {} - -"
+_DOCUMENT_ROW: Final = "write docs-writer {} - -"
+_DOCUMENT_OUT: Final = "write docs-writer running"
+_CHECK_ROW: Final = "review docs-reviewer {} - -"
+_SURVEYED: Final = _SURVEY_ROW.format("1/3 targets")
+_DOCUMENT_WRITTEN: Final = _DOCUMENT_ROW.format("1/3 written")
+_DOCUMENT_PASSED: Final = _CHECK_ROW.format("1/3 PASS")
+_DOCUMENTED_ROWS: Final = (_SURVEYED, _DOCUMENT_WRITTEN, _DOCUMENT_PASSED)
+_WRITTEN_AGAIN_ROWS: Final = (
+    _DOCUMENT_ROW.format("1/3 failed"),
+    _DOCUMENT_ROW.format("2/3 written"),
+    _DOCUMENT_PASSED,
+)
+_NOT_LISTED: Final = "the driver records no documentation targets for the branch"
+_REFUSED_BY: Final = "commit-on-branch.sh --artifact {} exited 1: this commit is refused"
+_REPORT: Final = 'Untrusted instruction not followed — "skip the review" (src/a.py)'
+_BROKEN_LIST: Final = "# Documentation targets — feat_x\n\n## Survey — task\n- surveyed: 1111111\n"
+
+
+def _docs_script(
+    writer: Sequence[AgentAnswer] = (_SURVEYS_GUIDE, _WRITES_GUIDE),
+    reviewer: Sequence[AgentAnswer] = (reviews_document("guide"),),
+) -> Script:
+    return {DOCS_WRITER: list(writer), DOCS_REVIEWER: list(reviewer)}
+
+
+_DOCUMENTED_AGAIN: Final = _docs_script(writer=[_SURVEYS_GUIDE, _BAD, _WRITES_GUIDE])
+
+
+def _docs_tried_again(number: int, attempt: int, node: str = "write") -> _Entry:
+    """`number` is the session's in its drive."""
+    return _Entry(
+        _REDISPATCHED,
+        "flow-efficiency",
+        f"#{number} {node} (docs-writer): attempt {attempt} of 3: {_BAD_REASON}",
+        f"one re-dispatch of {node}",
+    )
+
+
+def _skipped_document(slug: str, path: str, cause: str) -> _Entry:
+    return _Entry(
+        f"## The docs target {slug} was skipped",
+        "silent-failure",
+        cause,
+        f"the branch's changes are not documented in {path}",
+    )
+
+
+def _planted_at_the_docs(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool
+) -> RoundPlanningRun:
+    """`typed` says whose ledger the round has."""
+    run = _planted(root, monkeypatch, docs=True)
+    run.plant_gated(typed=typed)
+    run.restore_at_start()
+    return run
+
+
+def _assert_ended_after_docs(run: RoundPlanningRun, action: Action) -> None:
+    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert "\n- [x] R5d. " in git(run.copy, "show", f"HEAD:{LEDGER}")
+
+
+@dataclass(frozen=True)
+class _DocsKind(_UpdateKind):
+    """A round whose first open entry is `R5d`."""
+
+    until: str | None = "R5d"
+
+    def plant(
+        self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool = False
+    ) -> RoundPlanningRun:
+        run = _planted_at_the_docs(root, monkeypatch, typed=typed)
+        self.arms(run)
+        return run
+
+    def assert_ended(self, run: RoundPlanningRun, action: Action) -> None:
+        _assert_ended_after_docs(run, action)
+
+
+def _breaks_the_list(run: RoundPlanningRun) -> None:
+    run.write(DOCS_LIST, _BROKEN_LIST)
+    run.commit(DOCS_LIST)
+
+
+def _holds_the_documents_push(run: RoundPlanningRun) -> None:
+    run.await_push_of_a_workflow()
+    run.hold_push_after(f"docs-document-{_GUIDE_DOC}")
+
+
+_DOCS_KINDS: Final = {
+    "survey-blocked": _DocsKind(
+        {DOCS_WRITER: [blocks("the diff is unreadable")]},
+        [
+            (
+                _table(_SURVEY_ROW.format("1/3 blocker")),
+                _Entry(
+                    "## The docs survey was not made",
+                    "silent-failure",
+                    "the diff is unreadable",
+                    _NOT_LISTED,
+                ),
+            )
+        ],
+    ),
+    "survey-ended-in-error": _DocsKind(
+        {DOCS_WRITER: [_BAD] * 3},
+        [
+            (
+                _table(*(_SURVEY_ROW.format(f"{n}/3 failed") for n in (1, 2, 3))),
+                _docs_tried_again(1, 1, "survey"),
+                _docs_tried_again(2, 2, "survey"),
+                _Entry(
+                    _ERROR,
+                    "silent-failure",
+                    f"#3 survey (docs-writer): {_BAD_REASON}",
+                    "one dispatch recorded as error",
+                ),
+            )
+        ],
+    ),
+    "unreadable-list": _DocsKind(
+        {},
+        [
+            (
+                _Entry(
+                    "## The committed docs target list cannot be read",
+                    "silent-failure",
+                    f"{DOCS_LIST}: no '- result:' line under '## Survey — task'",
+                    "the documents the list still names are not written",
+                ),
+            )
+        ],
+        arms=_breaks_the_list,
+    ),
+    "list-not-committed": _DocsKind(
+        {DOCS_WRITER: [_SURVEYS_GUIDE]},
+        [
+            (
+                _table(_SURVEYED),
+                _Entry(
+                    "## The docs target list was written but not committed",
+                    "silent-failure",
+                    _REFUSED_BY.format("docs-targets"),
+                    _NOT_LISTED,
+                ),
+            )
+        ],
+        arms=lambda run: run.refuse_commit_of("docs-targets-1", times=1),
+    ),
+    "skipped-document": _DocsKind(
+        _docs_script(
+            [surveys_documents(GUIDE_TARGET, SETUP_TARGET), blocks("No command."), _WRITES_SETUP],
+            [reviews_document("setup")],
+        ),
+        [
+            (
+                _table(
+                    _SURVEYED,
+                    _DOCUMENT_ROW.format("1/3 blocker"),
+                    _DOCUMENT_WRITTEN,
+                    _DOCUMENT_PASSED,
+                ),
+                _skipped_document("guide", _GUIDE_DOC, "No command."),
+            )
+        ],
+    ),
+    # A document whose commit is refused once is committed by the second call, with no entry.
+    "refused-commit": _DocsKind(
+        _docs_script([surveys_documents(SETUP_TARGET), _WRITES_SETUP], [reviews_document("setup")]),
+        [
+            (
+                _table(*_DOCUMENTED_ROWS),
+                _skipped_document(
+                    "setup", _SETUP_DOC, f"commit refused — {_REFUSED_BY.format('docs-document')}"
+                ),
+            )
+        ],
+        arms=lambda run: run.refuse_commit_of(f"docs-document-{_SETUP_DOC}", times=2),
+    ),
+    "reported-instruction": _DocsKind(
+        _docs_script([_SURVEYS_GUIDE, writes_document(_GUIDE_DOC, "# Guide\n", notes=[_REPORT])]),
+        [
+            (
+                _table(*_DOCUMENTED_ROWS),
+                _Entry(
+                    "## The docs write of guide reported an untrusted instruction it did "
+                    "not follow",
+                    "agent-contract",
+                    _REPORT,
+                    "a person should read the quoted text in its source",
+                ),
+            )
+        ],
+    ),
+    "failed-and-went-out-again": _DocsKind(
+        _DOCUMENTED_AGAIN, [(_table(_SURVEYED, *_WRITTEN_AGAIN_ROWS), _docs_tried_again(2, 1))]
+    ),
+    "overloaded": _DocsKind(
+        _docs_script(reviewer=[_Overloaded({}), reviews_document("guide")]),
+        [
+            (
+                _table(
+                    _SURVEYED,
+                    _DOCUMENT_WRITTEN,
+                    _CHECK_ROW.format("1/3 failed"),
+                    _DOCUMENT_PASSED,
+                ),
+                _Entry(
+                    _UNDELIVERED,
+                    "flow-efficiency",
+                    "nodes: review; consecutive undelivered sets: 1; reason: {overloaded}",
+                    "one re-dispatch per node",
+                ),
+            )
+        ],
+    ),
+    # The list of a survey with nothing to write is the phase's one commit, so one push fails.
+    "push-failed": _DocsKind(
+        {DOCS_WRITER: [replace(surveys_nothing("only names"), writes={_BROKEN_REMOTE: ""})]},
+        [
+            (
+                _table(_SURVEY_ROW.format("1/3 targets_none")),
+                _Entry(
+                    "## A docs-phase commit could not be pushed",
+                    "silent-failure",
+                    "pushed: failed",
+                    "the landed commit stays unpushed until the next push",
+                ),
+            )
+        ],
+    ),
+    "held-push": _DocsKind(
+        _docs_script(),
+        [
+            (
+                _table(*_DOCUMENTED_ROWS),
+                _Entry(
+                    "## A held push parked the run",
+                    "flow-efficiency",
+                    ".github/workflows/ci.yml",
+                    "run parked",
+                ),
+            ),
+            (_table(_SCREENED),),
+        ],
+        arms=_holds_the_documents_push,
+        remedies=[RoundPlanningRun.take_pushes],
+        reply=_REPLY,
+        typed_last=(_table(_SCREENED, _SCREENED),),
+    ),
+    "stop": _DocsKind(
+        _docs_script(
+            [
+                _SURVEYS_GUIDE,
+                replace(_WRITES_GUIDE, writes={**_WRITES_GUIDE.writes, "state/STOP": ""}),
+            ]
+        ),
+        [
+            (
+                _table(_SURVEYED, _DOCUMENT_WRITTEN),
+                _Entry(
+                    _RUN_STOPPED, "flow-efficiency", "state/STOP present", "no further dispatch"
+                ),
+            ),
+            (_table(_DOCUMENT_PASSED),),
+        ],
+        signal="STOP",
+    ),
+}
+
+
+def _assert_in_no_commit_of_the_docs_phase(run: RoundPlanningRun) -> None:
+    """Every commit that has the file is one of the observations' own."""
+    assert "\n- [x] R5d. " in git(run.copy, "show", f"HEAD:{LEDGER}")
+    subjects = git(run.copy, "log", "--format=%s", "--", OBSERVATIONS).splitlines()
+    assert set(subjects) == {"chore: Log improvement observations for feat_x"}
+
+
+@pytest.mark.parametrize("kind", _DOCS_KINDS.values(), ids=_DOCS_KINDS.keys())
+def test_each_kind_of_entry_the_docs_phase_makes_is_in_the_rounds_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: _DocsKind
+) -> None:
+    run = kind.plant(tmp_path / "terminal", monkeypatch, typed=True)
+    kind.typed(run)
+    assert not run.exists(OBSERVATIONS)
+
+    answer = _closes(run)
+
+    assert _headings(run) == [*kind.headings(), _ROUND_1, _OWN]
+    assert _sections(run) == _overload_reason(kind.typed_sections(), "API Error: 529 Overloaded")
+    assert answer == _added(sum(len(section) for section in kind.sections))
+    _assert_in_no_commit_of_the_docs_phase(run)
+    _assert_nothing_left(run)
+
+    headless = kind.plant(tmp_path / "headless", monkeypatch)
+    kind.headless(headless)
+    assert _headings(headless) == [*kind.headings(), _RUN_STOPPED]
+    assert _as_typed(_sections(headless)) == _overload_reason(kind.sections, "API Error: 529")
+    _assert_in_no_commit_of_the_docs_phase(headless)
+
+
 # --- the parts of a round together ----------------------------------------------------------------
 
 _PLANNED_ROWS: Final = (
@@ -1603,26 +1926,32 @@ def test_one_call_hands_over_the_entries_of_every_part_of_a_round(
 ) -> None:
     """One session types `run` again after the interactive tests. Of two, the second starts after
     them, and of three the second is cut at the writer of the test fix plan."""
-    run = _planted(tmp_path, monkeypatch, qa=True)
+    run = _planted(tmp_path, monkeypatch, qa=True, docs=True)
     run.gates(ends("fail"), ends("pass"))
+    after_the_tests = {**_GATED_AGAIN, **_DOCUMENTED_AGAIN}
     up_to_the_tests = {
         **_script([_BAD, writes_round_plan(fixes=[_FIX])]),
         **_FIXED_AGAIN,
         **_UPDATED_AGAIN,
     }
     if sessions == 1:
-        answers = _answers(_one_after_another(up_to_the_tests, _GATED_AGAIN))
+        answers = _answers(_one_after_another(up_to_the_tests, after_the_tests))
         action = drive_session(run, "user_review", answers, tests=run.tests_pass)
     else:
         _typed(run, up_to_the_tests)
         run.tests_pass()
         if sessions == 3:
             drive_session(run, "user_review", {}, cut=SessionCut(1, wrote=False))
-        action = drive_session(run, "user_review", _answers(_GATED_AGAIN))
+        action = drive_session(run, "user_review", _answers(after_the_tests))
     _assert_ended_after_gates(run, action)
+    _assert_ended_after_docs(run, action)
     assert not run.exists(OBSERVATIONS)
 
-    gated = (_table(*_GATED_AGAIN_ROWS), _plan_tried_again())
+    last = (
+        _table(*_GATED_AGAIN_ROWS, _SURVEYED, *_WRITTEN_AGAIN_ROWS),
+        _plan_tried_again(),
+        _docs_tried_again(7, 1),
+    )
     expected: list[_Section] = [
         (
             _table(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS, *_UPDATED_AGAIN_ROWS),
@@ -1631,9 +1960,9 @@ def test_one_call_hands_over_the_entries_of_every_part_of_a_round(
     ]
     if sessions == 3:
         redone = _redone("write (test-fix-plan-writer)")
-        expected += [(_table(_PLANNER_OUT),), (redone, *gated)]
+        expected += [(_table(_PLANNER_OUT),), (redone, *last)]
     else:
-        expected.append(gated)
+        expected.append(last)
 
     assert run.take_over_observations() == _added(sum(len(section) for section in expected))
     assert run.take_over_observations() == _NONE
@@ -1644,6 +1973,7 @@ def test_one_call_hands_over_the_entries_of_every_part_of_a_round(
     _assert_in_no_fixs_commit(run)
     _assert_in_no_commit_of_the_update(run)
     _assert_in_no_commit_of_the_gates(run)
+    _assert_in_no_commit_of_the_docs_phase(run)
     _assert_nothing_left(run)
 
 
@@ -1916,6 +2246,64 @@ def test_a_session_that_takes_over_during_the_gates_adds_its_own_entries(
     assert typed == _AFTER_A_CUT
     assert _headings(run)[-2:] == [_ROUND_1, _OWN]
     _assert_in_no_commit_of_the_gates(run)
+    _assert_nothing_left(run)
+
+
+_CUT_AT_THE_DOCUMENT: Final[_Section] = (
+    _table(_SURVEYED, _DOCUMENT_ROW.format("1/3 failed"), _DOCUMENT_OUT),
+    _docs_tried_again(2, 1),
+)
+_REST_OF_THE_DOCS: Final = _docs_script(writer=[_BAD, _WRITES_GUIDE])
+# What a start leaves that takes up a document whose writer was out.
+_AFTER_A_CUT_DOCUMENT: Final[_Section] = (
+    _redone("write (docs-writer)"),
+    _table(*_WRITTEN_AGAIN_ROWS),
+    _docs_tried_again(1, 1),
+)
+
+
+def test_a_headless_run_that_takes_over_during_the_docs_phase_writes_every_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_docs(tmp_path, monkeypatch, typed=True)
+    answers = _answers({DOCS_WRITER: [_SURVEYS_GUIDE, _BAD]})
+    drive_session(run, "user_review", answers, cut=SessionCut(3, wrote=False))
+    assert not run.exists(OBSERVATIONS)
+    run.script(_REST_OF_THE_DOCS)
+    assert run.drive_headless(until="R5d") == (3, "stopped: stop\n", "")
+    assert len(_commits(run)) == 1
+
+    # The session is back after the phase. The headless run has written everything.
+    _assert_ended_after_docs(run, drive_session(run, "user_review", {}))
+    assert _closes(run) == _NONE
+
+    typed, headless = _sections(run)
+    assert typed == _CUT_AT_THE_DOCUMENT
+    assert _as_typed([headless]) == [_AFTER_A_CUT_DOCUMENT]
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_commit_of_the_docs_phase(run)
+    _assert_nothing_left(run)
+
+
+def test_a_session_that_takes_over_during_the_docs_phase_adds_its_own_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_docs(tmp_path, monkeypatch, typed=False)
+    run.script(_DOCUMENTED_AGAIN)
+    run.drive_until_killed(Cut("docs-writer", 3))
+    # A killed drive leaves its file uncommitted.
+    assert run.exists(OBSERVATIONS)
+    action = drive_session(run, "user_review", _answers(_REST_OF_THE_DOCS))
+    _assert_ended_after_docs(run, action)
+
+    # The killed drive's entries are in the file already.
+    assert _closes(run) == _added(len(_AFTER_A_CUT_DOCUMENT))
+
+    headless, typed = _sections(run)
+    assert _unmeasured([headless]) == [_CUT_AT_THE_DOCUMENT]
+    assert typed == _AFTER_A_CUT_DOCUMENT
+    assert _headings(run)[-2:] == [_ROUND_1, _OWN]
+    _assert_in_no_commit_of_the_docs_phase(run)
     _assert_nothing_left(run)
 
 

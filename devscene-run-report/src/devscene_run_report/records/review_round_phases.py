@@ -31,8 +31,7 @@ one is named:
 - `UI_TEST_PLAN_SUBJECT` and `STATISTICS_SUBJECT` by `cli/templates/scripts/lib/unit-commit-lib.sh`
   → `ucl_artifact`, kinds `ui-test-plan` and `statistics-update`;
 - the `success_rate` line by `plugin/agents/statistics-plan-writer.md`;
-- the target list by `plugin/instructions/docs_phase_instructions.md` → `## The target list` or
-  `devscene-flow-host`'s `host/docs_target_list.py`;
+- the target list by `devscene-flow-host`'s `host/docs_target_list.py`;
 - an observation's `## ` and `- **evidence:** ` lines by `devscene-flow-host`'s
   `host/observations.py` or `plugin/instructions/improvement_observations_instructions.md`; the
   statistics failure titles by `host/statistics_step.py` alone;

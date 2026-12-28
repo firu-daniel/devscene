@@ -10,14 +10,15 @@ The rule:
   when it is unset. A `docs.root` that is the repository root would cover the code too, so the
   documents are then `INDEX.md` and every target's path in the list on disk and the list at `HEAD`;
   a list that is missing or does not parse adds none.
-- `put_back_docs_step` takes the `modified_tracked_files` those paths cover, less `keep`. A path
-  `HEAD` holds goes through `host/docs_files.py` → `put_back`; a staged file it does not hold is
-  only unstaged, so no new document is deleted. A path that fails is one line of `failures` and
-  never stops the next.
+- `put_back_docs_step` takes the `modified_tracked_files` those paths cover, less `keep`. With
+  `only`, a path outside it is neither put back nor unstaged. A path `HEAD` holds goes through
+  `host/docs_files.py` → `put_back`; a staged file it does not hold is only unstaged, so no new
+  document is deleted. A path that fails is one line of `failures` and never stops the next.
 - A `RecordError` or an `OSError` met before the first path is put back propagates.
 
-**What cannot be told apart:** in that window a person's uncommitted edit of these files cannot be
-told from the step's own, so it does not park the launch and is put back too; that cost is accepted.
+**What cannot be told apart:** without `only`, in that window a person's uncommitted edit of these
+files cannot be told from the step's own, so it does not park the launch and is put back too; that
+cost is accepted.
 
 Deliberately not covered:
 - An untracked file, and any other `modified_tracked_files` leaves out, such as a staged change
@@ -27,7 +28,7 @@ Deliberately not covered:
 """
 
 import posixpath
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Final
@@ -87,7 +88,12 @@ def unfinished_docs_paths(repo_root: Path, state_dir: str, branch: str) -> tuple
 
 
 def put_back_docs_step(
-    repo_root: Path, state_dir: str, branch: str, *, keep: Sequence[str] = ()
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    *,
+    keep: Sequence[str] = (),
+    only: Collection[str] | None = None,
 ) -> DocsPutBack:
     unfinished = unfinished_docs_paths(repo_root, state_dir, branch)
     if not unfinished:
@@ -96,6 +102,8 @@ def put_back_docs_step(
     failures: list[str] = []
     for rel in modified_tracked_files(repo_root):
         if rel in keep or not _covered(rel, unfinished):
+            continue
+        if only is not None and rel not in only:
             continue
         try:
             if committed_file(repo_root, rel) is None:

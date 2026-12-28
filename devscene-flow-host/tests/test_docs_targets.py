@@ -10,10 +10,10 @@ before the run's own, or every one when the run has none, and refuses a malforme
 `docs_list_text` is the list on disk with its line endings kept, `None` for a missing file and a
 `RecordError` for one that is not UTF-8.
 
-Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
-`## The target list` fixes, planted in a repository under `tmp_path` through `round_fixtures`, with
-the machine's `git` configuration shut out; every expected value is a literal written from that
-format, never taken from the output of the code under test.
+Every list is literal text in the format the docstring of `host/docs_target_list.py` fixes, planted
+in a repository under `tmp_path` through `round_fixtures`, with the machine's `git` configuration
+shut out; every expected value is a literal written from that format, never taken from the output of
+the code under test.
 
 Deliberately not covered:
 - A `git` failure and a list at `HEAD` that is not UTF-8, which

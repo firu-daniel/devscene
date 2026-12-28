@@ -3,7 +3,8 @@ branch `feat_x`'s docs files only while the ledger `HEAD` holds has `RG` resolve
 and `R5d` open; a mark on disk decides nothing. The documents are the docs root's folder, nothing
 with no docs root, and `INDEX.md` with each listed target where the docs root is the repository.
 `put_back_docs_step` returns each modified tracked file of those paths to `HEAD`'s bytes, unstaged,
-only unstages a staged new one, touches no other file, and goes on after a path that failed.
+only unstages a staged new one, touches no other file, and goes on after a path that failed. With
+`only`, it touches no path outside that collection.
 
 Every repository is planted under `tmp_path`; every expected value is a literal written from the
 rules.
@@ -277,6 +278,30 @@ def test_a_kept_path_is_untouched(tmp_path: Path) -> None:
     assert put_back_docs_step(root, "state", "feat_x", keep=[_LIST]) == DocsPutBack(
         paths=("docs/a.md",), failures=()
     )
+    assert _status(root) == f" M {_LIST}\n"
+
+
+def test_with_only_a_path_outside_it_keeps_its_bytes_and_its_index_state(tmp_path: Path) -> None:
+    held = ("docs/a.md", "docs/mine.md", _REGISTER, "src/app.py")
+    root = _repo(tmp_path, dict.fromkeys(held, "held\n"))
+    for rel in (*held, "docs/new.md"):
+        _write(root, rel, "changed\n")
+    git(root, "add", "--", "docs/new.md", _REGISTER)
+    assert put_back_docs_step(root, "state", "feat_x", only=()) == _NOTHING
+    # `src/app.py` is none of the step's files, so naming it changes nothing.
+    assert put_back_docs_step(
+        root, "state", "feat_x", only=("docs/a.md", "src/app.py")
+    ) == DocsPutBack(paths=("docs/a.md",), failures=())
+    assert (root / "docs/a.md").read_bytes() == b"held\n"
+    for rel in ("docs/mine.md", "docs/new.md", _REGISTER, "src/app.py"):
+        assert (root / rel).read_bytes() == b"changed\n"
+    assert _status(root) == f" M docs/mine.md\nA  docs/new.md\n M src/app.py\nM  {_REGISTER}\n"
+
+
+def test_a_kept_path_stays_although_only_names_it(tmp_path: Path) -> None:
+    root = _repo(tmp_path, {_LIST: _TASK_SECTION})
+    _write(root, _LIST, "changed\n")
+    assert put_back_docs_step(root, "state", "feat_x", keep=[_LIST], only=[_LIST]) == _NOTHING
     assert _status(root) == f" M {_LIST}\n"
 
 

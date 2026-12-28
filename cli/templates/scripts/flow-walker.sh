@@ -36,16 +36,17 @@
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
 #   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
-#   end-of-run checks included, or a user-review round (`user_review`), up to
-#   the tick of its Run gates entry, `RG` — and by nothing else: the main
-#   checkout's copy of this script, from the root of the checkout the run is in.
+#   end-of-run checks included, or a user-review round (`user_review`), through
+#   its documentation phase, up to the tick of its docs entry, `R5d` — and by
+#   nothing else: the main checkout's copy of this script, from the root of the
+#   checkout the run is in.
 #   A task run is driven through its last ledger entry, `D`, and handed to the
 #   session once at most: at `E`, when that entry is open after the reviews, for
 #   the interactive tests, after which the session ticks `E` and issues `run`
 #   again. A user-review round is handed to the session at `R4`, when that entry
 #   is open after the UI-test plan update, for the interactive tests, after which
 #   the session ticks `R4` and issues `run` again; and at its first open entry
-#   after `RG`, from which the rest of the round is the session's. `run`
+#   after `R5d`, from which the rest of the round is the session's. `run`
 #   starts the run, or goes on from the files on disk. `returned` goes on once
 #   every agent of the last `action: dispatch` has answered and each answer is
 #   in its `return_file:`, or at once after an `action: wait`, for which no
@@ -55,8 +56,8 @@
 #   `observations` is called by the session of a user-review round, at the
 #   round's observations step, from the same copy and the same root. It writes
 #   what the flow host noticed during the round's planning, its fixes, its
-#   UI-test plan update and its gates into the branch's observations file and
-#   commits nothing: the session commits that file.
+#   UI-test plan update, its gates and its documentation phase into the branch's
+#   observations file and commits nothing: the session commits that file.
 #
 #   Every flag is required, and no value may carry a `$`.
 #
@@ -184,9 +185,9 @@
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
 #   done      action: done / next: <entry> when the run is handed over: for
-#             `task`, E; for `user_review`, R4 while it is open, else, with RG
-#             ticked, the first open entry after RG: R5d, or R5s when R5d is
-#             `[-]`, and a later one when the session has ticked those.
+#             `task`, E; for `user_review`, R4 while it is open, else, with R5d
+#             ticked or `[-]`, the first open entry after R5d: R5s, or a later
+#             one when the session has ticked that.
 #             Otherwise no entry is open, and
 #             summary: <path> follows when `HEAD` holds the section of the run
 #             or the round

@@ -482,9 +482,13 @@ def _halted_at_the_docs_row(
 ) -> DocsDrive:
     """`signal` is written once the setup row has passed, so it halts the docs row's first call."""
 
-    async def signalled(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+    async def signalled(
+        request: RowRequest, *, worked_in_this_drive: bool, round_number: int | None
+    ) -> RowOutcome:
         run.write(signal, "")
-        return await run_review_docs_row(request, worked_in_this_drive=worked_in_this_drive)
+        return await run_review_docs_row(
+            request, worked_in_this_drive=worked_in_this_drive, round_number=round_number
+        )
 
     with monkeypatch.context() as patched:
         patched.setattr(engine_run, "run_review_docs_row", signalled)

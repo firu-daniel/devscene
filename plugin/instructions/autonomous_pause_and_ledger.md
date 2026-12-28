@@ -156,13 +156,13 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | Fork | Entries |
 |---|---|
 | orchestrator | `E` |
-| fixes fork | `R4`, `R5d`, `R5s`, `R5o`, `R5c` and `R5` |
+| fixes fork | `R4`, `R5s`, `R5o`, `R5c` and `R5` |
 
 Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
 run's session flips none of them.
 
 In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1`, `R2`, `R3`,
-`RU` and `RG`: the session flips none of them. On a headless round, the run driver also flips `R5s` when it
+`RU`, `RG` and `R5d`: the session flips none of them. On a headless round, the run driver also flips `R5s` when it
 updated the round's branch statistics, flips `R5o` when it wrote the round's closing observations, and flips
 `R5c` when it ran the round's clarification-digest step.
 **Sub-agents never touch the ledger.**
@@ -185,8 +185,7 @@ A flip takes one of two forms, chosen by §1.2:
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
 Of a user-review round's closing steps, one that commits an artifact rides on that commit. A step that wrote
-nothing or whose commit was refused flips alone, and so does `R5d`, the one docs entry a fork flips,
-because the docs phase's commits are its own. `R5` rides on the commit of the round's run summary section.
+nothing or whose commit was refused flips alone. `R5` rides on the commit of the round's run summary section.
 
 Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
@@ -246,8 +245,8 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 **A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
 nothing and returns to its calling command, whose steps start the flow host.
 
-**A user-review round's session resumes at `R4`, or at the first `[ ]` entry after `RG`.** When the first `[ ]`
-entry is `RG`, or is `RU` or an earlier one, it runs nothing and returns to its calling command, whose steps start
+**A user-review round's session resumes at `R4`, or at the first `[ ]` entry after `R5d`.** When the first `[ ]`
+entry is `R5d`, `RG`, `RU` or an earlier one, it runs nothing and returns to its calling command, whose steps start
 the flow host.
 
 ### 1.8 Completion check — no Done summary over an unresolved ledger

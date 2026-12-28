@@ -9,8 +9,8 @@ directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is r
 round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as, except
 `DOCS_CHECKLIST`'s: each value is the path
 `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
-first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, which are
-the paths `plugin/instructions/docs_phase_instructions.md` names, and `LESSONS_PATH` and
+first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, whose
+paths are set here, and `LESSONS_PATH` and
 `PLAN_REVISIONS_FOLDER`, which are the paths `plugin/agents/user-review-fix-plan-writer.md` names,
 and `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS`, which are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names. `REVIEW_FIX_PLAN`
