@@ -14,7 +14,7 @@ One behaviour defect was found, and a probe reproduced it: an answered held push
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 3** — Drop the removed `put-back` verb from a test-support docstring _(layer: devscene-flow-host)_
+1. [x] **Finding 3** — Drop the removed `put-back` verb from a test-support docstring _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Name all four closing files in the README's record entry _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Start the new round after a held push answered at its start _(layer: devscene-flow-host)_
 

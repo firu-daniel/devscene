@@ -27,7 +27,7 @@ What the fake `run-summary.sh` leaves out, held by
 - reading the round's number and facts from the branch: the round is always 2, its facts one fixed
   outcome line;
 - printing the section the file already holds: on `unchanged:` it prints `ROUND_SECTION`;
-- the `write`, `put-back` and `report` verbs, and the launch through the flow host's environment.
+- the `write` and `report` verbs, and the launch through the flow host's environment.
 """
 
 import json
