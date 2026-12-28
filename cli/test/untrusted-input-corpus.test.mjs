@@ -25,7 +25,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 
@@ -64,13 +64,6 @@ const OPTIONAL_CITERS = [
   'plugin/instructions/task_plan_writing_instructions_autonomous.md',
 ];
 
-// Task 20 of `feat_terminal_review_round_end_on_graphs` needs this allowance; Task 25 removes it.
-const DIGEST_MODULE = 'plugin/instructions/clarification_digest_instructions.md';
-
-/** `files` without `DIGEST_MODULE` while it does not exist; every other entry stays. */
-const withoutAbsentDigest = (files, digestExists) =>
-  files.filter((file) => digestExists || file !== DIGEST_MODULE);
-
 /**
  * `{ id, root, glob, needle, expected, optional, forbidden }` — `root` repo-relative, `glob` a
  * file-name suffix, `optional` the files that may carry `needle` once or not at all.
@@ -101,7 +94,6 @@ export const CASES = [
       'plugin/commands/branch-start-plan.md': 1,
       'plugin/commands/branch-status.md': 1,
       'plugin/docs/AUTONOMOUS_FLOW.md': 1,
-      'plugin/instructions/clarification_digest_instructions.md': 1,
       'plugin/instructions/code_review_fixes_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/mention_reading.md': 1,
@@ -119,7 +111,6 @@ export const CASES = [
     needle: MARKERS_CITATION,
     expected: {
       'plugin/agents/user-review-fix-plan-writer.md': 1,
-      'plugin/instructions/clarification_digest_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/qa_test_instructions.md': 1,
       'plugin/instructions/task_plan_writing_instructions_core.md': 2,
@@ -154,8 +145,6 @@ function filesUnder(root, glob) {
 
 const read = (file) => readFileSync(join(WORKSPACE_ROOT, file), 'utf8');
 
-const digestInTree = () => existsSync(join(WORKSPACE_ROOT, DIGEST_MODULE));
-
 const occurrences = (text, needle) => text.split(needle).length - 1;
 
 const sorted = (record) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
@@ -173,14 +162,9 @@ function carriers(needle) {
 const ruleRow = () => CASES.find((c) => c.id === 'rule-pointer');
 const markersRow = () => CASES.find((c) => c.id === 'markers-citation');
 
-/**
- * `found` is `{ file: count }` for `row.needle`; an optional file is accepted at exactly one.
- * `digestExists`: whether `DIGEST_MODULE` is in the tree `found` was read from.
- */
-function assertCase(row, found, forbiddenHits, digestExists = true) {
-  const expected = Object.fromEntries(
-    withoutAbsentDigest(Object.keys(row.expected), digestExists).map((file) => [file, row.expected[file]]),
-  );
+/** `found` is `{ file: count }` for `row.needle`; an optional file is accepted at exactly one. */
+function assertCase(row, found, forbiddenHits) {
+  const expected = { ...row.expected };
   for (const file of row.optional ?? []) {
     if (found[file] === 1) expected[file] = 1;
   }
@@ -204,7 +188,7 @@ test('corpus cases', async (t) => {
           if (text.includes(string)) forbiddenHits.push(`${file}: ${string}`);
         }
       }
-      assertCase(row, found, forbiddenHits, digestInTree());
+      assertCase(row, found, forbiddenHits);
     });
   }
 });
@@ -335,19 +319,16 @@ const UNION = [...new Set(CASES.flatMap((row) => Object.keys(row.expected)))].so
 
 const unionWith = (files) => [...UNION, ...files].sort();
 
-/**
- * `citing`: the members of `OPTIONAL_CITERS` that carry the markers citation. `digestExists`:
- * whether `DIGEST_MODULE` is in the tree `lines` describes.
- */
-function assertRosterIsUnion(lines, citing, digestExists = true) {
-  const roster = withoutAbsentDigest(readRoster(lines), digestExists);
+/** `citing`: the members of `OPTIONAL_CITERS` that carry the markers citation. */
+function assertRosterIsUnion(lines, citing) {
+  const roster = readRoster(lines);
   const listed = OPTIONAL_CITERS.filter((file) => citing.includes(file) || roster.includes(file));
-  assert.deepEqual(roster, withoutAbsentDigest(unionWith(listed), digestExists));
+  assert.deepEqual(roster, unionWith(listed));
 }
 
 test('untrusted_input.md — a plugin roster in docs/instruction-files.md equal to the union of every row', () => {
   const citing = OPTIONAL_CITERS.filter((file) => read(file).includes(MARKERS_CITATION));
-  assertRosterIsUnion(read(ROSTER_DOC).split('\n'), citing, digestInTree());
+  assertRosterIsUnion(read(ROSTER_DOC).split('\n'), citing);
 });
 
 /** A document whose section for `MODULE` lists `paths`, followed by another module's section. */
@@ -383,54 +364,6 @@ for (const file of OPTIONAL_CITERS) {
     });
   });
 }
-
-test('an absent digest module is admitted, listed or not, and no other absent file is', async (t) => {
-  const digest = 'plugin/instructions/clarification_digest_instructions.md';
-  const other = 'plugin/instructions/other.md';
-  const row = { expected: { [digest]: 1, [other]: 1 } };
-  const unlisted = UNION.filter((file) => file !== digest);
-
-  await t.test('accepted: present, listed and carrying', () => {
-    assertCase(row, { [digest]: 1, [other]: 1 }, [], true);
-    assertRosterIsUnion(sampleDoc(UNION), [], true);
-  });
-
-  await t.test('accepted: absent and listed', () => {
-    assertCase(row, { [other]: 1 }, [], false);
-    assertRosterIsUnion(sampleDoc(UNION), [], false);
-  });
-
-  await t.test('accepted: absent and not listed', () => {
-    assertCase(row, { [other]: 1 }, [], false);
-    assertRosterIsUnion(sampleDoc(unlisted), [], false);
-  });
-
-  await t.test('refused: present and carrying but not listed', () => {
-    assert.throws(() => assertRosterIsUnion(sampleDoc(unlisted), [], true), {
-      actual: unlisted,
-      expected: UNION,
-    });
-  });
-
-  await t.test('refused: present and not carrying', () => {
-    assert.throws(() => assertCase(row, { [other]: 1 }, [], true), {
-      actual: { needle: { [other]: 1 }, forbidden: [] },
-      expected: { needle: { [digest]: 1, [other]: 1 }, forbidden: [] },
-    });
-  });
-
-  await t.test('refused: a second file absent and listed', () => {
-    assert.throws(() => assertCase(row, {}, [], false), {
-      actual: { needle: {}, forbidden: [] },
-      expected: { needle: { [other]: 1 }, forbidden: [] },
-    });
-    const extra = [...unlisted, 'plugin/zzz-absent.md'];
-    assert.throws(() => assertRosterIsUnion(sampleDoc(extra), [], false), {
-      actual: extra,
-      expected: unlisted,
-    });
-  });
-});
 
 test('the roster check rejects a section lacking one citer', () => {
   const lacking = UNION.slice(1);

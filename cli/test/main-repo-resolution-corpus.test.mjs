@@ -149,14 +149,7 @@ const PLUGIN_TEXTS = Object.fromEntries(
   filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
 );
 
-// Task 20 of `feat_terminal_review_round_end_on_graphs` needs this allowance; Task 25 removes it.
-const DIGEST_MODULE = 'plugin/instructions/clarification_digest_instructions.md';
-
-/** `listed` without `DIGEST_MODULE` while `texts` has no such file; every other entry stays. */
-const withoutAbsentDigest = (listed, texts) =>
-  listed.filter((file) => file !== DIGEST_MODULE || Object.hasOwn(texts, file));
-
-const ROSTER = withoutAbsentDigest(readRoster(ROSTER_DOC_LINES), PLUGIN_TEXTS);
+const ROSTER = readRoster(ROSTER_DOC_LINES);
 
 /** The files of `texts` (repo-relative path to text) that carry the resolution clause, sorted. */
 const clauseCarriers = (texts) =>
@@ -169,10 +162,9 @@ const assertListedExactly = (listed, texts) => assert.deepEqual(listed, clauseCa
 
 /** Fails unless every file of `listed` is in `texts` and `listed` is exactly the clause carriers. */
 function assertRosterMatchesTree(listed, texts) {
-  const roster = withoutAbsentDigest(listed, texts);
-  const missing = roster.filter((file) => !Object.hasOwn(texts, file));
+  const missing = listed.filter((file) => !Object.hasOwn(texts, file));
   assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
-  assertListedExactly(roster, texts);
+  assertListedExactly(listed, texts);
 }
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
@@ -265,35 +257,14 @@ test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in 
   assert.notEqual(ROSTER_DOC_LINES.indexOf(ROSTER_HEADING), -1, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
 
   // The tree, not `CASES`, is the other side: the clause case's `expected` is the roster itself.
-  assertRosterMatchesTree(readRoster(ROSTER_DOC_LINES), PLUGIN_TEXTS);
+  assertRosterMatchesTree(ROSTER, PLUGIN_TEXTS);
 });
 
-test('the roster check admits an absent digest module, listed or not, and no other absent file', async (t) => {
-  const digest = 'plugin/instructions/clarification_digest_instructions.md';
-  const other = 'plugin/instructions/other.md';
-  const carrying = `before ${NEW_CLAUSE} after`;
-
-  const accepted = [
-    { name: 'present, listed and carrying', listed: [digest, other], texts: { [digest]: carrying, [other]: carrying } },
-    { name: 'absent and listed', listed: [digest, other], texts: { [other]: carrying } },
-    { name: 'absent and not listed', listed: [other], texts: { [other]: carrying } },
-  ];
-  for (const row of accepted) {
-    await t.test(`accepted: ${row.name}`, () => assertRosterMatchesTree(row.listed, row.texts));
-  }
-
-  await t.test('refused: present and carrying but not listed', () => {
-    assert.throws(() => assertRosterMatchesTree([other], { [digest]: carrying, [other]: carrying }), {
-      actual: [other],
-      expected: [digest, other],
-    });
-  });
-
-  await t.test('refused: a second file absent and listed', () => {
-    assert.throws(() => assertRosterMatchesTree([digest, other], {}), {
-      actual: [other],
-      expected: [],
-    });
+test('the roster check refuses a listed file that does not exist', () => {
+  const present = 'plugin/commands/present.md';
+  const absent = 'plugin/instructions/absent.md';
+  assert.throws(() => assertRosterMatchesTree([present, absent], { [present]: NEW_CLAUSE }), {
+    message: /^roster entries naming no file: plugin\/instructions\/absent\.md(\n|$)/,
   });
 });
 
