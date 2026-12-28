@@ -34,7 +34,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   with `RG` before the documentation phase, and with `R5d`, which is open with `docs` alone, before
   the statistics.
 - When the push of the commit that ticks that entry is held, the drive is not ended there, so that
-  it asks for the push. It ends once the screened answer's commit landed.
+  it asks for the push. It ends once the screened answer's commit landed. `stop_at_the_answer` asks
+  for that same end after any other question.
 - `gates` gives the run copy's gate script the rounds it plays from here on, `ends`, `runs_on` or
   `refuse` of `fake_launcher.py`, and the main checkout's launcher the steps it plays before it
   answers `in-session`. Both are there from the start with nothing scripted, and a round nobody
@@ -139,7 +140,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   same way, with nothing pushed.
 - `refuse_commit_of` makes the wrapper refuse that commit, with nothing staged and nothing ticked by
   the wrapper, until `take_commits` or, given `times`, for that many calls; such a refusal is none
-  `assert_no_refused_commit` finds.
+  `assert_no_refused_commit` finds. Several commits can be refused in one run.
+- `answer_instead` changes one text in what the wrapper answers for the next landed commit whose
+  arguments hold `call`, such as the number of files or how the push went. The commit is made.
 - `hold_push_after` and `lose_branch_after` make every push from that landed commit on answer that
   it was held for a workflow file, or that the remote deleted the branch, until `take_pushes`. After
   a finding's commit that is every push of the push script alone: the wrapper's own still land.
@@ -298,9 +301,9 @@ _KILLED_ONCE_TICKED: Final = (
 # `$made`, its kind, `finding-<k>`, `test-fix-<j>` or `test-fix-<j>-<k>`, or `$ticking`, its kind
 # and the entry it ticks, the document it saves or its place among the target list's commits. The
 # names are file names too, so a document's has no `/`. The file `kills` holds when to kill, one of
-# those names, and how many of its calls are left up to the one meant. The file `refuses` holds one
-# of them and, when there is an end to it, how many calls are still refused. The file `stops` holds
-# the entry whose tick ends the drive.
+# those names, and how many of its calls are left up to the one meant. A file `refuses.<name>` is
+# there for each commit refused and holds, when there is an end to it, how many calls are still
+# refused. The file `stops` holds the entry whose tick ends the drive.
 _AROUND_THE_COMMIT: Final = (
     'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"; killed=""\n'
     'if [ "$3 ${7-}" = "--unit --id" ]; then made="finding-$8"; fi\n'
@@ -332,14 +335,13 @@ _AROUND_THE_COMMIT: Final = (
     "  esac\n"
     "fi\n"
     f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
-    'if [ -e "$refuses" ]; then\n'
-    '  read -r named left <"$refuses"\n'
-    '  case "$named" in "$made" | "$ticking")\n'
-    '    if [ "${left:-0}" -gt 1 ]; then echo "$named $((left - 1))" >"$refuses"\n'
-    '    elif [ -n "$left" ]; then rm "$refuses"; fi\n'
-    '    echo "error: this commit is refused"; exit 1 ;;\n'
-    "  esac\n"
-    "fi\n"
+    'for named in "$made" "$ticking"; do\n'
+    '  if [ ! -e "$refuses.$named" ]; then continue; fi\n'
+    '  read -r left <"$refuses.$named"\n'
+    '  if [ "${left:-0}" -gt 1 ]; then echo "$((left - 1))" >"$refuses.$named"\n'
+    '  elif [ -n "$left" ]; then rm "$refuses.$named"; fi\n'
+    '  echo "error: this commit is refused"; exit 1\n'
+    "done\n"
     # Sets `pushed` to what the push after an artifact's commit answers.
     "own_push() {\n"
     '  if [ "$pushed" != yes ] || [ ! -e "$own_pushes" ]; then return; fi\n'
@@ -801,11 +803,36 @@ class RoundPlanningRun(FixPlanRun):
 
     def refuse_commit_of(self, kind: str | int | GateCommit, *, times: int | None = None) -> None:
         assert times is None or times > 0
-        left = "" if times is None else f" {times}"
-        self._refuses.write_text(f"{_commit_name(kind)}{left}\n", encoding="utf-8")
+        left = "" if times is None else str(times)
+        Path(f"{self._refuses}.{_commit_name(kind)}").write_text(f"{left}\n", encoding="utf-8")
 
     def take_commits(self) -> None:
-        self._refuses.unlink()
+        refused = list(self._refuses.parent.glob(f"{self._refuses.name}.*"))
+        assert refused, "no commit is refused"
+        for path in refused:
+            path.unlink()
+
+    def answer_instead(self, call: str, was: str, now: str) -> None:
+        """Once a run."""
+        wrapper = self.main_repo / _SCRIPTS_DIR / "commit-on-branch.sh"
+        real = wrapper.with_name("commit-on-branch.real.sh")
+        assert not real.exists()
+        armed = self.copy.parent / "answer-instead"
+        armed.touch()
+        wrapper.rename(real)
+        wrapper.write_text(
+            f"{_SHEBANG}"
+            f'out="$(bash {shlex.quote(str(real))} "$@")"; status=$?\n'
+            f"armed={shlex.quote(str(armed))}; call={shlex.quote(call)}\n"
+            'if [ "$status" -eq 0 ] && [ -e "$armed" ]; then\n'
+            '  case "$*" in *"$call"*)\n'
+            f'    rm "$armed"; out="${{out/{was}/{now}}}" ;;\n'
+            "  esac\n"
+            "fi\n"
+            'printf \'%s\\n\' "$out"; exit "$status"\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
 
     def hold_push_after(self, kind: str | int | GateCommit) -> None:
         self._answer_push_after(kind, HOLD)
@@ -1025,6 +1052,12 @@ class RoundPlanningRun(FixPlanRun):
         finally:
             self._stops.unlink()
             (self.copy / _STOP).unlink(missing_ok=True)
+
+    def stop_at_the_answer(self) -> None:
+        """Ends a drive inside `stops_after` once the commit of the answer's screen landed, as after
+        a held push: for an entry whose tick is made by then. A `STOP` already there is gone."""
+        (self.copy / _STOP).unlink(missing_ok=True)
+        self._stops_later.touch()
 
     def _tests_are_open(self) -> bool:
         if not self.exists(LEDGER):

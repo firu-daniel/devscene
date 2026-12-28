@@ -24,3 +24,11 @@
 - The prompt, paths, subjects and ticks are literals beside the comparison, never taken from the code under test.
 - A difference between the routes that must stay is a literal in the module docstring with its reason, and is asserted.
 - A failure or a question is run for one of the two steps only, where both steps reach it through the same function, `tick_entry` or `report_push` for example, unless the entry named in it is what the case proves.
+
+**Deviations from plan:**
+
+- **A defect found and not fixed.** The observations' commit and the tick of `R5o` are both refused in one typed call, on a branch whose `HEAD` has no observations file. `Observations.put_back` leaves the untracked file with the round's block in it. The next call no longer holds that block's entries, so `Observations.finish` takes it for a change of the user's, logs `EDITED_LINE`, and the round is handed over with its observations uncommitted. A headless round commits them. The fix is in `devscene-flow-host/src/devscene_flow_host/host/observations.py`, which this task's targets do not list and Task 13's do. The suite's case has the file at `HEAD`, where both routes agree, and its docstring names the other one as not covered.
+- Three files beside the target changed. `round_planning_run.py` can now refuse several commits in one run, which the refused tick of `R5o` needs, and has `answer_instead` and `stop_at_the_answer`, moved from `test_terminal_review_docs_agreement.py` so that the new suite does not copy them. `test_round_planning_run.py` has a case each for the refusals and for `answer_instead`.
+- The other suites over `round_planning_run.py` were not run: deferred to the Run gates phase. Their use of `refuse_commit_of` and `take_commits` was checked by reading.
+- One difference more than the plan expects is allowed and asserted: after a refused tick a headless start commits the tick with the ledger as it is on disk, before the answer's screen, and a typed one makes it after the screen. It stays, because headless runs behave as before.
+- The second round's prompt has the same text as the first one's, because the core's dispatch block names all review files and no round. The case asserts the round's own dispatch, statistics, commits and label.

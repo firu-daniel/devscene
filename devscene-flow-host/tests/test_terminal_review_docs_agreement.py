@@ -45,7 +45,6 @@ Deliberately not covered:
 """
 
 import hashlib
-import shlex
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -369,36 +368,6 @@ def _commit_config(run: RoundPlanningRun, *, on: bool) -> None:
 def _switch(run: RoundPlanningRun, *, on: bool) -> None:
     run.write(_CONFIG, _config_with_docs(run, on=on))
     _commit_config(run, on=on)
-
-
-def _answers_instead(run: RoundPlanningRun, call: str, was: str, now: str) -> None:
-    """The commit wrapper's next landed commit whose arguments hold `call` answers `now` where it
-    said `was`."""
-    wrapper = run.main_repo / "bin" / "commit-on-branch.sh"
-    real = wrapper.with_name("commit-on-branch.real.sh")
-    armed = run.copy.parent / "answer-instead"
-    armed.touch()
-    wrapper.rename(real)
-    wrapper.write_text(
-        "#!/usr/bin/env bash\n"
-        f'out="$(bash {shlex.quote(str(real))} "$@")"; status=$?\n'
-        f"armed={shlex.quote(str(armed))}; call={shlex.quote(call)}\n"
-        'if [ "$status" -eq 0 ] && [ -e "$armed" ]; then\n'
-        '  case "$*" in *"$call"*)\n'
-        f'    rm "$armed"; out="${{out/{was}/{now}}}" ;;\n'
-        "  esac\n"
-        "fi\n"
-        'printf \'%s\\n\' "$out"; exit "$status"\n',
-        encoding="utf-8",
-    )
-    wrapper.chmod(0o755)
-
-
-def _stop_at_the_answer(run: RoundPlanningRun) -> None:
-    """Ends a drive once the commit of the answer's screen landed, as the planted wrapper does after
-    a held push: `R5d` is ticked in the ledger by then, and a typed round has its `STOP` already."""
-    (run.copy / "state/STOP").unlink(missing_ok=True)
-    (run.copy.parent / "stop-after-answer").touch()
 
 
 @dataclass(frozen=True)
@@ -1020,7 +989,7 @@ def test_a_committed_list_that_does_not_parse(
 
 def test_a_push_that_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(run: RoundPlanningRun) -> None:
-        _answers_instead(run, f"docs-document --path {_GUIDE_DOC}", "pushed: yes", "pushed: failed")
+        run.answer_instead(f"docs-document --path {_GUIDE_DOC}", "pushed: yes", "pushed: failed")
 
     both = _agreed(tmp_path, monkeypatch, _Case(_ONE, before=fail))
 
@@ -1210,9 +1179,11 @@ def test_a_refused_tick(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_a_tick_that_landed_wrong(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def land_wrong(run: RoundPlanningRun) -> None:
-        _answers_instead(run, "ledger-flip --entry R5d", "files_committed: 1", "files_committed: 0")
+        run.answer_instead("ledger-flip --entry R5d", "files_committed: 1", "files_committed: 0")
 
-    case = _Case(_ONE, before=land_wrong, replies=[_Reply("It is ticked.\n", _stop_at_the_answer)])
+    # `R5d` is ticked in the ledger by then, and a typed round has its `STOP` already.
+    reply = _Reply("It is ticked.\n", RoundPlanningRun.stop_at_the_answer)
+    case = _Case(_ONE, before=land_wrong, replies=[reply])
     both = _agreed(tmp_path, monkeypatch, case, answered=[_PARKED, _STOPPED])
 
     _assert_left(

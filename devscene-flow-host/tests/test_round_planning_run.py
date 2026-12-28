@@ -33,7 +33,8 @@ terminal, from a resolved `R4` to the tick of `RG`, and from there to those of `
   apart. A headless drive ends once `R5o` is committed, with the file or alone.
 - The planted wrapper's commits of the two steps, and the lone ticks of their entries, have the real
   library's subjects and files. A refusal, a held push, a lost branch and a kill, before it and
-  after it, each reach the one they name. A call neither step makes fails its case.
+  after it, each reach the one they name. Two refusals in one round each reach their own. A changed
+  answer is that of the one call it names. A call neither step makes fails its case.
 - A note `notes_tests` left during the interactive tests is in the round's observations, and git
   never sees the notes file.
 
@@ -1188,6 +1189,35 @@ def test_a_closing_call_is_refused_once_and_then_makes_its_commit(
     entry = at.rpartition("-")[2]
     assert entry in marked(git(run.copy, "show", f"HEAD:{LEDGER}"), "x")
     run.assert_no_refused_commit()
+
+
+def test_two_commits_of_one_round_are_refused_until_the_commits_are_taken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    _writes_the_files(run)
+    refused = ("observations-R5o", "ledger-flip-R5s")
+    for at in refused:
+        run.refuse_commit_of(at)
+    for at in refused:
+        assert _closes(run, _CLOSING[at][0]) == (1, ["error: this commit is refused"])
+    assert _closes(run, _CLOSING["statistics-update-R5s"][0])[0] == 0
+    run.take_commits()
+    assert _closes(run, _CLOSING["observations-R5o"][0])[0] == 0
+    assert _all_commits(run) == _sorted(_UPDATED, _OBSERVED)
+
+
+def test_an_answer_is_changed_once_for_the_call_it_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    _writes_the_files(run)
+    run.answer_instead("observations", "pushed: yes", "pushed: failed")
+
+    assert _closes(run, "statistics-update --flip R5s")[1][-1] == "pushed: yes"
+    assert _closes(run, "observations --flip R5o")[1][-1] == "pushed: failed"
+    run.write(OBSERVATIONS, "one\n")
+    assert _closes(run, "observations")[1][-1] == "pushed: yes"
 
 
 @pytest.mark.parametrize(
