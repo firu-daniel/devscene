@@ -33,3 +33,8 @@
 - `test_round_planning_run.py`: each new wrapper form against the real library, a refused and a held one, a kill before and after each of the two commits, and what `plant_documented` leaves at `HEAD`.
 - The module docstring says where a drive stops with each option and what `plant_documented` commits.
 - A changed helper of `task_planning_run.py` answers a task run's suites as before.
+
+**Deviations from plan:**
+
+- `outcome_of` needed no change: it already keeps every commit that holds the observations file apart, the one that ticks `R5o` included. A case of `test_round_planning_run.py` now asserts it for a round.
+- **Assumption:** every planted round has a `main` at its first commit, with the documentation phase off too, because the round's closing observations read the commits since `main`. Reversible: one line of `RoundPlanningRun`.

@@ -47,7 +47,8 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   findings, and with the documents it `missed`. `finds_docs_off` is any of them that reports the
   phase off, and `blocks` serves them too.
 - `writes_statistics` is the statistics writer's answer that it wrote the file, given with no file
-  when the text is `None`. `writes_no_statistics` is its `not_written`.
+  when the text is `None`, and with `issues` the answer after a user review that raised so many.
+  `writes_no_statistics` is its `not_written`.
 - `checks` are end-of-run checks, configured and scripted in the main checkout alone.
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
@@ -839,17 +840,17 @@ def reviews_document(
     return answer
 
 
-def writes_statistics(text: str | None = "# Statistics\n") -> AgentAnswer:
+def writes_statistics(text: str | None = "# Statistics\n", *, issues: int = 0) -> AgentAnswer:
     """With `None` the writer says that it wrote the file, and wrote none."""
     document: dict[str, object] = {
         "outcome": "written",
         "statistics_file": STATISTICS,
         "story_points_total": 1,
-        "issue_cost_total": 0,
+        "issue_cost_total": issues,
         "story_plan_tasks": 1,
-        "user_review_issues": 0,
-        "success_rate": "n/a",
-        "status": "pre-user-review",
+        "user_review_issues": issues,
+        "success_rate": "0%" if issues else "n/a",
+        "status": "post-user-review" if issues else "pre-user-review",
     }
     return AgentAnswer(document, {} if text is None else {STATISTICS: text})
 

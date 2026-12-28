@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: the round `round_planning_run.py` plants can go through its
-gates and its documentation phase, headless and typed in a terminal, from a resolved `R4` to the
-tick of `RG` and from there to the tick of `R5d`.
+gates, its documentation phase, its statistics and its observations, headless and typed in a
+terminal, from a resolved `R4` to the tick of `RG`, and from there to those of `R5d` and `R5o`.
 
 - A failed gate round, its test fix plan, two reviewed fixes and the round that passes leave the
   same `Outcome` on both routes, and the commits the real `unit-commit-lib.sh` names. So does the
@@ -27,6 +27,15 @@ tick of `RG` and from there to the tick of `R5d`.
 - The sections `plant_gated` puts in the target list read back by `records/docs_targets.py`, and the
   round's survey starts from the last one's `surveyed` commit. With no file in `changed` there is no
   survey.
+- `plant_documented` leaves at `HEAD` every entry up to `R5d` resolved and the statistics it was
+  given, and the first agent out is the statistics writer.
+- The statistics and the observations leave the same `Outcome` on both routes, the observations
+  apart. A headless drive ends once `R5o` is committed, with the file or alone.
+- The planted wrapper's commits of the two steps, and the lone ticks of their entries, have the real
+  library's subjects and files. A refusal, a held push, a lost branch and a kill, before it and
+  after it, each reach the one they name. A call neither step makes fails its case.
+- A note `notes_tests` left during the interactive tests is in the round's observations, and git
+  never sees the notes file.
 
 Every expected value is a literal written from the graph, the ledger's template and the
 commit-message policy, never taken from the output of the code under test.
@@ -36,7 +45,7 @@ Deliberately not covered:
 """
 
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Final, TypeAlias
@@ -78,6 +87,7 @@ from round_planning_run import (
     gate_key,
     outcome_of,
     reviews_test_fix,
+    updates_statistics,
     updates_ui_tests,
 )
 from task_planning_run import (
@@ -85,6 +95,9 @@ from task_planning_run import (
     DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
+    OBSERVATIONS,
+    STATISTICS,
+    STATISTICS_WRITER,
     UI_INDEX,
     UI_WRITER,
     Finding,
@@ -105,6 +118,7 @@ from task_planning_run import (
     surveys_nothing,
     writes_document,
     writes_fix_plan,
+    writes_no_statistics,
 )
 from terminal_docs_run import WaitCut, drive_session, drive_session_until_killed, hand_back
 
@@ -178,6 +192,23 @@ def _unobserved(outcome: Outcome) -> Outcome:
     return replace(outcome, observations=())
 
 
+def _drive_typed(
+    run: RoundPlanningRun,
+    script: Script,
+    *,
+    until: str,
+    while_waiting: Mapping[int, Callable[[], None]] | None = None,
+    tests: Callable[[], None] | None = None,
+) -> None:
+    """A typed drive that ends once `until` is committed."""
+    answers = answers_in_a_terminal(script)
+    with run.stops_after(until):
+        action = drive_session(
+            run, "user_review", answers, while_waiting=while_waiting, tests=tests
+        )
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
+
+
 # --- both routes ----------------------------------------------------------------------------------
 
 
@@ -193,8 +224,7 @@ def test_a_failed_round_is_planned_fixed_and_passed_on_both_routes(
     terminal = _planted(tmp_path / "terminal", monkeypatch, number=number)
     terminal.gates(ends("fail"), ends("pass"))
     called = forbid_agent_cli(tmp_path / "terminal", monkeypatch)
-    action = drive_session(terminal, "user_review", answers_in_a_terminal(_fails_once(number)))
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    _drive_typed(terminal, _fails_once(number), until="RG")
     assert not called.exists()
 
     outcome = outcome_of(terminal)
@@ -242,9 +272,8 @@ def test_the_commits_of_the_gates_leave_the_users_files_out(
     run.write("src/a.py", "MINE\n")
     run.write("mine.txt", "MINE\n")
 
-    action = drive_session(run, "user_review", answers_in_a_terminal(_fails_once()))
+    _drive_typed(run, _fails_once(), until="RG")
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     assert _commits(run) == _sorted(_PLANNED, _FIX_1, _FIX_2, _PASSED)
     assert outcome_of(run).uncommitted == (" M src/a.py", "?? mine.txt")
 
@@ -309,11 +338,8 @@ def test_a_session_waits_for_a_round_that_is_started_once(
     run = _planted(tmp_path, monkeypatch)
     run.gates(runs_on())
 
-    action = drive_session(
-        run, "user_review", {}, while_waiting={3: lambda: run.finish_round("pass")}
-    )
+    _drive_typed(run, {}, until="RG", while_waiting={3: lambda: run.finish_round("pass")})
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     assert run.starts() == [_ROUND_1]
     assert _commits(run) == [_PASSED]
 
@@ -328,10 +354,11 @@ def test_a_round_is_joined_after_the_session_that_started_it_ended(
     assert f"{_ROUND_1}.running" in _lane(run)
 
     run.finish_round("pass")
-    status, out, err = hand_back(run, action)
+    with run.stops_after("RG"):
+        status, out, err = hand_back(run, action)
 
     assert (status, err) == (0, "")
-    assert out.endswith("action: done\nnext: R5s\n")
+    assert "\naction: stopped\nreason: stop\n" in out
     assert run.starts() == [_ROUND_1]
 
 
@@ -493,16 +520,15 @@ def test_the_session_plays_the_interactive_tests_once_and_goes_on_to_the_gates(
     run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
     run.plant_fixed(typed=True)
     run.gates(ends("pass"))
-    answers = answers_in_a_terminal({UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})]})
     played: list[list[str]] = []
 
     def tests() -> None:
         played.append(run.starts())
         run.tests_pass()
 
-    action = drive_session(run, "user_review", answers, tests=tests)
+    script: Script = {UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})]}
+    _drive_typed(run, script, until="RG", tests=tests)
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     # No gate round had started by then.
     assert played == [[]]
     assert run.starts() == [_ROUND_1]
@@ -628,8 +654,7 @@ def test_every_kind_of_docs_answer_leaves_one_outcome_on_both_routes(
 
     typed = _gated(tmp_path / "typed", monkeypatch, index=True)
     called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
-    action = drive_session(typed, "user_review", answers_in_a_terminal(_DOCUMENTED))
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    _drive_typed(typed, _DOCUMENTED, until="R5d")
     assert not called.exists()
 
     outcome = outcome_of(typed)
@@ -672,9 +697,8 @@ def test_the_gates_go_on_to_the_docs_phase_in_either_checkout(
     run.plant_updated()
     run.gates(ends("pass"))
 
-    action = drive_session(run, "user_review", answers_in_a_terminal(_SKIPS_ONE))
+    _drive_typed(run, _SKIPS_ONE, until="R5d")
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     assert run.starts() == [_ROUND_1]
     assert _commits(run) == _sorted(_PASSED, *_SKIPS_ONE_COMMITS)
     assert outcome_of(run).uncommitted == ()
@@ -866,8 +890,7 @@ def test_a_refused_document_is_tried_again_and_then_skipped(
 ) -> None:
     run = _gated(tmp_path, monkeypatch)
     run.refuse_commit_of(f"docs-document-{_SETUP_DOC}", times=times)
-    action = drive_session(run, "user_review", answers_in_a_terminal(_SKIPS_ONE))
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    _drive_typed(run, _SKIPS_ONE, until="R5d")
     assert _commits(run) == _sorted(*commits)
 
 
@@ -979,12 +1002,284 @@ def test_a_round_with_no_changed_file_needs_no_survey(
         DOCS_WRITER: [writes_document(_SETUP_DOC, _SETUP_TEXT)],
         DOCS_REVIEWER: [reviews_document("setup")],
     }
-    action = drive_session(run, "user_review", answers_in_a_terminal(answers) if sections else {})
+    _drive_typed(run, answers if sections else {}, until="R5d")
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
     assert [each.agent for each in run.started] == (
         [DOCS_WRITER, DOCS_REVIEWER] if sections else []
     )
     assert _commits(run) == _sorted(
         *((_LISTED, _SETUP_WRITTEN, _DOCS_TICKED) if sections else (_LISTED_TICKED,))
     )
+
+
+# --- the statistics and the observations ----------------------------------------------------------
+
+_UPDATED: Final[_Commit] = ("chore: Update branch statistics for feat_x", (STATISTICS, LEDGER))
+_OBSERVED: Final[_Commit] = (
+    "chore: Log improvement observations for feat_x",
+    (LEDGER, OBSERVATIONS),
+)
+# Each commit the two steps ask for, by the name a case gives it, with its call and what it makes.
+_CLOSING: Final[Mapping[str, tuple[str, _Commit]]] = {
+    "statistics-update-R5s": ("statistics-update --flip R5s", _UPDATED),
+    "observations-R5o": ("observations --flip R5o", _OBSERVED),
+    "ledger-flip-R5s": (
+        "ledger-flip --entry R5s --flip R5s",
+        ("chore: Flow progress R5s for feat_x", (LEDGER,)),
+    ),
+    "ledger-flip-R5o": (
+        "ledger-flip --entry R5o --flip R5o",
+        ("chore: Flow progress R5o for feat_x", (LEDGER,)),
+    ),
+}
+_WRITES: Final[Script] = {STATISTICS_WRITER: [updates_statistics()]}
+_WRITES_NONE: Final[Script] = {STATISTICS_WRITER: [writes_no_statistics("no story index")]}
+_at_each_closing_commit: Final = pytest.mark.parametrize("at", list(_CLOSING))
+
+
+def _documented(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, main_checkout: bool = False
+) -> RoundPlanningRun:
+    root.mkdir(exist_ok=True)
+    run = RoundPlanningRun(root, monkeypatch, docs=True, main_checkout=main_checkout)
+    run.restore_at_start()
+    run.plant_documented()
+    return run
+
+
+def _all_commits(run: RoundPlanningRun) -> list[_Commit]:
+    """`_commits`, the observations' included."""
+    found = []
+    for line in git(run.copy, "log", "--reverse", "--format=%H %s").splitlines():
+        sha, subject = line.split(" ", 1)
+        files = git(run.copy, "show", "--format=", "--name-only", sha).splitlines()
+        found.append((subject, tuple(sorted(files))))
+    return [each for each in found if each[0] != "fixture"]
+
+
+def _closes(run: RoundPlanningRun, asked: str) -> tuple[int, list[str]]:
+    """The exit status and the lines of the artifact call `asked`."""
+    wrapper = run.main_repo / "bin" / "commit-on-branch.sh"
+    argv = ["bash", str(wrapper), "--repo", str(run.copy), "--artifact", *asked.split(), "--push"]
+    ended = subprocess.run(argv, capture_output=True, text=True, check=False)
+    return ended.returncode, ended.stdout.splitlines()
+
+
+def _writes_the_files(run: RoundPlanningRun) -> None:
+    run.write(STATISTICS, "# Statistics\n\nAfter the review.\n")
+    run.write(OBSERVATIONS, "# User-review fix round 1\n")
+
+
+@pytest.mark.parametrize(
+    ("docs", "statistics"),
+    [(True, "# Of the task run\n"), (False, None)],
+    ids=["documented", "no-docs-no-statistics"],
+)
+def test_a_documented_round_starts_with_the_statistics_writer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, docs: bool, statistics: str | None
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, docs=docs)
+    run.plant_documented(number=2, statistics=statistics)
+
+    ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
+    assert marked(ledger, " ") == ("R5s", "R5o", "R5c", "R5")
+    assert "R5d" in marked(ledger, "x" if docs else "-")
+    held = git(run.copy, "ls-files", "--", STATISTICS).splitlines()
+    assert held == ([] if statistics is None else [STATISTICS])
+    if statistics is not None:
+        assert git(run.copy, "show", f"HEAD:{STATISTICS}") == statistics
+    assert outcome_of(run).uncommitted == ()
+
+    action = drive_session(run, "user_review", {}, until="write")
+
+    assert [each.agent for each in action.agents] == [STATISTICS_WRITER]
+    assert _all_commits(run) == []
+
+
+@pytest.mark.parametrize("main_checkout", [False, True], ids=["run-copy", "main-checkout"])
+def test_the_two_steps_leave_one_outcome_on_both_routes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
+) -> None:
+    headless = _documented(tmp_path / "headless", monkeypatch)
+    headless.script(_WRITES)
+    assert headless.drive_headless(until="R5o") == _STOPPED
+
+    typed = _documented(tmp_path / "typed", monkeypatch, main_checkout=main_checkout)
+    called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
+    action = drive_session(typed, "user_review", answers_in_a_terminal(_WRITES))
+    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    assert not called.exists()
+
+    outcome = outcome_of(typed)
+    if not main_checkout:
+        # The scripts committed in a main checkout are in each commit's tree.
+        assert_same_outcome(_unobserved(outcome_of(headless)), _unobserved(outcome))
+    assert [each.agent for (each,) in outcome.prompts] == [STATISTICS_WRITER]
+    assert outcome.files[STATISTICS] == "# Statistics\n\nAfter the review.\n"
+    assert marked(outcome.ledger, " ") == ("R5c", "R5")
+    assert outcome.uncommitted == ()
+    # The observations and their commit are apart from everything else.
+    assert _commits(typed) == _sorted(_UPDATED)
+    assert outcome.observations == ((LEDGER, OBSERVATIONS),)
+    assert OBSERVATIONS not in outcome.files
+    assert _all_commits(typed) == _sorted(_UPDATED, _OBSERVED)
+    for run in (headless, typed):
+        observed = run.read(OBSERVATIONS)
+        assert "\n# User-review fix round 1 — Fix 1\n" in observed
+        # Derived from the commits since `main`.
+        assert "the fix plan's architecture review" in observed
+
+
+def test_a_headless_drive_ends_at_the_lone_tick_of_r5o(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    run.refuse_commit_of("observations-R5o")
+    run.script(_WRITES_NONE)
+    assert run.drive_headless(until="R5o") == _STOPPED
+    assert _commits(run) == _sorted(_CLOSING["ledger-flip-R5s"][1], _CLOSING["ledger-flip-R5o"][1])
+
+
+def test_a_note_of_the_interactive_tests_is_in_the_rounds_observations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run.plant_fixed(typed=True)
+    run.gates(ends("pass"))
+    script: Script = {UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})], **_WRITES}
+    notes = "state/scratch/session_observations/feat_x/user_review_1.md"
+    twice, slow = "The test server was started twice", "The page was slow"
+
+    def tests() -> None:
+        run.notes_tests()
+        run.notes_tests(slow)
+        headings = [line for line in run.read(notes).splitlines() if line.startswith("## ")]
+        assert headings == [f"## {twice}", f"## {slow}"]
+        run.tests_pass()
+        assert outcome_of(run).uncommitted == ()
+
+    action = drive_session(run, "user_review", answers_in_a_terminal(script), tests=tests)
+
+    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    observed = run.read(OBSERVATIONS)
+    assert (observed.count(twice), observed.count(slow)) == (1, 1)
+    assert not run.exists(notes)
+
+
+# --- the wrapper's calls of the two steps, and those that fail ------------------------------------
+
+
+@_at_each_closing_commit
+def test_a_closing_call_is_refused_once_and_then_makes_its_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    _writes_the_files(run)
+    asked, made = _CLOSING[at]
+    before = run.read(LEDGER)
+    run.refuse_commit_of(at, times=1)
+    assert _closes(run, asked) == (1, ["error: this commit is refused"])
+    assert (_all_commits(run), run.read(LEDGER)) == ([], before)
+
+    status, lines = _closes(run, asked)
+
+    assert (status, lines[-1]) == (0, "pushed: yes")
+    assert _all_commits(run) == _sorted(made)
+    entry = at.rpartition("-")[2]
+    assert entry in marked(git(run.copy, "show", f"HEAD:{LEDGER}"), "x")
+    run.assert_no_refused_commit()
+
+
+@pytest.mark.parametrize(
+    "asked",
+    [
+        "statistics --flip R5s",
+        "statistics-update",
+        "statistics-update --flip R5s --path mine.txt",
+        "observations --flip R5s",
+    ],
+)
+def test_a_call_neither_closing_step_makes_fails_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    _writes_the_files(run)
+    call = f"--artifact {asked}"
+    assert _called(run, *call.split()) == (1, f"error: unexpected call {call}")
+    assert _all_commits(run) == []
+    with pytest.raises(AssertionError, match="the run asked for another commit: --artifact "):
+        run.assert_no_refused_commit()
+
+
+@_at_each_closing_commit
+def test_a_branch_lost_after_a_closing_commit_is_lost_from_there_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    run.lose_branch_after(at)
+
+    def pushed(asked: str) -> str:
+        status, lines = _closes(run, asked)
+        assert status == 0, lines
+        return lines[-1]
+
+    run.write(OBSERVATIONS, "one\n")
+    assert pushed("observations") == "pushed: yes"
+    _writes_the_files(run)
+    assert pushed(_CLOSING[at][0]) == "pushed: gone"
+    run.write(OBSERVATIONS, "two\n")
+    assert pushed("observations") == "pushed: gone"
+
+
+def _way_to(run: RoundPlanningRun, at: str) -> tuple[Script, list[_Commit]]:
+    """What the writer answers so that the round asks for `at`, and the commits before that one."""
+    if at == "ledger-flip-R5s":
+        return _WRITES_NONE, []
+    if at == "ledger-flip-R5o":
+        run.refuse_commit_of("observations-R5o")
+    return _WRITES, [] if at == "statistics-update-R5s" else [_UPDATED]
+
+
+@_on_either_route
+@pytest.mark.parametrize(
+    ("at", "when"),
+    [
+        (at, when)
+        for at in _CLOSING
+        for when in ("before", "ticked", "landed")
+        # The host ticks an entry before it asks for the commit of the tick alone.
+        if when != "ticked" or not at.startswith("ledger-flip")
+    ],
+)
+def test_a_kill_at_a_closing_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str, when: str, headless: bool
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    script, made = _way_to(run, at)
+    run.kill_at_commit(at, landed=when == "landed", ticked=when == "ticked")
+    if headless:
+        run.script(script)
+        run.drive_until_killed()
+    else:
+        drive_session_until_killed(run, "user_review", answers_in_a_terminal(script))
+
+    assert _all_commits(run) == _sorted(*made, *([_CLOSING[at][1]] if when == "landed" else []))
+    ticked = when != "before" or at.startswith("ledger-flip")
+    assert (at.rpartition("-")[2] in marked(run.read(LEDGER), "x")) == ticked
+
+
+@_at_each_closing_commit
+def test_a_push_held_after_a_closing_commit_is_asked_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    run.await_push_of_a_workflow()
+    script, made = _way_to(run, at)
+    run.hold_push_after(at)
+
+    action = drive_session(run, "user_review", answers_in_a_terminal(script))
+
+    assert action.kind == "ask", action
+    assert "\nRaised by: held-push " in run.question(1)
+    # What was noticed after `R5o` was ticked is in a commit of its own.
+    assert _all_commits(run)[: len(made) + 1] == _sorted(*made, _CLOSING[at][1])
