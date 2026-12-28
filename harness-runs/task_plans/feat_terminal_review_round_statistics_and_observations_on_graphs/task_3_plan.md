@@ -35,3 +35,7 @@
   - a review file edited since it was screened stops the writer from going out and does not stop an owed return; a newer review file stops nothing.
 - What the shared function does alike for both rows stays proved by `test_terminal_statistics_row.py`, which needs no edit and no copy of its cases here.
 - Without a `terminal` the row behaves as before, so `test_review_statistics_run.py` needs no edit.
+
+**Deviations from plan:**
+
+- That `test_terminal_statistics_row.py` and `test_review_statistics_run.py` still pass unedited rests on reading the code: this unit did not run them. Deferred to the Run gates phase.
