@@ -28,3 +28,11 @@
 - After every case `HEAD` holds one `chore: Update branch statistics for feat_x` of this round and the round's label once.
 - The commit of one step holds no file of the other.
 - The module docstring names the combinations left out and the case that already proves each.
+
+**Deviations from plan:**
+
+- **A defect found and not fixed.** A session is killed with the tick of `R5o` made on disk and the observations' commit not landed, and a headless run goes on. `reopen_uncommitted_tick` of a headless round leaves `R5s` and `R5o` out, so the start commits the ledger as it is on disk. `Observations.start` has dropped the uncommitted block by then, and the walk goes on at `commit`: the round's block is lost. The same kill at `R5s` loses nothing, but the statistics follow without their tick and the writer does not go out again, against the first rule under `**Depends on:**`. The story keeps headless runs as before and this task's targets hold no source file, so the suite asserts both as they are today and its docstring names them. The fix would be to add `R5s` and `R5o` to `_ROUND_ENTRIES` in `devscene-flow-host/src/devscene_flow_host/host/fix_item_entry.py`; it was not tried.
+- Not every case ends with one statistics commit and the round's label once. A lone tick of `R5s` needs a writer that wrote nothing, and one of `R5o` a refused commit of the observations, whose block is lost on either route. Those cases end as the same round does uninterrupted.
+- No order of the kills is left out: a session and a headless drive leave different records of their observations, so no two orders meet the same files.
+- The question of the observations' step is a held push of its commit. A refused tick of `R5o` would cost the round its label; `test_terminal_review_closing_agreement.py` has it.
+- **Assumption:** the kills also have the point where the tick is made and nothing is committed, which the plan does not list and the model suite has. Reversible: one word in each of two rows of `_KILLS`.
