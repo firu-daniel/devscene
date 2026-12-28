@@ -2,7 +2,8 @@
 ledger `HEAD` holds has `Do` resolved. With `Do` open there, resolved on disk alone or without a
 line, and with no ledger or an unreadable one, the branch's file is not written and the entries stay
 in the record. In a user-review round the entry is `R5o`, and a ledger of any round but the active
-one keeps the observations too. It answers the same while a fault is on its way out, and that fault
+one keeps the observations too, unless `open_step_header` found that same ledger's `R5o` open before
+the drive. It answers the same while a fault is on its way out, and that fault
 is what arrives.
 
 The repository, the ledger and a commit wrapper that makes real commits are planted under
@@ -24,7 +25,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
-from devscene_flow_host.host.terminal_observations import end_call
+from devscene_flow_host.host.terminal_observations import end_call, open_step_header
 from round_fixtures import commit, git
 
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -172,12 +173,17 @@ _ROUND: Final = (
 )
 
 
-def _round_ends(run: _Run, *, ledger: str, rounds: int) -> None:
+def _round_ends(run: _Run, *, ledger: str, rounds: int, before: str | None = None) -> None:
+    """A call that finds the ledger `before` in `HEAD`, or none, and leaves `ledger` there."""
     reviews = run.root / "state/user_reviews"
     reviews.mkdir(parents=True)
     for name in ("feat_x_review.md", "feat_x_review_2.md")[:rounds]:
         (reviews / name).write_text("fix it\n", encoding="utf-8")
-    run.ledger(ledger.encode())
+    if before is not None:
+        run.ledger(before.encode())
+    open_before = open_step_header(run.root, "state", "feat_x")
+    if ledger != before:
+        run.ledger(ledger.encode())
     asyncio.run(
         end_call(
             run.observed(),
@@ -185,6 +191,7 @@ def _round_ends(run: _Run, *, ledger: str, rounds: int) -> None:
             state_dir="state",
             branch="feat_x",
             engine="user_review",
+            open_before=open_before,
         )
     )
 
@@ -197,6 +204,22 @@ def test_with_r5o_resolved_in_the_active_rounds_ledger_the_observations_are_comm
     _round_ends(run, ledger=_ROUND.format(n=number, mark=mark), rounds=number)
     assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
     assert run.recorded() == ""
+
+
+def test_with_r5o_landed_in_this_call_beside_a_newer_review_file_the_observations_are_committed(
+    run: _Run,
+) -> None:
+    before = _ROUND.format(n=1, mark=" ")
+    _round_ends(run, ledger=_ROUND.format(n=1, mark="x"), rounds=2, before=before)
+    assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
+    assert run.recorded() == ""
+
+
+def test_an_older_rounds_ledger_resolved_before_the_call_keeps_the_observations(run: _Run) -> None:
+    finished = _ROUND.format(n=1, mark="x")
+    _round_ends(run, ledger=finished, rounds=2, before=finished)
+    assert run.recorded() == _ENTRY
+    assert not (run.root / _FILE).exists()
 
 
 @pytest.mark.parametrize(

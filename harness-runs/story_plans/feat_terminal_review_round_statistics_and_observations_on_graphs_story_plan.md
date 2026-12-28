@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_s
 2. [x] **Task 2** — Tell the user's changes in a round's two files from the run's _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Run the round's statistics row in a typed round _(layer: devscene-flow-host)_ _(points: 15)_
 4. [x] **Task 4** — Run the round's observations row in a typed round _(layer: devscene-flow-host)_ _(points: 15)_
-5. [ ] **Task 5** — Drive a typed round through its observations _(layer: devscene-flow-host)_ _(points: 20)_
+5. [x] **Task 5** — Drive a typed round through its observations _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Carry the shared planted round on to its observations _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — End the older typed round suites where they ended before _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Prove that a round's observations land once _(layer: devscene-flow-host)_ _(points: 20)_

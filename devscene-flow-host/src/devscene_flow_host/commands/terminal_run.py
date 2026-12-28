@@ -1,6 +1,6 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
 in a terminal drives a docs catalog run or a task run to its end, or a user-review round through its
-documentation phase.
+improvement observations.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
 `observations_call`: its `observations`, by which the session takes over what the flow host noticed
@@ -22,19 +22,24 @@ The rule:
     is their one agent, the observations, the clarification digest and the run-complete row. A tick
     set by hand at `Ds` to `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
-    update, its gates and its documentation phase. It hands off at `R4` when that entry is open
-    after the update, since the interactive tests are the session's, which ticks `R4` and types the
-    command again. With `R4` resolved it goes on to the gates, the call that sees them pass goes on
-    to the docs row, and it hands off at the ledger's first open entry after `R5d`. `end_drive`
-    never follows it, also when no entry is open: the rest of the round, its end included, is the
-    session's.
+    update, its gates, its documentation phase, its statistics and its observations. It hands off at
+    `R4` when that entry is open after the update, since the interactive tests are the session's,
+    which ticks `R4` and types the command again. With `R4` resolved it goes on to the gates, the
+    call that sees them pass goes on to the docs row, and the call that ends that row goes on to the
+    statistics, whose writer is the only agent of the last two rows, and the observations. It hands
+    off at the ledger's first open entry after `R5o`. Both rows are of the ledger's round, also
+    beside a newer review file, whose round the next `run` starts once `R5o` is committed. A mark of
+    `R5s` or `R5o` the user committed counts as that step being done, unless a walk of the row is
+    saved at a function node. `end_drive` never follows it, also when no entry is open: the rest of
+    the round, its end included, is the session's.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
   left. A `run` starts a drive of them and a `returned` goes on with it.
 - However `run_engine` ended on `task` or `user_review`, a fault included,
   `host/terminal_observations.py` → `end_call` is awaited once, after `TerminalDrive.note_started`
-  when agents are needed. Then, in the headless order:
+  when agents are needed, and handed what `open_step_header` read before the drive. Then, in the
+  headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
   - on `task` alone, and only after a hand-off with no entry open, `end_drive` with
     `users_checkout` and `own_changes`, whose consumed pairs are archived too.
@@ -140,7 +145,7 @@ from devscene_flow_host.host.terminal_drive import (
     TerminalDrive,
     WaitNeeded,
 )
-from devscene_flow_host.host.terminal_observations import end_call
+from devscene_flow_host.host.terminal_observations import end_call, open_step_header
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
     questions_to_ask,
@@ -412,6 +417,7 @@ class _Call:
         """The drive of an engine that records observations: a task run's or a round's."""
         run = (self.repo_root, self.state_dir, self.branch)
         observations = request.observations
+        open_before = await asyncio.to_thread(open_step_header, *run)
         try:
             outcome = await run_engine(request)
         except AgentsNeeded:
@@ -424,6 +430,7 @@ class _Call:
                 state_dir=self.state_dir,
                 branch=self.branch,
                 engine=self.engine,
+                open_before=open_before,
             )
         not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
         if not_committed is not None:
