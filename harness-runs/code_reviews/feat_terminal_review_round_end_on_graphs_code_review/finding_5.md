@@ -23,3 +23,8 @@ The fork now covers the interactive tests alone and says that Phase D is the flo
 2. In `cli/test/run-gates-park-answer.test.mjs`, make the same change at the start of the `PHASE_G_NO_READ` string.
 
 **Verification:** `npm test --workspace cli -- test/run-gates-park-answer.test.mjs`
+
+**Deviations from plan:**
+
+- The `cli` layer did step 2 only; step 1 is in the `plugin` layer's path, which the readiness tag runs next, before the one commit. After the `cli` step the verification command fails in one case, `(g) the task flow and the user-review fork forbid opening a Phase G answer`, with "the Phase G no-read passage not found" in `plugin/instructions/user_review_fixes_instructions_autonomous.md`; every other case passes. The claim that the file passes with both halves in place rests on reading until step 1 lands: the `plugin` layer has to rerun the verification command.
+- The `plugin` layer did step 1 and reran the verification command with both halves in place: every case passes, `(g)` included. The claim above no longer rests on reading.
