@@ -30,6 +30,7 @@
 - [ ] `run_review_complete_row` takes `round_number: int | None = None`. With a `terminal`, `None` is a `ValueError`, and the functions go through `closing_functions` with that round. Without one it is not read.
 - [ ] With a `terminal`, `answered_before_commit(request, "commit", ROUND_COMPLETE_ENTRY)` starts the walk again at `check`, narrated with `RERUN_LINE`. Without one it does so only while the summary on disk is as `HEAD` has it, both absent included. The answer still counts as used.
 - [ ] `round_commit_step.md`: keep the instruction and make its reason true on both routes. A headless launch parks on an uncommitted `devscene.config.json`, and a round typed in a terminal takes back an uncommitted ledger mark. Change nothing else in the park.
+- **Deviations from plan:** `devscene-flow-host/tests/test_run_complete_step.py` is a target but was not changed: no Work bullet names a change to it, and it holds neither the reworded paragraph nor a claim this task changes.
 - [ ] Update the docstrings. In `test_call_failures.py`, bring the literal in `test_a_rounds_failed_completion_check_names_r5_and_the_commit_step` in line with the reworded `round_commit_step.md`: it asserts that paragraph in full, split over several source lines.
 
 **Verification:**

@@ -12,8 +12,9 @@ The rule: the text is `plugin/instructions/autonomous_pause_and_ledger.md` → `
   a user-review round.
 - `<commit_step>` is nothing for a task run. For `ROUND_COMPLETE_ENTRY` it is the paragraph of
   `run_complete_templates/round_commit_step.md`, which has the operator commit each correction
-  before answering: every launch of a round checks the working tree before any row runs, so an
-  uncommitted correction parks the launch before the check. A task run has no such check.
+  before answering: a headless launch of a round checks the working tree before any row runs, so an
+  uncommitted `devscene.config.json` parks it before the check, and a round typed in a terminal
+  takes back an uncommitted ledger mark. A task run does neither.
 - This module imports nothing from `host`, so `host/call_failures.py` imports it without a cycle.
 
 Deliberately not covered:
