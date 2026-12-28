@@ -39,3 +39,7 @@
   - a refused commit: a note, `R5o` ticked alone, the file back at `HEAD`, the recorded entries still in the record.
 - Which conditions are derived is proved by `test_round_closing_observations.py`; add no case for that.
 - Without a `terminal` the row behaves as before, so `test_review_observations_run.py` needs no edit.
+
+**Deviations from plan:**
+
+- That `test_review_observations_run.py` and `test_terminal_closing.py` still pass unedited rests on reading the code: this unit did not run them. Deferred to the Run gates phase.

@@ -16,7 +16,8 @@ The rule:
   answer: the function's effect has already happened.
 - Any other function goes straight to the inner host: the completion check and the ticks touch no
   closing file.
-- `closing_functions` gives the row's functions back unchanged without a `terminal`.
+- `closing_functions` gives the row's functions back unchanged without a `terminal`; with one it
+  hands `review_round` on to the guard.
 - `asked_before_agent` makes the guard's check of one file. Where it refuses, it writes one park
   raised by the agent's node, whose body is `terminal_closing_templates/users_changes.md` beside
   this module, read through `importlib.resources` less its one trailing newline, its tokens replaced
@@ -176,8 +177,12 @@ class GuardedClosingFunctions:
         return self._take_out_paths(encodable_line(text)).strip()
 
 
-def closing_functions(request: RowRequest, functions: FunctionHost) -> FunctionHost:
-    return functions if request.terminal is None else guarded_functions(request, functions)
+def closing_functions(
+    request: RowRequest, functions: FunctionHost, *, review_round: int | None = None
+) -> FunctionHost:
+    if request.terminal is None:
+        return functions
+    return guarded_functions(request, functions, review_round=review_round)
 
 
 async def asked_before_agent(
