@@ -1,6 +1,5 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
-in a terminal drives a docs catalog run or a task run to its end, or a user-review round through its
-improvement observations.
+in a terminal drives a docs catalog run, a task run or a user-review round to its end.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
 
@@ -20,26 +19,26 @@ The rule:
     is their one agent, the observations, the clarification digest and the run-complete row. A tick
     set by hand at `Ds` to `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
-    update, its gates, its documentation phase, its statistics and its observations. It hands off at
-    `R4` when that entry is open after the update, since the interactive tests are the session's,
-    which ticks `R4` and types the command again. With `R4` resolved it goes on to the gates, the
-    call that sees them pass goes on to the docs row, and the call that ends that row goes on to the
-    statistics, whose writer is the only agent of the last two rows, and the observations, which
-    that row writes into the branch's file and commits with `R5o`'s tick. It hands off at the
-    ledger's first open entry after `R5o`. Both rows are of the ledger's round, also
-    beside a newer review file, whose round the next `run` starts once `R5o` is committed. A mark of
-    `R5s` or `R5o` the user committed counts as that step being done, unless a walk of the row is
-    saved at a function node. `end_drive` never follows it, also when no entry is open: the rest of
-    the round, its end included, is the session's.
+    update, its gates, its documentation phase, its statistics, its observations, its clarification
+    digest and its completion. Its one hand-over is at `R4`, when that entry is open after the
+    update, since the interactive tests are the session's, which ticks `R4` and types the command
+    again. With `R4` resolved it goes on to the gates, the call that sees them pass goes on to the
+    docs row, and the call that ends that row goes on to the four closing rows: the statistics,
+    whose writer is their one agent, the observations, which that row writes into the branch's file
+    and commits with `R5o`'s tick, and the digest and the completion, which start no agent. All four
+    are of the ledger's round, also beside a newer review file, whose round starts with the first
+    `run` after the ledger's round has ended. A mark of `R5s`, `R5o`, `R5c` or `R5` the user
+    committed counts as that step being done, unless a walk of the row is saved at a function node.
+    No end-of-run check follows a round: `end_drive` never runs on this engine.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
   left. A `run` starts a drive of them and a `returned` goes on with it.
 - However `run_engine` ended on `task` or `user_review`, a fault included,
   `host/terminal_observations.py` → `end_call` is awaited once, after `TerminalDrive.note_started`
-  when agents are needed, and handed what `open_step_header` read before the drive. It commits what
-  is left of the observations once the run's own step, `Do` or this round's `R5o`, is resolved in
-  the ledger at `HEAD`, and until then keeps them in their record. Then, in the headless order:
+  when agents are needed, and handed what `header_at_work` read before a round's drive. It commits
+  what is left of the observations once the run's own step, `Do` or this round's `R5o`, is resolved
+  in the ledger at `HEAD`, and until then keeps them in their record. Then, in the headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
   - on `task` alone, and only after a hand-off with no entry open, `end_drive` with
     `users_checkout` and `own_changes`, whose consumed pairs are archived too.
@@ -74,8 +73,10 @@ The rule:
     it is a fault.
   - `action: done`; on `task` and `user_review`, `next:` with the entry handed over; with none
     handed over, on every engine, `summary:` when `HEAD` holds the section of the run, or of the
-    active round.
-  Every path is absolute.
+    round the ledger's first line names, never of a newer review file's.
+  Every path is absolute, except the one in `REVIEW_WAITS`.
+- A round that ends with no entry handed over while a review file of a later round is there narrates
+  `REVIEW_WAITS`, naming the newest one.
 - A `run` whose outcome has `already_finished` has `ALREADY_FINISHED` as its last `note:`.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
@@ -116,6 +117,7 @@ from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.drive_end import end_drive
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
+from devscene_flow_host.host.held_push import answered_held_push
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
     CLOSING_LABELS,
@@ -123,7 +125,12 @@ from devscene_flow_host.host.observations import (
     Observations,
     ObservationsTarget,
 )
-from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, table_graph_files
+from devscene_flow_host.host.phases import (
+    PHASE_TABLES,
+    REVIEW_COMPLETE_PHASE,
+    SETUP_TABLES,
+    table_graph_files,
+)
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -141,7 +148,7 @@ from devscene_flow_host.host.terminal_drive import (
     TerminalDrive,
     WaitNeeded,
 )
-from devscene_flow_host.host.terminal_observations import end_call, open_step_header
+from devscene_flow_host.host.terminal_observations import end_call, header_at_work
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
     questions_to_ask,
@@ -163,7 +170,13 @@ from devscene_flow_host.records.clarifications import (
 )
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
-from devscene_flow_host.records.ledger import DOCS_ENGINE, TASK_ENGINE, USER_REVIEW_ENGINE
+from devscene_flow_host.records.ledger import (
+    DOCS_ENGINE,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
+    LedgerHeader,
+    read_ledger_header,
+)
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.review_rounds import active_review_round, round_review_path
@@ -188,6 +201,7 @@ GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
 ALREADY_FINISHED: Final = "the run was already finished"
+REVIEW_WAITS: Final = "the review file {path} waits: type {command} to start its round"
 # The one file an engine's screen reads. A user-review round's reads several: its parks name them.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
@@ -294,6 +308,8 @@ class _Call:
             action = self._ended(ended)
             if ended.kind == "graph_stop" and ended.detail is not None:
                 narrated.append(ended.detail)
+            if ended.kind == "handed_off" and ended.next_entry is None:
+                narrated.extend(self._waiting_review())
             if ended.already_finished and self.verb == RUN_COMMAND:
                 narrated.append(ALREADY_FINISHED)
         notes = [
@@ -370,7 +386,9 @@ class _Call:
         """The drive of an engine that records observations: a task run's or a round's."""
         run = (self.repo_root, self.state_dir, self.branch)
         observations = request.observations
-        open_before = await asyncio.to_thread(open_step_header, *run)
+        at_work_before = None
+        if self.engine == USER_REVIEW_ENGINE:
+            at_work_before = await asyncio.to_thread(self._header_at_work, request.graphs)
         try:
             outcome = await run_engine(request)
         except AgentsNeeded:
@@ -383,7 +401,7 @@ class _Call:
                 state_dir=self.state_dir,
                 branch=self.branch,
                 engine=self.engine,
-                open_before=open_before,
+                at_work_before=at_work_before,
             )
         not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
         if not_committed is not None:
@@ -404,6 +422,11 @@ class _Call:
         ended = await self._checked(outcome, request, terminal, own_changes)
         terminal.note_consumed(ended.consumed)
         return ended
+
+    def _header_at_work(self, graphs: Mapping[str, FlowGraph]) -> LedgerHeader | None:
+        run = (self.repo_root, self.state_dir, self.branch)
+        graph = graphs[REVIEW_COMPLETE_PHASE.flow]
+        return header_at_work(*run, graph, push_answered=bool(answered_held_push(*run)))
 
     async def _checked(
         self,
@@ -524,6 +547,19 @@ class _Call:
     def _active_round(self) -> int | None:
         return active_review_round(self.repo_root, self.state_dir, self.branch)
 
+    def _ledgers_round(self) -> int | None:
+        header = read_ledger_header(self.repo_root, self.state_dir, self.branch)
+        return None if header is None else header.round_number
+
+    def _waiting_review(self) -> list[str]:
+        if self.engine != USER_REVIEW_ENGINE:
+            return []
+        ended, newest = self._ledgers_round(), self._active_round()
+        if ended is None or newest is None or newest <= ended:
+            return []
+        path = round_review_path(self.state_dir, self.branch, newest)
+        return [REVIEW_WAITS.format(path=path, command=self.reentry_command)]
+
     def _stopped(self, reason: str, go_on: str, path: Path | str | None = None) -> list[str]:
         sentence = go_on.format(path=path, command=self.reentry_command)
         return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
@@ -535,7 +571,7 @@ class _Call:
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]
         if self.engine == USER_REVIEW_ENGINE:
-            heading = heading.format(number=self._active_round())
+            heading = heading.format(number=self._ledgers_round())
         if text is None or not holds_section(text, heading):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]
