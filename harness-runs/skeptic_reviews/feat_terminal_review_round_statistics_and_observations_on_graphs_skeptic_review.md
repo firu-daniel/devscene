@@ -6,7 +6,7 @@ Branch `feat_terminal_review_round_statistics_and_observations_on_graphs`, revie
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Say when the session looks for STOP, PAUSE and the kill switch _(layer: general)_
+1. [x] **Finding 1** — Say when the session looks for STOP, PAUSE and the kill switch _(layer: general)_
 
 ## Should Fix
 
