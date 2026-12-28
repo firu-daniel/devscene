@@ -8,7 +8,7 @@ Branch `feat_terminal_review_round_end_on_graphs`, reviewed 2026-12-28 as the di
 
 1. [x] **Finding 1** — Record in the README that the flow host's tests run the run-report package in a child process _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Give the "file is as HEAD has it" test one owner in records/git_tracked.py _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — Move the rule for a waiting review file from commands to host/round_at_work.py _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Move the rule for a waiting review file from commands to host/round_at_work.py _(layer: devscene-flow-host)_
 
 ## Should Fix
 

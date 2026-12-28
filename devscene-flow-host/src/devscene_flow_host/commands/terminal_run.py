@@ -131,6 +131,7 @@ from devscene_flow_host.host.phases import (
     SETUP_TABLES,
     table_graph_files,
 )
+from devscene_flow_host.host.round_at_work import ledgers_round, waiting_round
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -175,7 +176,6 @@ from devscene_flow_host.records.ledger import (
     TASK_ENGINE,
     USER_REVIEW_ENGINE,
     LedgerHeader,
-    read_ledger_header,
 )
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
@@ -547,17 +547,13 @@ class _Call:
     def _active_round(self) -> int | None:
         return active_review_round(self.repo_root, self.state_dir, self.branch)
 
-    def _ledgers_round(self) -> int | None:
-        header = read_ledger_header(self.repo_root, self.state_dir, self.branch)
-        return None if header is None else header.round_number
-
     def _waiting_review(self) -> list[str]:
         if self.engine != USER_REVIEW_ENGINE:
             return []
-        ended, newest = self._ledgers_round(), self._active_round()
-        if ended is None or newest is None or newest <= ended:
+        waiting = waiting_round(self.repo_root, self.state_dir, self.branch)
+        if waiting is None:
             return []
-        path = round_review_path(self.state_dir, self.branch, newest)
+        path = round_review_path(self.state_dir, self.branch, waiting)
         return [REVIEW_WAITS.format(path=path, command=self.reentry_command)]
 
     def _stopped(self, reason: str, go_on: str, path: Path | str | None = None) -> list[str]:
@@ -571,7 +567,8 @@ class _Call:
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]
         if self.engine == USER_REVIEW_ENGINE:
-            heading = heading.format(number=self._ledgers_round())
+            number = ledgers_round(self.repo_root, self.state_dir, self.branch)
+            heading = heading.format(number=number)
         if text is None or not holds_section(text, heading):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]

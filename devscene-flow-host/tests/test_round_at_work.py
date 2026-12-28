@@ -4,7 +4,9 @@ resolved and any of `R5s`, `R5o`, `R5c` and `R5` open, whatever the disk says, a
 resolved. `round_is_finishing` holds with `R5` resolved in `HEAD` and the completion row's walk
 saved as a call or at a function node's park, or with a held push's answer used; not with that walk
 at its end, unreadable or missing, and never while `R5` is open. A task run's ledger and no ledger
-answer `False` in both.
+answer `False` in both. `waiting_round` is the newest review file's round when it is later than the
+ledger's; it is `None` with no review file, with none later, and beside a task run's ledger or no
+ledger.
 
 Every repository is planted under `tmp_path`; the graph is
 `cli/templates/scripts/flows/user_review_run_complete.graph.json`, read-only. Every expected value
@@ -24,7 +26,11 @@ from typing import Final
 import pytest
 from graphscene import FlowGraph, load_graph_file
 
-from devscene_flow_host.host.round_at_work import round_is_finishing, round_under_way
+from devscene_flow_host.host.round_at_work import (
+    round_is_finishing,
+    round_under_way,
+    waiting_round,
+)
 from devscene_flow_host.host.walking import open_walker
 from round_fixtures import commit, init_repo
 
@@ -142,3 +148,34 @@ def test_without_a_rounds_ledger_no_round_is_at_work(tmp_path: Path, ledger: str
     _at_a_call(root)
     assert not round_under_way(root, "state", "feat_x")
     assert not _finishing(root, push_answered=True)
+
+
+def _add_reviews(root: Path, *names: str) -> None:
+    for name in names:
+        file = root / "state" / "user_reviews" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("Fix it.\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("reviews", "waiting"),
+    [
+        ((), None),
+        (("feat_x_review.md", "feat_x_review_2.md"), None),
+        (("feat_x_review.md", "feat_x_review_2.md", "feat_x_review_3.md"), 3),
+    ],
+    ids=["no-file", "newest-is-the-ledgers", "newest-is-later"],
+)
+def test_only_a_review_file_later_than_the_ledgers_round_waits(
+    tmp_path: Path, reviews: tuple[str, ...], waiting: int | None
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    _add_reviews(root, *reviews)
+    assert waiting_round(root, "state", "feat_x") == waiting
+
+
+@pytest.mark.parametrize("ledger", [_TASK_LEDGER, None], ids=["task-run", "no-ledger"])
+def test_without_a_rounds_ledger_no_review_file_waits(tmp_path: Path, ledger: str | None) -> None:
+    root = _repo(tmp_path, ledger)
+    _add_reviews(root, "feat_x_review_3.md")
+    assert waiting_round(root, "state", "feat_x") is None

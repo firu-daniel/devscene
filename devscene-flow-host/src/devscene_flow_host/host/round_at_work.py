@@ -1,10 +1,15 @@
 """`round_under_way` and `round_is_finishing`: whether the user-review round the ledger names is
-still at work, so that a newer review file waits for it.
+still at work, so that a newer review file waits for it. `ledgers_round` and `waiting_round`: that
+round's number, and the number of the later round whose review file waits.
 
 The rule:
-- Both are `False` with no ledger on disk and for a ledger whose first line names no round. The
-  round's number is read there; every mark is read from `HEAD`'s ledger, so one on disk alone
-  decides nothing.
+- `ledgers_round` is the round the first line of the ledger on disk names, `None` with no ledger
+  on disk and for a ledger whose first line names no round.
+- `waiting_round` is the newest review file's round when it is later than `ledgers_round`, else
+  `None`, also when either is `None`. It does not ask whether the ledger's round has ended: the
+  caller asks it only then.
+- `round_under_way` and `round_is_finishing` are `False` where `ledgers_round` is `None`. Every mark
+  is read from `HEAD`'s ledger, so one on disk alone decides nothing.
 - `round_under_way` holds with `R3` resolved in two cases:
   - `RU` is open and that round's UI-test plan update is under way, which would else never be made:
     there is an open question or an answered pair of the update, an archived one included, or its
@@ -49,6 +54,7 @@ from devscene_flow_host.records.ledger import (
     read_committed_ledger_entries,
     read_ledger_header,
 )
+from devscene_flow_host.records.review_rounds import active_review_round
 from devscene_flow_host.records.ui_test_plan_parks import (
     read_open_update_parks,
     read_update_pairs,
@@ -63,7 +69,7 @@ _CLOSING_ENTRIES: Final = (
 
 
 def round_under_way(repo_root: Path, state_dir: str, branch: str) -> bool:
-    number = _ledgers_round(repo_root, state_dir, branch)
+    number = ledgers_round(repo_root, state_dir, branch)
     if number is None:
         return False
     marks = _committed_marks(repo_root, state_dir, branch)
@@ -88,7 +94,7 @@ def round_under_way(repo_root: Path, state_dir: str, branch: str) -> bool:
 def round_is_finishing(
     repo_root: Path, state_dir: str, branch: str, graph: FlowGraph, *, push_answered: bool
 ) -> bool:
-    if _ledgers_round(repo_root, state_dir, branch) is None:
+    if ledgers_round(repo_root, state_dir, branch) is None:
         return False
     marks = _committed_marks(repo_root, state_dir, branch)
     if marks.get(ROUND_COMPLETE_ENTRY) not in RESOLVED_VALUES:
@@ -96,11 +102,19 @@ def round_is_finishing(
     return push_answered or _saved_at_a_function_node(repo_root, branch, graph)
 
 
-def _ledgers_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
+def ledgers_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
     if not ledger_path(repo_root, state_dir, branch).is_file():
         return None
     header = read_ledger_header(repo_root, state_dir, branch)
     return None if header is None else header.round_number
+
+
+def waiting_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
+    ended = ledgers_round(repo_root, state_dir, branch)
+    newest = active_review_round(repo_root, state_dir, branch)
+    if ended is None or newest is None or newest <= ended:
+        return None
+    return newest
 
 
 def _committed_marks(repo_root: Path, state_dir: str, branch: str) -> Mapping[str, str]:
