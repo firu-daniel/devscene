@@ -26,3 +26,9 @@
 
 - Each case compares every commit's files with literals, and the bytes, the mode, git's index entry and git's status of what the user changed with what they were when the user had changed it.
 - Cases that `test_terminal_closing_users_changes.py` proves through the same guard, such as a change that is only staged, are named in the docstring and not repeated.
+
+**Deviations from plan:**
+
+- **Assumption:** both kinds of checkout are used for the changes the steps have no business with and for a change of either file made before its step and then committed; every other case runs in a run copy alone, as in the model suite. The guard with the main checkout is proved for the rest by `test_terminal_closing_users_changes.py`. Reversible: more parameters of one test.
+- **Assumption:** the edits of the review file and of the task prompt are made by a wrapper around the guard, right before the digest's commit and the section's, since neither step starts an agent during which a stand-in could act. Reversible: one helper.
+- **Assumption:** the headless run that takes over is two cases, one for each file, edited while its own step is the open one. In each window `unfinished_digest_paths` and `unfinished_summary_paths` name that step's file alone. Reversible: parameters of one test.
