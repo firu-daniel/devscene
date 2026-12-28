@@ -25,3 +25,8 @@
 - `git grep -nE "R5o|R5c|from its own instructions" -- docs/cli.md`: each hit is true of a round that ends in the flow host.
 - Each command a reader is to run stands in a fenced block, one per line.
 - Every question listed exists as a park of the two graphs or of the guard, and none of theirs is missing.
+
+**Deviations from plan:**
+
+- **Assumption:** the command that clears a reused branch name's leftovers now also removes `<stateDir>/scratch/session_report/<branch>/`, because the session adds to a report it finds there and shows it at the round's end. It is one line of documentation, so it is reversible.
+- **Assumption:** the bullets on the statistics and the observations became **The closing steps.**, **What does not stop the closing steps.** and **Your own changes during the closing steps.**, the task run's names, so that all four steps stand together. No other document cites the old names as headings of `docs/cli.md`, so it is reversible.
