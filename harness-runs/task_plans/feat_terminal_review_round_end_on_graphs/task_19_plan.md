@@ -25,3 +25,10 @@
 - A session at `R4` finds everything it does there: the tests, their fixes and reviews, the dispatch-additions record, the notes, the report, the flip, STOP, PAUSE and an overload.
 - `user_review_fixes_instructions_semi_autonomous.md` needs no change: every bullet of D.2 still has a source its session can reach.
 - Every sentence left tells the session what to do or gives a fact it needs for that.
+
+**Deviations from plan:**
+
+- **Assumption:** the report is also written before a halt or a pause that ends the session, not only before the flip of `R4`; otherwise a session that stops early would lose what only it knows, and no later session would find a file to add to. Reversible: one line in the fork's `## The report for the user`.
+- **Assumption:** where `<ledger_hash>` cannot be found, the session adds none of the entries derived from it and goes on; Override M's wording for that case spoke of summary bullets, which are gone. Reversible: one sentence in `## Override I`.
+- The core's D.1 now points at the "second arm" of D.2's **Branch statistics** bullet, because that bullet lost an arm. D.1's heading and fenced block are unchanged.
+- `devscene-flow-host/tests/ui_test_plan_drive_run.py` still cites the removed `## Override L` in its docstring. It lies outside this layer, and no later task's file names it.
