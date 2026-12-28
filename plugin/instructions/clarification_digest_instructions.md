@@ -74,7 +74,21 @@ Commit through this wrapper call, never a bare `git add` / `git commit`. It stag
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact clarification-digest --push
 ```
 
-Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone. The wrapper's exit codes, and the revert and re-stage duties each one carries, are `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md` → `## Commit mechanics` → **Wrapper exit status (surface the error).**; apply them to the digest file and this call.
+Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone.
+
+**Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it.
+
+- **exit 0** — committed. Report an `index_sync:` line, and never revert the digest for it.
+- **exit 1** — a refusal or a git failure, nothing committed.
+- **exit 2** — protected-branch refusal, nothing committed.
+- **exit 3** — `error: nothing to commit`. Normal when nothing was added; never retry it.
+- **exit 4** — the branch moved, or its ref could not be locked: nothing committed, and the path is left staged.
+
+After exit 1, 2 or 4, log it, do these duties and go on; none of them stops the run:
+
+- **The digest was not tracked before this write** — leave it in place. After exit 4, report its path as left staged.
+- **The digest was already tracked** — put it back to its committed content with the file tool, never with `git restore` or `git checkout`, which are refused. After exit 4, also issue the same call once more, without `--flip`: it returns exit 3 and clears the index. Report any other status.
+- **In either case** — put the exit, its `error:` line, anything left staged and the blocks you could not land in the Done summary.
 
 The call also carries `--flip <entry>`, `<entry>` being the entry your fork's Override names. A step that changed no file, or was skipped, does not call the wrapper on the digest: it flips `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6). A digest an interrupted session left uncommitted counts as changed. After a refused call, do the revert and re-stage duties first, the re-stage call carrying no `--flip`, then flip `<entry>` alone.
 

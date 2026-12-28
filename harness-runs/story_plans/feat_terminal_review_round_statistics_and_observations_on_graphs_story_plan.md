@@ -50,7 +50,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_s
 16. [x] **Task 16** — Let the main-checkout check admit the cut observations module _(layer: cli)_ _(points: 5)_
 17. [x] **Task 17** — Take the two steps out of the round's instructions _(layer: plugin)_ _(points: 20)_
 18. [x] **Task 18** — Hand the session the round after its observations _(layer: plugin)_ _(points: 10)_
-19. [ ] **Task 19** — Cut the observations module to what a session notes _(layer: plugin)_ _(points: 15)_
+19. [x] **Task 19** — Cut the observations module to what a session notes _(layer: plugin)_ _(points: 15)_
 20. [ ] **Task 20** — Take the two steps out of the shared autonomous modules _(layer: plugin)_ _(points: 10)_
 21. [ ] **Task 21** — Say in the plugin's flow documents who runs the two steps _(layer: plugin)_ _(points: 10)_
 22. [ ] **Task 22** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_

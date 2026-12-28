@@ -35,3 +35,10 @@ The closing summary of a round reads `## Dispositioned units …` too.
 - `git grep -nE "MAIN_REPO|commit-on-branch|flow-walker" -- plugin/instructions/improvement_observations_instructions.md`: no hit.
 - The module carries no clause on resolving the main checkout, the state Task 16's allowance admits.
 - Every sentence left in the module changes what a session noting a problem does.
+
+**Deviations from plan:**
+
+- The first verification bullet is met but for one pointer: `plugin/docs/AUTONOMOUS_FLOW.md` → `## Improvement observations` still names the removed `## The script-driven path — what the run driver writes`. That file is Task 21's target, so it is left as it is here.
+- **Assumption:** beyond the cap-pressure trip-wire, the **Rework after resume** trip-wire and the counting rules for plan rounds and suffixed index files are gone too, because neither fork's `## Override I` names a condition that uses them. Reversible: text only.
+- **Assumption:** the "never a gate" rule moved from the numbered rules to the opening, so the rules after rule 3 are renumbered. Reversible: no pointer found under `plugin/`, `docs/instruction-files.md`, `docs/development.md` or `cli/templates` names one of them by number.
+- **Assumption:** in the digest's duties, the second call after exit 4 applies to a digest that was already tracked only, as the borrowed text had it; for an untracked one it would commit the file. No rule about the digest changes.
