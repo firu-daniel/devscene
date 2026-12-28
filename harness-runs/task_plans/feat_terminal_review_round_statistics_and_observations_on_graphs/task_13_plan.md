@@ -2,7 +2,7 @@
 
 **Goal:** Prove, in a run copy and in the main checkout, that no change of the user's is discarded or committed during a typed round's statistics and observations, but for the cases the documentation names.
 
-**Depends on:** Task 6's planted round with `main_checkout`, its stand-in session and its kills. The rules, restated:
+**Depends on:** Task 6's planted round with `main_checkout`, its stand-in session and its kills. Tasks 2, 3, 4 and 5, which own the source modules under `### Targets` and the rules this suite proves. The rules, restated:
 
 - Before the writer goes out and before the statistics' commit the run looks at the statistics file alone; before the observations are written and before their commit, at the observations file alone. A change of the user's there is asked about with nothing touched, for as long as it stands.
 - Any other file is neither named nor touched.
@@ -14,6 +14,12 @@
 ### Targets
 
 - `devscene-flow-host/tests/test_terminal_review_closing_users_changes.py` (new)
+- Only where a case shows that a rule above does not hold:
+  - `devscene-flow-host/src/devscene_flow_host/host/closing_files.py`, `devscene-flow-host/src/devscene_flow_host/host/observations.py` (Task 2)
+  - `devscene-flow-host/src/devscene_flow_host/host/terminal_closing.py` (Tasks 2 and 4)
+  - `devscene-flow-host/src/devscene_flow_host/host/statistics_run.py`, `devscene-flow-host/src/devscene_flow_host/host/review_statistics_run.py` (Task 3)
+  - `devscene-flow-host/src/devscene_flow_host/host/review_observations_run.py` (Task 4)
+  - `devscene-flow-host/src/devscene_flow_host/host/engine_run.py` (Task 5)
 
 **Work:**
 
@@ -28,4 +34,4 @@
 - A file's bytes, mode and index state are compared, not only its presence.
 - In every asked case the question names the path, and no commit was made between the question and the answer.
 - The module docstring names what `test_terminal_closing_users_changes.py` already proves through the same guard and this suite leaves out.
-- A failure of a rule in the source is fixed in the module that owns it and reported as a deviation.
+- Where a case shows that a rule above does not hold, the fix is in the source modules `### Targets` lists and in no other source file, and it is recorded under `**Deviations from plan:**`. Where every case passes, the new suite is the task's only change.
