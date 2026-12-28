@@ -32,6 +32,8 @@ and objects outside `folder`, `False` for a commit `holds_commit` does not find.
 `stored_as_committed` is those of the given paths that are regular files whose mode, and whose
 content in the form git stores after its built-in conversions, are what `HEAD` holds. It leaves out
 every path of `filtered_paths`, and every path `hash-object --stdin-paths` cannot take as written.
+`is_as_committed` is whether a path is not in `uncommitted_changes`, or `stored_as_committed` names
+it. A path absent both on disk and in `HEAD` is.
 `modified_tracked_files` is the tracked paths of `uncommitted_changes`, sorted, a new file that is
 staged among them. It leaves out untracked files, the paths of `stored_as_committed`, and the paths
 of `filtered_paths`, which cannot be judged without running a filter and which
@@ -46,8 +48,9 @@ fetches nothing, so a commit pushed from elsewhere counts as unpushed until the 
 
 **`uncommitted_changes`, `ignored_files`, `uncommittable_paths`, `modified_tracked_files`,
 `committed_file`, `head_commit`, `holds_commit`, `same_content_outside`, `filtered_paths`,
-`stored_as_committed` and `unpushed_workflow_paths` run outside the sandbox over a working copy
-whose `.git/config` a session may have edited, so they must run nothing that configuration names.**
+`stored_as_committed`, `is_as_committed` and `unpushed_workflow_paths` run outside the sandbox over
+a working copy whose `.git/config` a session may have edited, so they must run nothing that
+configuration names.**
 They use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
 `for-each-ref`, `rev-list` and `log`,
@@ -244,6 +247,10 @@ def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
         if found != committed.get(rel):
             changes[rel] = ABSENT if found is None else found
     return changes
+
+
+def is_as_committed(repo_root: Path, rel: str) -> bool:
+    return rel not in uncommitted_changes(repo_root) or bool(stored_as_committed(repo_root, [rel]))
 
 
 def ignored_files(repo_root: Path) -> tuple[str, ...]:

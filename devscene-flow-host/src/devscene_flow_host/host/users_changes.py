@@ -188,23 +188,29 @@ def _section_at_head(repo_root: Path, rel: str) -> bool:
 
 def is_written_summary(repo_root: Path, rel: str, heading: str) -> bool:
     """Whether the file is `HEAD`'s text, or a title line, and then only `heading`'s section."""
+    return added_headings(repo_root, rel) == (heading,)
+
+
+def added_headings(repo_root: Path, rel: str) -> tuple[str, ...] | None:
+    """The first line after `HEAD`'s text, or after a title line when `HEAD` has no such file, and
+    every section heading below it; `None` when the file does not start so. The first line may be no
+    heading, so a caller compares the whole answer with the headings it accepts."""
     on_disk = regular_bytes(repo_root / rel)
     if on_disk is None:
-        return False
+        return None
     head = bytes_at_head(repo_root, rel)
     if head is None:
-        title, _, section = on_disk.partition(b"\n\n")
+        title, _, added = on_disk.partition(b"\n\n")
         if not title.startswith(_TITLE_MARK) or b"\n" in title:
-            return False
+            return None
     else:
         before = head + (b"\n" if head.endswith(b"\n") else b"\n\n")
         if not on_disk.startswith(before):
-            return False
-        section = on_disk[len(before) :]
-    first, *others = section.split(b"\n")
-    return first == heading.encode("utf-8") and not any(
-        line.startswith(_SECTION_MARK) for line in others
-    )
+            return None
+        added = on_disk[len(before) :]
+    first, *others = added.split(b"\n")
+    headings = (first, *(line for line in others if line.startswith(_SECTION_MARK)))
+    return tuple(line.decode("utf-8", errors="surrogateescape") for line in headings)
 
 
 def regular_bytes(path: Path) -> bytes | None:

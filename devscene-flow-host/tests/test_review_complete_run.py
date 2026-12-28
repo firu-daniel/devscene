@@ -5,7 +5,9 @@ open, with no section written, and its answer re-runs the check; a refused tick 
 re-runs the tick alone; an unanswered park runs nothing. A saved `Call` at `write`, `commit` or
 `tick` with `R5` open in `HEAD` starts again at `check`, narrating `RERUN_LINE`, and commits one
 section whether or not the uncommitted file is still on disk; with `R5` resolved in `HEAD` nothing
-is written. A saved park with no open question and no answered pair at the top level starts again at
+is written. A question a session left at `commit`, once answered, starts again at `check` too while
+the summary on disk is as `HEAD` has it, and goes on at `commit` with an uncommitted one. A saved
+park with no open question and no answered pair at the top level starts again at
 `check`, narrating `RECHECK_LINE`. STOP before `check` names the user-review engine's command, and
 `check` is exempt from the deadline only in a drive no row ran in before it.
 
@@ -34,7 +36,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Call, load_graph_file
+from graphscene import Call, Interrupt, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.review_complete_run import run_review_complete_row
@@ -232,6 +234,18 @@ class _Row:
         assert isinstance(saved, Call)
         assert saved.node == node
 
+    def save_answered_commit(self) -> None:
+        """Saves the walk at a question of `commit`, `question_1`, which is answered."""
+        self.save_call("commit")
+        walker = open_walker(self.worktree, _BRANCH, load_graph_file(_GRAPH))
+        assert isinstance(walker.next("error", "commit"), Interrupt)
+        _write(
+            self.worktree / _CLARIFICATIONS / "question_1.md",
+            "# A call failed at commit (commit_run_summary)\n\n"
+            "Raised by: user_review_run_complete commit (script-driven planning)\n",
+        )
+        self.answer(1)
+
     def commits(self) -> list[str]:
         return drive_record(self.record)
 
@@ -398,6 +412,22 @@ def test_a_saved_commit_with_r5_resolved_in_head_writes_nothing(tmp_path: Path) 
     assert row.nothing_calls() == [_COMMIT]
     assert row.summary_calls() == []
     assert row.commits() == []
+
+
+@pytest.mark.parametrize("on_disk", [False, True], ids=["as_in_head", "uncommitted_section"])
+def test_an_answered_commit_runs_the_step_again_only_with_the_summary_as_head_has_it(
+    tmp_path: Path, on_disk: bool
+) -> None:
+    row = _Row(tmp_path)
+    if on_disk:
+        _write(row.worktree / _SUMMARY_REL, _ROUND_SUMMARY)
+    row.save_answered_commit()
+    assert row.drive() == RowOutcome("handed_off", (1,))
+    assert row.lines.count(_RERUN) == (0 if on_disk else 1)
+    assert row.summary_calls() == ([] if on_disk else [_WRITE_ROUND])
+    assert row.commits() == [_COMMIT]
+    assert row.at_head(_SUMMARY_REL) == _ROUND_SUMMARY
+    assert row.at_head(_LEDGER_REL) == _DONE_LEDGER
 
 
 def test_a_check_park_whose_pair_is_archived_runs_the_step_again(tmp_path: Path) -> None:

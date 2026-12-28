@@ -15,7 +15,7 @@ the digest stops it.
 
 Each case runs `review_digest_drive_run.py`'s planted run. Every expected answer, line, subject and
 file text is a literal written from the task plan, `host/clarification_digest_step.py`,
-`plugin/instructions/clarification_digest_instructions.md` and `unit-commit-lib.sh` →
+`host/clarification_digest.py`, which owns a block's form, and `unit-commit-lib.sh` →
 `ucl_artifact`, never taken from the output of the code under test; a short sha is read back from
 the planted repository.
 

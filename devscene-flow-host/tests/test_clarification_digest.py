@@ -2,9 +2,9 @@
 block per question file the digest lacks, in index order, and changes no byte already there, so a
 second call over its own result adds nothing. Each file is quoted whole between markers inside a
 fence it cannot close, whatever it holds; a question with no answer takes one of the three
-literals of `plugin/instructions/clarification_digest_instructions.md` → `## The entry format`.
+literals that module owns, with the block's form.
 
-Every expected text is a literal written from that document, never taken from the module's output.
+Every expected text is a literal written from that module's rule, never taken from its output.
 
 Deliberately not covered:
 - Which lines of a digest are keys: `test_digest_keys.py`'s.

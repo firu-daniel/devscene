@@ -94,7 +94,6 @@ export const CASES = [
       'plugin/commands/branch-start-plan.md': 1,
       'plugin/commands/branch-status.md': 1,
       'plugin/docs/AUTONOMOUS_FLOW.md': 1,
-      'plugin/instructions/clarification_digest_instructions.md': 1,
       'plugin/instructions/code_review_fixes_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/mention_reading.md': 1,
@@ -112,7 +111,6 @@ export const CASES = [
     needle: MARKERS_CITATION,
     expected: {
       'plugin/agents/user-review-fix-plan-writer.md': 1,
-      'plugin/instructions/clarification_digest_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/qa_test_instructions.md': 1,
       'plugin/instructions/task_plan_writing_instructions_core.md': 2,

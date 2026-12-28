@@ -58,7 +58,7 @@ from devscene_flow_host.host.users_changes import (
     USERS_CHANGES_CAUSE,
     plain_path,
 )
-from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
+from devscene_flow_host.records.git_tracked import is_as_committed
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.run_reports import run_summary_path
 from devscene_flow_host.records.text import encodable_line
@@ -163,9 +163,7 @@ class GuardedClosingFunctions:
         return USERS_CHANGES_CAUSE.format(paths=self._clean(rel)) if rel in users else None
 
     def _note(self, rel: str) -> None:
-        if rel in uncommitted_changes(self._repo_root) and rel not in stored_as_committed(
-            self._repo_root, [rel]
-        ):
+        if not is_as_committed(self._repo_root, rel):
             self._record.note(rel)
         else:
             self._record.forget(rel)

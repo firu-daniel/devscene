@@ -1,9 +1,9 @@
 """The rule this file exists to enforce: `devscene-run-summary write <branch>` appends the task-run
 section once, keeping any earlier section's bytes as a prefix, renders each staleness state a drive
 or a `report` left in the run reports record, and survives an unreadable source; any other command
-line, `report …` included, is refused with exit `1`, one `run-summary: ` stderr line and no stdout;
-and no committed summary carries the fixture's root or `HOME`. These cases are the branch's
-acceptance.
+line, `report …` and `put-back <branch>` included, is refused with exit `1`, one `run-summary: `
+stderr line and no stdout; and no committed summary carries the fixture's root or `HOME`. These
+cases are the branch's acceptance.
 
 Cases (a), (e) and the machine-path case commit through the shipped
 `cli/templates/scripts/commit-on-branch.sh` and its `lib/`, copied under the fixture's `scriptsDir`
@@ -347,17 +347,25 @@ def test_a_missing_story_index_is_written_as_unreadable(
     ) in result.stdout
 
 
-def test_report_is_refused_with_the_usage_line(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ("report", _BRANCH, "task-plan-writer", "harness-runs/scratch/r.json"),
+        ("put-back", _BRANCH),
+    ],
+    ids=["report", "put-back"],
+)
+def test_a_verb_the_command_lacks_is_refused_with_the_usage_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, argv: tuple[str, ...]
 ) -> None:
     root = _repo(tmp_path, monkeypatch, _COMPLETED_RUN)
     _write(root, "harness-runs/scratch/r.json", json.dumps({"outcome": "returned"}))
-    result = _call(root, "report", _BRANCH, "task-plan-writer", "harness-runs/scratch/r.json")
+    result = _call(root, *argv)
     assert result == _Result(
         1,
         "",
         "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
-        "write-docs <branch> | put-back <branch>\n",
+        "write-docs <branch>\n",
     )
     assert not (root / _RECORD).exists()
 

@@ -17,8 +17,8 @@ has two fixes, each implemented, then reviewed. The user has:
 - an edited review file or task prompt, while an implementer and while a reviewer is out, found
   safe, and found unsafe, which ends the round;
 - a newer review file, alone and with an edited task prompt: the next `run` stays with the older
-  round while its gates are open, and starts the newer one once commits have `RG`, `R5s` and
-  `R5o` resolved.
+  round while its gates are open, and starts the newer one once commits have `RG` and the four
+  closing entries resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit made while an agent of a fix is out goes into that fix's commit:

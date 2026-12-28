@@ -301,8 +301,8 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   Object.freeze({ file: 'task_run_complete.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   Object.freeze({ file: 'flow-walker.sh', mode: 0o755, agentInvocable: true }),
-  // Run by the orchestrating session at Phase D and after a recorded return; no
-  // `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
+  // Run by the flow host alone; no session's instructions issue it. `agentInvocable` stays `true` so
+  // the generated permission profile does not change. It carries no `DENY_SCRIPT_BASENAMES` entry.
   Object.freeze({ file: 'run-summary.sh', mode: 0o755, agentInvocable: true }),
   // Run by the orchestrating session in the Run gates phase; no `DENY_SCRIPT_BASENAMES` entry,
   // because it must be reachable.

@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: the suites that compare a user-review round's start, fix
-planning, fixes, UI-test plan update, gates, documentation phase, statistics and observations on the
-two routes share one planted round, whose `outcome_of` reads alike wherever it was planted. An agent
-launched more often than scripted, or a commit the planted wrapper does not take, fails its case.
+planning, fixes, UI-test plan update, gates, documentation phase, statistics, observations,
+clarification digest and completion on the two routes share one planted round, whose `outcome_of`
+reads alike wherever it was planted. An agent launched more often than scripted, or a call the
+planted wrapper or summary script does not take, fails its case.
 
 `RoundPlanningRun` is `fix_plan_drive_run.py`'s planted run, with its commit wrapper, the real
 graphs, the real `plugin/` and the real screen script. It differs in this:
@@ -25,12 +26,13 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `drive_headless` runs `devscene-run-driver --engine user_review` once in this process, inside
   `stops_after`: up to the gates, with `until="RG"` to the tick of `RG`, or with `docs` and
   `until="R5d"` to the commit that resolves `R5d`, the target list's own when that ticks it. With
-  `until="R5s"` or `until="R5o"` it is the commit of the statistics or of the observations, or the
-  entry's own tick when that is made alone. The pairs on the drive's `consumed:` line are then
-  archived, as the watcher does.
+  `until="R5s"`, `until="R5o"` or `until="R5c"` it is the commit of the statistics, of the
+  observations or of the digest, or the entry's own tick when that is made alone. With `until="R5"`
+  nothing stops it and it goes on to the round's end. The pairs on the drive's `consumed:` line are
+  then archived, as the watcher does.
 - A typed drive with nothing to stop it ends at `R4` while that is open. Past it, it goes through
-  the gates, with `docs` the documentation phase, the statistics and the observations, and ends at
-  the first open entry after `R5o`. Inside `stops_after` it ends once the entry given is committed:
+  the gates, with `docs` the documentation phase, and the four closing steps to the round's end,
+  with no entry handed over. Inside `stops_after` it ends once the entry given is committed:
   with `RG` before the documentation phase, and with `R5d`, which is open with `docs` alone, before
   the statistics.
 - When the push of the commit that ticks that entry is held, the drive is not ended there, so that
@@ -45,8 +47,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
 - `tests_pass` is what the session does at `R4`: it ticks the entry and commits the ledger.
-  `resolve_closing_steps` commits `R5s` and `R5o` ticked, so that a typed drive with nothing left
-  to do before them ends by itself at `R5c`.
+  `resolve_closing_steps` commits `R5s`, `R5o`, `R5c` and `R5` ticked, so that a typed drive with
+  nothing left to do before them ends by itself.
   `notes_tests` appends one note to the round's notes file, which git ignores, and ticks nothing,
   so a stand-in's `tests` calls both.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
@@ -86,6 +88,11 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   and skipped without, so that the first agent out is the statistics writer. The commit also holds
   a statistics file, by default the one a task run left, or with `statistics=None` none. The target
   list has no section of the round itself.
+- `plant_observed` commits the files of `plant_documented` with `R5s` and `R5o` ticked too, so that
+  the first step is the digest and no agent goes out. The commit holds no observations file, and an
+  earlier `digest` or `summary` when given. `clarifications` is the text of question and answer
+  files by path under the branch's folder, as `question_2.md` or `answered/question_1.md`. Git
+  ignores them, and the ledger has each answer as screened.
 - `statistics-plan-writer` is scripted as the other agents are. `updates_statistics` is its answer
   that it wrote the file after the round, and `task_planning_run.py`'s `writes_no_statistics` its
   `not_written`.
@@ -103,7 +110,12 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   document and then such records. A document that is no regular file is refused, and its subject is
   `ucl_document_subject`'s, `update` when `HEAD` has the document.
 - `statistics-update` is taken with the tick of `R5s`, and `observations` with that of `R5o` or with
-  none. Neither takes a `--path`, and a task run's `statistics` is refused.
+  none. `clarification-digest` is taken with the tick of `R5c` alone, and `run-summary` with that of
+  `R5` alone. None of the four takes a `--path`, and a task run's `statistics` is refused.
+- The main checkout's `run-summary.sh` takes `write-round feat_x` alone and runs this checkout's
+  `devscene_run_report.commands.run_summary` in a process of its own, so the section is the one a
+  round gets. Any other call exits `1` and fails its case. While `fail_summary_script` holds, it
+  exits `2` and changes nothing.
 - For `--unit review_item` the wrapper commits every change but those `--leave-out` lists, the
   observations and the run reports, deletions included, with the subject, the body record and the
   tick of the real `unit-commit-lib.sh`. It leaves a file staged before the call out of the commit.
@@ -127,8 +139,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   is ticked or staged, with `ticked` once a finding's tick, or that of a commit of
   `TICKING_COMMITS`, is made and nothing staged, or right after the commit landed. The kind
   `ledger-flip-<entry>` is that entry's own `ledger-flip` alone, and `ui-test-plan-RU` the
-  `ui-test-plan` commit that ticks `RU`. `statistics-update-R5s` and `observations-R5o` are the
-  commits of those two steps, and `observations` is any commit of that file.
+  `ui-test-plan` commit that ticks `RU`. `statistics-update-R5s`, `observations-R5o`,
+  `clarification-digest-R5c` and `run-summary-R5` are the commits of those four steps, and
+  `observations` is any commit of that file.
   `GateCommit` names the commit of a gate round's test fix plan, or with a number that of a fix.
   `docs-document-<path>` is that document's commit. `docs-targets-<n>` is the `n`th commit of the
   target list, counted by its subject over the branch, which a planted section's commit lacks:
@@ -146,6 +159,7 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `hold_push_after` and `lose_branch_after` make every push from that landed commit on answer that
   it was held for a workflow file, or that the remote deleted the branch, until `take_pushes`. After
   a finding's commit that is every push of the push script alone: the wrapper's own still land.
+- `hold_pushes` does that to the push script's pushes at once.
 - `log` is what the headless drives narrated.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
@@ -156,7 +170,10 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   the first command that finds a text in a file ends the process that ran it with `SIGKILL`.
 
 Deliberately not covered:
-- The rows after the observations, and what each route prints or logs on the way.
+- What each route prints or logs on the way.
+- End-of-run checks: none is configured, so a headless drive's end has none to run.
+- A ref lock, after which a closing step calls the wrapper once more with no tick: the planted
+  wrapper never answers one, and refuses that call for the digest and the summary.
 - A gate round's process, which a halt would end: a round that runs on is files alone.
 - What the real commit wrapper refuses: the `cli` suite's.
 """
@@ -189,6 +206,7 @@ from devscene_flow_host.host.phases import (
     UI_TEST_PLAN_PHASE,
 )
 from devscene_flow_host.host.store import walk_state_path, walk_store
+from devscene_flow_host.host.summary_script import SUMMARY_SCRIPT
 from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
 from devscene_flow_host.records.session_notes import SESSION_ROUND_OBSERVATIONS
 from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, FLOWS, SCREEN_REVIEWER, Session
@@ -217,6 +235,7 @@ from review_docs_drive_run import PlantedSection, as_a_terminal_session_writes
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    DIGEST,
     DOCS_LIST,
     FIX_PLAN_WRITER,
     HOLD,
@@ -231,6 +250,7 @@ from task_planning_run import (
     SESSION_RECORDER,
     STATISTICS,
     STATISTICS_WRITER,
+    SUMMARY,
     UI_INDEX,
     UI_WRITER,
     AgentAnswer,
@@ -281,7 +301,20 @@ _CONFIG: Final = "devscene.config.json"
 _SCRIPTS_DIR: Final = "bin"
 _STOP: Final = "state/STOP"
 # The artifacts' commits that `kill_at_commit` can end once their entry is ticked.
-TICKING_COMMITS: Final = ("ui-test-plan-RU", "statistics-update-R5s", "observations-R5o")
+TICKING_COMMITS: Final = (
+    "ui-test-plan-RU",
+    "statistics-update-R5s",
+    "observations-R5o",
+    "clarification-digest-R5c",
+    "run-summary-R5",
+)
+# The round's last entry, after which nothing is left to stop.
+_LAST_ENTRY: Final = "R5"
+_CLOSING_ENTRIES: Final = ("R5s", "R5o", "R5c", _LAST_ENTRY)
+_CHECKOUT: Final = Path(__file__).resolve().parents[2]
+_SUMMARY_SOURCES: Final = os.pathsep.join(
+    str(_CHECKOUT / package / "src") for package in ("devscene-run-report", "devscene-flow-host")
+)
 _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
@@ -326,6 +359,7 @@ _AROUND_THE_COMMIT: Final = (
     'case "$ticking" in\n'
     '  "ledger-flip-$last" | "ui-test-plan-$last") ends_drive=yes ;;\n'
     '  "statistics-update-$last" | "observations-$last") ends_drive=yes ;;\n'
+    '  "clarification-digest-$last") ends_drive=yes ;;\n'
     "esac\n"
     'if [ -e "$kills" ]; then\n'
     '  read -r when named left <"$kills"\n'
@@ -521,14 +555,15 @@ _COMMITS_ITS_PATHS: Final = (
     "landed; own_push\n"
 )
 # Where that wrapper has the paths of a call and has ticked nothing, and what the kinds of the
-# documentation phase, the statistics and the observations need there. The real wrapper refuses a
-# document that is no regular file too, so that refusal is not logged as a call the run should not
-# have made.
+# documentation phase and of the closing steps need there. The real wrapper refuses a document that
+# is no regular file too, so that refusal is not logged as a call the run should not have made.
 _PATHS_TAKEN: Final = 'paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"} ${given[@]+"${given[@]}"})\n'
 _LATER_CALLS: Final = (
     'case "$kind ${#given[@]} $flip" in\n'
     '  "statistics-update 0 R5s" | "observations 0 R5o" | "observations 0 ") ;;\n'
-    '  statistics* | observations*) refuse "unexpected call $called" ;;\n'
+    '  "clarification-digest 0 R5c" | "run-summary 0 R5") ;;\n'
+    "  statistics* | observations* | clarification-digest* | run-summary*)\n"
+    '    refuse "unexpected call $called" ;;\n'
     "esac\n"
     "records=()\n"
     'case "$kind" in\n'
@@ -551,6 +586,15 @@ _LATER_CALLS: Final = (
 )
 # Where that wrapper has ticked the entry `--flip` names and has staged nothing.
 _ENTRY_TICKED: Final = f"  paths+=({LEDGER})\nfi\n"
+# Called as `write-round feat_x`, from the run copy.
+_SUMMARY_SCRIPT: Final = (
+    'if [ "$*" != "write-round feat_x" ]; then\n'
+    '  echo "run-summary.sh $*" >>"$refused"\n'
+    '  echo "run-summary: unexpected call $*" >&2; exit 1\n'
+    "fi\n"
+    'if [ -e "$fails" ]; then echo "run-summary: planted failure" >&2; exit 2; fi\n'
+    'PYTHONPATH="$sources" exec "$python" -m devscene_run_report.commands.run_summary "$@"\n'
+)
 _PUTS_BACK: Final = {
     *("apply", "checkout", "checkout-index", "clean", "mv", "read-tree", "reset", "restore"),
     *("rm", "stash", "switch"),
@@ -647,6 +691,7 @@ class RoundPlanningRun(FixPlanRun):
         self._stops_later = root / "stop-after-answer"
         self._kills = root / "kill-at-commit"
         self._restores = root / "restore-at-start"
+        self._summary_fails = root / "summary-fails"
         self._refuses = root / "refuse-commit"
         self._push_next = root / "push-next"
         self._own_pushes = root / "own-pushes"
@@ -702,6 +747,18 @@ class RoundPlanningRun(FixPlanRun):
         restores = f"restores={shlex.quote(str(self._restores))}\n"
         restorer = self._main / _SCRIPTS_DIR / RESTORE_SCRIPT
         restorer.write_text(_SHEBANG + restores + RESTORER, encoding="utf-8")
+        summarizes = "".join(
+            f"{name}={shlex.quote(value)}\n"
+            for name, value in (
+                ("refused", str(self._refused)),
+                ("fails", str(self._summary_fails)),
+                ("python", sys.executable),
+                ("sources", _SUMMARY_SOURCES),
+            )
+        )
+        summarizer = self._main / _SCRIPTS_DIR / SUMMARY_SCRIPT
+        summarizer.write_text(_SHEBANG + summarizes + _SUMMARY_SCRIPT, encoding="utf-8")
+        summarizer.chmod(0o755)
         committed = [".gitignore", _CONFIG]
         self._gates = root / "gates"
         # The launcher is tracked with `main_checkout`, so it is there before the commit. Its text
@@ -739,6 +796,12 @@ class RoundPlanningRun(FixPlanRun):
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the run asked for another commit: {refused}"
 
+    def fail_summary_script(self, fails: bool = True) -> None:
+        if fails:
+            self._summary_fails.touch()
+        else:
+            self._summary_fails.unlink()
+
     def restore_at_start(self) -> None:
         self._restores.touch()
 
@@ -775,7 +838,7 @@ class RoundPlanningRun(FixPlanRun):
 
     def resolve_closing_steps(self) -> None:
         ledger = self.read(LEDGER)
-        for entry in ("R5s", "R5o"):
+        for entry in _CLOSING_ENTRIES:
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
             ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
         self.write(LEDGER, ledger)
@@ -848,6 +911,9 @@ class RoundPlanningRun(FixPlanRun):
     def _answer_push_after(self, kind: str | int | GateCommit, text: str) -> None:
         Path(f"{self._push_next}.{_commit_name(kind)}").write_text(text, encoding="utf-8")
 
+    def hold_pushes(self) -> None:
+        set_push_stdout(self._records, HOLD)
+
     def take_pushes(self) -> None:
         self._own_pushes.unlink(missing_ok=True)
         set_push_stdout(self._records, pushed("feat_x"))
@@ -915,9 +981,42 @@ class RoundPlanningRun(FixPlanRun):
         files = self._fixed_files(fixes, ui_tests, number)
         if statistics is not None:
             files[STATISTICS] = statistics
-        # Without the phase the ledger has `R5d` skipped from the start.
-        ticked = (*self._updated(typed=typed), "RG", *(["R5d"] if self._docs else []))
+        ticked = self._documented(typed=typed)
         self._plant_round(files, ticked, typed=typed, prompt=prompt, number=number)
+
+    def plant_observed(
+        self,
+        *fixes: Fix,
+        typed: bool = False,
+        prompt: str | None = None,
+        ui_tests: Mapping[str, str] | None = None,
+        number: int = 1,
+        sections: Sequence[PlantedSection] = (),
+        statistics: str | None = "# Statistics\n",
+        clarifications: Mapping[str, str] | None = None,
+        digest: str | None = None,
+        summary: str | None = None,
+    ) -> None:
+        """Takes what `plant_documented` does, the question and answer files, and the texts of an
+        earlier digest and summary."""
+        self._plant_sections(sections)
+        files = self._fixed_files(fixes, ui_tests, number)
+        for path, text in ((STATISTICS, statistics), (DIGEST, digest), (SUMMARY, summary)):
+            if text is not None:
+                files[path] = text
+        ticked = (*self._documented(typed=typed), "R5s", "R5o")
+        self._plant_round(
+            files,
+            ticked,
+            typed=typed,
+            prompt=prompt,
+            number=number,
+            clarifications=clarifications,
+        )
+
+    def _documented(self, *, typed: bool) -> tuple[str, ...]:
+        # Without the phase the ledger has `R5d` skipped from the start.
+        return (*self._updated(typed=typed), "RG", *(["R5d"] if self._docs else []))
 
     def _updated(self, *, typed: bool) -> tuple[str, ...]:
         updated = ("RU", *(["R4"] if typed else [])) if self._qa else ()
@@ -959,7 +1058,10 @@ class RoundPlanningRun(FixPlanRun):
         typed: bool,
         prompt: str | None,
         number: int = 1,
+        clarifications: Mapping[str, str] | None = None,
     ) -> None:
+        asked = {f"{PAIRS}/{name}": text for name, text in (clarifications or {}).items()}
+        answers = {path: text for path, text in asked.items() if "/answer_" in path}
         inputs = {**({} if prompt is None else {PROMPT: prompt}), REVIEW: self.read(REVIEW)}
         if number > 1:
             inputs[_LATER_REVIEW.format(number=number)] = "1. The label is cut\n"
@@ -973,13 +1075,13 @@ class RoundPlanningRun(FixPlanRun):
             remote_skipped=("qa",) if self._qa and not typed else (),
             digest=run_digest(FLOWS, _ROUND_FLOWS),
             round_number=number,
-            screened=[screened_line(path, text) for path, text in inputs.items()],
+            screened=[screened_line(path, text) for path, text in {**inputs, **answers}.items()],
         )
         for entry in ticked:
             assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
             ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
         planted[LEDGER] = ledger
-        for relative, text in planted.items():
+        for relative, text in {**planted, **asked}.items():
             self.write(relative, text)
         self.commit(*planted)
 
@@ -1046,6 +1148,7 @@ class RoundPlanningRun(FixPlanRun):
     @contextlib.contextmanager
     def stops_after(self, entry: str | None = None) -> Iterator[None]:
         """Without an `entry` it is `RU` with `qa` and `R3` without."""
+        assert entry != _LAST_ENTRY, "nothing is left to stop after the round's last entry"
         self._stops.write_text(entry or ("RU" if self._qa else "R3"), encoding="utf-8")
         try:
             yield
@@ -1077,8 +1180,10 @@ class RoundPlanningRun(FixPlanRun):
         assert self.starts() == []
 
     def drive_headless(self, *, until: str | None = None) -> tuple[int, str, str]:
-        """The exit status, stdout and stderr. `until` is `stops_after`'s entry."""
-        with self.stops_after(until):
+        """The exit status, stdout and stderr. `until` is `stops_after`'s entry, or `R5` for a drive
+        to the round's end."""
+        to_the_end = until == _LAST_ENTRY
+        with contextlib.nullcontext() if to_the_end else self.stops_after(until):
             drive = self.drive(
                 writer=self._entries(ROUND_WRITER),
                 architecture=self._entries(ARCHITECTURE_REVIEWER),

@@ -2,10 +2,11 @@
 ledger `HEAD` holds has `Do` resolved. With `Do` open there, resolved on disk alone or without a
 line, and with no ledger or an unreadable one, the branch's file is not written and the entries stay
 in the record. In a user-review round the entry is `R5o`, and a ledger of any round but the active
-one keeps the observations too, unless `open_step_header` found that same ledger's `R5o` open before
-the drive. The round's block that an earlier call left in an untracked file is the run's, and a line
-of the user's in that file still keeps it out of every commit. `end_call` answers the same while a
-fault is on its way out, and that fault is what arrives.
+one keeps the observations too, unless `header_at_work` found that same ledger's round at work
+before the drive: `R5` open, or `R5` resolved with an answer to a held push waiting. The round's
+block that an earlier call left in an untracked file is the run's, and a line of the user's in that
+file still keeps it out of every commit. `end_call` answers the same while a fault is on its way
+out, and that fault is what arrives.
 
 The repository, the ledger and a commit wrapper that makes real commits are planted under
 `tmp_path`, the machine's `git` configuration shut out. Every expected value is a literal written
@@ -14,6 +15,7 @@ from the rule.
 Deliberately not covered:
 - What `finish` and `suspend` write: `tests/test_observations.py`.
 - When the command awaits `end_call`: `tests/test_terminal_task_run.py`.
+- The other signs of a finishing round: `tests/test_round_at_work.py`.
 """
 
 import asyncio
@@ -24,11 +26,13 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from graphscene import load_graph_file
 
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
-from devscene_flow_host.host.terminal_observations import end_call, open_step_header
+from devscene_flow_host.host.terminal_observations import end_call, header_at_work
 from round_fixtures import PASS_BODY, commit, git, plant_review
 
+_FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _FILE: Final = "state/improvement_observations/feat_x.md"
 _OPEN: Final = "# Flow progress\n\n- [x] Ds.     Statistics\n- [ ] Do.     Observations\n"
@@ -170,19 +174,31 @@ def test_with_do_resolved_at_head_the_observations_are_committed(
 
 
 _ROUND: Final = (
-    "# Flow progress — feat_x   (engine: user_review, round {n})\n\n- [{mark}] R5o. Step\n"
+    "# Flow progress — feat_x   (engine: user_review, round {n})\n\n"
+    "- [{mark}] R5o. Step\n- [ ] R5. Step\n"
 )
+_FINISHED: Final = _ROUND.format(n=1, mark="x").replace("- [ ] R5.", "- [x] R5.")
 
 
-def _round_ends(run: _Run, *, ledger: str, rounds: int, before: str | None = None) -> None:
+def _round_ends(
+    run: _Run,
+    *,
+    ledger: str,
+    rounds: int,
+    before: str | None = None,
+    push_answered: bool = False,
+) -> None:
     """A call that finds the ledger `before` in `HEAD`, or none, and leaves `ledger` there."""
+    config = '{"defaultBranch": "dev", "stateDir": "state"}\n'
+    (run.root / "devscene.config.json").write_text(config, encoding="utf-8")
     reviews = run.root / "state/user_reviews"
     reviews.mkdir(parents=True)
     for name in ("feat_x_review.md", "feat_x_review_2.md")[:rounds]:
         (reviews / name).write_text("fix it\n", encoding="utf-8")
     if before is not None:
         run.ledger(before.encode())
-    open_before = open_step_header(run.root, "state", "feat_x")
+    graph = load_graph_file(_FLOWS / "user_review_run_complete.graph.json")
+    at_work_before = header_at_work(run.root, "state", "feat_x", graph, push_answered=push_answered)
     if ledger != before:
         run.ledger(ledger.encode())
     asyncio.run(
@@ -192,7 +208,7 @@ def _round_ends(run: _Run, *, ledger: str, rounds: int, before: str | None = Non
             state_dir="state",
             branch="feat_x",
             engine="user_review",
-            open_before=open_before,
+            at_work_before=at_work_before,
         )
     )
 
@@ -207,18 +223,25 @@ def test_with_r5o_resolved_in_the_active_rounds_ledger_the_observations_are_comm
     assert run.recorded() == ""
 
 
-def test_with_r5o_landed_in_this_call_beside_a_newer_review_file_the_observations_are_committed(
-    run: _Run,
+@pytest.mark.parametrize(
+    ("before", "ledger", "push_answered"),
+    [
+        (_ROUND.format(n=1, mark=" "), _ROUND.format(n=1, mark="x"), False),
+        (_ROUND.format(n=1, mark="x"), _ROUND.format(n=1, mark="x"), False),
+        (_FINISHED, _FINISHED, True),
+    ],
+    ids=["r5o-lands", "r5-open", "push-answered"],
+)
+def test_a_round_at_work_before_the_call_commits_its_observations_beside_a_newer_review_file(
+    run: _Run, before: str, ledger: str, push_answered: bool
 ) -> None:
-    before = _ROUND.format(n=1, mark=" ")
-    _round_ends(run, ledger=_ROUND.format(n=1, mark="x"), rounds=2, before=before)
+    _round_ends(run, ledger=ledger, rounds=2, before=before, push_answered=push_answered)
     assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
     assert run.recorded() == ""
 
 
 def test_an_older_rounds_ledger_resolved_before_the_call_keeps_the_observations(run: _Run) -> None:
-    finished = _ROUND.format(n=1, mark="x")
-    _round_ends(run, ledger=finished, rounds=2, before=finished)
+    _round_ends(run, ledger=_FINISHED, rounds=2, before=_FINISHED)
     assert run.recorded() == _ENTRY
     assert not (run.root / _FILE).exists()
 

@@ -115,7 +115,7 @@ Property: every listed path is a round that gate failed, and no round index appe
 grep -rnE 'revision cap|review rounds on the fix plan did not converge' harness-runs/clarification_digests/ harness-runs/clarifications/
 ```
 
-Property: each plan-loop or fix-plan-loop cap park appears on at least one listed line, and the lines are free text a writer composed. Count each `## question_` heading or `question_<n>.md` once, and drop a line that names the cap only as an option in an answer. A UI-test-plan cap, which reads *"UI-test-plan-review iterations did not converge"*, is not matched and is not this metric. Only the two autonomous flows write the committed digest (`plugin/instructions/clarification_digest_instructions.md`), and `harness-runs/clarifications/` is machine-local and goes with the run copy, so a cap escalation answered live in a supervised or semi-autonomous session is not counted here.
+Property: each plan-loop or fix-plan-loop cap park appears on at least one listed line, and the lines are free text a writer composed. Count each `## question_` heading or `question_<n>.md` once, and drop a line that names the cap only as an option in an answer. A UI-test-plan cap, which reads *"UI-test-plan-review iterations did not converge"*, is not matched and is not this metric. Only the two autonomous flows write the committed digest (`devscene-flow-host/src/devscene_flow_host/host/clarification_digest_step.py`), and `harness-runs/clarifications/` is machine-local and goes with the run copy, so a cap escalation answered live in a supervised or semi-autonomous session is not counted here.
 
 ### Planning-phase tokens
 

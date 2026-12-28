@@ -190,18 +190,19 @@ A `task` drive with a `terminal` differs in this:
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 A `user_review` drive with a `terminal` has a `task` drive's `next_entry`, `already_finished` and
 reports commit, and differs from a headless one in this:
-- The caller gives the engine's whole table, and step 4 discards every row's older walk: a headless
-  run that takes over must not find one. Only the rows up to the round observations row run. The
-  drive hands off twice: at `R4` while it is open, by step 7, whatever walk the gates row has saved;
-  and, with the observations row resolved, at the ledger's first open entry. The interactive tests
-  and what comes after `R5o` are the session's.
-- The fix row's round and the round docs row's, each in its runner and in its resolved check, the
-  UI-test plan row's, the round Run gates row's, the round statistics row's and the round
-  observations row's are the one in the ledger's first line, so a newer review file that comes
-  during any of them or during the interactive tests moves no call to another round's plan, target
-  list section, statistics or observations.
-- A mark of `R5s` or `R5o` that `HEAD` holds counts as that step being done, one the user committed
-  included, unless a walk of the row is saved at a function node.
+- Its table is the engine's whole one, so after the round observations row it runs the round
+  clarification-digest and the round completion rows. Step 4 discards every row's older walk: a
+  headless run that takes over must not find one. The interactive tests, whose entry is `R4`, are
+  the one part the session runs from its own instructions, and `R4` is the one entry a round hands
+  off at: by step 7 while it is open, whatever walk the gates row has saved. With every row resolved
+  the drive hands off at `NEXT_DONE`.
+- The round of the fix row and of every row after it, the round clarification-digest and the round
+  completion rows included, is the one in the ledger's first line, in the row's runner and, for the
+  fix and the round docs rows, in its resolved check. So a newer review file that comes during any
+  of them or during the interactive tests moves no call to another round's plan, target list
+  section, statistics, observations or section of the run summary.
+- A mark of `R5s`, `R5o`, `R5c` or `R5` that `HEAD` holds counts as that step being done, one the
+  user committed included, unless a walk of the row is saved at a function node.
 - The round Run gates row is handed `call_ends`. Its `WaitNeeded` passes `run_engine` as
   `AgentsNeeded` does.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
@@ -219,8 +220,8 @@ reports commit, and differs from a headless one in this:
   fix-planning walk is saved. With both resolved the paths are `WHOLE_TREE` and no fix is
   unfinished: while `R3` is open the fix row itself tells the user's files from the run's, while
   `RU` is open the UI-test plan row tells the user's plan files from the run's, while `RG` is open
-  the round Run gates row tells the user's files from the run's, while `R5d`, `R5s` or `R5o` is
-  open that entry's row does, and once `R5o` is resolved what a later step left is the session's.
+  the round Run gates row tells the user's files from the run's, and while `R5d`, `R5s`, `R5o`,
+  `R5c` or `R5` is open that entry's row does.
   A resumed setup row is handed the paths too when the ledger is the active round's or its own
   round's fixes have begun.
 - Step 3's `reopen_uncommitted_tick` is given `R3` and every entry after it: a step's entry is
@@ -235,19 +236,18 @@ reports commit, and differs from a headless one in this:
   review file needs the older walks discarded and the round's ledger written.
 - After a `PromptEdited`, and in a call resumed at the setup row, those steps go by the ledger's
   round once `fixes_begun` holds for it, not by the newest review file, which would leave the
-  round's open fixes unmade. A drive that resumes no row goes by it too in two cases, both read from
-  `HEAD`'s ledger with `R3` resolved:
-  - `RU` is open and that round's UI-test plan update is under way, which would else never be made:
-    there is an open question or an answered pair of the update, an archived one included, or its
-    started-update record or one that cannot be decoded, or a saved walk of its graph, the only sign
-    that a call killed at the lone tick leaves;
-  - `RU` is resolved and `RG` is open, or both are resolved and `R5d` is open, or all three are and
-    `R5s` or `R5o` is open, with no other sign: a review file dropped during the interactive tests,
-    the gates, the documents, the statistics or the observations changes nothing until `R5o` is
-    resolved there.
+  round's open fixes unmade. A drive that resumes no row goes by it too while
+  `host/round_at_work.py` → `round_under_way` or `round_is_finishing` holds, the latter told whether
+  this drive used the answer to a held push: a review file dropped during the interactive tests or
+  any later step changes nothing until `R5` is resolved in `HEAD` and nothing of its step is
+  outstanding. A headless drive asks neither.
+  A `user_review` drive, headless or not, that hands off with no entry open records the round's end
+  (`note_round_ended`), after which an answered push no longer keeps that round at work. A round
+  whose last commit's push is held stops before it. An `OSError` or `RecordError` there is ignored:
+  without the record, an answered push shows the finished round's end once more.
   No walk is discarded, `restart` is unset and the setup row is handed that round as `fixing_round`.
   A newer review file is screened with the others, and its round starts with the next drive that
-  resumes no row and finds neither case.
+  resumes no row and finds neither holding.
 On the `docs` engine steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded
 digest for the gate to compare and no entry to pick, and a ledger file on the branch is another
 engine's, neither read nor written.
@@ -306,6 +306,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import contextlib
 import hashlib
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -409,6 +410,11 @@ from devscene_flow_host.host.review_statistics_run import (
     run_review_statistics_row,
     unfinished_statistics_paths,
 )
+from devscene_flow_host.host.round_at_work import (
+    note_round_ended,
+    round_is_finishing,
+    round_under_way,
+)
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
 from devscene_flow_host.host.run_control import PAUSE_FILE, FileRunSignals, kill_switch_present
 from devscene_flow_host.host.run_exits import (
@@ -486,7 +492,6 @@ from devscene_flow_host.records.ledger import (
     USER_REVIEW_RUN_GATES_ENTRY,
     LedgerEntry,
     ledger_path,
-    read_committed_ledger_entries,
     read_ledger_entries,
     read_ledger_header,
     require_ledger,
@@ -494,10 +499,6 @@ from devscene_flow_host.records.ledger import (
 from devscene_flow_host.records.review_park import pending_review_answers
 from devscene_flow_host.records.review_rounds import active_review_round
 from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices, review_gate_key
-from devscene_flow_host.records.ui_test_plan_parks import (
-    read_open_update_parks,
-    read_update_pairs,
-)
 from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
@@ -547,6 +548,8 @@ _LEDGER_ROUND_FLOWS: Final = (
     REVIEW_DOCS_PHASE.flow,
     REVIEW_STATISTICS_PHASE.flow,
     REVIEW_OBSERVATIONS_PHASE.flow,
+    REVIEW_DIGEST_PHASE.flow,
+    REVIEW_COMPLETE_PHASE.flow,
 )
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
@@ -564,10 +567,9 @@ class EngineRequest:
     table, handed the UI-test plan, round Run gates, round docs, round statistics, round
     observations, round clarification-digest and round completion rows, the last owning `R5`, and
     `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
-    the documents row. `terminal` is set only in such a run; with one, the fix, UI-test plan, round
-    Run gates, round docs, round statistics and round observations rows are handed the ledger's
-    round. `call_ends` is handed the Run gates row and, with a `terminal`, the round Run gates row,
-    and is read with a `terminal` alone."""
+    the documents row. `terminal` is set only in such a run; with one, a round's fix row and every
+    row after it are handed the ledger's round. `call_ends` is handed the Run gates row and, with a
+    `terminal`, the round Run gates row, and is read with a `terminal` alone."""
 
     branch: str
     worktree: Path
@@ -608,8 +610,9 @@ class EngineOutcome:
     of a row whose generating entry is still open, the Run gates row's answer-mode pairs, and its
     answered parks naming a finding still open, less `consumed`, ascending. `next_entry` is set only
     by a `task` or a `user_review` drive with a `terminal` that handed off: the first ledger entry
-    still open, `None` when there is none. `already_finished` is true only for such a drive that
-    handed off with no entry open and ran no row of the table in the whole call."""
+    still open, which in a round is `R4`, or `None` when there is none. `already_finished` is true
+    only for such a drive that handed off with no entry open and ran no row of the table in the
+    whole call."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -834,35 +837,6 @@ def _ledger_rounds_fixes_begun(worktree: Path, state_dir: str, branch: str) -> b
     return number is not None and fixes_begun(worktree, state_dir, branch, number)
 
 
-def _round_under_way(worktree: Path, state_dir: str, branch: str) -> bool:
-    """Whether the ledger's round has a UI-test plan update that started and has not landed, gates
-    still to pass, or a docs phase, statistics or observations still to finish."""
-    if not ledger_path(worktree, state_dir, branch).is_file():
-        return False
-    number = _round_number(worktree, state_dir, branch, typed=True)
-    if number is None:
-        return False
-    committed = read_committed_ledger_entries(worktree, state_dir, branch)
-    marks = {entry.id: entry.mark for entry in committed}
-    if marks.get(FIX_IMPLEMENTATION_ENTRY) not in RESOLVED_VALUES:
-        return False
-    if marks.get(UI_TEST_PLAN_ENTRY) in RESOLVED_VALUES:
-        for entry in (USER_REVIEW_RUN_GATES_ENTRY, REVIEW_DOCS_ENTRY):
-            if marks.get(entry) not in RESOLVED_VALUES:
-                return marks.get(entry) == OPEN_VALUE
-        closing = (REVIEW_STATISTICS_ENTRY, REVIEW_OBSERVATIONS_ENTRY)
-        return any(marks.get(entry) == OPEN_VALUE for entry in closing)
-    if marks.get(UI_TEST_PLAN_ENTRY) != OPEN_VALUE:
-        return False
-    flow = UI_TEST_PLAN_PHASE.flow
-    return (
-        saved_walk_stamp(worktree, state_dir, branch, flow) is not None
-        or bool(unfinished_update_paths(worktree, state_dir, branch, number))
-        or bool(read_open_update_parks(worktree, state_dir, branch, flow, number))
-        or bool(read_update_pairs(worktree, state_dir, branch, flow, number))
-    )
-
-
 async def _require_screened_fixes(request: EngineRequest, state_dir: str) -> None:
     worktree, branch = request.worktree, request.branch
     number = _fix_round(worktree, state_dir, branch, typed=True)
@@ -874,6 +848,7 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
     branch = request.branch
     state_dir = read_config(worktree).state_dir
     resumed = _resumed_flow(request)
+    push_answered = False
     signal = None if resumed is not None else _halting_signal(request, state_dir)
     if signal is not None:
         return EngineOutcome(await _act_before_rows(request, state_dir, signal))
@@ -889,12 +864,13 @@ async def _drive(request: EngineRequest, consumed: list[int]) -> EngineOutcome:
             return _park_at_held_push(request, state_dir, (), consumed)
         if not questions:
             answered = answered_held_push(worktree, state_dir, branch)
+            push_answered = bool(answered)
             _extend(request, consumed, answered)
-            await _raise_on_held_push(request, confirm=bool(answered))
+            await _raise_on_held_push(request, confirm=push_answered)
 
     if request.engine == DOCS_ENGINE:
         return await _run_docs_rows(request, state_dir, consumed, resumed)
-    outcome = await _run_rows(request, state_dir, consumed, resumed)
+    outcome = await _run_rows(request, state_dir, consumed, resumed, push_answered=push_answered)
     if outcome.kind == "park":
         return replace(outcome, held=_held(request, outcome.consumed))
     return outcome
@@ -909,9 +885,15 @@ def _resumed_flow(request: EngineRequest) -> str | None:
 
 
 async def _run_rows(
-    request: EngineRequest, state_dir: str, consumed: list[int], resumed: str | None
+    request: EngineRequest,
+    state_dir: str,
+    consumed: list[int],
+    resumed: str | None,
+    *,
+    push_answered: bool,
 ) -> EngineOutcome:
-    """`resumed` is the flow of the row a terminal drive goes on with, or `None`."""
+    """`resumed` is the flow of the row a terminal drive goes on with, or `None`; `push_answered`
+    is whether this drive used the answer to a held push."""
     drive = request.narrator(DRIVE_NARRATION)
     of_round = request.engine == USER_REVIEW_ENGINE
     start_is_due = resumed not in [phase.flow for phase in request.table]
@@ -926,6 +908,7 @@ async def _run_rows(
                     consumed,
                     resumed=resumed is not None,
                     edited=edited,
+                    push_answered=push_answered,
                 )
                 if stopped is not None:
                     return stopped
@@ -955,6 +938,7 @@ async def _run_start(
     *,
     resumed: bool,
     edited: bool,
+    push_answered: bool,
 ) -> tuple[EngineOutcome | None, EngineRequest]:
     """The outcome that stops the drive, or `None`; then the request the table runs with. With
     `resumed`, the drive goes on in the setup row, so the gate comes after it. `edited` is whether
@@ -968,7 +952,16 @@ async def _run_start(
         fixing = (
             of_round
             and request.terminal is not None
-            and _round_under_way(worktree, state_dir, branch)
+            and (
+                round_under_way(worktree, state_dir, branch)
+                or round_is_finishing(
+                    worktree,
+                    state_dir,
+                    branch,
+                    request.graphs[REVIEW_COMPLETE_PHASE.flow],
+                    push_answered=push_answered,
+                )
+            )
         )
     own_ledger = fixing or _ledger_is_this_drives(request, state_dir)
     gated = not resumed and own_ledger
@@ -1084,7 +1077,7 @@ async def _run_table(
 ) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
-    rows = _rows_to_run(request)
+    rows = request.table
     ended: set[str] = set()
     index = 0
     while index < len(rows):
@@ -1128,13 +1121,8 @@ async def _run_table(
         if owner is not None:
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
+    await _note_rounds_end(request, state_dir)
     return _hand_off(drive, consumed)
-
-
-def _rows_to_run(request: EngineRequest) -> tuple[Phase, ...]:
-    if request.terminal is None or request.engine != USER_REVIEW_ENGINE:
-        return request.table
-    return request.table[: request.table.index(REVIEW_OBSERVATIONS_PHASE) + 1]
 
 
 async def _run_setup_rows(
@@ -1275,8 +1263,17 @@ async def _hand_to_the_session(
         of_round = request.engine == USER_REVIEW_ENGINE
         check = require_screened_round if of_round else require_screened_prompt
         await asyncio.to_thread(check, request.worktree, state_dir, request.branch)
+    if entry is None:
+        await _note_rounds_end(request, state_dir)
     outcome = _hand_off(drive, consumed, entry)
     return replace(outcome, already_finished=entry is None and not request.row_ran)
+
+
+async def _note_rounds_end(request: EngineRequest, state_dir: str) -> None:
+    if request.engine != USER_REVIEW_ENGINE:
+        return
+    with contextlib.suppress(OSError, RecordError):
+        await asyncio.to_thread(note_round_ended, request.worktree, state_dir, request.branch)
 
 
 def _hand_off(
@@ -1621,8 +1618,13 @@ async def _run_review_observations_row(
 async def _run_review_digest_row(
     request: EngineRequest, phase: Phase, state_dir: str
 ) -> _RowResult:
+    number = None
+    if request.terminal is not None:
+        number = _fix_round(request.worktree, state_dir, request.branch, typed=True)
     outcome = await run_review_digest_row(
-        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+        _single_row_request(request, phase, state_dir),
+        worked_in_this_drive=request.row_ran,
+        round_number=number,
     )
     return _RowResult(outcome.kind, outcome.consumed)
 
@@ -1630,8 +1632,13 @@ async def _run_review_digest_row(
 async def _run_review_complete_row(
     request: EngineRequest, phase: Phase, state_dir: str
 ) -> _RowResult:
+    number = None
+    if request.terminal is not None:
+        number = _fix_round(request.worktree, state_dir, request.branch, typed=True)
     outcome = await run_review_complete_row(
-        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+        _single_row_request(request, phase, state_dir),
+        worked_in_this_drive=request.row_ran,
+        round_number=number,
     )
     return _RowResult(outcome.kind, outcome.consumed)
 

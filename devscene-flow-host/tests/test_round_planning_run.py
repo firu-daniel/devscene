@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: the round `round_planning_run.py` plants can go through its
-gates, its documentation phase, its statistics and its observations, headless and typed in a
-terminal, from a resolved `R4` to the tick of `RG`, and from there to those of `R5d` and `R5o`.
+gates, its documentation phase and its closing steps, headless and typed in a terminal, from a
+resolved `R4` to the tick of `RG`, from there to those of `R5d` and `R5o`, and on to the round's
+end.
 
 - A failed gate round, its test fix plan, two reviewed fixes and the round that passes leave the
   same `Outcome` on both routes, and the commits the real `unit-commit-lib.sh` names. So does the
@@ -34,9 +35,17 @@ terminal, from a resolved `R4` to the tick of `RG`, and from there to those of `
 - The planted wrapper's commits of the two steps, and the lone ticks of their entries, have the real
   library's subjects and files. A refusal, a held push, a lost branch and a kill, before it and
   after it, each reach the one they name. Two refusals in one round each reach their own. A changed
-  answer is that of the one call it names. A call neither step makes fails its case.
+  answer is that of the one call it names. A call no closing step makes fails its case.
 - A note `notes_tests` left during the interactive tests is in the round's observations, and git
   never sees the notes file.
+- `plant_observed` leaves at `HEAD` every entry up to `R5o` resolved and the digest and the summary
+  it was given, and git never sees the questions. The first step is the digest, and a drive of
+  either route can be ended after it.
+- From there both routes go to the round's end by themselves, starting no agent, and leave the same
+  `Outcome`, the summary apart. Its section is the real command's.
+- A kill, a refusal and a held push each reach the one commit of the round's end they name, the lone
+  ticks included. A call the summary script does not take fails its case.
+- After `resolve_closing_steps` a typed drive has nothing to do and ends by itself.
 
 Every expected value is a literal written from the graph, the ledger's template and the
 commit-message policy, never taken from the output of the code under test.
@@ -93,12 +102,14 @@ from round_planning_run import (
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    DIGEST,
     DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
     OBSERVATIONS,
     STATISTICS,
     STATISTICS_WRITER,
+    SUMMARY,
     UI_INDEX,
     UI_WRITER,
     Finding,
@@ -1107,8 +1118,7 @@ def test_the_two_steps_leave_one_outcome_on_both_routes(
 
     typed = _documented(tmp_path / "typed", monkeypatch, main_checkout=main_checkout)
     called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
-    action = drive_session(typed, "user_review", answers_in_a_terminal(_WRITES))
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    _drive_typed(typed, _WRITES, until="R5o")
     assert not called.exists()
 
     outcome = outcome_of(typed)
@@ -1121,9 +1131,10 @@ def test_the_two_steps_leave_one_outcome_on_both_routes(
     assert outcome.uncommitted == ()
     # The observations and their commit are apart from everything else.
     assert _commits(typed) == _sorted(_UPDATED)
-    assert outcome.observations == ((LEDGER, OBSERVATIONS),)
+    # The stopped call commits what is left of its observations once `R5o` is ticked.
+    assert outcome.observations == ((LEDGER, OBSERVATIONS), (OBSERVATIONS,))
     assert OBSERVATIONS not in outcome.files
-    assert _all_commits(typed) == _sorted(_UPDATED, _OBSERVED)
+    assert _all_commits(typed) == _sorted(_UPDATED, _OBSERVED, (_OBSERVED[0], (OBSERVATIONS,)))
     for run in (headless, typed):
         observed = run.read(OBSERVATIONS)
         assert "\n# User-review fix round 1 — Fix 1\n" in observed
@@ -1159,9 +1170,8 @@ def test_a_note_of_the_interactive_tests_is_in_the_rounds_observations(
         run.tests_pass()
         assert outcome_of(run).uncommitted == ()
 
-    action = drive_session(run, "user_review", answers_in_a_terminal(script), tests=tests)
+    _drive_typed(run, script, until="R5o", tests=tests)
 
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
     observed = run.read(OBSERVATIONS)
     assert (observed.count(twice), observed.count(slow)) == (1, 1)
     assert not run.exists(notes)
@@ -1227,9 +1237,12 @@ def test_an_answer_is_changed_once_for_the_call_it_names(
         "statistics-update",
         "statistics-update --flip R5s --path mine.txt",
         "observations --flip R5s",
+        "clarification-digest",
+        "clarification-digest --flip R5",
+        "run-summary --flip R5 --path mine.txt",
     ],
 )
-def test_a_call_neither_closing_step_makes_fails_its_case(
+def test_a_call_no_closing_step_makes_fails_its_case(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
 ) -> None:
     run = _documented(tmp_path, monkeypatch)
@@ -1313,3 +1326,219 @@ def test_a_push_held_after_a_closing_commit_is_asked_about(
     assert "\nRaised by: held-push " in run.question(1)
     # What was noticed after `R5o` was ticked is in a commit of its own.
     assert _all_commits(run)[: len(made) + 1] == _sorted(*made, _CLOSING[at][1])
+
+
+# --- the digest and the round's end ---------------------------------------------------------------
+
+_DIGESTED: Final[_Commit] = (
+    "chore: Record clarification digest for feat_x",
+    (DIGEST, LEDGER),
+)
+_SUMMED: Final[_Commit] = ("chore: Add run summary for feat_x", (LEDGER, SUMMARY))
+_R5C_TICKED: Final[_Commit] = ("chore: Flow progress R5c for feat_x", (LEDGER,))
+_R5_TICKED: Final[_Commit] = ("chore: Flow progress R5 for feat_x", (LEDGER,))
+_ASKED: Final = {
+    "answered/question_1.md": "Raised by: user_review_fix_planning write\n\nWhich screen?\n",
+    "answered/answer_1.md": "The settings screen.\n",
+}
+_ENDED: Final = (0, "consumed:\nnext: done\n", "")
+# Each commit of the round's end, with the commits before it and what it makes.
+_ENDING: Final[Mapping[str, tuple[tuple[_Commit, ...], _Commit]]] = {
+    "clarification-digest-R5c": ((), _DIGESTED),
+    "ledger-flip-R5c": ((), _R5C_TICKED),
+    "run-summary-R5": ((_DIGESTED,), _SUMMED),
+    "ledger-flip-R5": ((_DIGESTED,), _R5_TICKED),
+}
+_at_each_ending_commit: Final = pytest.mark.parametrize("at", list(_ENDING))
+
+
+def _observed(
+    root: Path, monkeypatch: pytest.MonkeyPatch, *, at: str | None = None
+) -> RoundPlanningRun:
+    """A round that asks for the commit `at`, or with none given for the two that hold a file."""
+    root.mkdir(exist_ok=True)
+    run = RoundPlanningRun(root, monkeypatch)
+    run.restore_at_start()
+    run.plant_observed(clarifications={} if at == "ledger-flip-R5c" else _ASKED)
+    if at == "ledger-flip-R5":
+        run.fail_summary_script()
+    return run
+
+
+def _without_summaries(outcome: Outcome) -> Outcome:
+    commits = tuple(replace(each, summary=None) for each in outcome.commits)
+    return replace(_unobserved(outcome), commits=commits, summary=None)
+
+
+def test_a_round_goes_to_its_end_on_both_routes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headless = _observed(tmp_path / "headless", monkeypatch)
+    headless.script({})
+    assert headless.drive_headless(until="R5") == _ENDED
+
+    typed = _observed(tmp_path / "typed", monkeypatch)
+    called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
+    action = drive_session(typed, "user_review", {})
+    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.summary == typed.copy / SUMMARY
+    assert not called.exists()
+
+    outcome = outcome_of(typed)
+    # How many commits a section counts may differ.
+    assert_same_outcome(_without_summaries(outcome_of(headless)), _without_summaries(outcome))
+    for run in (headless, typed):
+        assert run.started == []
+        assert not run.exists("state/STOP")
+        assert _commits(run) == _sorted(_DIGESTED, _SUMMED)
+        summary = git(run.copy, "show", f"HEAD:{SUMMARY}")
+        assert summary.count("\n## User-review round 1\n") == 1
+        # Read from the round's plan, which only the real command does.
+        assert "\n- **Fixes:** 1 of 1 fix(es) done\n" in summary
+    assert "The settings screen.\n" in outcome.files[DIGEST]
+    assert marked(outcome.ledger, " ") == ()
+    assert outcome.uncommitted == ()
+
+
+def test_the_real_summary_runs_in_a_main_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, main_checkout=True)
+    run.plant_observed()
+    action = drive_session(run, "user_review", {})
+    assert (action.kind, action.summary) == ("done", run.copy / SUMMARY), action
+    assert _commits(run) == _sorted(_R5C_TICKED, _SUMMED)
+
+
+@_on_either_route
+def test_an_observed_round_starts_with_the_digest_and_is_stopped_after_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, headless: bool
+) -> None:
+    digest = "## question_1\n\nOf the task run.\n"
+    summary = "# Run summary — feat_x\n\n## Task run\n\nDone.\n"
+    run = RoundPlanningRun(tmp_path, monkeypatch)
+    asked = {**_ASKED, "answered/question_2.md": "Which one?\n", "answered/answer_2.md": "Both.\n"}
+    run.plant_observed(number=2, clarifications=asked, digest=digest, summary=summary)
+
+    assert marked(git(run.copy, "show", f"HEAD:{LEDGER}"), " ") == ("R5c", "R5")
+    assert git(run.copy, "show", f"HEAD:{DIGEST}") == digest
+    assert git(run.copy, "show", f"HEAD:{SUMMARY}") == summary
+    outcome = outcome_of(run)
+    assert (outcome.uncommitted, outcome.clarifications["answer_2.md"]) == ((), "Both.\n")
+
+    if headless:
+        run.script({})
+        assert run.drive_headless(until="R5c") == _STOPPED
+    else:
+        _drive_typed(run, {}, until="R5c")
+
+    assert run.started == []
+    assert _commits(run) == _sorted(_DIGESTED)
+    added = run.read(DIGEST).removeprefix(digest)
+    assert added.startswith("\n## question_2\n")
+    assert "## question_1\n" not in added
+    assert run.read(SUMMARY) == summary
+
+
+def test_a_typed_drive_with_nothing_left_to_do_ends_by_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _documented(tmp_path, monkeypatch)
+    run.resolve_closing_steps()
+    assert marked(git(run.copy, "show", f"HEAD:{LEDGER}"), " ") == ()
+
+    action = drive_session(run, "user_review", {})
+
+    assert (action.kind, action.next_entry, action.summary) == ("done", None, None), action
+    assert run.started == []
+    assert _commits(run) == []
+
+
+@_at_each_ending_commit
+def test_a_kill_at_a_commit_of_the_rounds_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    run = _observed(tmp_path, monkeypatch, at=at)
+    run.kill_at_commit(at, landed=False, ticked=not at.startswith("ledger-flip"))
+
+    drive_session_until_killed(run, "user_review", {})
+
+    assert _commits(run) == _sorted(*_ENDING[at][0])
+    # The host ticks an entry before it asks for the commit of the tick alone.
+    assert at.rpartition("-")[2] in marked(run.read(LEDGER), "x")
+
+
+@pytest.mark.parametrize(
+    ("at", "kind", "commits"),
+    [
+        ("clarification-digest-R5c", "done", (_R5C_TICKED, _SUMMED)),
+        ("ledger-flip-R5c", "ask", ()),
+        ("run-summary-R5", "done", (_DIGESTED, _R5_TICKED)),
+        ("ledger-flip-R5", "ask", (_DIGESTED,)),
+    ],
+)
+def test_a_refusal_reaches_the_commit_of_the_rounds_end_it_names(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    at: str,
+    kind: str,
+    commits: Sequence[_Commit],
+) -> None:
+    run = _observed(tmp_path, monkeypatch, at=at)
+    run.refuse_commit_of(at)
+
+    action = drive_session(run, "user_review", {})
+
+    assert action.kind == kind, action
+    if kind == "ask":
+        assert "this commit is refused" in run.question(2 if commits else 1)
+    assert _commits(run) == _sorted(*commits)
+    run.assert_no_refused_commit()
+
+
+@_at_each_ending_commit
+def test_a_push_held_after_a_commit_of_the_rounds_end_is_asked_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str
+) -> None:
+    run = _observed(tmp_path, monkeypatch, at=at)
+    run.await_push_of_a_workflow()
+    run.hold_push_after(at)
+
+    action = drive_session(run, "user_review", {})
+
+    assert action.kind == "ask", action
+    [(question, _)] = action.questions
+    assert "\nRaised by: held-push " in question.read_text(encoding="utf-8")
+    before, made = _ENDING[at]
+    assert _commits(run) == _sorted(*before, made)
+
+
+def test_a_branch_lost_after_the_digest_is_lost_for_the_summary_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _observed(tmp_path, monkeypatch)
+    run.lose_branch_after("clarification-digest-R5c")
+    run.script({})
+    assert run.drive_headless(until="R5") == _ENDED
+    assert _commits(run) == _sorted(_DIGESTED, _SUMMED)
+    assert run.log().count("] D: the push did not land: gone\n") == 2
+
+
+@pytest.mark.parametrize("asked", ["write feat_x", "write-round feat_y", "write-round"])
+def test_a_call_the_summary_script_does_not_take_fails_its_case(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, asked: str
+) -> None:
+    run = _observed(tmp_path, monkeypatch)
+    script = run.main_repo / "bin" / "run-summary.sh"
+    ended = subprocess.run(
+        ["bash", str(script), *asked.split()],
+        cwd=run.copy,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (ended.returncode, ended.stdout) == (1, "")
+    assert ended.stderr == f"run-summary: unexpected call {asked}\n"
+    assert not run.exists(SUMMARY)
+    with pytest.raises(AssertionError, match=f"another commit: run-summary.sh {asked}"):
+        run.assert_no_refused_commit()

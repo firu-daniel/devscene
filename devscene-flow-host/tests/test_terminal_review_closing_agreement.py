@@ -12,19 +12,18 @@ round's label, up to the tick of `R5o`.
   second round, over the first one's statistics and observations.
 - What goes wrong without stopping the round is named in a `note:` of the typed one, and both rounds
   go on to the tick of `R5o`.
-- A headless round that parked is resumed by its next drive, and is stopped by a `STOP` once `R5o`
-  is committed. A typed one ends there by itself.
+- Either round is stopped by a `STOP` once `R5o` is committed. A headless one that parked is resumed
+  by its next drive.
 - A terminal round starts no agent session: in every case the agent CLI first on `PATH` is never
   called, and its agents are those an `action: dispatch` printed.
 - One byte more in the writer's prompt fails the comparison.
 
 These differences are allowed, and each is asserted:
 - the commits of the observations file: a headless drive commits what it noticed whenever it ends,
-  at a question and at the `STOP` of these cases too, where a typed round holds its observations
-  outside the branch until their own step, and from then on commits at the end of each call that has
-  more;
-- in that file, the time a drive started, the writer's duration and cost, which a session cannot
-  know, and the entry of the `STOP`, which a typed round does not need;
+  at a question too, where a typed round holds its observations outside the branch until their own
+  step, and from then on commits at the end of each call that has more;
+- in that file, the time a drive started, and the writer's duration and cost, which a session cannot
+  know;
 - after a refused tick, which stays in the ledger on disk, the commit it lands in: a headless start
   commits the ledger as it is on disk, before the answer's screen, where a typed start first takes
   back a tick `HEAD` lacks, and the step makes it after the screen, in a commit of its own;
@@ -37,6 +36,7 @@ Every expected value is a literal written from the graphs, the core's dispatch b
 templates and the commit-message policy, never taken from the output of the code under test.
 
 Deliberately not covered:
+- The steps after `R5o`.
 - Every other kind of entry the observations have: `test_terminal_round_observations.py`.
 - A round that is interrupted or taken over by the other route, and a change of the user's own.
 - A tick that landed wrong at `R5o` and a push that failed after its commit: `tick_entry` and
@@ -148,7 +148,8 @@ def _nothing(run: RoundPlanningRun) -> None:
 class _Case:
     """`statistics` is the file at `HEAD`, `None` for none, and `before` acts on the planted round
     before it is driven. `reply` is what the user answers the round's one question with, once
-    `remedy` is done, and `resumed` what the headless drive after it answers."""
+    `remedy` is done, and `resumed` what the headless drive after it answers. With
+    `stops_at_the_answer` that drive ends once the answer's screen is committed."""
 
     script: Script = field(default_factory=lambda: _WRITTEN)
     number: int = 1
@@ -157,6 +158,7 @@ class _Case:
     reply: str | None = None
     remedy: Callable[[RoundPlanningRun], None] = _nothing
     resumed: tuple[int, str, str] = _STOPPED_ANSWERED
+    stops_at_the_answer: bool = False
 
     def plant(
         self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool
@@ -177,6 +179,8 @@ class _Case:
             return run
         assert answered == _PARKED, run.log()
         self.remedy(run)
+        if self.stops_at_the_answer:
+            run.stop_at_the_answer()
         run.answer(1, self.reply)
         assert run.drive_headless(until="R5o") == self.resumed, run.log()
         return run
@@ -198,7 +202,7 @@ class _Case:
                 dispatched.extend(Session(each.agent, each.prompt) for each in action.agents)
             return action
 
-        with monkeypatch.context() as patched:
+        with monkeypatch.context() as patched, run.stops_after("R5o"):
             patched.setattr(terminal_docs_run, "read_action", noted)
             action = drive_session(
                 run,
@@ -208,7 +212,7 @@ class _Case:
                 before_reply={1: lambda: self.remedy(run)},
             )
 
-        assert (action.kind, action.next_entry) == ("done", "R5c"), action
+        assert (action.kind, action.reason) == ("stopped", "stop"), action
         assert answers[STATISTICS_WRITER] == [], "the writer went out less often than scripted"
         assert not called.exists(), called.read_text(encoding="utf-8")
         assert run.started == dispatched
@@ -247,7 +251,7 @@ def _agreed(
     *,
     observed: tuple[Sequence[tuple[str, ...]], Sequence[tuple[str, ...]]] = (
         (_STEP, _AT_THE_END),
-        (_STEP,),
+        (_STEP, _AT_THE_END),
     ),
     derived: bool = True,
     as_headless: Callable[[Outcome], Outcome] = lambda terminal: terminal,
@@ -327,8 +331,8 @@ def test_a_second_round_over_the_first_ones_statistics_and_observations(
         before=before,
     )
     planted = _AT_THE_END
-    observed = ((planted, _STEP, _AT_THE_END), (planted, _STEP))
-    agreed = _agreed(tmp_path, monkeypatch, case, observed=observed)
+    each = (planted, _STEP, _AT_THE_END)
+    agreed = _agreed(tmp_path, monkeypatch, case, observed=(each, each))
 
     _assert_left(agreed, [_UPDATED], statistics=after)
     for run in (agreed.headless_run, agreed.terminal_run):
@@ -340,34 +344,31 @@ def test_a_second_round_over_the_first_ones_statistics_and_observations(
 
 _DRIVE: Final = re.compile(r"^# Run driver — \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", re.MULTILINE)
 _MEASURED: Final = re.compile(r" 1/3 written \d+s \d+\.\d+$", re.MULTILINE)
-_STOP_ENTRY: Final = (
-    "## A STOP file ended the run\n"
-    "- **category:** flow-efficiency\n"
-    "- **evidence:** state/STOP present\n"
-    "- **cost this run:** no further dispatch\n\n"
-)
-_TYPED_FILE: Final = (
+_FILE: Final = (
     "# Run driver — <time>\n\n"
     "## Agent sessions of this drive\n"
     "- **category:** flow-efficiency\n"
     "- **evidence:** seq node agent attempt result duration cost: "
     "1 write statistics-plan-writer 1/3 written - -\n"
     "- **cost this run:** 1 agent session(s)\n\n"
+    "## A STOP file ended the run\n"
+    "- **category:** flow-efficiency\n"
+    "- **evidence:** state/STOP present\n"
+    "- **cost this run:** no further dispatch\n\n"
     f"{_derived(1)}\n"
 )
 
 
-def test_the_observations_files_differ_in_what_a_session_cannot_know_and_the_stop_alone(
+def test_the_observations_files_differ_in_what_a_session_cannot_know_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     agreed = _agreed(tmp_path, monkeypatch, _Case())
 
     typed, times = _DRIVE.subn("# Run driver — <time>", _observed(agreed.terminal_run))
-    assert (typed, times) == (_TYPED_FILE, 1)
+    assert (typed, times) == (_FILE, 1)
     headless, times = _DRIVE.subn("# Run driver — <time>", _observed(agreed.headless_run))
     headless, measured = _MEASURED.subn(" 1/3 written - -", headless)
-    assert (times, measured, headless.count(_STOP_ENTRY)) == (1, 1, 1)
-    assert headless.replace(_STOP_ENTRY, "") == _TYPED_FILE
+    assert (headless, times, measured) == (_FILE, 1, 1)
 
 
 # --- what goes wrong without stopping the round ---------------------------------------------------
@@ -455,7 +456,7 @@ def test_a_push_that_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 _REPLY: Final = "It is done.\n"
 # A headless drive that parks before the observations' step commits what it noticed as it ends.
-_ASKED_BEFORE_THE_STEP: Final = ((_AT_THE_END, _STEP, _AT_THE_END), (_STEP,))
+_ASKED_BEFORE_THE_STEP: Final = ((_AT_THE_END, _STEP, _AT_THE_END), (_STEP, _AT_THE_END))
 
 
 def _assert_asked(agreed: _Agreed, title: str, raiser: str, quoted: str) -> None:
@@ -538,7 +539,7 @@ def _ticked_before_the_screen(terminal: Outcome) -> Outcome:
                 before=_refuse_both_commits_of_r5o_over_a_file,
                 reply=_REPLY,
                 # No commit of the headless round ticks `R5o` alone, which would end its drive.
-                remedy=RoundPlanningRun.stop_at_the_answer,
+                stops_at_the_answer=True,
                 resumed=_STOPPED,
             ),
             [_UPDATED],
@@ -554,7 +555,7 @@ def _ticked_before_the_screen(terminal: Outcome) -> Outcome:
             _Case(
                 before=_refuse_both_commits_of_r5o,
                 reply=_REPLY,
-                remedy=RoundPlanningRun.stop_at_the_answer,
+                stops_at_the_answer=True,
                 resumed=_STOPPED,
             ),
             [_UPDATED],

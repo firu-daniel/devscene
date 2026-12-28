@@ -248,8 +248,9 @@ def test_a_rounds_failed_completion_check_names_r5_and_the_commit_step() -> None
         "\n"
         "Before you answer, commit each correction to the branch: in the run's working copy for a"
         " local run, or pushed to the branch for a GitHub job. While `devscene.config.json` is"
-        " modified in the run's working copy and not committed, the next launch parks on the"
-        " modified file and does not run the check.\n"
+        " modified in the run's working copy and not committed, a headless launch parks on the"
+        " modified file and does not run the check. A round typed in a terminal takes back a"
+        " ledger mark that is not committed.\n"
         "\n"
         "## Q1 — Re-run the completion check?"
     )

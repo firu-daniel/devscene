@@ -3,9 +3,9 @@ one of `users_closing_changes` and `runs_closing_changes`. It is the run's when 
 digests holds its digest, or when the statistics row's walk, the digest's writer, the summary's
 form or the observations' record shows it to be; every other change, a deletion included, is the
 user's. In a user-review round the round's own statistics walk counts the same way, and so does an
-uncommitted block of observations that is exactly what the round's step writes. The run reports
-record is the run's by its digest alone and is never named as the user's, and any other file is
-named by neither.
+uncommitted block of observations that is exactly what the round's step writes, and so do
+uncommitted summary sections of any run up to that round. The run reports record is the run's by
+its digest alone and is never named as the user's, and any other file is named by neither.
 
 The run copy, a git repository with the machine's `git` configuration shut out, the main checkout
 and the home directory are planted under `tmp_path`. The graphs are this checkout's, read only. The
@@ -509,6 +509,69 @@ def test_a_block_that_cannot_be_derived_again_is_the_users_unless_its_digest_is_
     assert run.users() == (_OBSERVATIONS,)
     run.record.note(_OBSERVATIONS)
     assert run.users() == ()
+
+
+_ROUND_1_SECTION: Final = "## User-review round 1\n\n**Outcome:** complete\n\n### Phases\n"
+_ROUND_2_SECTION: Final = "## User-review round 2\n\n**Outcome:** complete\n\n### Phases\n"
+_ROUND_3_SECTION: Final = "## User-review round 3\n\n**Outcome:** complete\n\n### Phases\n"
+_HEAD_SUMMARY: Final = f"# Run summary — feat_x\n\n{_SECTION}"
+
+
+@pytest.mark.parametrize(
+    ("committed", "text"),
+    [
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}"),
+        (None, f"# Run summary — feat_x\n\n{_ROUND_2_SECTION}"),
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_1_SECTION}\n{_ROUND_2_SECTION}"),
+        (
+            None,
+            f"# Run summary — feat_x\n\n{_SECTION}\n## Docs catalog run\n\nbody\n"
+            f"\n{_ROUND_2_SECTION}",
+        ),
+    ],
+    ids=["after-heads-text", "no-summary", "two-rounds", "every-kind-of-run"],
+)
+def test_a_summary_with_only_runs_sections_added_is_the_runs_in_a_round(
+    tmp_path: Path, committed: str | None, text: str
+) -> None:
+    run = _Round(tmp_path)
+    if committed is not None:
+        run.commit(_SUMMARY, committed)
+    run.write(_SUMMARY, text)
+    assert run.users() == ()
+    run.review_round = None
+    assert run.users() == (_SUMMARY,)
+
+
+@pytest.mark.parametrize(
+    ("committed", "text"),
+    [
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY.replace('3', '4')}\n{_ROUND_2_SECTION}"),
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}\n## Mine\n"),
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\nmine\n\n{_ROUND_2_SECTION}"),
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_3_SECTION}"),
+        (_HEAD_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}\n{_ROUND_2_SECTION}"),
+        (
+            f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}",
+            f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}\n{_ROUND_2_SECTION}",
+        ),
+    ],
+    ids=[
+        "committed-line",
+        "another-heading",
+        "text-before",
+        "a-later-round",
+        "twice",
+        "twice-with-one-at-head",
+    ],
+)
+def test_an_edited_summary_is_the_users_in_a_round(
+    tmp_path: Path, committed: str, text: str
+) -> None:
+    run = _Round(tmp_path)
+    run.commit(_SUMMARY, committed)
+    run.write(_SUMMARY, text)
+    assert run.users() == (_SUMMARY,)
 
 
 # --- the run reports record ---------------------------------------------------------------------

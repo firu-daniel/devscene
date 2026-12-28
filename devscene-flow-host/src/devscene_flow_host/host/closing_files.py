@@ -19,11 +19,14 @@ The rule:
     `HEAD`'s text and the question files whose blocks it holds. Only this rule knows a digest a
     headless drive left;
   - the summary, when it is `HEAD`'s text, or a title line, and then one `TASK_RUN_HEADING` section,
-    and `HEAD` holds no such section;
-  - the observations, when `Observations.users_edit` is false. With `review_round`, which only
-    `users_closing_changes` takes, it is asked with that round's label and entries, derived again by
-    `host/round_closing_observations.py`, so the uncommitted block of an interrupted step is the
-    run's. An error while deriving them, one condition's included, makes the file the user's.
+    and `HEAD` holds no such section. With `review_round`, which only `users_closing_changes` takes,
+    one or more sections may follow, none of them in `HEAD` and each at most once: the
+    `TASK_RUN_HEADING` one, the `DOCS_CATALOG_HEADING` one, and those of rounds 1 to `review_round`,
+    since a section whose commit was refused stays on disk and the next run adds its own below it;
+  - the observations, when `Observations.users_edit` is false. With `review_round` it is asked with
+    that round's label and entries, derived again by `host/round_closing_observations.py`, so the
+    uncommitted block of an interrupted step is the run's. An error while deriving them, one
+    condition's included, makes the file the user's.
 - `runs_closing_changes` also names the run reports record, by its digest alone, since a user can
   write the same JSON. `users_closing_changes` never names it: no closing step writes it.
 - Any other changed file is named by neither. A `RecordError` reading `HEAD` propagates.
@@ -31,7 +34,8 @@ The rule:
 What cannot be told apart, and counts as the run's:
 - An edit of the statistics, a task run's or a round's, while their writer is out, or after a writer
   that was interrupted or that a headless run started.
-- An edit inside the summary's uncommitted section.
+- An edit inside an uncommitted section of the summary, a task run's, a docs catalog run's or a
+  round's.
 - An observation added in the run's own form that the observations' record holds.
 - With `review_round`, an entry added under the round's label in the exact words the run would
   write.
@@ -64,6 +68,7 @@ from devscene_flow_host.host.round_closing_observations import round_closing_blo
 from devscene_flow_host.host.statistics_step import statistics_path
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.host.users_changes import (
+    added_headings,
     bytes_at_head,
     is_written_summary,
     plain_path,
@@ -76,6 +81,8 @@ from devscene_flow_host.records.digest_keys import digested_indices
 from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.run_reports import (
+    DOCS_CATALOG_HEADING,
+    REVIEW_ROUND_HEADING,
     TASK_RUN_HEADING,
     holds_section,
     run_reports_path,
@@ -213,7 +220,7 @@ def _told_apart(
         digest: lambda: _is_written_digest(
             repo_root, state_dir, branch, digest, main_repo=main_repo, home=home
         ),
-        summary: lambda: _is_task_run_summary(repo_root, summary),
+        summary: lambda: _is_runs_summary(repo_root, summary, review_round),
         relative(observations_path(repo_root, state_dir, branch)): lambda: _is_runs_observations(
             repo_root, state_dir, branch, observations, review_round
         ),
@@ -282,8 +289,18 @@ def _is_written_digest(
     return on_disk == written.encode("utf-8", errors="surrogateescape")
 
 
-def _is_task_run_summary(repo_root: Path, rel: str) -> bool:
+def _is_runs_summary(repo_root: Path, rel: str, review_round: int | None) -> bool:
     head = (bytes_at_head(repo_root, rel) or b"").decode("utf-8", errors="surrogateescape")
-    return not holds_section(head, TASK_RUN_HEADING) and is_written_summary(
-        repo_root, rel, TASK_RUN_HEADING
-    )
+    if review_round is None:
+        return not holds_section(head, TASK_RUN_HEADING) and is_written_summary(
+            repo_root, rel, TASK_RUN_HEADING
+        )
+    added = added_headings(repo_root, rel)
+    if added is None or len(set(added)) != len(added):
+        return False
+    written = {
+        TASK_RUN_HEADING,
+        DOCS_CATALOG_HEADING,
+        *(REVIEW_ROUND_HEADING.format(number=number) for number in range(1, review_round + 1)),
+    }
+    return all(heading in written and not holds_section(head, heading) for heading in added)

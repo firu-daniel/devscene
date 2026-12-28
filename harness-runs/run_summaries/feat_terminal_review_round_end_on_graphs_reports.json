@@ -1,0 +1,35 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Errors` says `run` and `returned` drive the user_review engine only through its improvement observations, handing over at an open `R4` and then at the ledger's first open entry after `R5o`. They now drive the round to `R5` and hand over at `R4` alone. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit.",
+        "stale-rule — .claude/context/plugin.md: `## Cores, forks and the single-owner rule` says that in a user-review round typed in a terminal the session makes the commits after `R5o`. The flow host now makes every commit but those of the interactive tests, the tick of `R4` included. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit.",
+        "stale-rule — .claude/context/devscene-run-report.md: the `render` row of `## The internal layers`, the `put_back_summary` rule in `## Rendering and the summary file`, and the `put-back <branch>` verb, its fault and its output in `## Errors and output` describe a module and a verb this branch removes. Follow-up: a supervised `/devscene:analyze` on that document, or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Errors`: the rule that `run` and `returned` drive the user_review engine only through its improvement observations and hand over at an open `R4` and then at the first open entry after `R5o` is false. They now drive the round to `R5` and hand over at `R4` alone. Restate it with a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, `## Cores, forks and the single-owner rule`: the rule that the session of a typed user-review round makes the commits after `R5o` is false. The flow host makes them, and the session commits only for the interactive tests, the tick of `R4` included. Restate it with a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: .claude/context/devscene-run-report.md, `## The internal layers`, `## Rendering and the summary file` and `## Errors and output`: the rules on `put_back_summary`, `render/put_back.py` and the `put-back <branch>` verb with its output and exit statuses are false, because the module and the verb are removed. Restate them with a supervised `/devscene:analyze devscene-run-report` or a hand edit.",
+        "stale-rule: .claude/context/devscene-run-report.md — the branch removed the `put-back` verb and `render/put_back.py`, but the document still states the `put_back_summary` restore rule (`## Rendering and the summary file`), lists `put-back <branch>` as an accepted command line and a put-back as a fault source, gives its output lines (`## Errors and output`), and has the `render` layer putting back a summary (`## The internal layers`). Follow-up: a supervised `/devscene:analyze devscene-run-report` or a hand edit that removes these."
+      ],
+      "returns": 3
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — its rule on what `run` and `returned` drive says the user_review engine runs only through its improvement observations and hands over at an open `R4` and then at the first open entry after `R5o`. After this branch it runs the whole table and hands over at `R4` alone, still with no end-of-run checks. Follow-up: a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule says the session of a typed user-review round makes the commits after `R5o`. After this branch it commits only for the interactive tests, the tick of `R4` included, and the flow host makes every other commit. Follow-up: a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-run-report.md — the rules on `put_back_summary`, on the `put-back <branch>` verb with its exits and output, and on the `render` layer putting back a summary describe code this branch removes. The command then has `write`, `write-round` and `write-docs` only. Follow-up: a supervised `/devscene:analyze` re-run or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` — the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5o`, and the session makes those after it. After this branch the flow host also makes the commits of `R5c` and `R5`, and the session commits only for the interactive tests, the tick of `R4` included. Restate it by a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` — the `devscene-flow-walker` rule says that `run` and `returned` drive the user_review engine only through its improvement observations and hand over at an open `R4` and then at the first open entry after `R5o`. After this branch they drive its whole table, still with no end-of-run checks, and hand over to the session only at an open `R4`. Restate it by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: `.claude/context/devscene-run-report.md` — the rules on the command's exit statuses and output name the verb `put-back <branch>`, its fault and its output lines. Task 14 removes that verb, which leaves `write`, `write-round` and `write-docs`. Restate them by a supervised `/devscene:analyze devscene-run-report` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, the wire-grammar rule that `run` and `returned` drive the user_review engine only through its improvement observations and hand over at an open `R4` and then at the ledger's first open entry after `R5o`. The branch falsifies the second hand-over. Restate it as: they drive the round to its end, the clarification digest and the completion included, with no end-of-run checks, and hand over only at an open `R4`. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-run-report.md, the rules on the `devscene-run-summary` command line that list `put-back <branch>` among its verbs, its faults and its printed lines. Task 14 removes that verb. Restate them with `write`, `write-round` and `write-docs` alone. Route: a supervised `/devscene:analyze devscene-run-report` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md, the commit-step rule that in a user-review round typed in a terminal the session makes the commits after `R5o`. Restate it as: the flow host makes every commit of the round except those of the interactive tests, the tick of `R4` included, which the session makes. Route: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

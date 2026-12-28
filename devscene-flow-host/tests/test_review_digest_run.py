@@ -5,8 +5,10 @@ with no question ticks `R5c` alone; a refused commit goes to the tick; a refused
 `tick`, raised by `user_review_clarification_digest tick`, and its answer re-runs the tick alone. A
 saved `Call` at `commit` or `tick` with `R5c` open in `HEAD` restarts at `write`, narrating
 `REWRITE_LINE` and holding each block once, whether or not the uncommitted digest is still on disk;
-with `R5c` resolved in `HEAD` nothing is written. STOP before `write` names the user-review
-engine's command, and `write` is exempt from the deadline only in a drive no row ran in before it.
+with `R5c` resolved in `HEAD` nothing is written. A question a session left at `commit`, once
+answered, restarts at `write` too while the digest on disk is as `HEAD` has it, and goes on at
+`commit` with an uncommitted digest. STOP before `write` names the user-review engine's command,
+and `write` is exempt from the deadline only in a drive no row ran in before it.
 And `unfinished_digest_paths` names the digest only while `HEAD`'s ledger has `R5o` resolved and
 `R5c` open.
 
@@ -34,7 +36,7 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Call, load_graph_file
+from graphscene import Call, Interrupt, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.review_digest_run import (
@@ -159,6 +161,18 @@ class _Row:
         saved = walker.next(outcome, "write")
         assert isinstance(saved, Call)
         return saved.node
+
+    def save_answered_commit(self, index: int) -> None:
+        """Saves the walk at a question of `commit`, `question_<index>`, which is answered."""
+        assert self.save_call("written") == "commit"
+        walker = open_walker(self.worktree, _BRANCH, load_graph_file(_GRAPH))
+        assert isinstance(walker.next("error", "commit"), Interrupt)
+        self.ask(
+            index,
+            "# A call failed at commit (commit_clarification_digest)\n\n"
+            "Raised by: user_review_clarification_digest commit (script-driven planning)\n",
+            "Done.\n",
+        )
 
     def commits(self) -> list[str]:
         return drive_record(self.record)
@@ -309,6 +323,39 @@ def test_a_saved_commit_with_r5c_resolved_in_head_writes_nothing(tmp_path: Path)
     assert row.nothing_calls() == [_COMMIT]
     assert row.commits() == []
     assert row.digest() is None
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["both_absent", "head_holds_it"])
+def test_an_answered_commit_with_the_digest_as_head_has_it_runs_the_step_again(
+    tmp_path: Path, held: bool
+) -> None:
+    row = _Row(tmp_path)
+    if held:
+        commit(row.worktree, [_write(row.worktree / _DIGEST, _FIRST_BLOCK)], "chore: Plant digest")
+    row.ask(2, "Which one?\n", "The first.\n")
+    row.save_answered_commit(3)
+    assert row.drive() == RowOutcome("handed_off", (3,))
+    assert row.lines.count(_REWRITE) == 1
+    assert row.commits() == [_COMMIT]
+    digest = row.digest()
+    assert digest is not None
+    assert digest.startswith(_FIRST_BLOCK) is held
+    assert digest.count("## question_2\n") == 1
+    assert row.ledger() == _TICKED_LEDGER
+
+
+def test_an_answered_commit_with_an_uncommitted_digest_goes_on_at_the_commit(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path)
+    _write(row.worktree / _DIGEST, _FIRST_BLOCK)
+    row.ask(2, "Which one?\n", "The first.\n")
+    row.save_answered_commit(3)
+    assert row.drive() == RowOutcome("handed_off", (3,))
+    assert _REWRITE not in row.lines
+    assert row.commits() == [_COMMIT]
+    assert row.digest() == _FIRST_BLOCK
+    assert row.ledger() == _TICKED_LEDGER
 
 
 # --- the paths a stopped drive leaves ------------------------------------------------------------

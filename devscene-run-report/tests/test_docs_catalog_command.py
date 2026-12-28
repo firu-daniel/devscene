@@ -38,7 +38,7 @@ _GAPS: Final = f"{_STATE}/docs_catalog/parity_gaps.md"
 _ADDITIONS: Final = f"{_STATE}/dispatch_additions/feat_x.md"
 _USAGE_LINE: Final = (
     "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
-    "write-docs <branch> | put-back <branch>\n"
+    "write-docs <branch>\n"
 )
 
 _EARLIER: Final = (

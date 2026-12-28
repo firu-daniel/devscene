@@ -2,8 +2,8 @@
 at column 0 outside quoted text only, with or without text after the number, and compares whole
 numbers.
 
-Every digest is literal text in the form `plugin/instructions/clarification_digest_instructions.md`
-→ `## The entry format` fixes, and every expected value is a literal written from it.
+Every digest is literal text in the key's form, which `records/digest_keys.py` owns, and every
+expected value is a literal written from that module's rule.
 
 Deliberately not covered:
 - The keys of a digest `append_blocks` wrote: `test_clarification_digest.py`'s.

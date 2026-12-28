@@ -1,8 +1,7 @@
 """The rule this file exists to enforce: `devscene-run-summary write-round <branch>` appends the
 active user-review round's section once, below the earlier sections and holding none of their runs'
 figures, survives an unreadable source other than the ledger, and lets no machine path into the
-committed file; `put-back <branch>` leaves nothing modified or staged; and `write <branch>` still
-writes the task run's section only.
+committed file; and `write <branch>` still writes the task run's section only.
 
 Every case plants one branch with a task run and its section, round 1 and its section, then round 2,
 whose records hold the same finding numbers and different figures. The summary is committed through
@@ -14,7 +13,6 @@ Deliberately not covered:
 - Each fact form's wording: `tests/test_review_round_section.py`.
 - How the readers read their sources: `tests/test_review_round_phases.py`,
   `tests/test_review_round_review.py` and `tests/test_review_round_scope.py`.
-- Each state `put_back_summary` tells apart: `tests/test_put_back.py`.
 - The wrapper's own stage sets and refusals: the `cli` suite's.
 """
 
@@ -60,7 +58,7 @@ _ROUND_IDS: Final = "R0 R1 R2 R3 RU R4 RG R5d R5s R5o R5c R5".split()
 _ROUND_MARKS: Final[Mapping[str, str]] = {"RU": "-", "R4": "-", "R5d": "-", "R5": " "}
 _USAGE_LINE: Final = (
     "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
-    "write-docs <branch> | put-back <branch>\n"
+    "write-docs <branch>\n"
 )
 
 _TASK_SECTION: Final = "# Run summary — feat_x\n\n## Task run\n\nThe task run's facts.\n"
@@ -403,68 +401,13 @@ def test_write_on_a_rounds_ledger_writes_the_task_runs_section_only(
     assert [line for line in lines if line.startswith("## ")] == ["## Task run"]
 
 
-# --- put-back ------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("staged", [False, True], ids=["modified", "staged"])
-def test_put_back_restores_a_committed_summary(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, staged: bool
-) -> None:
-    root = _planted(tmp_path, monkeypatch)
-    assert _call(root, "write-round", _BRANCH).status == 0
-    if staged:
-        git(root, "add", "--", _SUMMARY)
-    assert _call(root, "put-back", _BRANCH) == _Result(0, f"put back: {_SUMMARY}\n", "")
-    assert _status(root) == ""
-    assert (root / _SUMMARY).read_text(encoding="utf-8") == _EARLIER
-    assert _call(root, "put-back", _BRANCH) == _Result(0, f"unchanged: {_SUMMARY}\n", "")
-
-
-def test_put_back_keeps_a_new_summary_for_the_next_round(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _planted(tmp_path, monkeypatch, summaries=False)
-    assert _call(root, "write-round", _BRANCH).status == 0
-    git(root, "add", "--", _SUMMARY)
-    assert _call(root, "put-back", _BRANCH) == _Result(0, f"put back: {_SUMMARY}\n", "")
-    assert _status(root) == f"?? {_SUMMARY}\n"
-
-    _commit(root, _LEDGER_SUBJECT, {_LEDGER: _round_ledger(3)})
-    later = _call(root, "write-round", _BRANCH)
-    assert later.status == 0, later.stderr
-    text = (root / _SUMMARY).read_text(encoding="utf-8")
-    kept = f"# Run summary — feat_x\n\n{_SECTION}\n"
-    assert text.startswith(f"{kept}## User-review round 3\n")
-    assert later.stdout == f"written: {_SUMMARY}\n{text.removeprefix(kept)}"
-
-
-def test_a_put_back_that_cannot_unstage_is_a_fault(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = _planted(tmp_path, monkeypatch)
-    assert _call(root, "write-round", _BRANCH).status == 0
-    git(root, "add", "--", _SUMMARY)
-    (root / ".git" / "index.lock").touch()
-    result = _call(root, "put-back", _BRANCH)
-    assert (result.status, result.stdout) == (2, "")
-    assert result.stderr.startswith(f"run-summary: git reset -q HEAD -- {_SUMMARY} in {root} ")
-    assert result.stderr.count("\n") == 1
-
-
 # --- refusals ------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "argv",
-    [
-        ("write-round",),
-        ("write-round", ""),
-        ("write-round", _BRANCH, "2"),
-        ("put-back",),
-        ("put-back", _BRANCH, _SUMMARY),
-    ],
+    "argv", [("write-round",), ("write-round", ""), ("write-round", _BRANCH, "2")]
 )
-def test_a_verb_without_exactly_one_branch_is_refused(
+def test_write_round_without_exactly_one_branch_is_refused(
     tmp_path: Path, argv: tuple[str, ...]
 ) -> None:
     assert _call(tmp_path, *argv) == _Result(1, "", _USAGE_LINE)

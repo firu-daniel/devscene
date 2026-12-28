@@ -110,7 +110,7 @@ function assertTaskFlowForbidsReading(planning, implementation) {
 }
 
 const PHASE_G_NO_READ =
-  "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
+  "Never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
 const FIXES_CARRIER = '### `<escalate>` / `<ask>` — the clarification reroute';
 
 /** Fails unless the fixes fork states `PHASE_G_NO_READ`. */

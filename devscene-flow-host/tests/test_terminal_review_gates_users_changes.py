@@ -1402,7 +1402,7 @@ class _InputEdit:
         first = runs_on() if self.out is None else ends("fail")
         run = _Round(tmp_path, monkeypatch, main_checkout, first, ends("pass"))
         if not self.left:
-            # The edit is found at the hand-over, which comes after `RG` is ticked.
+            # The edit is found once every row ran, which is after `RG` is ticked.
             run.resolve_closing_steps()
             run.planted += 1
         return run
@@ -1494,7 +1494,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
     if edit.left:
         _assert_ended(action)
     else:
-        assert (action.kind, action.next_entry) == ("done", "R5c"), action
+        assert (action.kind, action.next_entry) == ("done", None), action
     assert run.agents() == [*_of(edit.before), SCREEN_REVIEWER, *_of(edit.left)]
     assert run.screened() == [path]
     run.assert_left(

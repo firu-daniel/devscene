@@ -16,7 +16,7 @@ are committed and its update is not started. The user has:
   and found unsafe, which ends the round;
 - a newer review file, while the writer is out and while a question is open: the next `run` stays
   with the older round while its interactive tests and gates are open, and starts the newer one once
-  commits have both, `R5s` and `R5o` resolved.
+  commits have both and the four closing entries resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit of the plan made while the writer is out goes into the update's commit, with no copy:
