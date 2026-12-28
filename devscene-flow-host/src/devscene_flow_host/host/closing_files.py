@@ -60,10 +60,7 @@ from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.observations import Observations, observations_path
 from devscene_flow_host.host.phases import REVIEW_STATISTICS_PHASE, STATISTICS_PHASE
 from devscene_flow_host.host.refusals import RefusalStore
-from devscene_flow_host.host.round_closing_observations import (
-    round_closing_entries,
-    round_closing_label,
-)
+from devscene_flow_host.host.round_closing_observations import round_closing_block
 from devscene_flow_host.host.statistics_step import statistics_path
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.host.users_changes import (
@@ -263,16 +260,8 @@ def _is_runs_observations(
 ) -> bool:
     if review_round is None:
         return not observations.users_edit()
-    not_derived: list[str] = []
-    try:
-        label = round_closing_label(repo_root, state_dir, branch, review_round)
-        derived = round_closing_entries(
-            repo_root, state_dir, branch, review_round, not_derived.append
-        )
-    except Exception:
-        return False
-    entries = [(entry.category, entry.problem, entry.evidence, entry.cost) for entry in derived]
-    return not not_derived and not observations.users_edit(label, entries)
+    block = round_closing_block(repo_root, state_dir, branch, review_round)
+    return block is not None and not observations.users_edit(*block)
 
 
 def _is_written_digest(

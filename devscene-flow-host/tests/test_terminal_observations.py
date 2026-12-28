@@ -3,8 +3,9 @@ ledger `HEAD` holds has `Do` resolved. With `Do` open there, resolved on disk al
 line, and with no ledger or an unreadable one, the branch's file is not written and the entries stay
 in the record. In a user-review round the entry is `R5o`, and a ledger of any round but the active
 one keeps the observations too, unless `open_step_header` found that same ledger's `R5o` open before
-the drive. It answers the same while a fault is on its way out, and that fault
-is what arrives.
+the drive. The round's block that an earlier call left in an untracked file is the run's, and a line
+of the user's in that file still keeps it out of every commit. `end_call` answers the same while a
+fault is on its way out, and that fault is what arrives.
 
 The repository, the ledger and a commit wrapper that makes real commits are planted under
 `tmp_path`, the machine's `git` configuration shut out. Every expected value is a literal written
@@ -26,7 +27,7 @@ import pytest
 
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.terminal_observations import end_call, open_step_header
-from round_fixtures import commit, git
+from round_fixtures import PASS_BODY, commit, git, plant_review
 
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _FILE: Final = "state/improvement_observations/feat_x.md"
@@ -220,6 +221,55 @@ def test_an_older_rounds_ledger_resolved_before_the_call_keeps_the_observations(
     _round_ends(run, ledger=finished, rounds=2, before=finished)
     assert run.recorded() == _ENTRY
     assert not (run.root / _FILE).exists()
+
+
+_BLOCK: Final = (
+    "# User-review fix round 1\n\n"
+    "## A phase or reviewer changed nothing\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the fix plan's architecture review\n"
+    "- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing\n\n"
+)
+
+
+@pytest.mark.parametrize("users", ["", "A line of mine.\n"], ids=["unedited", "edited"])
+def test_an_untracked_file_with_the_rounds_block_is_committed_unless_the_user_changed_it(
+    run: _Run, users: str
+) -> None:
+    config = run.root / "devscene.config.json"
+    config.write_text('{"defaultBranch": "dev", "stateDir": "state"}\n', encoding="utf-8")
+    commit(run.root, [config], "planted")
+    git(run.root, "branch", "dev")
+    review = run.root / "state/user_reviews/feat_x_review.md"
+    review.parent.mkdir(parents=True)
+    review.write_text("fix it\n", encoding="utf-8")
+    gate = run.root / "state/architecture_user_review_reviews/feat_x/user_review_1"
+    commit(run.root, [review, plant_review(gate, 0, PASS_BODY)], "planted")
+    run.ledger(_ROUND.format(n=1, mark="x").encode())
+    left = f"{_ENTRY}{_BLOCK}{users}"
+    file = run.root / _FILE
+    file.parent.mkdir(parents=True)
+    file.write_text(left, encoding="utf-8")
+    commits = run.commits()
+
+    asyncio.run(
+        end_call(
+            run.observed(),
+            repo_root=run.root,
+            state_dir="state",
+            branch="feat_x",
+            engine="user_review",
+        )
+    )
+
+    if users:
+        assert file.read_text(encoding="utf-8") == left
+        assert run.recorded() == _ENTRY
+        assert run.commits() == commits
+    else:
+        assert git(run.root, "show", f"HEAD:{_FILE}") == _ENTRY + "# Task run (Phase D)\n"
+        assert run.recorded() == ""
+        assert run.commits() == commits + 1
 
 
 @pytest.mark.parametrize(

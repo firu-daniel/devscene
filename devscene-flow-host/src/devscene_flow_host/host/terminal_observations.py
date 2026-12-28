@@ -7,6 +7,9 @@ The rule:
   `user_review`. With it resolved there, the step has landed and `Observations.finish` commits what
   is left. With it open there, with no line for it, and with no ledger or one that cannot be read,
   `Observations.suspend` keeps the observations in their record and the branch's file as it is.
+- On `user_review`, `finish` is given the label and entries of the round that ledger names, derived
+  again by `host/round_closing_observations.py` → `round_closing_block`, so a block that an earlier
+  call's refused commit left on disk is the run's. When they cannot be derived, it is given none.
 - On `user_review` that ledger must also be the active round's (`records/review_rounds.py` →
   `active_review_round`), or the step must have landed in this very call: the ledger's header is
   `open_before`, which `open_step_header` read before the drive. Any other older round's step says
@@ -28,6 +31,7 @@ from types import MappingProxyType
 from typing import Final
 
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.round_closing_observations import round_closing_block
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import (
     OBSERVATIONS_ENTRY,
@@ -58,7 +62,13 @@ async def end_call(
     open_before: LedgerHeader | None = None,
 ) -> None:
     if await asyncio.to_thread(_step_landed, repo_root, state_dir, branch, engine, open_before):
-        await observations.finish()
+        block = None
+        if engine == USER_REVIEW_ENGINE:
+            block = await asyncio.to_thread(_round_block, repo_root, state_dir, branch)
+        if block is None:
+            await observations.finish()
+        else:
+            await observations.finish(*block)
     else:
         observations.suspend()
 
@@ -99,6 +109,18 @@ def _is_this_calls_round(
     return header == open_before or header.round_number == active_review_round(
         repo_root, state_dir, branch
     )
+
+
+def _round_block(
+    repo_root: Path, state_dir: str, branch: str
+) -> tuple[str, tuple[tuple[str, str, str, str], ...]] | None:
+    try:
+        header = _committed_header(repo_root, state_dir, branch)
+        if header is None or header.round_number is None:
+            return None
+        return round_closing_block(repo_root, state_dir, branch, header.round_number)
+    except Exception:
+        return None
 
 
 def _committed_header(repo_root: Path, state_dir: str, branch: str) -> LedgerHeader | None:

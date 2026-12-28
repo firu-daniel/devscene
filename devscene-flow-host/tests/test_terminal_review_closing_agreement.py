@@ -43,9 +43,6 @@ Deliberately not covered:
   `report_push` serve both steps, and the cases here are those of `R5s`.
 - The headless observations row's use of the answer to a refused tick: the `STOP` ends that drive
   once the answer's screen is committed, before the row.
-- A refused commit and a refused tick of `R5o` on a branch whose `HEAD` has no observations file.
-  The two routes differ there: the next typed call takes the block the refused commit left on disk
-  for the user's, and commits no observations.
 - Each park's whole text: `test_call_failures.py` and `test_held_push.py`.
 """
 
@@ -476,10 +473,14 @@ def _screen_line(path: str) -> str:
     return f"  - screened: {path} sha256={digest}\n"
 
 
-def _refuse_both_commits_of_r5o(run: RoundPlanningRun) -> None:
+def _refuse_both_commits_of_r5o_over_a_file(run: RoundPlanningRun) -> None:
     # The task run's, which a refused commit puts back.
     run.write(OBSERVATIONS, "# Task run\n")
     run.commit(OBSERVATIONS)
+    _refuse_both_commits_of_r5o(run)
+
+
+def _refuse_both_commits_of_r5o(run: RoundPlanningRun) -> None:
     for kind in ("observations-R5o", "ledger-flip-R5o"):
         run.refuse_commit_of(kind, times=1)
 
@@ -534,7 +535,7 @@ def _ticked_before_the_screen(terminal: Outcome) -> Outcome:
             "user_review_improvement_observations",
             "tick_observations",
             _Case(
-                before=_refuse_both_commits_of_r5o,
+                before=_refuse_both_commits_of_r5o_over_a_file,
                 reply=_REPLY,
                 # No commit of the headless round ticks `R5o` alone, which would end its drive.
                 remedy=RoundPlanningRun.stop_at_the_answer,
@@ -545,8 +546,23 @@ def _ticked_before_the_screen(terminal: Outcome) -> Outcome:
             # The first one is planted.
             ((_AT_THE_END, *[_AT_THE_END] * 2), (_AT_THE_END, _AT_THE_END)),
         ),
+        # With no file at `HEAD`, the refused commit leaves the round's block on disk.
+        _RefusedTick(
+            "R5o",
+            "user_review_improvement_observations",
+            "tick_observations",
+            _Case(
+                before=_refuse_both_commits_of_r5o,
+                reply=_REPLY,
+                remedy=RoundPlanningRun.stop_at_the_answer,
+                resumed=_STOPPED,
+            ),
+            [_UPDATED],
+            _AFTER,
+            ((_AT_THE_END, _AT_THE_END), (_AT_THE_END,)),
+        ),
     ],
-    ids=lambda tick: tick.entry,
+    ids=["R5s", "R5o", "R5o with no file at HEAD"],
 )
 def test_a_refused_tick(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tick: _RefusedTick

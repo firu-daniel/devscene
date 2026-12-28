@@ -787,7 +787,6 @@ Where `phases.qa` is on, the same calls go straight on to the UI-test plan. One 
   - One in the statistics while their agent is at work is committed as the agent's text.
   - One in the statistics after their agent was interrupted, or after a headless run started it, is written over when the agent is started again. So is one made after a pause, or after an edit of the task prompt, that came just before the agent was to start.
   - An observation you add in the run's own form, and which the run's record holds too, is committed as the run's. The file then holds it once. The same goes for an entry you add under the round's heading in the exact words the run would write.
-  - One case is the other way round. When no commit holds the observations file yet, and both its commit and the commit of its tick were refused, the file the run left on disk counts as yours. A note names it, and the run does not commit it: commit it yourself.
   - A version of one of the two files that you only staged, while the file on disk is as in the last commit or is not there, is dropped: the step replaces it with what it writes.
   - A change of a file's mode alone is not asked about, and neither is any change in one that git ignores. The step goes on as if the file were its own.
   - A change you make at the very moment the flow host writes and commits the file is not noticed. It can be lost or go into that commit.

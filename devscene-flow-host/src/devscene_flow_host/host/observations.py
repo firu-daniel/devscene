@@ -99,8 +99,11 @@ processes and whose file lies in the user's checkout. For it alone:
   Label and entries are compared rewritten and scrubbed, as the file holds them. Without them, and
   under any other round label, an uncommitted block is the user's edit.
 - `finish` asks the same with the held entries this drive wrote into the file and has not committed,
-  so a block that a refused commit left behind is the run's and is dropped by the rewrite. When the
-  file has a change of the user's, it logs `EDITED_LINE` and writes and commits nothing.
+  so a block that a refused commit left behind is the run's and is dropped by the rewrite. Given a
+  round's label and entries, as `users_edit` takes them, it counts those too, since a later process
+  holds no entry of the block; under a label this drive holds such entries for, the held ones count
+  instead. When the file has a change of the user's, it logs `EDITED_LINE` and writes and commits
+  nothing.
 
 Deliberately not covered:
 - How a machine path is rewritten: `records/machine_paths.py`.
@@ -474,9 +477,7 @@ class Observations:
         self, label: str | None = None, entries: Sequence[tuple[str, str, str, str]] = ()
     ) -> bool:
         """Each of `entries` is an `add_closing` call's category, problem, evidence and cost."""
-        return self._is_edited(
-            {} if label is None else {label: [_block(*entry) for entry in entries]}
-        )
+        return self._is_edited(_given_round(label, entries))
 
     def _is_edited(self, rounds: Mapping[str, Sequence[str]]) -> bool:
         """`users_edit` over each round label's entry blocks, neither rewritten yet."""
@@ -520,7 +521,10 @@ class Observations:
         self._catch_up(target)
         return await self._land(target, flip)
 
-    async def finish(self) -> None:
+    async def finish(
+        self, label: str | None = None, entries: Sequence[tuple[str, str, str, str]] = ()
+    ) -> None:
+        """`label` and `entries` are `users_edit`'s."""
         target = self._target
         if target is None:
             return
@@ -536,7 +540,7 @@ class Observations:
         if not (self._started or self._entries):
             return
         try:
-            if target.users_checkout and self._is_edited(rounds):
+            if target.users_checkout and self._is_edited(_given_round(label, entries) | rounds):
                 target.log(EDITED_LINE.format(rel=target.rel))
                 return
             self._released = True
@@ -805,6 +809,12 @@ def _block(category: str, problem: str, evidence: str, cost: str) -> str:
     )
     # A lone surrogate, which a session's JSON can carry, would make every later write fail.
     return block.encode("utf-8", errors="replace").decode("utf-8")
+
+
+def _given_round(
+    label: str | None, entries: Sequence[tuple[str, str, str, str]]
+) -> dict[str, list[str]]:
+    return {} if label is None else {label: [_block(*entry) for entry in entries]}
 
 
 def _needles(target: ObservationsTarget) -> tuple[Needle, ...]:
