@@ -26,3 +26,11 @@
 - Each new entry is a literal written from the step's own problem text.
 - After every new case the file at `HEAD` holds each entry once, also when the command is typed once more.
 - A park and a STOP in these steps add no entry kind the earlier parts do not have, so they get no case. The docstring says so.
+
+**Deviations from plan:**
+
+- No existing case had to end inside `stops_after("R5o")`: going to the round's end adds no entry to any of them. Only the drives that hand a round to the other route still end earlier, where they did. The new case of the cut round uses `stops_after("R5o")`.
+- The new cases start at the statistics (`plant_documented`), not from `plant_observed`, so the observations' own commit is in each case and the failure's entry is shown to land in a second one.
+- The two cases beside a newer review file have no headless round beside them: a headless run starts the newer round at once.
+- Defect found, not fixed here, since this task's one target is the suite: after the held push of the round's last commit is answered beside a newer review file, the calls that take the screens' returns do not commit the older round's observations. `commands/terminal_run.py` → `_header_at_work` asks `answered_held_push`, and the first call has archived that pair, so `host/terminal_observations.py` → `end_call` suspends. The round then ends with its last session table committed as `running`. The finished rows land once, in their own section, with the newer typed round's commit; the case asserts that and its comment says so. The held push's own entry is in the file once from the first call on.
+- **Assumption:** the digest that is not written is made to fail by a directory at its path, since a read-only folder puts a random temporary name in the entry. Reversible: one helper of the suite.

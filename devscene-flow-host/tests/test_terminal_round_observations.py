@@ -1,7 +1,7 @@
-"""The rule this file exists to enforce: once its own step at `R5o` is over, the improvement
-observations of a user-review round typed in a terminal hold what a headless round records of the
-same events, from every part the flow host drove, and what the session noted of the interactive
-tests, each once, and nothing of the task run or of another round.
+"""The rule this file exists to enforce: once the round is over, the improvement observations of a
+user-review round typed in a terminal hold what a headless round records of the same events, from
+every part up to the tick of `R5`, and what the session noted of the interactive tests, each once,
+and nothing of the task run or of another round.
 
 - One case per kind of entry, by the part that makes it. The planning: an agent that failed and went
   out again, one that ended in error, an overloaded return, a push that failed, and a park; work
@@ -15,7 +15,8 @@ tests, each once, and nothing of the task run or of another round.
   committed, a skipped document, one whose commit was refused, an instruction an agent reported, the
   first four again, a held push and a STOP. The statistics and the observations: a writer that wrote
   no statistics, one that left the file unchanged, a refused commit of either step, and a push that
-  failed at each of the two commits.
+  failed at each of the two commits. The digest and the summary: one that was not written, a refused
+  commit and a push that failed, for each of the two.
 - In the gates the writer's questions, the fifth failed round, a refused commit, a held push the
   gates ask about themselves and a PAUSE have no entry of their own on either route: the session
   table alone tells of them.
@@ -24,7 +25,12 @@ tests, each once, and nothing of the task run or of another round.
 - Until the step the file is in no commit of a typed round, and no call changes it on disk. The step
   writes the entries in the sections of their drives, then the notes, then the round's derived
   entries under the round's label, in one commit with the tick of `R5o`. An entry noticed after that
-  commit lands in a second one.
+  commit, in the digest and the summary too, lands in a second one at the end of the call. When a
+  later start noticed it, its section follows the round's label.
+- Those entries stay the older round's beside a newer review file: they are committed before that
+  file's round starts, which does not add them again. So is the entry of a held push of the round's
+  last commit, but the rows of the screens after its answer land with the newer round's step, in the
+  section of their own drive.
 - When the step's commit is refused, `R5o` is ticked alone, and the end of the call commits the
   entries and the notes. The derived ones are lost, as in a headless round.
 - One typed start that noticed something is one section, however often the round is typed again. A
@@ -47,8 +53,8 @@ These differences between the routes are allowed, and each is asserted:
 - a headless drive that ends before the step, which commits what it has as it ends. One that noticed
   nothing and made the file leaves its heading alone.
 
-`round_planning_run.py` ends a headless drive by a `STOP` file, whose entry is that drive's last. A
-typed round ends by itself after its observations, so it has none.
+Either route goes to the round's end by itself. A drive a case ends before that is ended by a `STOP`
+file, whose entry is that drive's last.
 
 The runs are `round_planning_run.py`'s, and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the graphs, the entry's form and the hosts' problem texts,
@@ -57,7 +63,10 @@ never taken from the output of the code under test. A commit's id in an entry re
 Deliberately not covered:
 - What a failure of the statistics writer that is no answer of its own leaves: a shared function
   records it, which `tests/test_terminal_observations_agreement.py` proves.
-- A kill, a stop and a question in the two last steps, and their prompts and commits.
+- A park and a `STOP` in the digest and the completion: they add no kind of entry the earlier parts
+  do not have. A held push there has a case for the newer review file beside it.
+- A kill, a stop and a question in the statistics and the observations, and the prompts and commits
+  of the four closing steps.
 - Every condition the derived entries have: `tests/test_round_closing_observations.py`.
 - An interrupted fix that left files, which a headless drive notes as restored and a session does
   not: `tests/test_terminal_observations_agreement.py`. The ones interrupted here left none.
@@ -79,7 +88,7 @@ from docs_drive_run import GUIDE_TARGET, SETUP_TARGET
 from drive_scripts import pushed
 from fake_launcher import ends
 from fix_item_drive_run import Fix
-from fix_plan_drive_run import LEDGER, Cut
+from fix_plan_drive_run import LEDGER, PAIRS, Cut
 from round_fixtures import git
 from round_planning_run import (
     FINDING,
@@ -98,6 +107,7 @@ from round_planning_run import (
 )
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
+    DIGEST,
     DOCS_LIST,
     FIX_PLAN_WRITER,
     IMPLEMENTER,
@@ -254,17 +264,6 @@ def _unmeasured(held: _Blocks, *, typed: Sequence[int] = ()) -> _Blocks:
         left.append((heading, section if at in typed else tuple(entries)))
         before += count
     return left
-
-
-def _as_typed(held: _Blocks, *, typed: Sequence[int] = ()) -> _Blocks:
-    """`_unmeasured`, without the entry of the `STOP` file that ended the last drive, whose section
-    goes too when it held nothing else."""
-    blocks = _unmeasured(held, typed=typed)
-    last = max(at for at, (heading, _) in enumerate(blocks) if heading == _DRIVE)
-    section = blocks[last][1]
-    assert section[-1] == _stop(_RUN_STOPPED), section
-    kept = [(_DRIVE, section[:-1])] if section[:-1] else []
-    return [*blocks[:last], *kept, *blocks[last + 1 :]]
 
 
 def _typed_row(row: str, before: int) -> str:
@@ -448,7 +447,7 @@ def _session(
 
 
 def _assert_over(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
 
 def _typed(
@@ -458,7 +457,7 @@ def _typed(
     while_out: Mapping[int, Callable[[], None]] | None = None,
     tests: Callable[[], None] | None = None,
 ) -> None:
-    """One session, up to its hand-over after the observations. It ticks `R4` itself."""
+    """One session, up to the round's end. It ticks `R4` itself."""
     _assert_over(_session(run, _answers(_to_the_end(script)), while_out=while_out, tests=tests))
 
 
@@ -473,10 +472,12 @@ def _cut_at(
     _session(run, _answers(script), cut=SessionCut(agent, wrote=False), tests=tests)
 
 
-def _headless(run: RoundPlanningRun, script: Script, *, until: str | None = "R5o") -> None:
-    """One drive up to the tick of `until`, `None` for the last one before the gates."""
+def _headless(run: RoundPlanningRun, script: Script, *, until: str | None = "R5") -> None:
+    """One drive up to the tick of `until`, `None` for the last one before the gates. At `R5` it
+    ends by itself."""
     run.script(script)
-    assert run.drive_headless(until=until) == (3, "stopped: stop\n", "")
+    ended = (0, "consumed:\nnext: done\n", "") if until == "R5" else (3, "stopped: stop\n", "")
+    assert run.drive_headless(until=until) == ended
 
 
 # --- each kind of entry ---------------------------------------------------------------------------
@@ -570,18 +571,17 @@ class _Kind:
         consumed = ""
         if self.signal is not None:
             stopped = f"stopped: {self.signal.lower()}\n"
-            assert run.drive_headless(until="R5o") == (3, stopped, "")
-            # `drive_headless` takes a `STOP` file away itself.
-            if run.exists(f"state/{self.signal}"):
-                run.remove(f"state/{self.signal}")
+            assert run.drive_headless(until="R5") == (3, stopped, "")
+            run.remove(f"state/{self.signal}")
         elif self.reply is not None:
             for n, remedy in enumerate(self.remedies, start=1):
                 parked = (3, f"stopped: park\n{consumed}", "")
-                assert run.drive_headless(until="R5o") == parked
+                assert run.drive_headless(until="R5") == parked
                 remedy(run)
                 run.answer(n, self.reply)
                 consumed = f"consumed: {n}\n" if self.took is None else self.took[n - 1]
-        assert run.drive_headless(until="R5o") == (3, f"stopped: stop\n{consumed}", "")
+        consumed = consumed or "consumed:\n"
+        assert run.drive_headless(until="R5") == (0, f"{consumed}next: done\n", "")
 
 
 def _overloaded(section: _Section, reason: str) -> _Section:
@@ -1658,7 +1658,7 @@ _DOCS_KINDS: Final = {
 }
 
 
-# --- each kind of entry the statistics and the observations make ----------------------------------
+# --- each kind of entry the four closing steps make -----------------------------------------------
 
 _NO_STATISTICS: Final = _Entry(
     "## The statistics writer wrote no branch statistics",
@@ -1702,6 +1702,47 @@ def _closing_push_failed(what: str) -> _Entry:
         "pushed: failed",
         "the landed commit stays unpushed until the next push",
     )
+
+
+_NO_DIGEST: Final = "the branch's clarification digest lacks this run's questions and answers"
+_NO_SECTION: Final = "the branch's run summary has no section for this round"
+_DIGEST_NOT_WRITTEN: Final = _Entry(
+    "## The clarification digest was not written",
+    "silent-failure",
+    "[Errno 21] Is a directory: 'state/clarification_digests/feat_x.md'",
+    _NO_DIGEST,
+)
+
+
+def _blocks_the_digest(run: RoundPlanningRun) -> None:
+    (run.copy / DIGEST).mkdir(parents=True)
+
+
+def _has_a_pair(run: RoundPlanningRun) -> None:
+    """Without one the digest step has nothing to write or commit. Its answer is screened first."""
+    run.write(f"{PAIRS}/answered/question_1.md", "# Asked\n\n## Q1 — Which cache?\n")
+    run.write(f"{PAIRS}/answered/answer_1.md", "The shared cache.\n")
+
+
+def _refuses_the_digest(run: RoundPlanningRun) -> None:
+    _has_a_pair(run)
+    run.refuse_commit_of("clarification-digest-R5c", times=1)
+
+
+def _fails_the_push_of(run: RoundPlanningRun, artifact: str) -> None:
+    run.answer_instead(f"--artifact {artifact}", "pushed: yes", "pushed: failed")
+
+
+def _fails_the_digests_push(run: RoundPlanningRun) -> None:
+    _has_a_pair(run)
+    _fails_the_push_of(run, "clarification-digest")
+
+
+def _noticed_after_the_step(
+    entry: _Entry, arms: Callable[[RoundPlanningRun], None], *rows: str
+) -> _ClosingKind:
+    """`rows` are those of the sessions before the statistics writer's."""
+    return _ClosingKind({}, [(_table(*rows, _STATED), entry)], arms=arms, later=1)
 
 
 _CLOSING_KINDS: Final = {
@@ -1753,6 +1794,41 @@ _CLOSING_KINDS: Final = {
         ],
         later=1,
     ),
+    "digest-not-written": _noticed_after_the_step(_DIGEST_NOT_WRITTEN, _blocks_the_digest),
+    "refused-digest": _noticed_after_the_step(
+        _Entry(
+            "## The clarification digest was written but not committed",
+            "silent-failure",
+            _REFUSED_BY.format("clarification-digest"),
+            _NO_DIGEST,
+        ),
+        _refuses_the_digest,
+        _SCREENED,
+    ),
+    "digest-push-failed": _noticed_after_the_step(
+        _closing_push_failed("A clarification-digest"), _fails_the_digests_push, _SCREENED
+    ),
+    "summary-not-written": _noticed_after_the_step(
+        _Entry(
+            "## The run summary was not written",
+            "silent-failure",
+            "run-summary.sh write-round exited 2: run-summary: planted failure",
+            _NO_SECTION,
+        ),
+        RoundPlanningRun.fail_summary_script,
+    ),
+    "refused-summary": _noticed_after_the_step(
+        _Entry(
+            "## The run summary was written but not committed",
+            "silent-failure",
+            _REFUSED_BY.format("run-summary"),
+            _NO_SECTION,
+        ),
+        lambda run: run.refuse_commit_of("run-summary-R5", times=1),
+    ),
+    "summary-push-failed": _noticed_after_the_step(
+        _closing_push_failed("A run-summary"), lambda run: _fails_the_push_of(run, "run-summary")
+    ),
 }
 
 
@@ -1790,10 +1866,11 @@ def test_each_kind_of_entry_is_in_the_rounds_file_once(
     if later:
         *drives, (heading, section), block = expected
         assert _read(run, first) == [*drives, (heading, section[: -kind.later]), block]
+        _assert_nothing_left(run)
 
     headless = kind.plant(tmp_path / "headless", monkeypatch, typed=False)
     kind.headless(headless)
-    assert _as_typed(_committed(headless)) == kind.blocks(typed=False, reason="API Error: 529")
+    assert _unmeasured(_committed(headless)) == kind.blocks(typed=False, reason="API Error: 529")
     _assert_only_its_own_commits(headless, refused=not kind.derived)
 
 
@@ -1829,7 +1906,7 @@ def test_work_redone_after_a_resume_is_in_the_rounds_file_once(
     headless.script(_script())
     headless.drive_until_killed(Cut("user-review-fix-plan-writer"))
     _headless(headless, _to_the_end(_script()))
-    assert _as_typed(_committed(headless)) == expected
+    assert _unmeasured(_committed(headless)) == expected
 
 
 def test_what_only_a_sessions_stream_says(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1846,8 +1923,8 @@ def test_what_only_a_sessions_stream_says(tmp_path: Path, monkeypatch: pytest.Mo
     headless = _planted(tmp_path / "headless", monkeypatch)
     _headless(headless, _to_the_end(script))
     held = _committed(headless)
-    assert _as_typed(held) == expected
-    table, refused, stop = held[0][1]
+    assert _unmeasured(held) == expected
+    table, refused = held[0][1]
     rows = table.evidence.removeprefix(_TABLE).split("; ")
     assert [_ROW.fullmatch(row) is not None for row in rows] == [True] * 4
     assert refused == _Entry(
@@ -1856,7 +1933,6 @@ def test_what_only_a_sessions_stream_says(tmp_path: Path, monkeypatch: pytest.Mo
         "architecture-reviewer: 2 call(s) in 1 session(s)",
         "2 refused tool call(s)",
     )
-    assert stop == _stop(_RUN_STOPPED)
 
 
 _PROHIBITED: Final = implements(
@@ -1892,7 +1968,7 @@ def test_a_fix_closed_without_one_is_under_the_rounds_label_alone(
     headless = _planted(tmp_path / "headless", monkeypatch)
     headless.plant_planned(_FIX)
     _headless(headless, _to_the_end(script))
-    assert _as_typed(_committed(headless)) == expected
+    assert _unmeasured(_committed(headless)) == expected
 
 
 # --- the parts of a round together ----------------------------------------------------------------
@@ -2014,11 +2090,11 @@ def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
             *(_tried_again(1), _fix_tried_again(5, 1), _update_tried_again(8, 1)),
             *(_plan_tried_again(10), _docs_tried_again(16, 1), _NO_STATISTICS),
         )
-        assert _as_typed(_committed(headless)) == [*_drives(in_one), block]
+        assert _unmeasured(_committed(headless)) == [*_drives(in_one), block]
 
 
 def _assert_nothing_left(run: RoundPlanningRun) -> None:
-    """The round typed again after its step."""
+    """The round typed again after its end."""
     held = _commits(run)
     text = run.read(OBSERVATIONS)
     _assert_over(_session(run, {}))
@@ -2218,7 +2294,7 @@ def test_a_headless_run_that_takes_over_after_the_fixes_writes_the_entries(
     _headless(run, _to_the_end({}))
 
     session = (_table(*_PLANNED_ROWS), _tried_again(1), _stop(_STOPPED))
-    assert _as_typed(_committed(run), typed=(0,)) == [
+    assert _unmeasured(_committed(run), typed=(0,)) == [
         *_drives(session, (_table(_STATED),)),
         (_label(), _CLEAN_PLAN),
     ]
@@ -2241,7 +2317,7 @@ def test_a_headless_run_takes_over_the_notes_of_a_session_that_stopped_before_th
     _headless(run, _to_the_end({}))
 
     redone = _redone("write (statistics-plan-writer)")
-    assert _as_typed(_committed(run), typed=(0, 1)) == [
+    assert _unmeasured(_committed(run), typed=(0, 1)) == [
         *_drives(
             (_table(_UPDATED),),
             (_table(_STATISTICS_OUT),),
@@ -2273,16 +2349,6 @@ def test_a_session_finishes_a_headless_round_killed_before_the_step(
 
 
 # --- the next round -------------------------------------------------------------------------------
-
-
-def _finish(run: RoundPlanningRun) -> None:
-    """Resolves the two entries after the observations by hand."""
-    ledger = run.read(LEDGER)
-    for entry in ("R5c", "R5"):
-        assert ledger.count(f"\n- [ ] {entry}. ") == 1, entry
-        ledger = ledger.replace(f"\n- [ ] {entry}. ", f"\n- [x] {entry}. ")
-    run.write(LEDGER, ledger)
-    run.commit(LEDGER)
 
 
 def _second_round() -> Script:
@@ -2322,9 +2388,16 @@ def test_the_next_round_gains_nothing_of_the_finished_one(
         held = [block]
     assert _committed(run) == held
     if first != "newer-review":
-        _finish(run)
         _drops_the_next_review(run)
 
+    _assert_the_next_round_adds_its_own_alone(run, held, typed=typed)
+
+
+def _assert_the_next_round_adds_its_own_alone(
+    run: RoundPlanningRun, held: _Blocks, *, typed: bool = True, screened: bool = False
+) -> None:
+    """Runs the second round to its end over a file that holds `held`. `screened` says that a call
+    of the first round had the second one's review file screened."""
     run.gates(ends("pass"))
     if typed:
         _typed(run, _second_round())
@@ -2334,10 +2407,73 @@ def test_the_next_round_gains_nothing_of_the_finished_one(
     after = _committed(run)
     assert after[: len(held)] == held
     gained = after[len(held) :]
-    assert (gained if typed else _as_typed(gained)) == [
-        *_drives((_table(_SCREENED, _WRITTEN, _PASSED, _STATED),)),
+    screen = () if screened else (_SCREENED,)
+    assert (gained if typed else _unmeasured(gained)) == [
+        *_drives((_table(*screen, _WRITTEN, _PASSED, _STATED),)),
         (_label(number=2), _CLEAN_PLAN),
     ]
+
+
+def test_a_failed_digest_beside_a_newer_review_file_is_the_older_rounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_statistics(tmp_path, monkeypatch, typed=True)
+    with run.stops_after("R5o"):
+        action = _session(run, _answers(_to_the_end({})))
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
+    before = _commits(run)
+    _drops_the_next_review(run)
+    _blocks_the_digest(run)
+
+    _assert_over(_session(run, _answers({})))
+
+    # The start screens the newer review file too.
+    held = [
+        *_drives((_table(_STATED), _stop(_RUN_STOPPED))),
+        (_label(), _CLEAN_PLAN),
+        *_drives((_table(_SCREENED), _DIGEST_NOT_WRITTEN)),
+    ]
+    assert _committed(run) == held
+    # The call that hands out the screen commits too.
+    assert len(_commits(run)) == len(before) + 2
+
+    # The second round's own digest does not fail.
+    (run.copy / DIGEST).rmdir()
+    _assert_the_next_round_adds_its_own_alone(run, held, screened=True)
+    _assert_nothing_left(run)
+
+
+def test_a_held_push_of_the_last_commit_beside_a_newer_review_file_is_in_the_file_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted_at_the_statistics(tmp_path, monkeypatch, typed=True)
+    run.await_push_of_a_workflow()
+    run.hold_push_after("run-summary-R5")
+
+    def pushed_by_hand() -> None:
+        _drops_the_next_review(run)
+        run.take_pushes()
+
+    answers = _answers(_to_the_end({}))
+    _assert_over(_session(run, answers, replies=[_REPLY], before_reply={1: pushed_by_hand}))
+
+    held_push = _Entry(
+        "## A held push parked the run", "flow-efficiency", ".github/workflows/ci.yml", "run parked"
+    )
+    held = [
+        *_drives((_table(_STATED), held_push)),
+        (_label(), _CLEAN_PLAN),
+        # The newer review file and the answer, which the first call has archived by its screen.
+        *_drives((_table(_SCREENED, _SCREENED),)),
+    ]
+    screened = [each.prompt.split("\nFile: ")[1].split("\n")[0] for each in run.started[1:]]
+    assert screened == [_REVIEW_2, f"{PAIRS}/answered/answer_1.md"]
+    # Beside the newer file, a call that takes a screen's return keeps the screens' rows in the
+    # record. The next round's commit has them, still in the section of their own drive.
+    assert _committed(run)[:2] == held[:2]
+
+    _assert_the_next_round_adds_its_own_alone(run, held, screened=True)
+    _assert_nothing_left(run)
 
 
 def test_two_rounds_that_noted_one_heading_both_keep_their_note(
@@ -2353,7 +2489,6 @@ def test_two_rounds_that_noted_one_heading_both_keep_their_note(
         return notes
 
     _typed(run, {**_script(), UI_WRITER: [_UPDATES]}, tests=tested(1, "two starts"))
-    _finish(run)
     _drops_the_next_review(run)
     run.gates(ends("pass"))
     # The second round has nothing to add to the UI-test plan.
