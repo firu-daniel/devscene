@@ -239,7 +239,6 @@ Then stop. Do not push, do not open a PR, do not run a final test command unless
 - **`qa-tester` returns an `outcome` of `blocker`, or fails the routing check a third time** — an `outcome` of `blocked` is E.2's blocked arm, not a stop — tear down the dev server, then `<escalate>`.
 - **QA re-test round cap exceeded** (`MAX_QA_ROUNDS = 3` rounds still `FAIL`) — tear down the dev server, then `<escalate>`, naming the latest QA-review index.
 - **Any escalation point of the cited `## Phase G — Run gates`** — `<escalate>`, at the points and with the report that phase names; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Stop conditions` lists them.
-- **Phase-D completion check fails.** Where this flow keeps this round's phase-progress record as a ledger, the check that runs before the round's terminal entry is flipped finds an entry of the active round still `[ ]` — a phase that neither ran nor was authorised to be skipped — **or** the ledger's recorded `phases:` line disagreeing with the live `devscene.config.json` (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.8` owns both fail arms). Leave that terminal entry unflipped, emit no Done summary — `<escalate>`, naming every unresolved entry id. A round that keeps no such ledger runs no such check.
 
 On any halt of the QA run (QA.1+), **tear down the background dev server** before stopping.
 

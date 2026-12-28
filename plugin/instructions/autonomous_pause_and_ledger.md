@@ -37,8 +37,7 @@ phase ended:
 - **Every other entry** — its detail checklist is fully `[x]` **and** its artifact is committed where the phase
   produces one, or the phase reached another outcome the entry names, such as `no_ui`.
 
-A flip that carries an artifact lands **in** the commit of the phase's last artifact. A phase whose closing
-step writes nothing flips alone.
+A session's flip is a commit of its own, after the phase's last artifact commit (§1.6).
 
 ### 1.3 Templates (fixed — the driving fork lays this down verbatim, substituting `<branch>`)
 
@@ -144,11 +143,9 @@ review's commit.
 **Both engines — the ledger exists when the session first reads it.** In a user-review round it is the active
 round's. Never create, recreate or reset it, and keep its recorded `## Run mode` block, which governs the branch.
 
-**Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
-every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
-therefore means editing the live file, the recorded `phases:` line and the markers it seeded in one act — all
-three, or none.** A fork never re-seeds a ledger for such an edit and never reconciles a disagreement silently:
-§1.8 escalates it.
+**Tie-break.** Where the recorded `phases:` line or a marker disagrees with the live `devscene.config.json`, go on
+by the ledger. Never re-seed it, and never edit a marker or the `phases:` line to settle the disagreement: the flow
+host asks the user about it before the run or the round completes.
 
 ### 1.5 Who flips
 The **driving fork** flips only its own entries, at the flip points its own overrides name:
@@ -156,14 +153,13 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | Fork | Entries |
 |---|---|
 | orchestrator | `E` |
-| fixes fork | `R4`, `R5c` and `R5` |
+| fixes fork | `R4` |
 
 Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
 run's session flips none of them.
 
-In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1`, `R2`, `R3`,
-`RU`, `RG`, `R5d`, `R5s` and `R5o`: the session flips none of them. On a headless round, the run driver also flips
-`R5c` when it ran the round's clarification-digest step.
+Every other entry of a user-review round is the flow host's too, `R0` to `RU` before `R4` and `RG` to `R5` after it:
+a round's session flips none of them.
 **Sub-agents never touch the ledger.**
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
@@ -171,21 +167,12 @@ In a user-review round, headless or typed in a terminal, the flow host writes `R
 `[-]` is **not** a flip: an entry carrying it is already resolved. No fork flips a `[-]` entry, in either direction.
 
 **Never write `[x]` over an entry whose phase never ran** — not for a `phases.*` flag that is `false`, not for
-an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it
-`[ ]`. An entry that should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, as
-§1.8's remedy states, never by flipping it. A closing step that failed did run, so its `[x]` is §1.2's outcome.
+an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it `[ ]`,
+one that should have been seeded `[-]` included: the flow host names every open entry and asks the user.
 
 ### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
-A flip takes one of two forms, chosen by §1.2:
-- **Ride-on** — the phase's last artifact commit carries the flip, and the ledger is not edited by hand:
-  `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact <kind> … --flip <entry-id> --push`,
-  or a `--unit` call with `--flip <entry-id>`.
-- **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
-  `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
-
-Of a user-review round's closing entries, the session flips two: `R5c` rides on the clarification digest's commit,
-and `R5` on the commit of the round's run summary section. Flip either alone when its step wrote nothing or its
-commit was refused.
+**Edit the ledger file, then issue
+`bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
 Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
@@ -197,9 +184,8 @@ in the command. A call carrying a shell expansion is
 refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
 
 The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no
-`--no-verify`: a ride-on flip lands under its carrying commit's subject,
-and a flip-alone as `chore: Flow progress <entry-id> for <branch>`
-(e.g. `chore: Flow progress A1.5f for <branch>`).
+`--no-verify`: a flip lands as `chore: Flow progress <entry-id> for <branch>`
+(e.g. `chore: Flow progress R4 for <branch>`).
 
 Read the call by its exit. A failing call prints `error: <line>`:
 - **0** — committed. An `index_sync: failed — …` line beside it is still a landed commit.
@@ -210,16 +196,13 @@ Read the call by its exit. A failing call prints `error: <line>`:
   again.
 - **5** — `--require-work` found no work file: nothing committed.
 
-**Idempotency:** a flip or ride-on call issued again after its commit landed prints `error: nothing to commit`,
+**Idempotency:** a flip call issued again after its commit landed prints `error: nothing to commit`,
 exits **3**, commits nothing and still pushes. That is not a failure: every flip is safe to re-run on a
 resumed run.
 
-`--flip` is refused with exit 1 before anything is ticked, a refusal no re-run lifts: on a `[-]` entry, on an entry the ledger does not
-name, and on a `task` / `review_item` unit whose readiness index keeps another `[ ]`. Any other refused flip
-has **not landed**: issue it again as a plain single-statement command.
+A refused flip has **not landed**: issue it again as a plain single-statement command.
 
-A ride-on call's `ledger_flipped:` line names the ledger line it ticked — or
-`already-[x]: <line> — not flipped by this call`, which needs no action, or `none` without `--flip`.
+A flip call prints `ledger_flipped: none`, which needs no action.
 
 `--push` runs after exit 0 or exit 3 and never after a refusal. Its `pushed:` line never undoes the commit, and
 none of its values stops the flow:
@@ -237,48 +220,15 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 1. Read `<state_dir>/flow_progress/<branch>_progress.md`.
 2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is never the resume point.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
-   re-commit. This holds step by step inside a user-review round's closing phase: start at its first `[ ]`
-   closing entry and run no resolved step again.
+   re-commit.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
 5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
 
 **A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
 nothing and returns to its calling command, whose steps start the flow host.
 
-**A user-review round's session resumes at `R4`, or at the first `[ ]` entry after `R5o`.** When the first `[ ]`
-entry is any other, or none is `[ ]`, it runs nothing and returns to its calling command.
-
-### 1.8 Completion check — no Done summary over an unresolved ledger
-In a task run the flow host makes this check and flips `D`; its session does neither. In a user-review round,
-verify that the ledger is fully resolved **before** flipping the terminal entry, `R5`:
-
-- **When.** Once per round, at Phase D, **after** the flow host's branch statistics and improvement observations
-  and the session's clarification digest, and **before** the terminal entry's flip, with only the round's run
-  summary section written between the two. That is when `R5` is the only closing entry still `[ ]`, and the check
-  covers `R5d`, `R5s`, `R5o` and `R5c` with every other entry of the round.
-- **What is read.** The committed ledger, whole — both checklist sections and the `## Run mode` block's
-  `phases:` line — and the live `devscene.config.json`.
-- **The predicate.** Every phase entry **other than the terminal entry itself** is `[x]` or `[-]`, **and**
-  the recorded `phases:` line matches the live `devscene.config.json`.
-- **Pass.** Flip the terminal entry as the driving fork's override states, alone or on the run summary
-  section's commit, and continue to the Done summary.
-- **Fail — any other entry still `[ ]`, or a `phases:` disagreement.** Do **not** flip the terminal entry and
-  do **not** emit the Done summary. Halt and hand off through the flow's `<escalate>` binding, at the halt
-  site its core states in `## Stop conditions (halt and do NOT continue)`, naming every unresolved entry id
-  and the phase each one names. On a disagreement, name the entry ids the edited flags gate in the same way.
-  This halt is **unconditional**: the ask-vs-assume policy does not apply to it, and there is no
-  assume-and-proceed arm.
-
-**The remedy the hand-off must carry.** List these four dispositions over the entry ids named. The
-**operator** picks one; the fork picks none:
-1. The phase did not run and is owed: re-enter and run it.
-2. The phase was switched off before the run began but its marker was never seeded: correct the recorded block
-   and the markers it seeds, as §1.4's **Tie-break** prescribes, then resume.
-3. A `phases.*` value was edited mid-branch: restore the recorded `phases:` line and its markers, or re-seed
-   the ledger deliberately.
-4. The entry is stale for another reason the operator names.
-
-**The fork never edits a marker to clear its own check.**
+**A user-review round's session resumes at `R4` alone.** When the first `[ ]` entry is any other, or none is `[ ]`,
+it runs nothing and returns to its calling command, whose steps start the flow host.
 
 ---
 

@@ -166,11 +166,8 @@ The heading a point cites states what a refusal does.
 - The round's start, its fix planning, its fixes and its UI-test plan update, from a re-screened input edit and the ledger's creation to the flip of `RU`, every flip up to that one, the lessons ledger, each review round of the fix plan, every fix's commit and review file, and the committed UI-test plan included: one point, made by the flow host before the session goes on. Commit none of it here.
 - The commits of the interactive tests, their fixes included — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md` → `### QA.1+ Run the QA loop (Phase E, E.0–E.4)`.
 - The interactive tests' dispatch-additions record, where they owe one, before the flip of `R4` — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The flip of `R4`, the session's last commit before the gates — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
-- The round's gates, its documentation phase, its branch statistics and its improvement observations, from the first gate round to the flip of `R5o`, the test fix plans, the test fixes and their reviews, the docs target list and the documents included: one point, made by the flow host before the session goes on. Commit none of it here.
-- The flips of `R5c` and `R5`, the session's, after the flow host's flip of `R5o` — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
-- The round's clarification digest, in Phase D — `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override J — clarification digest (autonomous fork only)`.
-- The round's section of the run summary, `<state_dir>/run_summaries/<branch>.md`, with the `R5` flip, the round's last commit — the same file → `## Override M — the round's section of the run summary (autonomous fork only)`.
+- The flip of `R4`, the session's last commit — `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.6`.
+- Everything after it, from the gates and their test fixes to the documentation phase, the closing steps and every later flip included: one point, made by the flow host. Commit none of it here.
 
 Every point the session commits pushes in the same call as its commit. No failed push undoes a commit or is escalated.
 

@@ -25,3 +25,8 @@
 - `git grep -nE "1\.8|[Cc]ompletion check" -- plugin`: hits only in the ledger templates' lines for `D` and `R5` and in `plugin/docs/`, which Task 22 edits.
 - `git diff` shows no change inside the two template blocks of `### 1.3`.
 - Neither core states a ledger rule the semi-autonomous flows would now lack.
+
+**Deviations from plan:**
+
+- **Assumption:** the ride-on form left `### 1.6` as a whole, with its `--flip` refusals and `ledger_flipped:` values, not only for a round's session: `E` and `R4` are the only flips a session makes, and both forks issue them alone. `### 1.2`'s sentence on where a flip lands says the same. Reversible: prose in one file, no wrapper change.
+- `plan_orchestration_instructions_core.md` → `### G.2` keeps "Phase D halts while any entry is `[ ]`". The flow host's `gates_templates/not_fixable_park.md` carries that line and `devscene-flow-host/tests/test_run_gates_agreement.py` names it; it gives the session no check to make.
