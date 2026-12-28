@@ -35,3 +35,8 @@
 - In every asked case the question names the path, and no commit was made between the question and the answer.
 - The module docstring names what `test_terminal_closing_users_changes.py` already proves through the same guard and this suite leaves out.
 - Where a case shows that a rule above does not hold, the fix is in the source modules `### Targets` lists and in no other source file, and it is recorded under `**Deviations from plan:**`. Where every case passes, the new suite is the task's only change.
+
+**Deviations from plan:**
+
+- The plan says the run asks about nothing once `R5o` is resolved. That holds after a hand-over. A call killed right after the observations' commit landed leaves the row's walk at `commit`, and an edit of the observations made then is asked about once. `host/engine_run.py` documents that a mark counts as the step being done "unless a walk of the row is saved at a function node", so no source was changed. The edit is neither lost nor committed by the run, and `test_an_edit_after_a_call_that_died_at_its_landed_commit_is_asked_about` holds this.
+- **Assumption:** the ordinary at-the-commit cases reach that point by a process killed at the commit, since the row leaves no other moment between a write and its commit for the user to act in. Reversible: it is a choice of test setup alone.
