@@ -26,3 +26,10 @@
 - What the session needs after the hand-over is asserted from disk once, on a fresh and on a resumed round: the round's number, its fix plan and findings folder, no uncommitted file of the run's, and no notes file left.
 - The module docstring says that the ledger's round is at work until its observations are committed.
 - No case repeats, for the two steps, what the same start rule already proves for an earlier entry.
+
+**Deviations from plan:**
+
+- `test_the_hand_off_after_the_gates_leaves_what_the_session_needs` is gone: a typed round no longer hands over there. What it asserted of the test fix plan and the mended file moved to the hand-off after the observations. Its resumed implementer and its branch without a UI-test plan at the gates are not run again here.
+- Cases of a tick no commit holds: `R5s` and `R5o` left `test_a_tick_no_commit_holds_is_taken_back_and_its_step_comes_next`, since their steps now run in the same call. `test_a_documented_round_goes_on_with_its_first_open_step_and_keeps_every_other_file` has them, and the first test has `R5c` with its digest instead.
+- The uncommitted statistics and observations files are no longer among the later step's files these cases leave: before its step, such a file is asked about as the user's, which Task 13 proves.
+- **Assumption:** `_fixed_round` commits an observations file when it plants `R5o` resolved, as a real step does. Without one, the next call commits a new file with only its heading. Reversible: a few lines of `_fixed_round`.
