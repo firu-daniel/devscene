@@ -29,3 +29,11 @@
 - The file is in no commit before the step's.
 - The module docstring no longer speaks of a call by the session.
 - No kind of entry already proved in an earlier part, or in `test_terminal_observations_agreement.py` for a shared function, is run again for the two steps.
+
+**Deviations from plan:**
+
+- `test_round_planning_run.py` is unchanged: no case of it used `take_over_observations` or `close_observations`.
+- The module docstring names two differences more than the plan lists, each asserted: a round handed over at `R4` has one section more, because the session types `run` again after the tests, and a headless drive that ends before the step commits what it has as it ends.
+- `notes_tests` takes an `evidence`. Two notes equal in all four lines are kept once, so two rounds with one heading keep both notes only when the notes differ below it.
+- Three cases are gone. A headless run that took over between the call and its commit has no call any more. A round interrupted and typed again twice is part of the round typed over five sessions. A fix that took three reviews leaves a derived entry only from three failed reviews on, which the review limit's case has.
+- **Assumption:** the push that failed at each of the two commits is one case with both failures, since the first entry must be in the step's commit and the second in the one after it. Reversible: one row of `_CLOSING_KINDS`.
