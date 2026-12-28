@@ -46,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_s
 12. [x] **Task 12** — Prove interruptions, stops and changes of route in the two steps _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Prove the user's changes survive the two steps _(layer: devscene-flow-host)_ _(points: 15)_
 14. [x] **Task 14** — Bring the shipped script and texts in line _(layer: cli)_ _(points: 20)_
-15. [ ] **Task 15** — Document the two typed steps in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
+15. [x] **Task 15** — Document the two typed steps in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 16. [ ] **Task 16** — Let the main-checkout check admit the cut observations module _(layer: cli)_ _(points: 5)_
 17. [ ] **Task 17** — Take the two steps out of the round's instructions _(layer: plugin)_ _(points: 20)_
 18. [ ] **Task 18** — Hand the session the round after its observations _(layer: plugin)_ _(points: 10)_
