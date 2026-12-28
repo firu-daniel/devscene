@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors` still gives `devscene-flow-walker` an `observations` verb (its exit statuses, and what it hands over) and says `run` and `returned` drive a user-review round only through its documentation phase, handing over at the first open entry after `R5d`. The verb is removed, and the hand-over is after `R5o`. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule` says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5d`, and the session those after it. The flow host now commits up to the tick of `R5o`, the statistics and the observations included. Follow-up: `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: `.claude/context/devscene-flow-host.md`. In `## Errors`, the rules on `devscene-flow-walker` list an `observations` verb with its own exit statuses, and say that `run` and `returned` drive the user_review engine only through its documentation phase, handing over at an open `R4` and then at the first open entry after `R5d`. After this branch there is no `observations` verb, and the engine is driven through its improvement observations, with the second hand-over at the first open entry after `R5o`. Restate by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
