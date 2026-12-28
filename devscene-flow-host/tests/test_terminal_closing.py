@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: in a run typed in a terminal, no closing step that starts
 no agent writes or commits over a change of the user's in its own file. It asks, asks again while
 the change stands, and goes on once it is committed or moved away. A change in another closing file
-stops nothing, what the run itself left on disk is never asked about, and without a terminal nothing
-is asked at all.
+stops nothing, what the run itself left on disk is never asked about, a round's own block included
+when the guard is given the round, and without a terminal nothing is asked at all.
 
 `GuardedClosingFunctions` stands over an inner host that records its calls. The three rows run over
 the real graphs, read only, each call with a new `TerminalDrive` and a new `Observations`, as a new
@@ -36,7 +36,7 @@ from devscene_flow_host.host.observations import Observations, ObservationsTarge
 from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
-from devscene_flow_host.host.terminal_closing import GuardedClosingFunctions
+from devscene_flow_host.host.terminal_closing import GuardedClosingFunctions, guarded_functions
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.walking import open_walker
 from round_fixtures import commit, git
@@ -115,8 +115,8 @@ class _Guarded:
         self.inner = _Inner()
         self.lines: list[str] = []
         self.record = ClosingFilesRecord(self.copy, "state", "feat_x")
-        observations = Observations()
-        observations.bind(
+        self.observations = Observations()
+        self.observations.bind(
             ObservationsTarget(
                 repo_root=self.copy,
                 main_repo=tmp_path / "main",
@@ -137,7 +137,7 @@ class _Guarded:
             state_dir="state",
             branch="feat_x",
             home=None,
-            observations=observations,
+            observations=self.observations,
             graphs={},
             narrate=self.lines.append,
         )
@@ -233,6 +233,48 @@ def test_a_digest_that_cannot_be_kept_is_narrated_and_changes_no_answer(tmp_path
     [line] = run.lines
     assert line.startswith(f"D: what the run left in {_SUMMARY} was not recorded: ")
     assert str(tmp_path) not in line
+
+
+@pytest.mark.parametrize("review_round", [2, None])
+def test_a_rounds_own_block_is_asked_about_only_without_its_round(
+    tmp_path: Path, review_round: int | None
+) -> None:
+    run = _Guarded(tmp_path)
+    git(run.copy, "branch", "dev")
+    gate = "state/business_parity_user_review_reviews/feat_x/user_review_2/review_0.md"
+    for rel, text in (
+        ("state/user_reviews/feat_x_review_2.md", "# Review\n"),
+        (gate, "verdict: PASS\n"),
+    ):
+        commit(run.copy, [_write(run.copy / rel, text)], "chore: Plant")
+    run.write(
+        _OBSERVATIONS,
+        "# User-review fix round 2\n\n## A phase or reviewer changed nothing\n"
+        "- **category:** optimization\n"
+        "- **evidence:** the fix plan's business parity review\n"
+        "- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing\n\n",
+    )
+    request = RowRequest(
+        branch="feat_x",
+        worktree=run.copy,
+        main_repo=tmp_path / "main",
+        state_dir="state",
+        graph=load_graph_file(_FLOWS / "user_review_improvement_observations.graph.json"),
+        log_path=tmp_path / "run.log",
+        formatter="true",
+        observations=run.observations,
+        narrate=run.lines.append,
+        environ={},
+        plugin_dir=tmp_path / "no-plugin",
+        plugin_dir_added=False,
+        command=(),
+        shared_args=(),
+        venv=None,
+        scratch=tmp_path / "scratch",
+    )
+    run.functions = guarded_functions(request, run.inner, review_round=review_round)
+    expected = Completed("done") if review_round else Failed("agent", _refused(_OBSERVATIONS))
+    assert run.answer("commit_observations") == expected
 
 
 def test_what_the_guard_provides_is_the_inner_hosts(tmp_path: Path) -> None:

@@ -1,89 +1,60 @@
-# Improvement observations — recording harness/workflow problems a run encountered (Phase D, best-effort)
+# Improvement observations — noting harness/workflow problems met in the interactive tests (best-effort)
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime.
+The tokens below resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the wrapper scripts live in. Invoke `commit-on-branch.sh` under `<MAIN_REPO>`, never repo-relative. |
-| `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
-| `<repo_root>` | derived at runtime | The run-copy root, from your flow's `<repo_root>` binding; `$REPO_ROOT` holds the same value. In the commit command, spell it as a literal absolute path, never through a substitution or a variable. |
 | `<default_branch>` | config value | `defaultBranch`. Its remote-tracking ref `origin/<default_branch>` is the base of the commit range `## Dispositioned units — an entry per unit closed without a fix` derives its entries from. Where git reports `origin/<default_branch>` unknown — a repository with no `origin` remote — re-issue that command once with `<default_branch>` in its place and say which base you used. |
 | `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. |
 
 ---
 
-At the end of the run, record the harness, workflow and architecture problems you **met during this run** in the branch's intake file.
+Note the harness, workflow and architecture problems you **met in the interactive tests** in the notes file your fork's Override names, and in no other file. That Override also names the parts of this file you follow, the units and the review folders.
 
-Your fork's Override names where this step runs in Phase D and which ledger entry it owns. It also names the unit, the review roots, and the `## Setup` that binds the cap `MAX_TOTAL_DISPATCHES`.
+**Never a gate.** Log a failure to note a problem and go on.
 
-**Where your fork's Override names a notes file**, follow only the sections and parts of this file that Override names, with the tokens above, write to the notes file as it states, and take no other step of this file.
-
-**Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first. `<fix_round>` is not the user-review-fix flow's `<round>`, which numbers its QA-review folder.
-
-## Where it runs & the non-blocking rule
-
-- Run this step at **Phase D**, after the branch statistics and before the D.2 Done summary, at the point your fork's Override names.
-- **One write per round**, at that single point. This binds this session; when the run driver writes is `## The script-driven path — what the run driver writes`.
-- **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
-- **Skip the whole step when this session observed nothing and the branch's intake file is not on disk**, tested after the `observations` call where your fork's Override makes one: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
-- **When the branch's intake file is on disk, tracked or not, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
-
-## The script-driven path — what the run driver writes
-
-The intake file may already hold sections no session wrote, from the branch's task run, from a user-review-fix round the run driver started, or from the `observations` call your fork's Override makes for a round whose planning, fixes, UI-test plan update, gates and documentation phase the flow host drove in a terminal. Each is headed `# Run driver — <UTC ISO-8601 time>`. The closing label `# Task run (Phase D)` comes after a task run's last one: never write under that label.
-
-In a user-review-fix round's session, `R5o`, the ledger entry the activating Override names, decides what you do:
-
-- **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **The entry open** — run the step as this file states. On a round the run driver started, or whose planning, fixes, UI-test plan update, gates and documentation phase the flow host drove in a terminal, add no entry for an occurrence a driver section already reports. Leave the sections the `observations` call wrote as they are, under `## Where it is written` → **Leave every earlier block as it is**.
+**Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, never from the file that cites this one.
 
 ## What the orchestrator may log — rules
 
 1. **Observe, never act.** Never fix the harness, edit an agent definition or change a permission during the run. Log the problem and go on.
-2. **Encountered, not imagined.** Log only what happened *in this run*, each with concrete evidence: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. No speculation and no opinion on architecture.
-3. **At most 5 freely observed problems per run.** Trip-wire entries, worked out at Phase D, do not count.
-4. **Never a gate.** Log any failure of this step and go on to the D.2 Done summary, after the revert, re-stage and report duties `## Commit mechanics` names.
-5. **Do not dedupe against the ledger.** Do not search the triage ledger `<state_dir>/improvement_suggestions.md` for duplicates.
-6. **Use the returns you already receive.** Take observations from every sub-agent's return object. Never ask a sub-agent to write this file.
-7. **Measured, never invented.** An optimization observation is a **count or a comparison over this run's own dispatches**, backed by files on disk. Otherwise do not log it.
-8. **Never propose a structural change**, such as splitting an agent, reordering phases, dropping a reviewer or rewriting a prompt. Say what happened. Add at most one line of hypothesis, labelled as one.
+2. **Encountered, not imagined.** Log only what happened *in this run*, each with concrete evidence: the exact command and its failure, the dispatch that was redone, the test that was skipped, the file. No speculation and no opinion on architecture.
+3. **At most 5 freely observed problems per run.** Trip-wire entries do not count.
+4. **Do not dedupe against the ledger.** Do not search the triage ledger `<state_dir>/improvement_suggestions.md` for duplicates.
+5. **Use the returns you already receive.** Take observations from every sub-agent's return object. Never ask a sub-agent to write the notes file.
+6. **Measured, never invented.** An optimization observation is a **count or a comparison over this run's own dispatches**, backed by files on disk. Otherwise do not log it.
+7. **Never propose a structural change**, such as splitting an agent, reordering phases, dropping a reviewer or rewriting a prompt. Say what happened. Add at most one line of hypothesis, labelled as one.
 
 ## Optimization observations — trip-wires, not reflection
 
-At Phase D, check the conditions below. Log each one that fires, and nothing else in this class.
+Before you flip the interactive tests' ledger entry, check those conditions below that your fork's Override names. Log each one that fires, and nothing else in this class.
 
 | Trip-wire | Fires when | Report |
 |---|---|---|
-| **Convergence churn** | one unit (plan, task, review item) needed **≥3** review rounds | the unit, the round count, and — per round — whether findings were **net-new** or **re-raised** from the prior round |
-| **Repeated defect class** | the same finding category hit **≥3** units in this run | the category, the units, the citing reviewer |
+| **Convergence churn** | one unit needed **≥3** review rounds | the unit, the round count, and — per round — whether findings were **net-new** or **re-raised** from the prior round |
+| **Repeated defect class** | the same finding category hit **≥3** units | the category, the units, the citing reviewer |
 | **Reviewer overlap** | two reviewers raised substantially the same finding on the same unit | the reviewers, the unit, the duplicated finding |
-| **Zero-yield phase** | a phase or reviewer ran on every unit and produced **no** change all run | which one, and the unit count it passed |
-| **Rework after resume** | work was regenerated because it wasn't committed before a pause | which unit, and roughly what was redone |
-| **Cap pressure** | dispatches reached **≥70%** of `MAX_TOTAL_DISPATCHES` | the count and the cap |
+| **Zero-yield phase** | a reviewer ran on every unit and produced **no** change | which one, and the unit count it passed |
 | **Index-only commit** | a unit's commit staged nothing but the readiness index and the unit's own detail file — no work file — which its message records on a body line as `mark <unit token> done — <staged set>` | one entry listing each such commit: its unit token, its short SHA, and the staged-set description that line gives |
 
 How to evaluate them:
 
-- **(a) Cap pressure.** Take the count from `<state_dir>/.dispatch_counter` and the cap from `MAX_TOTAL_DISPATCHES` in your flow's core `## Setup`, and compare the count with 0.70 times the cap. The counter starts again at every entry into the session: report *"N dispatches this session (post-resume), cap M"*, never the run's total. Where the ledger shows that the run resumed, say so in `evidence:`.
-- **(b) Units and review folders** are the ones your fork's Override I names. Never use another flow's.
-- **(c) A phase or reviewer that never ran is not an observation**, whatever switched it off: a fork, a `phases.*` flag or the execution environment. Log nothing about it.
-- **(d) Index-only commit.** Take these commits from the one `git log` output of `## Dispositioned units — an entry per unit closed without a fix`, and run no second command. Match a **line** of the message framed `mark ` … ` done — `; the unit token is the text between the two. Apply that section's case rule to the leading word, and its limit to this run's own units.
+- **Units and review folders** are the ones your fork's Override I names. Never use another flow's.
+- **A reviewer that never ran is not an observation**, whatever switched it off: a fork, a `phases.*` flag or the execution environment. Log nothing about it.
+- **Index-only commit.** Take these commits from the one `git log` output of `## Dispositioned units — an entry per unit closed without a fix`, and run no second command. Match a **line** of the message framed `mark ` … ` done — `; the unit token is the text between the two. Apply that section's case rule to the leading word, and its limit to this run's own units.
 
 **Counting rounds.** Count failed reviews, not saved files:
 
 - List each review folder the Override names and read off the rounds that exist. Never assume that the numbers run without gaps.
-- Rounds come in three shapes:
+- Rounds come in two shapes:
   - a `review_<i>.md` series in one folder;
-  - an index file whose round is a suffix of its name (`…_review.md`, `…_review_2.md`, …), its per-finding folder carrying the same suffix;
   - a **round-suffixed folder** (`<branch>_x_review/`, `_2/`, `_3/`), whose series is the sibling folders that hold a merged index, named the same in each.
 - A round folder of per-test files with no merged index is a round that passed. Do not count it.
-- An `item_<N>/` or `item_<K>/` folder of a unit with several layers holds every layer's files in one series. Split it by the layer each file's title names (`# <layer> review — …`), and treat each part as its own list.
-- Of the files a per-unit layer review, a meta-review or a plan gate outside a round saved, count only one with a `## Must Fix` heading (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`).
-- Do not count a suffixed index whose readiness list has no entry, `[ ]` or `[x]`.
-- Count plan rounds by the fork's rule: distinct round numbers, a failed one read from its `verdict:` line.
+- An `item_<N>/` folder of a unit with several layers holds every layer's files in one series. Split it by the layer each file's title names (`# <layer> review — …`), and treat each part as its own list.
+- Of the files a per-unit layer review saved, count only one with a `## Must Fix` heading (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`).
 - A unit's number of rounds is the total over every folder the Override gives it: one per counted round folder, and every counted file of an item folder split by layer.
 
 **Comparing rounds**, for the **net-new** or **re-raised** split:
@@ -122,35 +93,21 @@ A **dispositioned** unit is one the loop closed on a `prohibited` return (`${CLA
     - an unclear line is `agent-contract`, said so in `evidence:`, unless it names a refused command, a refused write or a permission surface (`write refused`, `settings guard`), which is `tooling-gap`.
   - `evidence:` gives the short SHA, the unit token, the cause and the detail-file path. Word the cause as *the cause recorded on the commit*, never as *the unit's cause*: a unit with two layers can have a second one in its detail file.
   - `cost this run:` says that the unit was closed without a fix.
-- **(d) Resume.** Do not append an entry the file already carries.
 
 ## Reading review findings — the narrow Phase-D exception
 
 For the trip-wires above, you may read findings files within four limits:
 
-1. **Only at this single Phase-D write point.**
+1. **Only when you add the trip-wire entries**, before you flip the interactive tests' ledger entry.
 2. **Only for a unit or category that has already reached its threshold**, or for **Reviewer overlap**, which has none.
    - The thresholds are **≥3** review rounds for a unit and **≥3** units for a finding category. Take these counts from the artifact paths (rounds), the readiness indices (finding titles, which carry the category) and the returns you already hold.
-   - Make the `## Must Fix` heading test only on a unit with **≥3** saved rounds by path.
+   - Make the `## Must Fix` heading test only on a unit with **≥3** saved rounds by path, or where your fork's Override asks for it.
    - For **Reviewer overlap**, compare the finding titles of two reviewers that both reported on the unit. Take the titles from an index or a return that carries them, otherwise from the headings of those two reviewers' own findings files.
    - Where these sources do not settle a category or an overlap, log nothing for it.
 3. **Only headings and titles, never a finding's body.**
 4. **Only to make a count.** Never use what you read to make or revise a verdict, a fix or a dispatch.
 
 Everywhere else, your core's rule against reading findings files stands.
-
-## Where it is written
-
-The intake file is `<state_dir>/improvement_observations/<branch>.md` — **one per branch, never shared.**
-
-**Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the absolute path `$REPO_ROOT/<state_dir>/improvement_observations/<branch>.md`: a bare `<state_dir>/…` path resolves against the main checkout and puts the file on that checkout's branch. The commit wrapper stages the repo-relative path itself.
-
-**A later round or a resumed session appends to the same file. Never overwrite it.**
-
-- **The user-review-fix flow labels every write**, the one that creates the file included: `# User-review fix round <fix_round> — <what this round fixed>`, with its `##` entries below. `<fix_round>` is the suffix on the fix-plan index the flow was invoked with (`<branch>_fix_plan.md` = 1, `<branch>_fix_plan_2.md` = 2, …), never a count of writes to this file.
-- **Leave every earlier block as it is**, the driver's `# Run driver — <UTC ISO-8601 time>` sections, its `# Task run (Phase D)` label and its `# User-review fix round <fix_round>` labels with their entries included. Two edits are allowed: the rewrite `## Commit mechanics` → **Machine-path check — before every wrapper call.** asks for, and the new trip-wire figure below.
-- **A resumed session appends only what it observed itself, under the same round's block**, with no second label. It appends nothing when it observed nothing.
-- **Do not add a trip-wire block the file already carries.** Read the existing blocks first. Where the count has changed, note the new figure inside the existing block.
 
 ## The entry format
 
@@ -168,7 +125,7 @@ Keep `evidence` and `hypothesis` **strictly separate**: `evidence` holds only wh
 
 **Every path in an entry is repo-relative.** This binds every field and every heading:
 
-- **A path in this run's own checkout** is written from that checkout's root (`<state_dir>/improvement_observations/<branch>.md`, `.git`).
+- **A path in this run's own checkout** is written from that checkout's root (`<state_dir>/qa_reviews/<branch>_qa_review/qa_review_0.md`, `.git`).
 - **A path in another checkout of the repository**, the main checkout or a sibling run copy, is written from that checkout's root, followed by a label: `(main checkout)` or `(worktree of <other branch>)`.
 - **A place outside every checkout** is named by what it is — *"the session transcript"*, *"the user-level settings file"* — never by its path.
 - **Quoted command output is rewritten the same way.** A linked worktree's `.git` pointer quoted as `gitdir: <main checkout root>/.git/worktrees/<name>` is written `gitdir: .git/worktrees/<name> (main checkout)`. `<main checkout root>`, `<name>` and `<other branch>` in these rules are illustrative text, not tokens.
@@ -182,74 +139,3 @@ Keep `evidence` and `hypothesis` **strictly separate**: `evidence` holds only wh
 - **agent-contract** — an instruction that made an agent do the wrong thing: a reviewer that FAILs on any finding and ping-pongs the convergence loop; an ambiguous placeholder resolved differently by two agents.
 - **shared-state** — cross-branch hazards: agents in a run copy resolving `<state_dir>/` to the *main* repo and writing the artifact onto the default branch instead of the run's branch; two runs colliding on a shared file.
 - **convention** — a project convention costing more than it gives: line-number coordinates in a maintained doc, which go stale on every edit above them.
-
-## Commit mechanics
-
-Commit only through the main checkout's wrapper, never with a bare `git add` or `git commit`.
-
-**Machine-path check — before every wrapper call.**
-
-1. **Take the needles**, each from one bare command whose output you read, never nested and never kept in a shell variable:
-   - every checkout root: each line beginning `worktree ` in `git worktree list --porcelain`;
-   - `<MAIN_REPO>`;
-   - the home directory: `jq -nr env.HOME`.
-2. **Drop a needle** that is empty, is `/`, is a single path segment (`/app`, `/root`) or holds a single quote, and log its source.
-3. **Run the check** as one command, with every needle and the file's path written out in single quotes. The bracketed names are illustrative text, not tokens:
-
-```zsh
-grep -nF -e '<home directory>' -e '<checkout root>' -e '<checkout root>' '<absolute path of the intake file>'
-```
-
-4. **Act on its status:**
-   - **`1`** — clean: issue the call.
-   - **`0`** — a hit: rewrite the text on each printed line with the file tool, by `## The entry format` → **Every path in an entry is repo-relative.**, in earlier blocks too, then check again. A hit that cannot be cleared means **no commit**: treat the edit as after exit 2 below.
-   - **`2`**, no needle left, or a file path that holds a single quote — the check could not run: log it and issue the call.
-   - **A needle command that failed** — run the check with the needles you have and log the source that failed. With none, the check could not run.
-
-**The call.** It stages the intake file alone, and names neither the path nor the subject:
-
-```zsh
-bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact observations --push
-```
-
-Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone and never compounded (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-
-**Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it.
-
-- **exit 0** — committed. Report an `index_sync:` line, and never revert the file for it.
-- **exit 1** — a refusal or a git failure, nothing committed.
-- **exit 2** — protected-branch refusal, nothing committed.
-- **exit 3** — `error: nothing to commit`. Normal when nothing was added; never retry it.
-- **exit 4** — the branch moved, or its ref could not be locked: nothing committed, and the path is left staged.
-
-After exit 1, 2 or 4, log it, do these duties and go on; none of them stops the run:
-
-- **The file was not tracked before this write** — leave it in place. After exit 4, report its path as left staged.
-- **The file was already tracked** — put it back to its committed content with the file tool, never with `git restore` or `git checkout`, which are refused. After exit 4, also issue the same call once more, without `--flip` and without the machine-path check: it returns exit 3 and clears the index. Report any other status.
-- **In either case** — put the exit, its `error:` line, anything left staged and the observations you could not land in the Done summary.
-
-**Flipping the ledger entry.** `<entry>` is the entry the activating Override names.
-
-- **The file changed** — the call above also carries `--flip <entry>`. A file changed only by the machine-path rewrite counts as changed, and so do one the `observations` call added entries to and one an interrupted session left uncommitted.
-- **The file did not change, or the whole step was skipped** — do not call the wrapper on the file; flip `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-- **The commit did not land** — a refused call, or a machine-path hit that could not be cleared: do the revert and re-stage stated above first, then flip `<entry>` alone. The re-stage call carries no `--flip`: with one it would commit the tick instead of returning exit 3.
-
-## Push
-
-The call pushes after exit 0 or 3. Issue no separate push. Report a `pushed:` value other than `yes` and go on.
-
-## Ledger / resume
-
-`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves the step's entry, and `## Commit mechanics` → **Flipping the ledger entry.** how it is flipped. A resume that finds it resolved skips the step and never retries it, a failed one included.
-
-## Surfacing it in the Done summary
-
-When observations were logged, the run's D.2 Done summary carries one additional bullet, alongside that flow's branch-statistics bullet:
-
-`📋 <N> improvement observation(s) logged → <state_dir>/improvement_observations/<branch>.md`
-
-- `<N>` is the number of observations **this session wrote**, the entries its `observations` call added included, and the file still holds. Never count an earlier session's or round's blocks, or a trip-wire you did not add again.
-- **Leave the bullet out when that number is none**, whatever the exit.
-- **A reverted write** gets no bullet: report its exit and the observations it lost.
-- **A first write that did not land** keeps the bullet. Beside it, report the failed commit and any path left staged.
-- **A machine-path check that could not run, or a hit that stayed**, is reported beside the bullet, or on its own where there is none.

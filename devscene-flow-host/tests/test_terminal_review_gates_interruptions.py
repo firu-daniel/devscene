@@ -42,8 +42,11 @@ What a headless drive does otherwise than a session, each asserted as it is toda
   the files the blocked attempt left, and they are in its commit;
 - what it puts back it keeps no copy of;
 - the observations of a killed drive stay uncommitted until the next headless drive, and a session
-  leaves them alone;
-- with `RG` committed it goes on to the statistics, where a session ends at `next: R5s`.
+  leaves them alone while `R5o` is open.
+
+A drive of either route is ended by a `STOP` once `RG` is committed. One that finds it committed is
+not: a headless drive is killed at the statistics, and a session finds the statistics and the
+observations resolved and ends at `next: R5c`.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graph and the commit-message
@@ -363,9 +366,14 @@ def _typed_again(
 ) -> None:
     waiting = {} if joined is None else {1: _finishes(run, joined)}
     answers = answers_in_a_terminal(script)
-    action = drive_session(run, "user_review", answers, while_waiting=waiting)
+    over = _PASSED in _landed(run)
+    if over:
+        run.resolve_closing_steps()
+    with contextlib.nullcontext() if over else run.stops_after("RG"):
+        action = drive_session(run, "user_review", answers, while_waiting=waiting)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    assert (action.kind, action.next_entry, asked) == ("done", "R5s", []), "\n".join(asked)
+    end = ("done", None, "R5c") if over else ("stopped", "stop", None)
+    assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
 
 
 def _headless(
@@ -521,14 +529,16 @@ def _goes_on(
         **fix_reviews,
         **kept,
     }
-    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RG")
+    closed = ("R5s", "R5o") if session and _PASSED in made else ()
+    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RG", *closed)
     assert marked(outcome.ledger, "-") == ("RU", "R4", "R5d")
     listed = git(run.copy, "ls-files", "--", ".", ":!state", ":!.gitignore", ":!*.json")
     held = {path: run.read(path) for path in listed.splitlines()}
     assert held == {**work, **added}
     # A killed drive's observations stay uncommitted, and a session leaves them alone. The headless
-    # drive that finds `RG` committed is killed here too.
-    unobserved = killed_headless if session else _PASSED in made
+    # drive that finds `RG` committed is killed here too, and the session that does finds `R5o`
+    # resolved, so it commits the observations that are left.
+    unobserved = killed_headless and _PASSED not in made if session else _PASSED in made
     observed = [f"?? {OBSERVATIONS}"] if unobserved else []
     assert outcome.uncommitted == (*uncommitted, *observed)
 

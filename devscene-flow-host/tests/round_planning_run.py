@@ -1,17 +1,18 @@
 """The rule this module exists to enforce: the suites that compare a user-review round's start, fix
-planning, fixes, UI-test plan update, gates and documentation phase on the two routes share one
-planted round, whose `outcome_of` reads alike wherever it was planted. An agent launched more often
-than scripted, or a commit the planted wrapper does not take, fails its case.
+planning, fixes, UI-test plan update, gates, documentation phase, statistics and observations on the
+two routes share one planted round, whose `outcome_of` reads alike wherever it was planted. An agent
+launched more often than scripted, or a commit the planted wrapper does not take, fails its case.
 
 `RoundPlanningRun` is `fix_plan_drive_run.py`'s planted run, with its commit wrapper, the real
 graphs, the real `plugin/` and the real screen script. It differs in this:
-- Its one planted commit also holds the ignore file for the run's own state, and with `qa` the
-  configuration has `phases.qa` on. A headless drive is then told that `qa` is remote-skipped, as
-  the watcher tells it.
+- Its one planted commit also holds the ignore file for the run's own state. `main` stands at it,
+  since the closing observations read the commits since `main`. With `qa` the configuration has
+  `phases.qa` on. A headless drive is then told that `qa` is remote-skipped, as the watcher tells
+  it.
 - With `docs`, `phases.docs` is on and `docs.root` is `docs`. The one commit then holds
-  `docs_drive_run.py`'s `BASE_DOCUMENTS` too, and with `index` its `BASE_INDEX`; `main` stands at
-  it, and the branch's next commit changes the files `changed` names. Without a name the round needs
-  no survey. A ledger planted for a round at work then records `docs=true` with `R5d` open.
+  `docs_drive_run.py`'s `BASE_DOCUMENTS` too, and with `index` its `BASE_INDEX`, and the branch's
+  next commit changes the files `changed` names. Without a name the round needs no survey. A ledger
+  planted for a round at work then records `docs=true` with `R5d` open.
 - `script` gives the agents their answers, which every later `drive_headless` goes on taking in
   order. The screen's reviewer finds every file safe.
 - Inside `stops_after` the wrapper writes the `STOP` file once the commit that ticks an entry
@@ -23,13 +24,18 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   ends by itself at `R4`. `assert_ended_before_gates` holds for either end.
 - `drive_headless` runs `devscene-run-driver --engine user_review` once in this process, inside
   `stops_after`: up to the gates, with `until="RG"` to the tick of `RG`, or with `docs` and
-  `until="R5d"` to the commit that resolves `R5d`, the target list's own when that ticks it. The
-  pairs on the drive's `consumed:` line are then archived, as the watcher does.
+  `until="R5d"` to the commit that resolves `R5d`, the target list's own when that ticks it. With
+  `until="R5s"` or `until="R5o"` it is the commit of the statistics or of the observations, or the
+  entry's own tick when that is made alone. The pairs on the drive's `consumed:` line are then
+  archived, as the watcher does.
 - A typed drive with nothing to stop it ends at `R4` while that is open. Past it, it goes through
-  the gates and with `docs` the documentation phase, and ends at the first open entry after `R5d`.
-  Inside `stops_after("RG")` it ends before the documentation phase.
+  the gates, with `docs` the documentation phase, the statistics and the observations, and ends at
+  the first open entry after `R5o`. Inside `stops_after` it ends once the entry given is committed:
+  with `RG` before the documentation phase, and with `R5d`, which is open with `docs` alone, before
+  the statistics.
 - When the push of the commit that ticks that entry is held, the drive is not ended there, so that
-  it asks for the push. It ends once the screened answer's commit landed.
+  it asks for the push. It ends once the screened answer's commit landed. `stop_at_the_answer` asks
+  for that same end after any other question.
 - `gates` gives the run copy's gate script the rounds it plays from here on, `ends`, `runs_on` or
   `refuse` of `fake_launcher.py`, and the main checkout's launcher the steps it plays before it
   answers `in-session`. Both are there from the start with nothing scripted, and a round nobody
@@ -39,11 +45,16 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
 - `tests_pass` is what the session does at `R4`: it ticks the entry and commits the ledger.
+  `resolve_closing_steps` commits `R5s` and `R5o` ticked, so that a typed drive with nothing left
+  to do before them ends by itself at `R5c`.
+  `notes_tests` appends one note to the round's notes file, which git ignores, and ticks nothing,
+  so a stand-in's `tests` calls both.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
   so each route finds the observations the other left.
 - `started` is every session in launch order, the screen's included; a stand-in that plays the
   agents adds its own.
-- `outcome_of` and `assert_same_outcome` are `task_planning_run.py`'s.
+- `outcome_of` and `assert_same_outcome` are `task_planning_run.py`'s. A commit that holds the
+  improvement observations, the one that ticks `R5o` included, is in `observations` alone.
 - `writes_round_plan` is the writer's draft `n`, `0` the first one, `gate` a reviewer's answer.
   Either takes the round's `number`. A default plan lists its findings `[x]`, so `R3` is ticked with
   no implementer. With `fixes`, `fix_item_drive_run.py`'s `Fix`es, the plan lists those, open, each
@@ -71,6 +82,13 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   run's and an earlier round's. Each is a commit of its own, whose `surveyed` commit is the one
   before it and after which the `changed` files change again, so with a name in `changed` a survey
   is needed whatever the sections are. `surveyed` is those commits' ids in that order.
+- `plant_documented` commits the files of `plant_gated` with `R5d` resolved too, ticked with `docs`
+  and skipped without, so that the first agent out is the statistics writer. The commit also holds
+  a statistics file, by default the one a task run left, or with `statistics=None` none. The target
+  list has no section of the round itself.
+- `statistics-plan-writer` is scripted as the other agents are. `updates_statistics` is its answer
+  that it wrote the file after the round, and `task_planning_run.py`'s `writes_no_statistics` its
+  `not_written`.
 - `docs-writer` and `docs-reviewer` are scripted as the other agents are. Their answers are
   `task_planning_run.py`'s: `surveys_documents`, `surveys_nothing`, `writes_document`,
   `reviews_document`, `finds_docs_off` and `blocks`.
@@ -84,6 +102,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `docs-targets` takes records under the state directory as `--path`, and `docs-document` the
   document and then such records. A document that is no regular file is refused, and its subject is
   `ucl_document_subject`'s, `update` when `HEAD` has the document.
+- `statistics-update` is taken with the tick of `R5s`, and `observations` with that of `R5o` or with
+  none. Neither takes a `--path`, and a task run's `statistics` is refused.
 - For `--unit review_item` the wrapper commits every change but those `--leave-out` lists, the
   observations and the run reports, deletions included, with the subject, the body record and the
   tick of the real `unit-commit-lib.sh`. It leaves a file staged before the call out of the commit.
@@ -104,9 +124,11 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `walks` is every saved walk of the branch by its flow.
 - `kill_at_commit` makes the `nth` call of the wrapper for one artifact kind or one finding's
   number, counted from then on, end the process that made it with `SIGKILL`, once: before anything
-  is ticked or staged, with `ticked` once a finding's tick, or the `RU` of the plan's commit, is
-  made and nothing staged, or right after the commit landed. The kind `ledger-flip-<entry>` is that
-  entry's own `ledger-flip` alone, and `ui-test-plan-RU` the `ui-test-plan` commit that ticks `RU`.
+  is ticked or staged, with `ticked` once a finding's tick, or that of a commit of
+  `TICKING_COMMITS`, is made and nothing staged, or right after the commit landed. The kind
+  `ledger-flip-<entry>` is that entry's own `ledger-flip` alone, and `ui-test-plan-RU` the
+  `ui-test-plan` commit that ticks `RU`. `statistics-update-R5s` and `observations-R5o` are the
+  commits of those two steps, and `observations` is any commit of that file.
   `GateCommit` names the commit of a gate round's test fix plan, or with a number that of a fix.
   `docs-document-<path>` is that document's commit. `docs-targets-<n>` is the `n`th commit of the
   target list, counted by its subject over the branch, which a planted section's commit lacks:
@@ -118,7 +140,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   same way, with nothing pushed.
 - `refuse_commit_of` makes the wrapper refuse that commit, with nothing staged and nothing ticked by
   the wrapper, until `take_commits` or, given `times`, for that many calls; such a refusal is none
-  `assert_no_refused_commit` finds.
+  `assert_no_refused_commit` finds. Several commits can be refused in one run.
+- `answer_instead` changes one text in what the wrapper answers for the next landed commit whose
+  arguments hold `call`, such as the number of files or how the push went. The commit is made.
 - `hold_push_after` and `lose_branch_after` make every push from that landed commit on answer that
   it was held for a workflow file, or that the remote deleted the branch, until `take_pushes`. After
   a finding's commit that is every push of the push script alone: the wrapper's own still land.
@@ -126,25 +150,19 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
   reviewer included. That session is in `started`, and no `STOP` file is written.
-- `take_over_observations` types `devscene-flow-walker observations` and returns its line.
-  `close_observations` is the session's whole step at `R5o`: it does the same, adds one block of
-  one entry under `# User-review fix round <n>`, commits the file with `R5o` ticked, and returns
-  that line. With `refused` the commit is refused once: the session puts a tracked file back and
-  ticks `R5o` alone.
 - `RecordedGit` puts a `git` first on `PATH` that records every command, the case's own and the
   scripts' included, from when it is built or `forget` was last called.
   `assert_puts_no_file_back` fails on one that puts a file back or sets it aside. After `kill_once`
   the first command that finds a text in a file ends the process that ran it with `SIGKILL`.
 
 Deliberately not covered:
-- The rows after the documentation phase, and what each route prints or logs on the way.
+- The rows after the observations, and what each route prints or logs on the way.
 - A gate round's process, which a halt would end: a round that runs on is files alone.
 - What the real commit wrapper refuses: the `cli` suite's.
 """
 
 import contextlib
 import hashlib
-import io
 import json
 import os
 import re
@@ -163,7 +181,6 @@ import pytest
 from graphscene import End, WalkState
 
 import fake_launcher
-from devscene_flow_host.commands.flow_walker import main as flow_walker
 from devscene_flow_host.host.ledger_creation import render_ledger
 from devscene_flow_host.host.phases import (
     FIX_ITEMS_PHASE,
@@ -173,6 +190,7 @@ from devscene_flow_host.host.phases import (
 )
 from devscene_flow_host.host.store import walk_state_path, walk_store
 from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS
+from devscene_flow_host.records.session_notes import SESSION_ROUND_OBSERVATIONS
 from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, FLOWS, SCREEN_REVIEWER, Session
 from docs_drive_run import BASE_DOCUMENTS, BASE_INDEX, PRODUCT, section_list, survey_section
 from drive_scripts import (
@@ -211,6 +229,8 @@ from task_planning_run import (
     RESTORER,
     ROUND,
     SESSION_RECORDER,
+    STATISTICS,
+    STATISTICS_WRITER,
     UI_INDEX,
     UI_WRITER,
     AgentAnswer,
@@ -221,6 +241,7 @@ from task_planning_run import (
     marked,
     recorded_sessions,
     writes_plan,
+    writes_statistics,
     writes_ui_tests,
 )
 from task_planning_run import INDEX as DOCS_INDEX
@@ -259,7 +280,8 @@ _FIXED: Final = (*_PLANNED, "R3")
 _CONFIG: Final = "devscene.config.json"
 _SCRIPTS_DIR: Final = "bin"
 _STOP: Final = "state/STOP"
-_UPDATE_COMMIT: Final = "ui-test-plan-RU"
+# The artifacts' commits that `kill_at_commit` can end once their entry is ticked.
+TICKING_COMMITS: Final = ("ui-test-plan-RU", "statistics-update-R5s", "observations-R5o")
 _CONSUMED: Final = re.compile(r"^consumed:((?: \d+)+)$", re.MULTILINE)
 _SHEBANG: Final = "#!/usr/bin/env bash\n"
 _DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
@@ -279,9 +301,9 @@ _KILLED_ONCE_TICKED: Final = (
 # `$made`, its kind, `finding-<k>`, `test-fix-<j>` or `test-fix-<j>-<k>`, or `$ticking`, its kind
 # and the entry it ticks, the document it saves or its place among the target list's commits. The
 # names are file names too, so a document's has no `/`. The file `kills` holds when to kill, one of
-# those names, and how many of its calls are left up to the one meant. The file `refuses` holds one
-# of them and, when there is an end to it, how many calls are still refused. The file `stops` holds
-# the entry whose tick ends the drive.
+# those names, and how many of its calls are left up to the one meant. A file `refuses.<name>` is
+# there for each commit refused and holds, when there is an end to it, how many calls are still
+# refused. The file `stops` holds the entry whose tick ends the drive.
 _AROUND_THE_COMMIT: Final = (
     'called="${*:3}"; made="$4"; stop_file="$2/' + _STOP + '"; killed=""\n'
     'if [ "$3 ${7-}" = "--unit --id" ]; then made="finding-$8"; fi\n'
@@ -301,7 +323,10 @@ _AROUND_THE_COMMIT: Final = (
     "ends_drive=no\n"
     # The list of a survey with nothing to write carries the tick.
     'if [ "$made ${5-} ${6-}" = "docs-targets --flip $last" ]; then ends_drive=yes; fi\n'
-    'case "$ticking" in "ledger-flip-$last" | "ui-test-plan-$last") ends_drive=yes ;; esac\n'
+    'case "$ticking" in\n'
+    '  "ledger-flip-$last" | "ui-test-plan-$last") ends_drive=yes ;;\n'
+    '  "statistics-update-$last" | "observations-$last") ends_drive=yes ;;\n'
+    "esac\n"
     'if [ -e "$kills" ]; then\n'
     '  read -r when named left <"$kills"\n'
     '  case "$named" in "$made" | "$ticking")\n'
@@ -310,14 +335,13 @@ _AROUND_THE_COMMIT: Final = (
     "  esac\n"
     "fi\n"
     f'if [ "$killed" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
-    'if [ -e "$refuses" ]; then\n'
-    '  read -r named left <"$refuses"\n'
-    '  case "$named" in "$made" | "$ticking")\n'
-    '    if [ "${left:-0}" -gt 1 ]; then echo "$named $((left - 1))" >"$refuses"\n'
-    '    elif [ -n "$left" ]; then rm "$refuses"; fi\n'
-    '    echo "error: this commit is refused"; exit 1 ;;\n'
-    "  esac\n"
-    "fi\n"
+    'for named in "$made" "$ticking"; do\n'
+    '  if [ ! -e "$refuses.$named" ]; then continue; fi\n'
+    '  read -r left <"$refuses.$named"\n'
+    '  if [ "${left:-0}" -gt 1 ]; then echo "$((left - 1))" >"$refuses.$named"\n'
+    '  elif [ -n "$left" ]; then rm "$refuses.$named"; fi\n'
+    '  echo "error: this commit is refused"; exit 1\n'
+    "done\n"
     # Sets `pushed` to what the push after an artifact's commit answers.
     "own_push() {\n"
     '  if [ "$pushed" != yes ] || [ ! -e "$own_pushes" ]; then return; fi\n'
@@ -496,11 +520,16 @@ _COMMITS_ITS_PATHS: Final = (
     'g commit -q -m "$UCL_SUBJECT" --only -- "${staged[@]}" >&2 || refuse "git commit failed"\n'
     "landed; own_push\n"
 )
-# Where that wrapper has the paths of a call and has ticked nothing, and what the documentation
-# phase's two kinds need there. The real wrapper refuses such a document too, so that refusal is not
-# logged as a call the run should not have made.
+# Where that wrapper has the paths of a call and has ticked nothing, and what the kinds of the
+# documentation phase, the statistics and the observations need there. The real wrapper refuses a
+# document that is no regular file too, so that refusal is not logged as a call the run should not
+# have made.
 _PATHS_TAKEN: Final = 'paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"} ${given[@]+"${given[@]}"})\n'
-_DOCS_CALLS: Final = (
+_LATER_CALLS: Final = (
+    'case "$kind ${#given[@]} $flip" in\n'
+    '  "statistics-update 0 R5s" | "observations 0 R5o" | "observations 0 ") ;;\n'
+    '  statistics* | observations*) refuse "unexpected call $called" ;;\n'
+    "esac\n"
     "records=()\n"
     'case "$kind" in\n'
     '  docs-targets) records=("${given[@]}") ;;\n'
@@ -644,7 +673,7 @@ class RoundPlanningRun(FixPlanRun):
         assert planted.count(_ENTRY_TICKED) == 1
         planted = planted.replace(_ENTRY_TICKED, _ENTRY_TICKED + _KILLED_ONCE_TICKED)
         assert planted.count(_PATHS_TAKEN) == 1
-        planted = planted.replace(_PATHS_TAKEN, _PATHS_TAKEN + _DOCS_CALLS)
+        planted = planted.replace(_PATHS_TAKEN, _PATHS_TAKEN + _LATER_CALLS)
         settings = "".join(
             f"{name}={shlex.quote(str(path))}\n"
             for name, path in (
@@ -699,8 +728,8 @@ class RoundPlanningRun(FixPlanRun):
             committed.extend(documents)
         git(self.copy, "add", "--", *committed)
         git(self.copy, "commit", "-q", "--amend", "--no-edit")
+        git(self.copy, "branch", "main")
         if docs:
-            git(self.copy, "branch", "main")
             self._change_the_source("changed\n")
 
     def exists(self, relative: str) -> bool:
@@ -744,15 +773,66 @@ class RoundPlanningRun(FixPlanRun):
         self.write(LEDGER, ledger.replace("- [ ] R4. ", "- [x] R4. "))
         commit(self.copy, [self.copy / LEDGER], "chore: Flow progress R4 for feat_x")
 
+    def resolve_closing_steps(self) -> None:
+        ledger = self.read(LEDGER)
+        for entry in ("R5s", "R5o"):
+            assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+            ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        self.write(LEDGER, ledger)
+        self.commit(LEDGER)
+
+    def notes_tests(
+        self,
+        problem: str = "The test server was started twice",
+        *,
+        number: int = 1,
+        evidence: str = "two starts",
+    ) -> None:
+        """What the session notes during the interactive tests of round `number`."""
+        notes = self.copy / SESSION_ROUND_OBSERVATIONS.format(
+            state_dir="state", branch="feat_x", review_round=number
+        )
+        notes.parent.mkdir(parents=True, exist_ok=True)
+        with notes.open("a", encoding="utf-8") as handle:
+            handle.write(
+                f"## {problem}\n- **category:** flow-efficiency\n"
+                f"- **evidence:** {evidence}\n- **cost this run:** one minute\n\n"
+            )
+
     # --- commits and pushes that fail -----------------------------------------------------------
 
     def refuse_commit_of(self, kind: str | int | GateCommit, *, times: int | None = None) -> None:
         assert times is None or times > 0
-        left = "" if times is None else f" {times}"
-        self._refuses.write_text(f"{_commit_name(kind)}{left}\n", encoding="utf-8")
+        left = "" if times is None else str(times)
+        Path(f"{self._refuses}.{_commit_name(kind)}").write_text(f"{left}\n", encoding="utf-8")
 
     def take_commits(self) -> None:
-        self._refuses.unlink()
+        refused = list(self._refuses.parent.glob(f"{self._refuses.name}.*"))
+        assert refused, "no commit is refused"
+        for path in refused:
+            path.unlink()
+
+    def answer_instead(self, call: str, was: str, now: str) -> None:
+        """Once a run."""
+        wrapper = self.main_repo / _SCRIPTS_DIR / "commit-on-branch.sh"
+        real = wrapper.with_name("commit-on-branch.real.sh")
+        assert not real.exists()
+        armed = self.copy.parent / "answer-instead"
+        armed.touch()
+        wrapper.rename(real)
+        wrapper.write_text(
+            f"{_SHEBANG}"
+            f'out="$(bash {shlex.quote(str(real))} "$@")"; status=$?\n'
+            f"armed={shlex.quote(str(armed))}; call={shlex.quote(call)}\n"
+            'if [ "$status" -eq 0 ] && [ -e "$armed" ]; then\n'
+            '  case "$*" in *"$call"*)\n'
+            f'    rm "$armed"; out="${{out/{was}/{now}}}" ;;\n'
+            "  esac\n"
+            "fi\n"
+            'printf \'%s\\n\' "$out"; exit "$status"\n',
+            encoding="utf-8",
+        )
+        wrapper.chmod(0o755)
 
     def hold_push_after(self, kind: str | int | GateCommit) -> None:
         self._answer_push_after(kind, HOLD)
@@ -818,6 +898,25 @@ class RoundPlanningRun(FixPlanRun):
         self._plant_sections(sections)
         files = self._fixed_files(fixes, ui_tests, number)
         ticked = (*self._updated(typed=typed), "RG")
+        self._plant_round(files, ticked, typed=typed, prompt=prompt, number=number)
+
+    def plant_documented(
+        self,
+        *fixes: Fix,
+        typed: bool = False,
+        prompt: str | None = None,
+        ui_tests: Mapping[str, str] | None = None,
+        number: int = 1,
+        sections: Sequence[PlantedSection] = (),
+        statistics: str | None = "# Statistics\n",
+    ) -> None:
+        """Takes what `plant_gated` does, and the text of the statistics file."""
+        self._plant_sections(sections)
+        files = self._fixed_files(fixes, ui_tests, number)
+        if statistics is not None:
+            files[STATISTICS] = statistics
+        # Without the phase the ledger has `R5d` skipped from the start.
+        ticked = (*self._updated(typed=typed), "RG", *(["R5d"] if self._docs else []))
         self._plant_round(files, ticked, typed=typed, prompt=prompt, number=number)
 
     def _updated(self, *, typed: bool) -> tuple[str, ...]:
@@ -954,6 +1053,12 @@ class RoundPlanningRun(FixPlanRun):
             self._stops.unlink()
             (self.copy / _STOP).unlink(missing_ok=True)
 
+    def stop_at_the_answer(self) -> None:
+        """Ends a drive inside `stops_after` once the commit of the answer's screen landed, as after
+        a held push: for an entry whose tick is made by then. A `STOP` already there is gone."""
+        (self.copy / _STOP).unlink(missing_ok=True)
+        self._stops_later.touch()
+
     def _tests_are_open(self) -> bool:
         if not self.exists(LEDGER):
             return self._qa
@@ -991,11 +1096,11 @@ class RoundPlanningRun(FixPlanRun):
         landed: bool,
         ticked: bool = False,
     ) -> None:
-        """`kind` is an artifact's, `ledger-flip-<entry>`, `ui-test-plan-RU`, `docs-targets-<n>`,
-        `docs-document-<path>`, a finding's number, or a commit of the gates. `ui-test-plan-RU`, a
-        finding and a test fix alone take `ticked`."""
+        """`kind` is an artifact's, `ledger-flip-<entry>`, one of `TICKING_COMMITS`,
+        `docs-targets-<n>`, `docs-document-<path>`, a finding's number, or a commit of the gates.
+        One of `TICKING_COMMITS`, a finding and a test fix alone take `ticked`."""
         test_fix = isinstance(kind, GateCommit) and kind.k is not None
-        ticks = isinstance(kind, int) or kind == _UPDATE_COMMIT or test_fix
+        ticks = isinstance(kind, int) or kind in TICKING_COMMITS or test_fix
         assert not ticked or (ticks and not landed)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
         self._kills.write_text(f"{when} {_commit_name(kind)} {nth}\n", encoding="utf-8")
@@ -1020,39 +1125,6 @@ class RoundPlanningRun(FixPlanRun):
         )
         assert (ended.returncode, ended.stdout, ended.stderr) == (-signal.SIGKILL, "", "")
         self._take_sessions()
-
-    # --- the session's step at `R5o` -------------------------------------------------------------
-
-    def take_over_observations(self) -> str:
-        out, err = io.StringIO(), io.StringIO()
-        argv = ["observations", "--branch", "feat_x", "--main-repo", str(self.main_repo)]
-        status = flow_walker(argv, stdout=out, stderr=err, cwd=self.copy)
-        assert (status, err.getvalue()) == (0, ""), err.getvalue()
-        return out.getvalue()
-
-    def close_observations(self, number: int = 1, *, refused: bool = False) -> str:
-        answer = self.take_over_observations()
-        held = self.read(OBSERVATIONS) if self.exists(OBSERVATIONS) else ""
-        block = (
-            f"# User-review fix round {number}\n\n## The test server was started twice\n"
-            "- **category:** flow-efficiency\n"
-            "- **evidence:** two starts\n- **cost this run:** one minute\n\n"
-        )
-        self.write(OBSERVATIONS, held + block)
-        if refused:
-            self._refuse_at.write_text("observations", encoding="utf-8")
-        status = self._commit_by_wrapper("observations", "--flip", "R5o")
-        assert status == (1 if refused else 0)
-        if refused:
-            if git(self.copy, "ls-files", "--", OBSERVATIONS):
-                self.write(OBSERVATIONS, git(self.copy, "show", f"HEAD:{OBSERVATIONS}"))
-            assert self._commit_by_wrapper("ledger-flip", "--entry", "R5o", "--flip", "R5o") == 0
-        return answer
-
-    def _commit_by_wrapper(self, kind: str, *flags: str) -> int:
-        wrapper = self.main_repo / _SCRIPTS_DIR / "commit-on-branch.sh"
-        argv = ["bash", str(wrapper), "--repo", str(self.copy), "--artifact", kind, *flags]
-        return subprocess.run([*argv, "--push"], capture_output=True, check=False).returncode
 
     def _entries(self, agent: str) -> list[dict[str, object]]:
         return [each.for_a_session() for each in self._left.get(agent, [])]
@@ -1099,7 +1171,7 @@ class RoundPlanningRun(FixPlanRun):
         agents = (IMPLEMENTER, LAYER_REVIEWER, UI_WRITER, FIX_PLAN_WRITER)
         later = {
             agent.partition(":")[2]: self._entries(agent)
-            for agent in (*agents, DOCS_WRITER, DOCS_REVIEWER)
+            for agent in (*agents, DOCS_WRITER, DOCS_REVIEWER, STATISTICS_WRITER)
         }
         cli = super()._plant_cli(folder, calls_log, {**returns, **later}, None)
         if cut is not None:
@@ -1266,6 +1338,13 @@ def updates_ui_tests(
 ) -> AgentAnswer:
     """`UI_WRITER`'s answer that the plan is up to date, once it changed these files, if any."""
     return replace(writes_ui_tests(), writes=dict(writes or {}), deletes=deletes)
+
+
+def updates_statistics(
+    text: str | None = "# Statistics\n\nAfter the review.\n",
+) -> AgentAnswer:
+    """`STATISTICS_WRITER`'s answer after a round of one issue. With `None` it wrote no file."""
+    return writes_statistics(text, issues=1)
 
 
 def finds_no_ui(reason: str) -> AgentAnswer:

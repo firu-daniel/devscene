@@ -1,7 +1,9 @@
-"""Reads what the session of a task run typed in a terminal noted during the interactive tests
-into its notes. That session writes the file, at `SESSION_OBSERVATIONS`.
+"""Reads what the session of a run typed in a terminal noted during the interactive tests into its
+notes. That session writes the file: a task run's at `SESSION_OBSERVATIONS`, a user-review round's
+at `SESSION_ROUND_OBSERVATIONS`.
 
 The rule: no bash reader of this file exists; its shape is the one the session is told to append.
+- With `review_round` only that round's file is read, without it only the task run's.
 - A note is a `## <problem>` line and its fields `- **category:**`, `- **evidence:**`,
   `- **cost this run:**` and, optionally, `- **hypothesis:**`. The notes come in file order.
 - No text of the file is dropped. A line that is not a field joins the field before it, and a field
@@ -31,6 +33,11 @@ from devscene_flow_host.records.text import one_line
 SESSION_OBSERVATIONS: Final = (
     "{state_dir}/" + SCRATCH_DIRECTORY + "/session_observations/{branch}.md"
 )
+SESSION_ROUND_OBSERVATIONS: Final = (
+    "{state_dir}/"
+    + SCRATCH_DIRECTORY
+    + "/session_observations/{branch}/user_review_{review_round}.md"
+)
 NOT_GIVEN: Final = "not given"
 PREAMBLE_PROBLEM: Final = "The session's notes of the interactive tests"
 
@@ -53,12 +60,20 @@ class SessionNote:
     hypothesis: str | None
 
 
-def session_notes_path(repo_root: Path, state_dir: str, branch: str) -> Path:
-    return repo_root / SESSION_OBSERVATIONS.format(state_dir=state_dir, branch=branch)
+def session_notes_path(
+    repo_root: Path, state_dir: str, branch: str, review_round: int | None = None
+) -> Path:
+    if review_round is None:
+        return repo_root / SESSION_OBSERVATIONS.format(state_dir=state_dir, branch=branch)
+    return repo_root / SESSION_ROUND_OBSERVATIONS.format(
+        state_dir=state_dir, branch=branch, review_round=review_round
+    )
 
 
-def read_session_notes(repo_root: Path, state_dir: str, branch: str) -> tuple[SessionNote, ...]:
-    path = session_notes_path(repo_root, state_dir, branch)
+def read_session_notes(
+    repo_root: Path, state_dir: str, branch: str, review_round: int | None = None
+) -> tuple[SessionNote, ...]:
+    path = session_notes_path(repo_root, state_dir, branch, review_round)
     try:
         text = path.read_bytes().decode("utf-8")
     except FileNotFoundError:

@@ -1,7 +1,7 @@
-"""Which uncommitted closing files of a task run are the user's, `users_closing_changes`, and which
-are the run's own, `runs_closing_changes`; and `ClosingFilesRecord`, the digests of the bytes the
-run last left in them. The closing files are the branch's statistics, improvement observations,
-clarification digest and run summary.
+"""Which uncommitted closing files of a task run or a user-review round are the user's,
+`users_closing_changes`, and which are the run's own, `runs_closing_changes`; and
+`ClosingFilesRecord`, the digests of the bytes the run last left in them. The closing files are the
+branch's statistics, improvement observations, clarification digest and run summary.
 
 The rule:
 - Branch `b`'s record is
@@ -13,23 +13,28 @@ The rule:
   deleted, or no regular file, is the user's: the run never leaves a closing file so.
 - Any other is the run's when the record holds its digest, or by its file's own rule:
   - the statistics, when the record has no digest for them and the row's saved walk stands at its
-    writer or its commit. A walk the store cannot read, or whose graph `graphs` lacks, counts as
-    none;
+    writer or its commit. The row is the task run's or the round's, whichever graph `graphs`
+    holds. A walk the store cannot read, or whose graph `graphs` lacks, counts as none;
   - the digest, when it is what `host/clarification_digest_step.py` → `_write_file` makes of
     `HEAD`'s text and the question files whose blocks it holds. Only this rule knows a digest a
     headless drive left;
   - the summary, when it is `HEAD`'s text, or a title line, and then one `TASK_RUN_HEADING` section,
     and `HEAD` holds no such section;
-  - the observations, when `Observations.users_edit` is false.
+  - the observations, when `Observations.users_edit` is false. With `review_round`, which only
+    `users_closing_changes` takes, it is asked with that round's label and entries, derived again by
+    `host/round_closing_observations.py`, so the uncommitted block of an interrupted step is the
+    run's. An error while deriving them, one condition's included, makes the file the user's.
 - `runs_closing_changes` also names the run reports record, by its digest alone, since a user can
   write the same JSON. `users_closing_changes` never names it: no closing step writes it.
 - Any other changed file is named by neither. A `RecordError` reading `HEAD` propagates.
 
 What cannot be told apart, and counts as the run's:
-- An edit of the statistics while their writer is out, or after a writer that was interrupted or
-  that a headless run started.
+- An edit of the statistics, a task run's or a round's, while their writer is out, or after a writer
+  that was interrupted or that a headless run started.
 - An edit inside the summary's uncommitted section.
 - An observation added in the run's own form that the observations' record holds.
+- With `review_round`, an entry added under the round's label in the exact words the run would
+  write.
 
 What cannot be told apart, and counts as the user's:
 - A digest a headless drive left, once a question file it quotes was edited, answered or archived.
@@ -53,8 +58,9 @@ from devscene_flow_host.host.clarification_digest import append_blocks
 from devscene_flow_host.host.clarification_digest_step import clarification_digest_path
 from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.observations import Observations, observations_path
-from devscene_flow_host.host.phases import STATISTICS_PHASE
+from devscene_flow_host.host.phases import REVIEW_STATISTICS_PHASE, STATISTICS_PHASE
 from devscene_flow_host.host.refusals import RefusalStore
+from devscene_flow_host.host.round_closing_observations import round_closing_block
 from devscene_flow_host.host.statistics_step import statistics_path
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.host.users_changes import (
@@ -77,6 +83,8 @@ from devscene_flow_host.records.run_reports import (
 )
 
 CLOSING_FILES_DIRECTORY: Final = "closing_files"
+_STATISTICS_PHASES: Final = (STATISTICS_PHASE, REVIEW_STATISTICS_PHASE)
+# Named alike in both phases' graphs.
 _STATISTICS_NODES: Final = ("write", "commit")
 
 
@@ -137,6 +145,7 @@ def users_closing_changes(
     home: str | None,
     observations: Observations,
     graphs: Mapping[str, FlowGraph],
+    review_round: int | None = None,
 ) -> tuple[str, ...]:
     users, _ = _told_apart(
         repo_root,
@@ -146,6 +155,7 @@ def users_closing_changes(
         home=home,
         observations=observations,
         graphs=graphs,
+        review_round=review_round,
     )
     return users
 
@@ -181,6 +191,7 @@ def _told_apart(
     home: str | None,
     observations: Observations,
     graphs: Mapping[str, FlowGraph],
+    review_round: int | None = None,
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The user's changed closing files, and the run's own changed files, each sorted."""
     digests = ClosingFilesRecord(repo_root, state_dir, branch).read()
@@ -194,14 +205,17 @@ def _told_apart(
     rules: dict[str, Callable[[], bool]] = {
         statistics: lambda: (
             statistics not in digests
-            and _writes_statistics(repo_root, branch, graphs.get(STATISTICS_PHASE.flow))
+            and any(
+                _writes_statistics(repo_root, branch, graphs.get(phase.flow))
+                for phase in _STATISTICS_PHASES
+            )
         ),
         digest: lambda: _is_written_digest(
             repo_root, state_dir, branch, digest, main_repo=main_repo, home=home
         ),
         summary: lambda: _is_task_run_summary(repo_root, summary),
-        relative(observations_path(repo_root, state_dir, branch)): lambda: (
-            not observations.users_edit()
+        relative(observations_path(repo_root, state_dir, branch)): lambda: _is_runs_observations(
+            repo_root, state_dir, branch, observations, review_round
         ),
     }
     reports = relative(run_reports_path(repo_root, state_dir, branch))
@@ -235,6 +249,19 @@ def _writes_statistics(repo_root: Path, branch: str, graph: FlowGraph | None) ->
     except ValueError:
         return False
     return isinstance(saved, (Dispatch, Call, Interrupt)) and saved.node in _STATISTICS_NODES
+
+
+def _is_runs_observations(
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    observations: Observations,
+    review_round: int | None,
+) -> bool:
+    if review_round is None:
+        return not observations.users_edit()
+    block = round_closing_block(repo_root, state_dir, branch, review_round)
+    return block is not None and not observations.users_edit(*block)
 
 
 def _is_written_digest(

@@ -43,17 +43,18 @@
  * RED ONCE (bare push) — 2026-11-10, the hard boundary's push in
  * `plugin/commands/branch-start-docs-autonomous.md` rewritten as "via `<scripts_dir>/push-branch.sh`"
  * in the working tree only, then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit
- * on the bare-spelling pattern.
+ * on the bare-spelling pattern. That file has since stopped stating a push.
  *
  * RED ONCE (prefixed push) — 2026-11-10, the hard boundary's push in
  * `plugin/commands/branch-start-docs-autonomous.md` rewritten as
  * "via `bash <repo_root>/<scripts_dir>/push-branch.sh`" in the working tree only, then restored:
  * `main-repo-resolved-values-row` failed, a `forbidden` hit on the `<MAIN_REPO>/` lookbehind pattern.
+ * That file has since stopped stating a push.
  *
  * RED ONCE (`$` argument) — 2026-11-10, `"$REPO_ROOT"` put as the argument of the Override D push
  * fence in `plugin/instructions/plan_orchestration_instructions_autonomous.md` in the working tree
  * only, then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on the `$`-argument
- * pattern.
+ * pattern. That file has since lost its Override D, the push with it.
  *
  * RED ONCE (`$REPO_ROOT` prose) — 2026-11-10, "It uses the `$REPO_ROOT` the calling command"
  * restored in `plugin/instructions/task_plan_writing_instructions_autonomous.md` in the working tree
@@ -62,14 +63,17 @@
  * RED ONCE (watcher-supplied) — 2026-11-10, "watcher-supplied" inserted into
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on that string.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (pipeline) — 2026-11-10, "`git worktree list --porcelain | head -1`" inserted into
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on the pipeline pattern.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (sentence alone) — 2026-11-10, the literal-spelling sentence deleted from
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-literal-spelling` failed, the file missing from its `needle`.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (classification) — 2026-11-10, `plugin/agents/qa-tester.md` removed from `EXEMPT` in
  * this file only, then restored: the binder-classification test failed, the file a clause-carrier
@@ -142,6 +146,19 @@ function readRoster(lines) {
 }
 
 const ROSTER = readRoster(ROSTER_DOC_LINES);
+
+/** The files of `texts` (repo-relative path to text) that carry the resolution clause, sorted. */
+const clauseCarriers = (texts) =>
+  Object.keys(texts)
+    .filter((file) => texts[file].includes(NEW_CLAUSE))
+    .sort();
+
+/** Fails unless `listed` names exactly the files of `texts` that carry the resolution clause. */
+const assertListedExactly = (listed, texts) => assert.deepEqual(listed, clauseCarriers(texts));
+
+const PLUGIN_TEXTS = Object.fromEntries(
+  filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
+);
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
 const SUPERVISED_NO_PUSH =
@@ -236,10 +253,28 @@ test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in 
   assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
 
   // The tree, not `CASES`, is the other side: the clause case's `expected` is the roster itself.
-  const carriers = filesUnder('plugin', '.md')
-    .filter((file) => readFileSync(join(WORKSPACE_ROOT, file), 'utf8').includes(NEW_CLAUSE))
-    .sort();
-  assert.deepEqual(ROSTER, carriers);
+  assertListedExactly(ROSTER, PLUGIN_TEXTS);
+});
+
+test('a file on one side alone, the list or the clause carriers, is refused', async (t) => {
+  const first = 'plugin/commands/first.md';
+  const second = 'plugin/commands/second.md';
+  const carrying = `before ${NEW_CLAUSE} after`;
+  const without = 'no clause here';
+
+  // The control: without it, a comparison that always throws would pass both refusals below.
+  assertListedExactly([first, second], { [first]: carrying, [second]: carrying });
+
+  const refused = [
+    { name: 'carrying and not listed', listed: [first], second: carrying },
+    { name: 'listed and not carrying', listed: [first, second], second: without },
+  ];
+  for (const row of refused) {
+    await t.test(row.name, () => {
+      const texts = { [first]: carrying, [second]: row.second };
+      assert.throws(() => assertListedExactly(row.listed, texts), assert.AssertionError);
+    });
+  }
 });
 
 test('every clause-carrier is a row binder or listed in EXEMPT, never both', () => {

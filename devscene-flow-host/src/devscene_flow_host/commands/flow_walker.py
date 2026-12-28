@@ -1,32 +1,30 @@
-"""The `devscene-flow-walker` command: `flow-walker.sh`'s four step verbs over the host, and `run`,
-`returned` and `observations`, which it hands to `commands/terminal_run.py`.
+"""The `devscene-flow-walker` command: `flow-walker.sh`'s four step verbs over the host, and `run`
+and `returned`, which it hands to `commands/terminal_run.py`.
 
 The rule: the command answers as `cli/templates/scripts/flow-walker.sh` does, by its header's
 `EXIT CODES`:
 - `0`: an action was rendered to stdout; `check-round-file` found the file valid, printing
-  nothing; `observations` printed its one line, whether or not it added an entry.
+  nothing. Nothing is written to stderr.
 - `1`: a `UsageError`; a `Refused` step, whose cause is the predicate host's `last_refusal` when
   it has one, else the refusal's reason; `next` or `current` with no saved walk; no
-  `<flows>/<flow>.graph.json`; a `TerminalRefusal`, and a `run`, `returned` or `observations` while
-  another call for the branch is running.
-- `2`: not inside a git repository; a graph that does not load, or declares another flow; an
-  observations file that `observations` cannot read or write; and every other exception, mapped by
-  `failure` — an unanticipated type as `internal error:`.
+  `<flows>/<flow>.graph.json`; a `TerminalRefusal`, and a `run` or `returned` while another call for
+  the branch is running.
+- `2`: not inside a git repository; a graph that does not load, or declares another flow; and every
+  other exception, mapped by `failure` — an unanticipated type as `internal error:`.
 - `3`: `check-round-file` found the file invalid or absent.
 Every non-zero exit writes exactly one `flow-walker: <cause>` line to stderr, a newline in the
 cause flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `SystemExit`
-escapes `main`. An `observations` that exits `0` writes each line the observations logged to stderr,
-under the same prefix. The checks run in bash's order: the command line; the root, from a bare
+escapes `main`. The checks run in bash's order: the command line; the root, from a bare
 `git rev-parse --show-toplevel`; `check-round-file`, which reads no configuration or graph; the
 configuration's `stateDir`; the graph file, its loading and its `flow`; the saved walk for `next`
 and `current`; then the verb. `run` and `returned` leave this order after the root and drive the
-engine, a user-review round's start, fix planning, fixes, UI-test plan update, gates and
-documentation phase. They hand that round over at `R4` when it is open, for the interactive tests,
-after which the session ticks it and types the command again; and then at the first open entry after
-`R5d`. `observations` leaves it there too, drives nothing, and hands over what the flow host noticed
-in all of these. The four other verbs reach the walk only through the host's entry points —
-`open_walker` with `start_walk`, `record_outcome` and `current_step` — never through `Walker`'s own
-methods, which would skip the round-file check, the refusal count and the `refused:` lines.
+engine, a user-review round's start, fix planning, fixes, UI-test plan update, gates, documentation
+phase, statistics and observations. They hand that round over at `R4` when it is open, for the
+interactive tests, after which the session ticks it and types the command again; and then at the
+first open entry after `R5o`. The four other verbs reach the walk only through the host's entry
+points — `open_walker` with `start_walk`, `record_outcome` and `current_step` — never through
+`Walker`'s own methods, which would skip the round-file check, the refusal count and the `refused:`
+lines.
 `current` over a saved pending `Call`, which a run-mode drive leaves, records the call's
 step-mode outcome (`step_mode_outcome`) through `record_outcome`, on this command's own path and
 never `current_step`'s; it is the only `current` that writes the walk.
@@ -35,8 +33,7 @@ Deliberately not covered:
 - The launch route and `uv`: `cli/templates/scripts/flow-walker.sh`'s.
 - A flat bash state file at `<stateDir>/.flow_walker_state`: `flow-walker.sh` deletes it before
   this command runs.
-- What `run` and `returned` drive and print, and what `observations` writes:
-  `commands/terminal_run.py`'s.
+- What `run` and `returned` drive and print: `commands/terminal_run.py`'s.
 - Comparing this command with the retired bash walker: `devscene-flow-host/README.md` → the
   differences section.
 - A rendering fault after `start` or `next` has saved the walk: the walk stays saved, where bash
@@ -51,19 +48,9 @@ from typing import Final, TextIO
 
 from graphscene import Call, FlowGraph, GraphError, Refused, Walker, load_graph_file
 
-from devscene_flow_host.commands.arguments import (
-    OBSERVATIONS_COMMAND,
-    TERMINAL_COMMANDS,
-    Invocation,
-    UsageError,
-    parse,
-)
+from devscene_flow_host.commands.arguments import TERMINAL_COMMANDS, Invocation, UsageError, parse
 from devscene_flow_host.commands.render import render
-from devscene_flow_host.commands.terminal_run import (
-    TerminalRefusal,
-    observations_call,
-    terminal_call,
-)
+from devscene_flow_host.commands.terminal_run import TerminalRefusal, terminal_call
 from devscene_flow_host.host.calls import step_mode_outcome
 from devscene_flow_host.host.commit_points import CommitPointError
 from devscene_flow_host.host.phases import GRAPH_SUFFIX
@@ -100,24 +87,17 @@ def main(
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
     arguments = list(sys.argv[1:] if argv is None else argv)
-    notes: list[str] = []
     try:
-        text = _run(arguments, Path.cwd() if cwd is None else cwd, notes)
+        text = _run(arguments, Path.cwd() if cwd is None else cwd)
     except _Exit as stop:
         status, cause = stop.status, stop.cause
     except Exception as error:
         status, cause = failure(error)
     else:
         out.write(text)
-        for note in notes:
-            err.write(_error_line(note))
         return 0
-    err.write(_error_line(cause))
+    err.write(PREFIX + " ".join(cause.splitlines()) + "\n")
     return status
-
-
-def _error_line(text: str) -> str:
-    return PREFIX + " ".join(text.splitlines()) + "\n"
 
 
 def failure(error: BaseException) -> tuple[int, str]:
@@ -132,8 +112,7 @@ def failure(error: BaseException) -> tuple[int, str]:
     return 2, f"internal error: {type(error).__name__}: {error}"
 
 
-def _run(argv: list[str], cwd: Path, notes: list[str]) -> str:
-    """The text for stdout. `notes` takes the stderr lines of a call that exits `0`."""
+def _run(argv: list[str], cwd: Path) -> str:
     try:
         invocation = parse(argv)
     except UsageError as error:
@@ -147,8 +126,6 @@ def _run(argv: list[str], cwd: Path, notes: list[str]) -> str:
         return ""
     if invocation.command in TERMINAL_COMMANDS:
         try:
-            if invocation.command == OBSERVATIONS_COMMAND:
-                return observations_call(invocation, repo_root, log=notes.append)
             return terminal_call(invocation, repo_root)
         except (TerminalRefusal, TerminalBusyError) as refusal:
             raise _Exit(1, str(refusal)) from None

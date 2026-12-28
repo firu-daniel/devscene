@@ -24,6 +24,8 @@ The rule: `round_closing_entries` returns one `ClosingEntry` per condition that 
 - `round_closing_label` is `ROUND_LABEL_PREFIX` and the number, then ` — ` and the fix-plan index's
   entry titles in index order joined by `; `, flattened to one line; the label alone when `HEAD`
   holds no index, it lists no entry, or it cannot be read.
+- `round_closing_block` is both, as `Observations.users_edit` takes them. It never raises: any error
+  while deriving them, one condition's included, makes it `None`.
 
 The paths read are owned by `host/fix_item_row.py` (the fix-plan index and the fixes' item
 folders), `host/fix_loop.py` → `review_gate_fix_row` (a gate round's item folders, keyed by an
@@ -135,6 +137,24 @@ def round_closing_entries(
         if entry is not None:
             entries.append(entry)
     return tuple(entries)
+
+
+def round_closing_block(
+    repo_root: Path, state_dir: str, branch: str, number: int
+) -> tuple[str, tuple[tuple[str, str, str, str], ...]] | None:
+    """The round's label and its entries as `Observations.users_edit` takes them; `None` when one
+    condition could not be derived."""
+    not_derived: list[str] = []
+    try:
+        label = round_closing_label(repo_root, state_dir, branch, number)
+        derived = round_closing_entries(repo_root, state_dir, branch, number, not_derived.append)
+    except Exception:
+        return None
+    if not_derived:
+        return None
+    return label, tuple(
+        (entry.category, entry.problem, entry.evidence, entry.cost) for entry in derived
+    )
 
 
 @dataclass(frozen=True)

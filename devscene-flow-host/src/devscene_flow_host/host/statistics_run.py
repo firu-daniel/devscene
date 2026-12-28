@@ -1,22 +1,29 @@
-"""`run_statistics_row`: one drive of the `task_branch_statistics` row's walk, through
-`host/single_row.py` → `run_single_row`. The graph dispatches the writer once at `write`, then
-commits its file at `commit` or ticks the ledger entry alone at `tick`.
+"""`run_statistics_row`: one drive of the `task_branch_statistics` row's walk; and
+`drive_statistics`, the drive it shares with a user-review round's row, through
+`host/single_row.py` → `run_single_row`. Either row's graph dispatches the writer once at `write`,
+then commits its file at `commit` or ticks the ledger entry alone at `tick`.
 
 The rule:
-- The entry, the run and the exits are `run_single_row`'s, with `StatisticsFunctions` over
-  `STATISTICS_ENTRY` and `STATISTICS_ARTIFACT` with `require_change` false, the phase
-  `STATISTICS_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at `commit` or
-  `tick` is continued there, so it never dispatches the writer again.
+- The entry, the run and the exits are `run_single_row`'s, with `StatisticsFunctions` over the
+  caller's `entry`, `artifact` and `require_change`, the phase `STATISTICS_PAUSE_PHASE` and the text
+  `ALREADY_PARKED_NARRATION`. `run_statistics_row` gives `STATISTICS_ENTRY`, `STATISTICS_ARTIFACT`
+  and false. A drive stopped at `commit` or `tick` is continued there, so it never dispatches the
+  writer again, unless the caller gives `discard_walk`.
+- `discard_walk`, given only when the saved walk must not be continued, is awaited before the run.
 - The executor is `statistics_executor`'s: a `ClaudeExecutor` with `CorePromptBuilder` inside
   `StatisticsExecutor`, built at the first dispatch, so a resumed commit reads no plugin file.
 - With a `terminal`, over the same graph, functions, contracts and prompt builder:
   - A `TerminalExecutor` stands where the `ClaudeExecutor` does, and no agent flag, MCP file or
-    session environment is built. `ScreenedExecutor` goes outside `StatisticsExecutor`, and
-    `GuardedClosingFunctions` before the functions.
+    session environment is built. `ScreenedExecutor`, with the caller's `require_screened`, goes
+    outside `StatisticsExecutor`, and `GuardedClosingFunctions`, with its `review_round`, before
+    the functions.
   - Before a walk that would start at the writer, `asked_before_agent` checks the statistics file,
     and a refusal ends the row as `park` with nothing run. No such check is made when the drive
-    `resumes` the row, a park of the row is open, `STATISTICS_ENTRY` is resolved in the ledger, or
-    the saved walk stands at a function node, whose own guard asks.
+    `resumes` the row, a park of the row is open, `entry` is resolved in the ledger, or the saved
+    walk stands at a function node, whose own guard asks.
+  - With `discard_walk` that check is made whatever the drive resumes, and before the walk goes,
+    because the saved walk is what shows a headless drive's file to be the run's. The walk stays as
+    it is after a refusal, and while a park of the row is open.
   - `ClosingFilesRecord` forgets the file before its writer is handed out, so what an interrupted
     writer left is the run's, and notes it once a return was taken, so a later edit is the user's.
   - `AgentsNeeded` and `PromptEdited` first give `note_consumed` the row's own answered pairs;
@@ -27,12 +34,14 @@ The rule:
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
 - The writer's log lines, the commit and the tick: `host/statistics_step.py`.
+- When a round's saved walk must not be continued: `host/review_statistics_run.py`.
 - A user's edit made while the saved walk waits at `write` with no writer handed out, after a PAUSE
-  or an edited task prompt. `host/closing_files.py` reads that walk as an interrupted writer's, so
+  or an edited input file. `host/closing_files.py` reads that walk as an interrupted writer's, so
   the edit counts as the run's.
 """
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Final, TypeAlias
 
 from graphscene import Call, Dispatch, Executor, FunctionHost, Interrupt, NodeResult
@@ -45,7 +54,8 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.row_walk import open_park_nodes
-from devscene_flow_host.host.screened_prompt import PromptEdited
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
+from devscene_flow_host.host.screened_prompt import PromptEdited, require_screened_prompt
 from devscene_flow_host.host.single_row import (
     RowOutcome,
     RowRequest,
@@ -59,13 +69,14 @@ from devscene_flow_host.host.statistics_step import (
     statistics_path,
 )
 from devscene_flow_host.host.terminal_closing import asked_before_agent, guarded_functions
-from devscene_flow_host.host.terminal_docs_phase import ScreenedExecutor
+from devscene_flow_host.host.terminal_docs_phase import RequireScreened, ScreenedExecutor
 from devscene_flow_host.host.terminal_drive import AgentsNeeded, TerminalExecutor
 from devscene_flow_host.host.users_changes import plain_path
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     STATISTICS_ENTRY,
+    TASK_ENGINE,
     read_ledger_entries,
 )
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
@@ -97,7 +108,12 @@ class _RecordedWriter:
         return result
 
 
-def statistics_executor(request: StatisticsRequest, sessions: NodeSessions) -> Executor:
+def statistics_executor(
+    request: StatisticsRequest,
+    sessions: NodeSessions,
+    *,
+    require_screened: RequireScreened = require_screened_prompt,
+) -> Executor:
     graph = request.graph
     worktree = request.worktree
     plugin_dir = request.plugin_dir
@@ -154,10 +170,28 @@ def statistics_executor(request: StatisticsRequest, sessions: NodeSessions) -> E
         repo_root=worktree,
         state_dir=request.state_dir,
         branch=request.branch,
+        require_screened=require_screened,
     )
 
 
 async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
+    return await drive_statistics(
+        request, entry=STATISTICS_ENTRY, artifact=STATISTICS_ARTIFACT, require_change=False
+    )
+
+
+async def drive_statistics(
+    request: StatisticsRequest,
+    *,
+    entry: str,
+    artifact: str,
+    require_change: bool,
+    reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
+    worked_in_this_drive: bool = False,
+    review_round: int | None = None,
+    require_screened: RequireScreened = require_screened_prompt,
+    discard_walk: Callable[[], Awaitable[None]] | None = None,
+) -> StatisticsOutcome:
     flow = request.graph.flow
     terminal = request.terminal
     latch = HeldPushLatch()
@@ -169,33 +203,42 @@ async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
         narrate=request.narrate,
         observations=request.observations,
         latch=latch,
-        entry=STATISTICS_ENTRY,
-        artifact=STATISTICS_ARTIFACT,
-        require_change=False,
+        entry=entry,
+        artifact=artifact,
+        require_change=require_change,
     )
     if terminal is not None:
-        guard = guarded_functions(request, functions)
+        guard = guarded_functions(request, functions, review_round=review_round)
         functions = guard
-        if (
-            not terminal.resumes(flow)
-            and await asyncio.to_thread(_starts_at_the_writer, request)
-            and await asked_before_agent(
+        if await asyncio.to_thread(_has_open_park, request):
+            discard_walk = None
+        else:
+            writer_starts = discard_walk is not None or (
+                not terminal.resumes(flow)
+                and await asyncio.to_thread(_starts_at_the_writer, request, entry)
+            )
+            if writer_starts and await asked_before_agent(
                 request,
                 guard,
                 node=WRITER_NODE,
                 rel=_statistics_file(request),
                 already_parked=ALREADY_PARKED_NARRATION,
-            )
-        ):
-            return RowOutcome("park", _own_answers(request))
+            ):
+                return RowOutcome("park", _own_answers(request))
+    if discard_walk is not None:
+        await discard_walk()
     try:
         return await run_single_row(
             request,
             latch=latch,
             functions=functions,
-            executor=lambda sessions: statistics_executor(request, sessions),
+            executor=lambda sessions: statistics_executor(
+                request, sessions, require_screened=require_screened
+            ),
             pause_phase=STATISTICS_PAUSE_PHASE,
             already_parked=ALREADY_PARKED_NARRATION,
+            reentry_command=reentry_command,
+            worked_in_this_drive=worked_in_this_drive,
         )
     except AgentsNeeded:
         if terminal is not None:
@@ -217,15 +260,16 @@ def _own_answers(request: StatisticsRequest) -> tuple[int, ...]:
     return tuple(pair.index for pair in pairs)
 
 
-def _starts_at_the_writer(request: StatisticsRequest) -> bool:
-    worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
-    if open_park_nodes(request.graph, worktree, state_dir, branch):
-        return False
-    entries = read_ledger_entries(worktree, state_dir, branch)
-    if any(entry.id == STATISTICS_ENTRY and entry.mark in RESOLVED_VALUES for entry in entries):
+def _has_open_park(request: StatisticsRequest) -> bool:
+    return bool(open_park_nodes(request.graph, request.worktree, request.state_dir, request.branch))
+
+
+def _starts_at_the_writer(request: StatisticsRequest, entry: str) -> bool:
+    entries = read_ledger_entries(request.worktree, request.state_dir, request.branch)
+    if any(each.id == entry and each.mark in RESOLVED_VALUES for each in entries):
         return False
     try:
-        saved = open_walker(worktree, branch, request.graph).current()
+        saved = open_walker(request.worktree, request.branch, request.graph).current()
     except ValueError:
         return True
     return not isinstance(saved, (Call, Interrupt))

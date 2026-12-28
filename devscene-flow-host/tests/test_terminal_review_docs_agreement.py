@@ -13,8 +13,8 @@ documents, reviews, register, ticks, ledger entries, questions and commits, up t
   so the user types one command.
 - What goes wrong without ending the phase is named in a `note:` of the typed round, and both rounds
   go on to the tick of `R5d`.
-- A headless round that parked is resumed by its next drive, and is stopped by a `STOP` once `R5d`
-  is committed. The terminal's ends by itself at the next entry, `R5s`.
+- A headless round that parked is resumed by its next drive. Either round is stopped by a `STOP`
+  once `R5d` is committed.
 - A terminal round starts no agent session: in every case the agent CLI first on `PATH` is never
   called, and its agents are those an `action: dispatch` printed.
 - One byte more in a writer's prompt fails the comparison.
@@ -45,7 +45,6 @@ Deliberately not covered:
 """
 
 import hashlib
-import shlex
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -371,35 +370,6 @@ def _switch(run: RoundPlanningRun, *, on: bool) -> None:
     _commit_config(run, on=on)
 
 
-def _answers_instead(run: RoundPlanningRun, call: str, was: str, now: str) -> None:
-    """The commit wrapper's next landed commit whose arguments hold `call` answers `now` where it
-    said `was`."""
-    wrapper = run.main_repo / "bin" / "commit-on-branch.sh"
-    real = wrapper.with_name("commit-on-branch.real.sh")
-    armed = run.copy.parent / "answer-instead"
-    armed.touch()
-    wrapper.rename(real)
-    wrapper.write_text(
-        "#!/usr/bin/env bash\n"
-        f'out="$(bash {shlex.quote(str(real))} "$@")"; status=$?\n'
-        f"armed={shlex.quote(str(armed))}; call={shlex.quote(call)}\n"
-        'if [ "$status" -eq 0 ] && [ -e "$armed" ]; then\n'
-        '  case "$*" in *"$call"*)\n'
-        f'    rm "$armed"; out="${{out/{was}/{now}}}" ;;\n'
-        "  esac\n"
-        "fi\n"
-        'printf \'%s\\n\' "$out"; exit "$status"\n',
-        encoding="utf-8",
-    )
-    wrapper.chmod(0o755)
-
-
-def _stop_at_the_answer(run: RoundPlanningRun) -> None:
-    """Ends a headless drive once the commit of the answer's screen landed, as the planted wrapper
-    does after a held push: `R5d` is ticked in the ledger by then."""
-    (run.copy.parent / "stop-after-answer").touch()
-
-
 @dataclass(frozen=True)
 class _Reply:
     """`first` is what the user does before answering."""
@@ -487,7 +457,7 @@ class _Case:
         def prepares(reply: _Reply) -> Callable[[], None]:
             return lambda: reply.first(run)
 
-        with monkeypatch.context() as patched:
+        with monkeypatch.context() as patched, run.stops_after("R5d"):
             patched.setattr(terminal_docs_run, "read_action", noted)
             action = drive_session(
                 run,
@@ -529,7 +499,7 @@ def _driven(
 
     expected = [_PARKED, _STOPPED_ANSWERED] if case.replies else [_STOPPED]
     assert answers == (expected if answered is None else list(answered))
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
     assert headless.observations == ((OBSERVATIONS,),) * len(answers)
     assert terminal.observations == ()
@@ -1019,7 +989,7 @@ def test_a_committed_list_that_does_not_parse(
 
 def test_a_push_that_failed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def fail(run: RoundPlanningRun) -> None:
-        _answers_instead(run, f"docs-document --path {_GUIDE_DOC}", "pushed: yes", "pushed: failed")
+        run.answer_instead(f"docs-document --path {_GUIDE_DOC}", "pushed: yes", "pushed: failed")
 
     both = _agreed(tmp_path, monkeypatch, _Case(_ONE, before=fail))
 
@@ -1209,9 +1179,11 @@ def test_a_refused_tick(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 def test_a_tick_that_landed_wrong(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def land_wrong(run: RoundPlanningRun) -> None:
-        _answers_instead(run, "ledger-flip --entry R5d", "files_committed: 1", "files_committed: 0")
+        run.answer_instead("ledger-flip --entry R5d", "files_committed: 1", "files_committed: 0")
 
-    case = _Case(_ONE, before=land_wrong, replies=[_Reply("It is ticked.\n", _stop_at_the_answer)])
+    # `R5d` is ticked in the ledger by then, and a typed round has its `STOP` already.
+    reply = _Reply("It is ticked.\n", RoundPlanningRun.stop_at_the_answer)
+    case = _Case(_ONE, before=land_wrong, replies=[reply])
     both = _agreed(tmp_path, monkeypatch, case, answered=[_PARKED, _STOPPED])
 
     _assert_left(
@@ -1311,7 +1283,7 @@ def test_an_older_rounds_answer_about_the_phase_is_taken_by_the_headless_round_a
     terminal_run, action, notes = typed.terminal(tmp_path / "terminal", monkeypatch)
 
     assert answers == [_STOPPED_ANSWERED]
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
     first = {"question_1.md": asked, "answer_1.md": older}
     assert headless.clarifications == first

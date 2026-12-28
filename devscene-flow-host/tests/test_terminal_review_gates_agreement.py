@@ -11,8 +11,8 @@ files, ticks, ledger entries, records and commits, up to the tick of `RG`.
 - Every case but four starts at a round with every entry up to `R4` resolved. Those four go from the
   review file to `RG` in one session, which is asked nothing: a first and a second round, each with
   the interactive tests off and on.
-- A headless run that parked is resumed by its next drive, and is stopped by a `STOP` once `RG` is
-  committed. The terminal's ends by itself at the next entry, `R5s`.
+- A headless run that parked is resumed by its next drive. Either run is stopped by a `STOP` once
+  `RG` is committed.
 - A terminal run starts no agent session: in every case the agent CLI first on `PATH` is never
   called, so its prompts are those an `action: dispatch` printed.
 - One byte more in a writer's prompt fails the comparison.
@@ -373,15 +373,16 @@ class _Case:
         def prepares(reply: _Reply) -> Callable[[], None]:
             return lambda: reply.prepare(run, "verdict")
 
-        action = drive_session(
-            run,
-            "user_review",
-            answers,
-            replies=[each.text for each in self.replies],
-            before_reply={n: prepares(each) for n, each in enumerate(self.replies, start=1)},
-            while_waiting=self._waits(run, waited),
-            tests=run.tests_pass if self.qa else None,
-        )
+        with run.stops_after("RG"):
+            action = drive_session(
+                run,
+                "user_review",
+                answers,
+                replies=[each.text for each in self.replies],
+                before_reply={n: prepares(each) for n, each in enumerate(self.replies, start=1)},
+                while_waiting=self._waits(run, waited),
+                tests=run.tests_pass if self.qa else None,
+            )
 
         assert waited == ([] if self.outlasts is None else [1, 2])
         left = {agent for agent, rest in answers.items() if rest and agent != SCREEN_REVIEWER}
@@ -425,7 +426,7 @@ def _driven(
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     assert headless_run.starts() == list(starts)
     assert terminal_run.starts() == list(starts)
     # A second round is planted over a first one, whose own observations are committed.

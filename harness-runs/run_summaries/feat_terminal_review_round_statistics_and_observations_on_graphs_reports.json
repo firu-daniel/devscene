@@ -1,0 +1,29 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors` still gives `devscene-flow-walker` an `observations` verb (its exit statuses, and what it hands over) and says `run` and `returned` drive a user-review round only through its documentation phase, handing over at the first open entry after `R5d`. The verb is removed, and the hand-over is after `R5o`. Follow-up: `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule` says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5d`, and the session those after it. The flow host now commits up to the tick of `R5o`, the statistics and the observations included. Follow-up: `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 2
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — the command-line rules still give `devscene-flow-walker` an `observations` verb (its one output line, its refusal while another call runs, and that it hands over the round's observations), and say `run` and `returned` drive the user_review engine only through its documentation phase and hand over at the first open entry after `R5d`. The verb is removed, and the hand-over is now at the first open entry after `R5o`. Follow-up: restate both rules with `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5d` and the session makes those after it. The flow host now also commits the branch statistics and the improvement observations, up to the tick of `R5o`. Follow-up: restate the rule with `/devscene:analyze plugin` or a hand edit."
+      ],
+      "returns": 2
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md`. In `## Errors`, the rules on `devscene-flow-walker` list an `observations` verb with its own exit statuses, and say that `run` and `returned` drive the user_review engine only through its documentation phase, handing over at an open `R4` and then at the first open entry after `R5d`. After this branch there is no `observations` verb, and the engine is driven through its improvement observations, with the second hand-over at the first open entry after `R5o`. Restate by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md`. In `## Cores, forks and the single-owner rule`, the commit-step bullet says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5d`, and the session makes those after it. After this branch the flow host makes every commit up to the tick of `R5o`, the statistics' and the improvement observations' included, except those of the interactive tests with the tick of `R4`. The session makes those and the ones after `R5o`. Restate by a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md. The exit-code rule names the `observations` verb, for its one line on exit 0 and for its refusal while another call runs. The rendered-line rule says the user_review engine is driven only through its documentation phase, hands over at the first open entry after `R5d`, and that `observations` hands over the round's observations. Restated: `devscene-flow-walker` has no `observations` verb, and a typed user-review round is driven through its statistics and observations and handed over at an open `R4` and then at the first open entry after `R5o`. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md. The commit-step rule says that in a user-review round typed in a terminal the flow host makes every commit up to the tick of `R5d`, except those of the interactive tests, and the session makes those after `R5d`. Restated: the flow host makes every commit up to the tick of `R5o`, the statistics' and the observations' included, except those of the interactive tests, and the session makes those after `R5o`. Route: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — the rule on rendered lines says that run and returned drive the user_review engine only through its documentation phase, hand over at the first open entry after R5d, and that an observations verb hands over what the flow host noticed. After this branch a typed round is driven through R5o, the hand-over is at the first open entry after R5o, and the observations verb no longer exists. Restate it by a supervised /devscene:analyze devscene-flow-host re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — the rule on commit steps says that in a typed user-review round the flow host makes every commit up to the tick of R5d and the session makes those after it. After this branch the flow host makes every commit up to the tick of R5o, the statistics' and the observations' included, except those of the interactive tests, the tick of R4 included; the session makes these and the ones after R5o. Restate it by a supervised /devscene:analyze plugin re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

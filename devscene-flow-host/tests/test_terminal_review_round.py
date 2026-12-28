@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine user_review` and
-`returned --engine user_review` drive a user-review round through its documentation phase, and print
-the actions a task run gets.
+`returned --engine user_review` drive a user-review round through its improvement observations, and
+print the actions a task run gets.
 
 - The screen's reviewer goes out first, then the fix plan's writer, then the round's gate. The call
   that commits the plan hands out the first fix's implementer. Each fix's implementer and reviewer
@@ -11,17 +11,19 @@ the actions a task run gets.
   writer out in one call, with nothing asked. Once the session has ticked `R4`, the command typed
   again starts the gates.
 - A gate round is waited for over any number of calls and started once. With `phases.docs` off, its
-  pass ends in the first open entry after `R5d`. Its fail hands out the test fix plan's writer, the
-  plan's reviewer and each test fix's implementer and reviewer one by one, and the next gate round
-  follows.
+  pass hands the statistics writer out. Its fail hands out the test fix plan's writer, the plan's
+  reviewer and each test fix's implementer and reviewer one by one, and the next gate round follows.
 - With `phases.docs` on, the call that sees the gates pass hands the documentation survey out. The
   writer, the reviewer and the reviser of a document and the writer of the index go out one by one,
-  and the last call ends in the first open entry after `R5d`, as does the one that takes a survey
-  with nothing to write. A failed survey, a skipped document and a document whose commit is refused
-  are each a note with the cause, and the round goes on.
+  and the last call hands the statistics writer out, as does the one that takes a survey with
+  nothing to write. A failed survey, a skipped document and a document whose commit is refused are
+  each a note with the cause, and the round goes on.
+- The call that takes the statistics writer's return commits the statistics and the observations and
+  ends in `R5c`. Statistics that were not written and a refused commit of either are each a note
+  with the cause, and the round is handed over all the same.
 - A planned round typed again hands out its first implementer in one call, and one past its gates
-  ends in its first open entry. A finished one says that it was finished, and names the run summary
-  only when `HEAD` holds the active round's section. No end-of-run check runs.
+  the statistics writer. A finished one says that it was finished, and names the run summary only
+  when `HEAD` holds the active round's section. No end-of-run check runs.
 - A missing review file, a modified source file, an implementer's blocker, the update writer's
   questions, a test fix plan with nothing to fix on the branch, a gate round that does not start, a
   fifth failed one, a documentation phase found off, a refused tick of `R5d`, a held push and the
@@ -33,7 +35,8 @@ the actions a task run gets.
   round once the call that goes on from it has run, and one about the documentation phase found off
   once the phase acted on it.
 - `returned` with the token of an earlier step exits `1` and changes nothing.
-- What the drive noticed is kept in the observations' record, and the branch's file is not written.
+- Until `R5o`, what the drive noticed is kept in the observations' record, and the branch's file is
+  not written.
 - No call starts an agent session.
 
 Each case runs over the run `fix_plan_drive_run.py` plants under `tmp_path`, with the real graphs,
@@ -55,6 +58,8 @@ Deliberately not covered:
 - What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
 - What the docs row does with each kind of return, and each agent's whole prompt:
   `test_terminal_review_docs_row.py`.
+- What the two closing rows do with each kind of return and each refused commit:
+  `test_terminal_review_statistics_row.py` and `test_terminal_review_observations_row.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -184,6 +189,19 @@ _GUIDE_DOC: Final = "docs/guide.md"
 _INDEX_DOC: Final = "docs/INDEX.md"
 _LIST_COMMITTED: Final = "chore: Record docs targets for feat_x"
 _DOCS_TICKED: Final = "chore: Flow progress R5d for feat_x"
+_STATISTICS: Final = "state/branch_statistics/feat_x/statistics.md"
+_STATISTICS_PROMPT: Final = (
+    "Update branch statistics. Branch: feat_x. Story index: "
+    "state/story_plans/feat_x_story_plan.md. User reviews: all "
+    "state/user_reviews/feat_x_review*.md. Output: "
+    "state/branch_statistics/feat_x/statistics.md."
+)
+_STATISTICS_HEARTBEAT: Final = "[D · statistics · iter 0] → statistics-plan-writer"
+_STATISTICS_COMMITTED: Final = "chore: Update branch statistics for feat_x"
+_OBSERVATIONS_COMMITTED: Final = "chore: Log improvement observations for feat_x"
+_NOT_COMMITTED: Final = (
+    "were not committed: commit-on-branch.sh --artifact {kind} exited 1: this commit is refused"
+)
 _HOLD: Final = (
     "push-branch.sh: holding the push: the commits to send change a file under "
     ".github/workflows/; nothing was pushed — push them by hand in a supervised session\n"
@@ -204,6 +222,11 @@ _BEFORE_THE_GATES: Final = (
     "note: phase user_review_fix_planning: resolved",
     "note: phase user_review_fixes: resolved",
     "note: phase user_review_ui_test_plan: resolved",
+)
+_BEFORE_THE_STATISTICS: Final = (
+    *_BEFORE_THE_GATES,
+    "note: phase user_review_run_gates: resolved",
+    "note: phase user_review_docs_survey: resolved",
 )
 # The state directory's run files, and the scripts planted in the checkout.
 _IGNORED: Final = (
@@ -472,6 +495,20 @@ class _Session:
             self.round.write(rel, text)
         self.returns(node, return_block(document))
 
+    def statistics_return(self) -> None:
+        self.round.write(_STATISTICS, "# Statistics\n")
+        document = {
+            "outcome": "written",
+            "statistics_file": _STATISTICS,
+            "story_points_total": 2,
+            "issue_cost_total": 0,
+            "story_plan_tasks": 2,
+            "user_review_issues": 0,
+            "success_rate": "100%",
+            "status": "post-user-review",
+        }
+        self.returns("write", return_block(document))
+
     # --- a round up to one of its steps -----------------------------------------------------------
 
     def screened(self, lines: list[str], *files: str) -> list[str]:
@@ -562,6 +599,14 @@ class _Session:
         assert _prompt(lines, "review") != ""
         return lines
 
+    def at_the_statistics(self) -> list[str]:
+        """The lines that hand out the statistics writer, over a plan with no finding."""
+        # The closing observations read the branch's commits since `main`.
+        git(self.copy, "branch", "main")
+        lines = self.planned(())
+        self.statistics_writer_is_out(lines, 1)
+        return lines
+
     def resolves(self, *entries: str) -> None:
         """Commits the ledger with `entries` ticked, or every open entry when none is given."""
         ledger = self.round.read(LEDGER)
@@ -607,6 +652,12 @@ class _Session:
         heartbeat = f"{_UPDATE_HEARTBEAT}  (#{number})"
         self.handed_out(lines, "ui_tests_writer", "ui-tests-plan-writer", heartbeat)
         assert _prompt(lines, "ui_tests_writer") == _UPDATE_PROMPT
+
+    def statistics_writer_is_out(self, lines: list[str], number: int) -> None:
+        """`lines` hand out the statistics writer as dispatch `number`."""
+        heartbeat = f"{_STATISTICS_HEARTBEAT}  (#{number})"
+        self.handed_out(lines, "write", "statistics-plan-writer", heartbeat)
+        _goes_on_to_the_statistics(lines)
 
     def asks(self, n: int) -> list[str]:
         return [
@@ -669,6 +720,10 @@ def _prompt(lines: list[str], node: str) -> str:
     end = action.index(opened.group(1))
     assert end == len(action) - 2
     return "\n".join(action[6:end])
+
+
+def _goes_on_to_the_statistics(lines: list[str]) -> None:
+    assert _prompt(lines, "write") == _STATISTICS_PROMPT
 
 
 def _screen_prompt(path: str) -> str:
@@ -753,7 +808,7 @@ def test_each_fix_is_implemented_and_reviewed_and_the_last_goes_on_to_the_gates(
     assert [marks[entry] for entry in ("R3", "RU", "R4", "RG")] == ["x", "-", "-", " "]
 
     session.finishes("pass")
-    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(session.then(lines))
     assert session.subjects(planned) == [_FIX_1, _FIX_2, _FIXES_CLOSED, _GATES_PASSED]
     assert session.starts() == ["review_1_round_1"]
 
@@ -761,7 +816,7 @@ def test_each_fix_is_implemented_and_reviewed_and_the_last_goes_on_to_the_gates(
 def test_a_round_with_no_findings_goes_through_its_gates_in_the_same_call(
     session: _Session,
 ) -> None:
-    assert _action(session.planned(())) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(session.planned(()))
     assert session.starts() == ["review_1_round_1"]
     assert session.round.marks("HEAD")["RG"] == "x"
 
@@ -777,16 +832,13 @@ def test_a_planned_round_typed_again_hands_out_its_first_implementer_in_one_call
     assert session.head() == head
 
 
-def test_a_round_past_its_gates_typed_again_ends_in_its_first_open_entry_in_one_call(
+def test_a_round_past_its_gates_typed_again_hands_out_the_statistics_writer_in_one_call(
     session: _Session,
 ) -> None:
     session.planned(())
     head = session.head()
-    assert _action(session.run()) == ["action: done", "next: R5s"]
+    session.statistics_writer_is_out(session.run(), 2)
     assert session.head() == head
-
-    session.resolves("R5s")
-    assert _action(session.run()) == ["action: done", "next: R5o"]
     assert session.starts() == ["review_1_round_1"]
 
 
@@ -820,7 +872,7 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
     session.planned(())
     session.resolves()
     session.round.write(_SUMMARY, f"# Run summary\n\n{section}\n\nReady.\n")
-    # A finished round's session took the drive's observations over and committed them.
+    # A finished round's own step committed what the drive noticed.
     session.round.write(_OBSERVATIONS, "# User-review fix round 1\n")
     session.record.unlink()
     session.round.commit(_SUMMARY, _OBSERVATIONS)
@@ -982,16 +1034,24 @@ def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Ses
 
     session.finishes("pass")
     lines = session.then(lines)
+    opened = re.fullmatch(r"prompt: <<([0-9a-f]{16})", lines[-4])
+    assert opened is not None, lines
+    token = opened.group(1)
     assert lines == [
         *_BEFORE_THE_GATES,
         "note: [G · gates · round 1] pass",
         f"note: G: ledger entry RG ticked: {session.head().strip()} {_GATES_PASSED}",
-        *_BEFORE_THE_GATES,
-        "note: phase user_review_run_gates: resolved",
-        "note: phase user_review_docs_survey: resolved",
-        "note: hand-off: next R5s",
-        "action: done",
-        "next: R5s",
+        *_BEFORE_THE_STATISTICS,
+        f"note: {_STATISTICS_HEARTBEAT}",
+        "action: dispatch",
+        "node: write",
+        "agent: devscene:statistics-plan-writer",
+        f"heartbeat: {_STATISTICS_HEARTBEAT}  (#2)",
+        f"return_file: {session.copy}/state/scratch/flow-walker-feat_x/write.md",
+        f"prompt: <<{token}",
+        _STATISTICS_PROMPT,
+        token,
+        session.returned_command(lines),
     ]
     assert session.subjects(head) == [_GATES_PASSED]
     assert session.starts() == ["review_1_round_1"]
@@ -1048,7 +1108,7 @@ def test_a_failed_rounds_agents_go_out_one_by_one_and_the_next_gate_round_passes
     assert _prompt(lines, "review") == _TEST_FIX_REVIEW_PROMPT
 
     session.test_fix_reviewed()
-    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(session.then(lines))
     assert session.subjects(head) == [_TEST_PLAN_COMMITTED, _TEST_FIX, _GATES_PASSED]
     assert session.round.read(f"{_TEST_PLAN.format(j=1)}.md") == _TEST_FIX_INDEX.format(mark="x")
     assert session.starts() == ["review_1_round_1", "review_1_round_2"]
@@ -1069,7 +1129,7 @@ def test_returned_with_the_token_of_an_earlier_wait_is_refused_and_changes_nothi
     )
     assert (session.head(), session.files()) == (head, files)
     # The step handed out last still goes on.
-    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(session.then(lines))
 
 
 def test_a_gate_rounds_refused_start_is_asked_about_and_the_call_that_waits_archives_the_answer(
@@ -1148,7 +1208,7 @@ def test_a_fifth_failed_gate_round_is_asked_about_and_its_answer_runs_that_round
     session.round.commit(_SOURCE)
     session.round.answer(1, "Mended by hand.\n")
     lines = session.screened(session.then(lines), _ANSWER.format(n=1))
-    assert _action(lines) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(lines)
     assert session.starts() == ["review_1_round_5", "review_1_round_5"]
     session.is_archived(question, "Mended by hand.\n")
 
@@ -1219,8 +1279,7 @@ def test_the_call_that_sees_the_gates_pass_goes_on_through_the_documentation_pha
     session.plays("index", writes(_INDEX_DOC, "# Index\n\n- guide\n"))
     lines = session.then(lines)
     assert "note: D: docs phase: 2 written, 0 skipped, 0 open" in lines
-    assert _notes(lines)[-1] == "note: hand-off: next R5s"
-    assert _action(lines) == ["action: done", "next: R5s"]
+    session.statistics_writer_is_out(lines, 7)
     assert session.subjects(head) == [
         _LIST_COMMITTED,
         "docs: new Guide",
@@ -1238,7 +1297,7 @@ def test_a_survey_with_nothing_to_write_ends_the_phase_in_the_call_that_takes_it
     lines = session.at_the_survey()
     document = {"outcome": "targets_none", "reason": "no reader is affected"}
     session.returns("survey", return_block(document))
-    assert _action(session.then(lines)) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(session.then(lines))
     assert session.round.marks("HEAD")["R5d"] == "x"
 
 
@@ -1250,7 +1309,7 @@ def test_a_failed_survey_is_a_note_and_the_round_goes_on(session: _Session) -> N
         session.returns("survey", "I could not finish.")
         lines = session.then(lines)
     assert "note: D: the docs survey failed: the result carries no return block" in lines
-    assert _action(lines) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(lines)
     assert session.round.marks("HEAD")["R5d"] == "x"
 
 
@@ -1266,7 +1325,7 @@ def test_a_skipped_document_is_a_note_and_the_round_goes_on(session: _Session) -
     session.returns("write", return_block({"outcome": "blocker", "blocker": "No flag."}))
     lines = session.then(lines)
     assert "note: D: docs target setup skipped: No flag." in lines
-    assert _action(lines) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(lines)
 
 
 def test_a_refused_commit_of_a_document_is_a_note_and_the_round_goes_on(
@@ -1279,7 +1338,7 @@ def test_a_refused_commit_of_a_document_is_a_note_and_the_round_goes_on(
     [skipped] = [line for line in lines if line.startswith("note: D: docs target guide skipped: ")]
     assert "commit refused — " in skipped
     assert "this commit is refused" in skipped
-    assert _action(lines) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(lines)
     assert not session.exists(_GUIDE_DOC)
 
 
@@ -1325,7 +1384,7 @@ def test_a_documentation_phase_found_off_is_asked_about_and_goes_by_the_configur
     if on:
         assert _prompt(lines, "survey").startswith("mode: survey\n")
     else:
-        assert _action(lines) == ["action: done", "next: R5s"]
+        _goes_on_to_the_statistics(lines)
         assert session.round.marks("HEAD")["R5d"] == "-"
     session.is_archived(question, "Done.\n")
 
@@ -1347,7 +1406,7 @@ def test_a_refused_tick_of_r5d_is_asked_about_and_made_after_the_answer(
     refusal.unlink()
     session.round.answer(1, "Try again.\n")
     lines = session.screened(session.then(lines), _ANSWER.format(n=1))
-    assert _action(lines) == ["action: done", "next: R5s"]
+    _goes_on_to_the_statistics(lines)
     assert session.round.marks("HEAD")["R5d"] == "x"
     session.is_archived(question, "Try again.\n")
 
@@ -1399,6 +1458,81 @@ def test_the_users_change_of_the_target_list_is_asked_about_and_the_phase_goes_o
     lines = session.screened(session.then(lines), _ANSWER.format(n=1))
     assert _prompt(lines, "index").startswith("mode: update\n")
     session.is_archived(question, "Put back.\n")
+
+
+# --- the statistics and the observations ----------------------------------------------------------
+
+
+def test_the_whole_output_of_the_call_that_takes_the_statistics_and_hands_the_round_over(
+    session: _Session,
+) -> None:
+    lines = session.at_the_statistics()
+    head = session.head()
+    session.statistics_return()
+    lines = session.then(lines)
+    statistics, observations = (
+        git(session.copy, "rev-parse", revision).strip() for revision in ("HEAD~1", "HEAD")
+    )
+    past_the_statistics = [
+        *_BEFORE_THE_STATISTICS,
+        "note: phase user_review_branch_statistics: resolved",
+    ]
+    handed_over = [
+        *past_the_statistics,
+        "note: phase user_review_improvement_observations: resolved",
+        "note: hand-off: next R5c",
+        "action: done",
+        "next: R5c",
+    ]
+    assert lines == [
+        *_BEFORE_THE_STATISTICS,
+        f"note: D: branch statistics committed: {statistics} {_STATISTICS_COMMITTED}",
+        *past_the_statistics,
+        f"note: D: improvement observations committed: {observations} {_OBSERVATIONS_COMMITTED}",
+        *handed_over,
+    ]
+    assert session.subjects(head) == [_STATISTICS_COMMITTED, _OBSERVATIONS_COMMITTED]
+    assert git(session.copy, "show", f"HEAD:{_STATISTICS}") == "# Statistics\n"
+    assert "\n# User-review fix round 1" in git(session.copy, "show", f"HEAD:{_OBSERVATIONS}")
+    marks = session.round.marks("HEAD")
+    assert [marks[entry] for entry in ("R5s", "R5o", "R5c", "R5")] == ["x", "x", " ", " "]
+
+    # Typed again, the round is handed over with nothing done.
+    head = session.head()
+    assert session.run() == [_SETUP_PASSED, *handed_over]
+    assert session.head() == head
+
+
+@pytest.mark.parametrize(
+    ("refused", "note"),
+    [
+        (None, "D: no branch statistics: no story index"),
+        (
+            "statistics-update",
+            "D: the branch statistics " + _NOT_COMMITTED.format(kind="statistics-update"),
+        ),
+        (
+            "observations",
+            "D: the improvement observations " + _NOT_COMMITTED.format(kind="observations"),
+        ),
+    ],
+    ids=["not-written", "statistics", "observations"],
+)
+def test_a_closing_step_that_fails_is_a_note_and_the_round_is_handed_over(
+    session: _Session, refused: str | None, note: str
+) -> None:
+    lines = session.at_the_statistics()
+    if refused is None:
+        document = {"outcome": "not_written", "cause": "no story index"}
+        session.returns("write", return_block(document))
+    else:
+        session.refuses(refused)
+        session.statistics_return()
+    lines = session.then(lines)
+    assert f"note: {note}" in lines
+    assert _action(lines) == ["action: done", "next: R5c"]
+    marks = session.round.marks("HEAD")
+    assert [marks[entry] for entry in ("R5s", "R5o")] == ["x", "x"]
 
 
 # --- what is asked --------------------------------------------------------------------------------

@@ -9,11 +9,10 @@ finds its graph beside itself and this command cannot. `--skipped`, which the re
 took, is not a flag here, because the run mode it carried was removed; it is refused as any flag
 the verb lacks is.
 
-`run`, `returned` and `observations` were never bash's. Every flag they take is required, and
-`observations` takes `--branch` and `--main-repo` alone. `--engine` takes each of `ENGINES`. A value
-with a `$` is refused for all three, because the command `run` and `returned` print for the next
-call must hold none. The two refusals that list the verbs keep bash's words, so they do not name
-these three.
+`run` and `returned` were never bash's. Every flag they take is required. `--engine` takes each of
+`ENGINES`. A value with a `$` is refused for both, because the command they print for the next call
+must hold none. The two refusals that list the verbs keep bash's words, so they do not name these
+two.
 
 Deliberately not covered:
 - Resolving `--flows`, `--findings`, `--plugin-dir` or `--main-repo` against the repository root,
@@ -28,12 +27,11 @@ from typing import Final, Literal, cast
 
 from devscene_flow_host.host.phases import ENGINES
 
-Command = Literal["start", "next", "current", "check-round-file", "run", "returned", "observations"]
+Command = Literal["start", "next", "current", "check-round-file", "run", "returned"]
 
 RUN_COMMAND: Final = "run"
 RETURNED_COMMAND: Final = "returned"
-OBSERVATIONS_COMMAND: Final = "observations"
-TERMINAL_COMMANDS: Final = (RUN_COMMAND, RETURNED_COMMAND, OBSERVATIONS_COMMAND)
+TERMINAL_COMMANDS: Final = (RUN_COMMAND, RETURNED_COMMAND)
 _TERMINAL_FLAGS: Final = ("--engine", "--branch", "--plugin-dir", "--main-repo", "--flows")
 FLAGS: Final[Mapping[str, tuple[str, ...]]] = {
     "start": ("--flow", "--branch", "--flows", "--entry"),
@@ -42,7 +40,6 @@ FLAGS: Final[Mapping[str, tuple[str, ...]]] = {
     "check-round-file": ("--findings",),
     RUN_COMMAND: _TERMINAL_FLAGS,
     RETURNED_COMMAND: (*_TERMINAL_FLAGS, "--step"),
-    OBSERVATIONS_COMMAND: ("--branch", "--main-repo"),
 }
 
 _NODE_CHARACTERS: Final = frozenset("abcdefghijklmnopqrstuvwxyz0123456789_")
@@ -104,8 +101,8 @@ def parse(argv: Sequence[str]) -> Invocation:
         for required in FLAGS[command]:
             if not values.get(required):
                 raise UsageError(f"missing required flag {required}")
-        engine = values.get("--engine")
-        if engine is not None and engine not in ENGINES:
+        engine = values["--engine"]
+        if engine not in ENGINES:
             raise UsageError(f"unknown engine '{engine}'")
     else:
         for required in ("--flow", "--branch", "--flows"):

@@ -7,6 +7,9 @@ The rule:
   category must be one of `CATEGORIES`, each text is flattened to one line (`\\r` and `\\n` become
   spaces) and an empty problem is refused. `add` appends one; `put` replaces this drive's entry for
   its key in place; `add_once` adds nothing when the file already has the line `## <problem>`.
+- `add_note` appends an entry as `add` does, unless the file or the record holds one equal in all
+  four lines; then it adds nothing and returns `False`. The same `## <problem>` line alone does not
+  count.
 - `add_closing` holds one entry under a round label, a line opening `ROUND_LABEL_PREFIX`; any other
   label is a `ValueError`. It adds nothing and returns `False` when the entry's `## <problem>` line
   is already in that label's block: the lines after the line equal to the label in what the file
@@ -42,8 +45,9 @@ The rule:
 - `start` drops from the file each line opening `ROUND_LABEL_PREFIX` that the file at `HEAD` does
   not hold as a line, a file `HEAD` does not hold holding none, with every line after it up to the
   next line opening `# `, before the text becomes this drive's base, and rewrites the file. Each
-  drop is one `DROPPED_LINE` log line. A failure to read the file at `HEAD` is one `observations: `
-  log line and drops nothing. A file with no such line is not compared with `HEAD`.
+  drop is one `DROPPED_LINE` log line, but for a block this drive wrote, which it writes again. A
+  failure to read the file at `HEAD` is one `observations: ` log line and drops nothing. A file
+  with no such line is not compared with `HEAD`.
 - `CLOSING_LABELS` maps an engine to the label its file ends on, empty for none.
 - The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
   then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
@@ -78,15 +82,6 @@ processes and whose file lies in the user's checkout. For it alone:
   `drive`, so that `resume()` in a later process goes on with it. `text` and `running` mean what
   they mean above, so a headless `start` reads the record as its own. A missing or undecodable
   `drive` is one log line, and `resume()` is then `start()`.
-- `hand_over()` goes on with the recorded drive, writes every entry not yet committed into the file
-  as a released write does, commits nothing and returns how many it added. It keeps a round block
-  that `HEAD` does not hold. With nothing to add or replace it leaves the file as it is. A failed
-  read or write of the file raises. Any other target, or none, is a `ValueError`.
-- `hand_over` then marks the record `handed_over`, until an entry changes or a commit lands. A
-  `start`, headless ones included, or a `resume` that finds the mark reads `HEAD`'s ledger. With
-  `R5o` resolved there, whatever its round, the recorded entries and running sessions are dropped,
-  from the record as well, and a new drive starts. Otherwise, and with a ledger that cannot be read,
-  which is one log line, they are taken over as above.
 - `suspend()` ends a call: it starts the drive when only held entries exist, saves the record and
   commits nothing.
 - `hand_out` numbers the drive's sessions from 1, across its calls, and never by `Launch.seq`, which
@@ -97,7 +92,18 @@ processes and whose file lies in the user's checkout. For it alone:
   under the same heading, each as often as it holds it. A `put` entry not yet committed counts by
   its `## ` line and its four-line form, because the record is written before the file. Everything
   `HEAD` holds must be there, unchanged and in order. A file only `HEAD` holds is the user's edit.
-  `finish` then logs `EDITED_LINE` and writes and commits nothing. A failure to read `HEAD` raises.
+  A failure to read `HEAD` raises.
+- `users_edit` with a round's label, and the entries the round's step writes under it, also counts
+  as the run's that label line, once and only while `HEAD` lacks it, and each of those entries,
+  once, under that label and equal in all four lines, unless `HEAD` holds its `## ` line there.
+  Label and entries are compared rewritten and scrubbed, as the file holds them. Without them, and
+  under any other round label, an uncommitted block is the user's edit.
+- `finish` asks the same with the held entries this drive wrote into the file and has not committed,
+  so a block that a refused commit left behind is the run's and is dropped by the rewrite. Given a
+  round's label and entries, as `users_edit` takes them, it counts those too, since a later process
+  holds no entry of the block; under a label this drive holds such entries for, the held ones count
+  instead. When the file has a change of the user's, it logs `EDITED_LINE` and writes and commits
+  nothing.
 
 Deliberately not covered:
 - How a machine path is rewritten: `records/machine_paths.py`.
@@ -110,20 +116,19 @@ Deliberately not covered:
   `cli/templates/scripts/create-worktree.sh` removes it when it cuts the branch, and so does the
   watcher (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`). For a branch cut
   by hand the user removes it (`docs/cli.md` §5).
-- A round block that the session of a flow typed in a terminal left uncommitted: `start` drops it as
-  well, and what only that session observed is lost.
 - A round label whose text changed between two drives: it is a second block.
 - With `users_checkout`, a refused-calls tally, stale item or session counted before `resume`: the
   drive's own takes its place.
-- In `users_edit`, blank lines at the end of the file, and a changed value in a `put` entry not yet
-  committed.
+- In `users_edit`, blank lines at the end of the file, a changed value in a `put` entry not yet
+  committed, and an entry the user adds under the given round label in the exact words of a given
+  one.
 - A headless `start` over a file that a refused typed commit left untracked and whose `put` entry
   the record has since replaced: both versions are in the file.
 """
 
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -143,13 +148,7 @@ from devscene_flow_host.records.branch_artifacts import (
 )
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes, committed_text
-from devscene_flow_host.records.ledger import (
-    RESOLVED_VALUES,
-    REVIEW_OBSERVATIONS_ENTRY,
-    TASK_ENGINE,
-    USER_REVIEW_ENGINE,
-    read_committed_ledger_entries,
-)
+from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
@@ -189,7 +188,6 @@ RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
 RECORD_RUNNING_KEY: Final = "running"
 RECORD_DRIVE_KEY: Final = "drive"
-RECORD_HANDED_OVER_KEY: Final = "handed_over"
 _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
 _ENTRY_FIELDS: Final = ("- **category:** ", "- **evidence:** ", "- **cost this run:** ")
@@ -295,8 +293,6 @@ class Observations:
         self._recovered = ""
         self._recovered_in_file = False
         self._unwritten = False
-        self._handed_over = False
-        self._keeps_rounds = False
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self._append(_Entry(None, _block(category, problem, evidence, cost)))
@@ -316,6 +312,17 @@ class Observations:
         heading = self._rendered(entry).split("\n", 1)[0]
         held = (self._base or "") + "".join(self._rendered(other) for other in self._entries)
         if heading in held.split("\n"):
+            return False
+        self._append(entry)
+        return True
+
+    def add_note(self, category: str, problem: str, evidence: str, cost: str) -> bool:
+        entry = _Entry(None, _block(category, problem, evidence, cost))
+        lines = self._rendered(entry).rstrip("\n")
+        # The base includes the recovered text, but there is no base when the file cannot be read.
+        held = (self._base or "") + self._recovered
+        held += "".join(self._rendered(other) for other in self._entries)
+        if f"\n{lines}\n" in f"\n{held}":
             return False
         self._append(entry)
         return True
@@ -417,15 +424,9 @@ class Observations:
         self._heading = target.heading
         self._needles = _needles(target)
         self._recovered, self._interrupted = _read_record(target)
-        marked = _read_mark(target)
-        dropped = marked and _step_landed(target)
-        if dropped:
-            self._recovered, self._interrupted = "", ()
-        self._handed_over = marked and not dropped and not self._entries
         if self._interrupted:
             self._put_redone(None)
-        # A dropped record left in place would be recovered once the next round's ledger is at HEAD.
-        if self._entries or target.users_checkout or dropped:
+        if self._entries or target.users_checkout:
             self._save_record(target)
         self._write(target)
 
@@ -433,8 +434,7 @@ class Observations:
         target = self._target
         if target is None or self._started:
             return
-        marked = _read_mark(target)
-        drive = None if marked and _step_landed(target) else _read_drive(target)
+        drive = _read_drive(target)
         if drive is None:
             self.start()
             return
@@ -451,7 +451,6 @@ class Observations:
         self._restore_noted = drive.restore_noted
         self._created = drive.created
         added = self._entries
-        self._handed_over = marked and not added
         self._entries = list(drive.entries)
         keys = {entry.key for entry in self._entries if entry.key is not None}
         self._entries += [entry for entry in added if entry.key not in keys]
@@ -474,28 +473,14 @@ class Observations:
         if self._started:
             self._catch_up(target)
 
-    def hand_over(self) -> int:
-        target = self._target
-        if target is None or not target.users_checkout:
-            raise ValueError("only the observations of a run typed in a terminal are handed over")
-        if not (self._started or self._entries or target.record.exists()):
-            return 0
-        self._keeps_rounds = True
-        self.resume()
-        if all(own.committed for own in self._owned()):
-            return 0
-        held = _held_text(target)
-        self._base = self._base_from(target, held)
-        before = _kept(rewrite_machine_paths(held or "", self._needles), target.closing_label)
-        text = self._composed(target, self._base)
-        after = _kept(text, target.closing_label)
-        if after != before:
-            self._replace(target, text)
-        self._handed_over = True
-        self._save_record(target)
-        return _entry_count(after) - _entry_count(before)
+    def users_edit(
+        self, label: str | None = None, entries: Sequence[tuple[str, str, str, str]] = ()
+    ) -> bool:
+        """Each of `entries` is an `add_closing` call's category, problem, evidence and cost."""
+        return self._is_edited(_given_round(label, entries))
 
-    def users_edit(self) -> bool:
+    def _is_edited(self, rounds: Mapping[str, Sequence[str]]) -> bool:
+        """`users_edit` over each round label's entry blocks, neither rewritten yet."""
         target = self._target
         if target is None:
             return False
@@ -508,8 +493,24 @@ class Observations:
         if held == committed:
             return False
         before = self._comparable(target, committed or b"")
+        # The step adds neither a label nor an entry heading that `HEAD` already holds.
+        in_head = {(segment.section, _first_line(segment.text)) for segment in before}
+        labels: set[str] = set()
+        written: list[_Own] = []
+        for label, blocks in rounds.items():
+            heading = self._rewritten(label)
+            if (heading, heading) not in in_head:
+                labels.add(heading)
+            for block in blocks:
+                own = _Own(heading, self._rewritten(block), is_put=False, committed=False)
+                if (heading, _first_line(own.block)) not in in_head:
+                    written.append(own)
         return not _only_adds(
-            before, self._comparable(target, held), self._owned(), target.closing_label
+            before,
+            self._comparable(target, held),
+            self._owned() + written,
+            target.closing_label,
+            labels,
         )
 
     async def commit(self, flip: str | None = None) -> CommitResult:
@@ -520,10 +521,17 @@ class Observations:
         self._catch_up(target)
         return await self._land(target, flip)
 
-    async def finish(self) -> None:
+    async def finish(
+        self, label: str | None = None, entries: Sequence[tuple[str, str, str, str]] = ()
+    ) -> None:
+        """`label` and `entries` are `users_edit`'s."""
         target = self._target
         if target is None:
             return
+        rounds: dict[str, list[str]] = {}
+        for entry in self._entries:
+            if entry.label is not None and entry.in_file and not entry.committed:
+                rounds.setdefault(entry.label, []).append(entry.block)
         kept = [entry for entry in self._entries if entry.label is None or entry.committed]
         held = len(kept) != len(self._entries)
         if held:
@@ -532,7 +540,7 @@ class Observations:
         if not (self._started or self._entries):
             return
         try:
-            if target.users_checkout and self.users_edit():
+            if target.users_checkout and self._is_edited(_given_round(label, entries) | rounds):
                 target.log(EDITED_LINE.format(rel=target.rel))
                 return
             self._released = True
@@ -585,7 +593,6 @@ class Observations:
 
     def _changed(self) -> None:
         self._unwritten = True
-        self._handed_over = False
         if self._target is not None and self._started:
             self._save_record(self._target)
             self._write(self._target)
@@ -618,8 +625,6 @@ class Observations:
                     ]
                 if target.users_checkout:
                     document[RECORD_DRIVE_KEY] = self._drive_document()
-                if self._handed_over:
-                    document[RECORD_HANDED_OVER_KEY] = True
                 replace_file(target.record, json.dumps(document).encode("utf-8"))
             else:
                 target.record.unlink(missing_ok=True)
@@ -667,23 +672,18 @@ class Observations:
 
     def _read_base(self, target: ObservationsTarget) -> str | None:
         try:
-            held = _held_text(target)
-        except OSError as error:
-            target.log(f"observations: cannot read '{target.rel}': {error}")
-            return None
-        return self._base_from(target, held)
-
-    def _base_from(self, target: ObservationsTarget, held: str | None) -> str:
-        if held is None:
+            held = target.path.read_bytes().decode("utf-8", errors="surrogateescape")
+        except FileNotFoundError:
             self._created = self._created or not self._recovered
             self._unwritten = True
             return _with_recovered("", self._recovered)
-        if not self._keeps_rounds:
-            undropped = held
-            held = self._uncommitted_blocks_dropped(target, held)
-            if held != undropped:
-                self._unwritten = True
-        kept = _kept(held, target.closing_label)
+        except OSError as error:
+            target.log(f"observations: cannot read '{target.rel}': {error}")
+            return None
+        text = self._uncommitted_blocks_dropped(target, held)
+        if text != held:
+            self._unwritten = True
+        kept = _kept(text, target.closing_label)
         if target.users_checkout:
             base = _with_owned(kept, self._recovered_entries())
         else:
@@ -704,12 +704,18 @@ class Observations:
             target.log(f"observations: cannot read '{target.rel}' at HEAD: {one_line(str(error))}")
             return text
         committed_lines = set(committed.split("\n")) if committed is not None else set()
+        # `_composed` writes this drive's own block again, so nothing of it is lost.
+        rewritten = {
+            self._rewritten(entry.label)
+            for entry in self._entries
+            if entry.label is not None and entry.in_file
+        }
         kept: list[str] = []
         dropping = False
         for line in lines:
             if line.startswith(_SECTION_MARK):
                 dropping = line.startswith(ROUND_LABEL_PREFIX) and line not in committed_lines
-                if dropping:
+                if dropping and line not in rewritten:
                     target.log(DROPPED_LINE.format(rel=target.rel, label=line))
             if not dropping:
                 kept.append(line)
@@ -743,7 +749,11 @@ class Observations:
         for entry in self._entries:
             if entry.label is not None:
                 label = self._rewritten(entry.label)
-                held[label] = held.get(label, "") + self._rendered(entry)
+                block = self._rendered(entry)
+                # With `users_checkout` the base may hold what an earlier write put under a
+                # committed label.
+                if _first_line(block) not in _block_lines(base, label):
+                    held[label] = held.get(label, "") + block
         for label, blocks in held.items():
             if label in base.split("\n"):
                 base = _appended(base, label, blocks)
@@ -769,7 +779,6 @@ class Observations:
             entry.committed = True
         if recovered_landing:
             self._recovered = ""
-        self._handed_over = False
         self._save_record(target)
         return result
 
@@ -802,6 +811,12 @@ def _block(category: str, problem: str, evidence: str, cost: str) -> str:
     return block.encode("utf-8", errors="replace").decode("utf-8")
 
 
+def _given_round(
+    label: str | None, entries: Sequence[tuple[str, str, str, str]]
+) -> dict[str, list[str]]:
+    return {} if label is None else {label: [_block(*entry) for entry in entries]}
+
+
 def _needles(target: ObservationsTarget) -> tuple[Needle, ...]:
     return machine_needles(
         worktree=str(target.repo_root),
@@ -826,41 +841,6 @@ def _block_lines(text: str, label: str) -> list[str]:
             break
         block.append(line)
     return block
-
-
-def _held_text(target: ObservationsTarget) -> str | None:
-    try:
-        return target.path.read_bytes().decode("utf-8", errors="surrogateescape")
-    except FileNotFoundError:
-        return None
-
-
-def _entry_count(text: str) -> int:
-    return sum(line.startswith(_ENTRY_MARK) for line in text.split("\n"))
-
-
-def _read_mark(target: ObservationsTarget) -> bool:
-    """`False` with no log line for a record that cannot be read, since its other readers log it."""
-    try:
-        document = json.loads(target.record.read_bytes())
-    except (OSError, ValueError):
-        return False
-    return isinstance(document, dict) and document.get(RECORD_HANDED_OVER_KEY) is True
-
-
-def _step_landed(target: ObservationsTarget) -> bool:
-    """Whether the ledger `HEAD` holds has the round's observations step resolved."""
-    try:
-        entries = read_committed_ledger_entries(target.repo_root, target.state_dir, target.branch)
-    except (RecordError, OSError) as error:
-        target.log(
-            f"observations: cannot read the ledger of '{target.branch}' at HEAD: "
-            f"{one_line(str(error))}"
-        )
-        return False
-    return any(
-        entry.id == REVIEW_OBSERVATIONS_ENTRY and entry.mark in RESOLVED_VALUES for entry in entries
-    )
 
 
 def _read_record(target: ObservationsTarget) -> tuple[str, tuple[str, ...]]:
@@ -1026,9 +1006,15 @@ def _with_owned(base: str, owned: Sequence[_Own]) -> str:
 
 
 def _only_adds(
-    before: Sequence[_Segment], now: Sequence[_Segment], owned: Sequence[_Own], closing_label: str
+    before: Sequence[_Segment],
+    now: Sequence[_Segment],
+    owned: Sequence[_Own],
+    closing_label: str,
+    round_labels: Collection[str],
 ) -> bool:
-    """Whether `now` is `before`, whole and in order, with only the run's own text added."""
+    """Whether `now` is `before`, whole and in order, with only the run's own text added, each of
+    `round_labels` at most once."""
+    labels_left = set(round_labels)
     expected = [segment for segment in before if segment.text]
     in_head = Counter((segment.section, segment.text.rstrip("\n")) for segment in expected)
     left: list[_Own] = []
@@ -1047,6 +1033,9 @@ def _only_adds(
         if segment.is_bare and (
             segment.section.startswith(SECTION_HEADING) or segment.section == closing_label
         ):
+            continue
+        if segment.is_bare and segment.section in labels_left:
+            labels_left.remove(segment.section)
             continue
         mine = next((own for own in left if segment.holds(own)), None)
         if mine is None:

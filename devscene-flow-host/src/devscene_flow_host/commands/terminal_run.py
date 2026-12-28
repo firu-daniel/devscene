@@ -1,10 +1,8 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
 in a terminal drives a docs catalog run or a task run to its end, or a user-review round through its
-documentation phase.
+improvement observations.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
 runs, or until the drive ends, and returns the one action to print.
-`observations_call`: its `observations`, by which the session takes over what the flow host noticed
-in the round's start, planning, fixes, UI-test plan update, gates and documentation phase.
 
 The rule:
 - `run` and `returned` hold the record's `lock()` for the whole call.
@@ -22,19 +20,26 @@ The rule:
     is their one agent, the observations, the clarification digest and the run-complete row. A tick
     set by hand at `Ds` to `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
-    update, its gates and its documentation phase. It hands off at `R4` when that entry is open
-    after the update, since the interactive tests are the session's, which ticks `R4` and types the
-    command again. With `R4` resolved it goes on to the gates, the call that sees them pass goes on
-    to the docs row, and it hands off at the ledger's first open entry after `R5d`. `end_drive`
-    never follows it, also when no entry is open: the rest of the round, its end included, is the
-    session's.
+    update, its gates, its documentation phase, its statistics and its observations. It hands off at
+    `R4` when that entry is open after the update, since the interactive tests are the session's,
+    which ticks `R4` and types the command again. With `R4` resolved it goes on to the gates, the
+    call that sees them pass goes on to the docs row, and the call that ends that row goes on to the
+    statistics, whose writer is the only agent of the last two rows, and the observations, which
+    that row writes into the branch's file and commits with `R5o`'s tick. It hands off at the
+    ledger's first open entry after `R5o`. Both rows are of the ledger's round, also
+    beside a newer review file, whose round the next `run` starts once `R5o` is committed. A mark of
+    `R5s` or `R5o` the user committed counts as that step being done, unless a walk of the row is
+    saved at a function node. `end_drive` never follows it, also when no entry is open: the rest of
+    the round, its end included, is the session's.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
   left. A `run` starts a drive of them and a `returned` goes on with it.
 - However `run_engine` ended on `task` or `user_review`, a fault included,
   `host/terminal_observations.py` → `end_call` is awaited once, after `TerminalDrive.note_started`
-  when agents are needed. Then, in the headless order:
+  when agents are needed, and handed what `open_step_header` read before the drive. It commits what
+  is left of the observations once the run's own step, `Do` or this round's `R5o`, is resolved in
+  the ledger at `HEAD`, and until then keeps them in their record. Then, in the headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
   - on `task` alone, and only after a hand-off with no entry open, `end_drive` with
     `users_checkout` and `own_changes`, whose consumed pairs are archived too.
@@ -75,10 +80,6 @@ The rule:
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
   leaves out `--flows` and `--main-repo`, which that script adds from where it stands.
 - A run with an unsafe park open is `unsafe`, whatever else is open: no reply lets it go on.
-- `observations` holds the same `lock()`, binds the target a `user_review` drive binds and calls
-  `Observations.hand_over`, which commits nothing. It drives nothing, starts no agent and reads no
-  graph. Its text is `OBSERVATIONS_ADDED` with the file's repo-relative path, or `NO_OBSERVATIONS`
-  when no entry was added, also when one was replaced in place.
 
 Deliberately not covered:
 - The exit statuses and the stderr lines: `commands/flow_walker.py`'s.
@@ -140,7 +141,7 @@ from devscene_flow_host.host.terminal_drive import (
     TerminalDrive,
     WaitNeeded,
 )
-from devscene_flow_host.host.terminal_observations import end_call
+from devscene_flow_host.host.terminal_observations import end_call, open_step_header
 from devscene_flow_host.host.terminal_questions import (
     archive_answered,
     questions_to_ask,
@@ -198,8 +199,6 @@ _SUMMARY_HEADINGS: Final[Mapping[str, str]] = {
     TASK_ENGINE: TASK_RUN_HEADING,
     USER_REVIEW_ENGINE: REVIEW_ROUND_HEADING,
 }
-OBSERVATIONS_ADDED: Final = "observations: {added} added to {path}"
-NO_OBSERVATIONS: Final = "observations: none"
 CALL_SECONDS: Final = 300.0
 CALL_SECONDS_ENV: Final = "PD_TERMINAL_CALL_SECS"
 _TOKEN_BYTES: Final = 8
@@ -246,55 +245,6 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
                 if questions_to_ask(repo_root, call.state_dir, call.branch):
                     return _text(call.ask())
         return call.drive()
-
-
-def observations_call(
-    invocation: Invocation, repo_root: Path, *, log: Callable[[str], None]
-) -> str:
-    branch = _given(invocation.branch)
-    state_dir = read_config(repo_root).state_dir
-    with TerminalRecordStore(repo_root, state_dir, branch).lock():
-        target = _observations_target(
-            repo_root=repo_root,
-            main_repo=repo_root / _given(invocation.main_repo),
-            state_dir=state_dir,
-            branch=branch,
-            engine=USER_REVIEW_ENGINE,
-            home=os.environ.get("HOME"),
-            log=log,
-        )
-        observations = Observations()
-        observations.bind(target)
-        added = observations.hand_over()
-    if not added:
-        return _text([NO_OBSERVATIONS])
-    return _text([OBSERVATIONS_ADDED.format(added=added, path=target.rel)])
-
-
-def _observations_target(
-    *,
-    repo_root: Path,
-    main_repo: Path,
-    state_dir: str,
-    branch: str,
-    engine: str,
-    home: str | None,
-    log: Callable[[str], None],
-) -> ObservationsTarget:
-    logs = main_repo / read_config(main_repo).state_dir / RUN_LOGS_DIRECTORY
-    return ObservationsTarget(
-        repo_root=repo_root,
-        main_repo=main_repo,
-        state_dir=state_dir,
-        branch=branch,
-        wrapper=commit_wrapper_path(main_repo),
-        record=planning_directory(logs / f"{branch}.log") / RECORD_FILENAME,
-        home=home,
-        now=datetime.now(UTC),
-        log=log,
-        closing_label=CLOSING_LABELS[engine],
-        users_checkout=True,
-    )
 
 
 @dataclass(frozen=True)
@@ -358,17 +308,7 @@ class _Call:
         environ = {name: value for name, value in os.environ.items() if name != DEADLINE_ENV}
         observations = Observations()
         if self.engine != DOCS_ENGINE:
-            observations.bind(
-                _observations_target(
-                    repo_root=self.repo_root,
-                    main_repo=self.main_repo,
-                    state_dir=self.state_dir,
-                    branch=self.branch,
-                    engine=self.engine,
-                    home=environ.get("HOME"),
-                    log=terminal.narrate,
-                )
-            )
+            observations.bind(self._observations_target(environ.get("HOME"), terminal.narrate))
         request = EngineRequest(
             branch=self.branch,
             worktree=self.repo_root,
@@ -408,10 +348,29 @@ class _Call:
             return await self._checked(await run_engine(request), request, terminal)
         return await self._observed(request, terminal)
 
+    def _observations_target(
+        self, home: str | None, log: Callable[[str], None]
+    ) -> ObservationsTarget:
+        logs = self.main_repo / read_config(self.main_repo).state_dir / RUN_LOGS_DIRECTORY
+        return ObservationsTarget(
+            repo_root=self.repo_root,
+            main_repo=self.main_repo,
+            state_dir=self.state_dir,
+            branch=self.branch,
+            wrapper=commit_wrapper_path(self.main_repo),
+            record=planning_directory(logs / f"{self.branch}.log") / RECORD_FILENAME,
+            home=home,
+            now=datetime.now(UTC),
+            log=log,
+            closing_label=CLOSING_LABELS[self.engine],
+            users_checkout=True,
+        )
+
     async def _observed(self, request: EngineRequest, terminal: TerminalDrive) -> EngineOutcome:
         """The drive of an engine that records observations: a task run's or a round's."""
         run = (self.repo_root, self.state_dir, self.branch)
         observations = request.observations
+        open_before = await asyncio.to_thread(open_step_header, *run)
         try:
             outcome = await run_engine(request)
         except AgentsNeeded:
@@ -424,6 +383,7 @@ class _Call:
                 state_dir=self.state_dir,
                 branch=self.branch,
                 engine=self.engine,
+                open_before=open_before,
             )
         not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
         if not_committed is not None:

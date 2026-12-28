@@ -156,14 +156,13 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | Fork | Entries |
 |---|---|
 | orchestrator | `E` |
-| fixes fork | `R4`, `R5s`, `R5o`, `R5c` and `R5` |
+| fixes fork | `R4`, `R5c` and `R5` |
 
 Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
 run's session flips none of them.
 
 In a user-review round, headless or typed in a terminal, the flow host writes `R0` and flips `R1`, `R2`, `R3`,
-`RU`, `RG` and `R5d`: the session flips none of them. On a headless round, the run driver also flips `R5s` when it
-updated the round's branch statistics, flips `R5o` when it wrote the round's closing observations, and flips
+`RU`, `RG`, `R5d`, `R5s` and `R5o`: the session flips none of them. On a headless round, the run driver also flips
 `R5c` when it ran the round's clarification-digest step.
 **Sub-agents never touch the ledger.**
 
@@ -184,8 +183,9 @@ A flip takes one of two forms, chosen by §1.2:
 - **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
-Of a user-review round's closing steps, one that commits an artifact rides on that commit. A step that wrote
-nothing or whose commit was refused flips alone. `R5` rides on the commit of the round's run summary section.
+Of a user-review round's closing entries, the session flips two: `R5c` rides on the clarification digest's commit,
+and `R5` on the commit of the round's run summary section. Flip either alone when its step wrote nothing or its
+commit was refused.
 
 Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
@@ -245,18 +245,16 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 **A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
 nothing and returns to its calling command, whose steps start the flow host.
 
-**A user-review round's session resumes at `R4`, or at the first `[ ]` entry after `R5d`.** When the first `[ ]`
-entry is `R5d`, `RG`, `RU` or an earlier one, it runs nothing and returns to its calling command, whose steps start
-the flow host.
+**A user-review round's session resumes at `R4`, or at the first `[ ]` entry after `R5o`.** When the first `[ ]`
+entry is any other, or none is `[ ]`, it runs nothing and returns to its calling command.
 
 ### 1.8 Completion check — no Done summary over an unresolved ledger
 In a task run the flow host makes this check and flips `D`; its session does neither. In a user-review round,
 verify that the ledger is fully resolved **before** flipping the terminal entry, `R5`:
 
-- **When.** Once per round, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
-  statistics, the phase's dispatch-additions record, the improvement-observations write, and the
-  clarification-digest write) and **before** the terminal entry's flip, with only the round's run summary
-  section written between the two. That is when `R5` is the only closing entry still `[ ]`, and the check
+- **When.** Once per round, at Phase D, **after** the flow host's branch statistics and improvement observations
+  and the session's clarification digest, and **before** the terminal entry's flip, with only the round's run
+  summary section written between the two. That is when `R5` is the only closing entry still `[ ]`, and the check
   covers `R5d`, `R5s`, `R5o` and `R5c` with every other entry of the round.
 - **What is read.** The committed ledger, whole — both checklist sections and the `## Run mode` block's
   `phases:` line — and the live `devscene.config.json`.

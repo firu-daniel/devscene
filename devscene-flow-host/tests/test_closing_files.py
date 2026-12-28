@@ -2,11 +2,13 @@
 one of `users_closing_changes` and `runs_closing_changes`. It is the run's when the record of
 digests holds its digest, or when the statistics row's walk, the digest's writer, the summary's
 form or the observations' record shows it to be; every other change, a deletion included, is the
-user's. The run reports record is the run's by its digest alone and is never named as the user's,
-and any other file is named by neither.
+user's. In a user-review round the round's own statistics walk counts the same way, and so does an
+uncommitted block of observations that is exactly what the round's step writes. The run reports
+record is the run's by its digest alone and is never named as the user's, and any other file is
+named by neither.
 
 The run copy, a git repository with the machine's `git` configuration shut out, the main checkout
-and the home directory are planted under `tmp_path`. The graph is this checkout's, read only. The
+and the home directory are planted under `tmp_path`. The graphs are this checkout's, read only. The
 digests are written by the real `ClarificationDigestFunctions` and the observations by the real
 `Observations`; every other expected value is a literal written from the task plan's rules.
 
@@ -40,10 +42,9 @@ from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.walking import open_walker
 from round_fixtures import commit, git
 
-_GRAPH: Final = load_graph_file(
-    Path(__file__).resolve().parents[2]
-    / "cli/templates/scripts/flows/task_branch_statistics.graph.json"
-)
+_FLOWS: Final = Path(__file__).resolve().parents[2] / "cli/templates/scripts/flows"
+_GRAPH: Final = load_graph_file(_FLOWS / "task_branch_statistics.graph.json")
+_ROUND_GRAPH: Final = load_graph_file(_FLOWS / "user_review_branch_statistics.graph.json")
 _STATISTICS: Final = "state/branch_statistics/feat_x/statistics.md"
 _OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 _DIGEST: Final = "state/clarification_digests/feat_x.md"
@@ -72,21 +73,30 @@ class _Run:
         config = json.dumps({"defaultBranch": "dev", "stateDir": "state"})
         self.commit("devscene.config.json", config)
         self.record = ClosingFilesRecord(self.copy, "state", "feat_x")
-        self.observations = Observations()
-        self.observations.bind(
+        self.graph = _GRAPH
+        self.review_round: int | None = None
+        self.observations = self.bound()
+
+    def bound(
+        self, *, typed: bool = True, closing_label: str = "# Task run (Phase D)"
+    ) -> Observations:
+        observations = Observations()
+        observations.bind(
             ObservationsTarget(
                 repo_root=self.copy,
                 main_repo=self.main,
                 state_dir="state",
                 branch="feat_x",
-                wrapper=tmp_path / "no-wrapper",
-                record=tmp_path / "logs" / "observations.json",
+                wrapper=self.copy.parent / "no-wrapper",
+                record=self.copy.parent / "logs" / "observations.json",
                 home=str(self.home),
                 now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
                 log=lambda _line: None,
-                users_checkout=True,
+                closing_label=closing_label,
+                users_checkout=typed,
             )
         )
+        return observations
 
     def write(self, rel: str, text: str) -> None:
         path = self.copy / rel
@@ -108,7 +118,8 @@ class _Run:
             main_repo=self.main,
             home=str(self.home),
             observations=self.observations,
-            graphs={_GRAPH.flow: _GRAPH},
+            graphs={self.graph.flow: self.graph},
+            review_round=self.review_round,
         )
 
     def runs(self) -> tuple[str, ...]:
@@ -119,7 +130,7 @@ class _Run:
             main_repo=self.main,
             home=str(self.home),
             observations=self.observations,
-            graphs={_GRAPH.flow: _GRAPH},
+            graphs={self.graph.flow: self.graph},
         )
 
     def told(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -127,7 +138,7 @@ class _Run:
         return self.users(), self.runs()
 
     def walk_to(self, node: str) -> None:
-        walker = open_walker(self.copy, "feat_x", _GRAPH)
+        walker = open_walker(self.copy, "feat_x", self.graph)
         walker.start("write")
         if node != "write":
             walker.next("written", "write")
@@ -400,6 +411,104 @@ def test_the_runs_observations_are_the_runs_and_an_added_line_the_users(
     assert run.told() == ((), (_OBSERVATIONS,))
     run.write(_OBSERVATIONS, f"{text}mine\n")
     assert run.told() == ((_OBSERVATIONS,), ())
+
+
+# --- a user-review round ------------------------------------------------------------------------
+
+
+_ROUND_LABEL: Final = "# User-review fix round 2 — Fix the button"
+_ROUND_PROBLEM: Final = "A phase or reviewer changed nothing"
+_ROUND_EVIDENCE: Final = "the fix plan's business parity review"
+_ROUND_COST: Final = "1 phase(s) or reviewer(s) that changed nothing"
+_ROUND_ENTRY: Final = (
+    f"## {_ROUND_PROBLEM}\n- **category:** optimization\n- **evidence:** {_ROUND_EVIDENCE}\n"
+    f"- **cost this run:** {_ROUND_COST}\n\n"
+)
+_ROUND_BLOCK: Final = f"{_ROUND_LABEL}\n\n{_ROUND_ENTRY}"
+
+
+class _Round(_Run):
+    """Round 2, whose step derives the one entry of `_ROUND_BLOCK`."""
+
+    def __init__(self, tmp_path: Path) -> None:
+        super().__init__(tmp_path)
+        git(self.copy, "branch", "dev")
+        self.commit("state/user_reviews/feat_x_review_2.md", "# Review\n")
+        self.commit(
+            "state/user_reviews/feat_x_fix_plan_2.md",
+            "# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+            "1. [ ] **Finding 1** — Fix the button\n",
+        )
+        self.commit(
+            "state/business_parity_user_review_reviews/feat_x/user_review_2/review_0.md",
+            "verdict: PASS\n",
+        )
+        self.graph = _ROUND_GRAPH
+        self.review_round = 2
+
+    def killed_after_its_write(self, *, typed: bool = True) -> None:
+        """The step's drive wrote the file and ended there; the next call is a new process."""
+        drive = self.bound(typed=typed, closing_label="")
+        drive.start()
+        drive.add("convention", "a problem", "e", "c")
+        drive.release()
+        drive.add_closing(
+            _ROUND_LABEL, "optimization", _ROUND_PROBLEM, _ROUND_EVIDENCE, _ROUND_COST
+        )
+        assert self.read(_OBSERVATIONS).endswith(_ROUND_BLOCK)
+        self.observations = self.bound(closing_label="")
+        self.observations.resume()
+
+
+@pytest.mark.parametrize("node", ["write", "commit"])
+def test_a_rounds_statistics_are_the_runs_while_its_walk_is_before_the_commit(
+    tmp_path: Path, node: str
+) -> None:
+    run = _Round(tmp_path)
+    run.write(_STATISTICS, "# Statistics\n")
+    assert run.told() == ((_STATISTICS,), ())
+    run.walk_to(node)
+    assert run.told() == ((), (_STATISTICS,))
+
+
+@pytest.mark.parametrize("typed", [True, False], ids=["typed", "headless"])
+def test_the_block_an_interrupted_step_left_is_the_runs(tmp_path: Path, typed: bool) -> None:
+    run = _Round(tmp_path)
+    run.killed_after_its_write(typed=typed)
+    assert run.users() == ()
+    run.review_round = None
+    assert run.users() == (_OBSERVATIONS,)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("business parity review\n", "business parity check\n"),
+        (_ROUND_BLOCK, _ROUND_BLOCK + _ROUND_ENTRY.replace(_ROUND_PROBLEM, "mine")),
+        (_ROUND_BLOCK, _ROUND_BLOCK + _ROUND_ENTRY),
+        (_ROUND_LABEL, "# User-review fix round 1 — Fix the button"),
+    ],
+    ids=["a-word", "an-entry", "the-entry-twice", "an-older-round"],
+)
+def test_a_changed_round_block_is_the_users(tmp_path: Path, old: str, new: str) -> None:
+    run = _Round(tmp_path)
+    run.killed_after_its_write()
+    text = run.read(_OBSERVATIONS)
+    assert text.count(old) == 1
+    run.write(_OBSERVATIONS, text.replace(old, new))
+    assert run.users() == (_OBSERVATIONS,)
+
+
+def test_a_block_that_cannot_be_derived_again_is_the_users_unless_its_digest_is_noted(
+    tmp_path: Path,
+) -> None:
+    run = _Round(tmp_path)
+    run.killed_after_its_write()
+    # Without the default branch the round's commits cannot be read.
+    git(run.copy, "branch", "-D", "dev")
+    assert run.users() == (_OBSERVATIONS,)
+    run.record.note(_OBSERVATIONS)
+    assert run.users() == ()
 
 
 # --- the run reports record ---------------------------------------------------------------------
