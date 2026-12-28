@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine user_review` and
-`returned --engine user_review` drive a user-review round through its improvement observations, and
-print the actions a task run gets.
+`returned --engine user_review` drive a user-review round to its end, and print the actions a task
+run gets.
 
 - The screen's reviewer goes out first, then the fix plan's writer, then the round's gate. The call
   that commits the plan hands out the first fix's implementer. Each fix's implementer and reviewer
@@ -18,16 +18,20 @@ print the actions a task run gets.
   and the last call hands the statistics writer out, as does the one that takes a survey with
   nothing to write. A failed survey, a skipped document and a document whose commit is refused are
   each a note with the cause, and the round goes on.
-- The call that takes the statistics writer's return commits the statistics and the observations and
-  ends in `R5c`. Statistics that were not written and a refused commit of either are each a note
-  with the cause, and the round is handed over all the same.
+- The call that takes the statistics writer's return commits the statistics, the observations, the
+  clarification digest and the round's section of the run summary, and ends the round with no entry
+  handed over. It names the summary only when `HEAD` holds that section. Statistics, a digest or a
+  summary that was not written, a refused commit of any of the four files, and a push of the digest
+  or the summary that failed are each a note with the cause, and the round ends all the same. A
+  newer review file is a note that it waits. No end-of-run check runs.
 - A planned round typed again hands out its first implementer in one call, and one past its gates
   the statistics writer. A finished one says that it was finished, and names the run summary only
-  when `HEAD` holds the active round's section. No end-of-run check runs.
+  when `HEAD` holds that round's section.
 - A missing review file, a modified source file, an implementer's blocker, the update writer's
   questions, a test fix plan with nothing to fix on the branch, a gate round that does not start, a
-  fifth failed one, a documentation phase found off, a refused tick of `R5d`, a held push and the
-  user's change of the target list are asked about, and an answer goes on in the same round.
+  fifth failed one, a documentation phase found off, a refused tick of `R5d`, a held push, the
+  user's change of the target list and a failed completion check are asked about, and an answer goes
+  on in the same round.
 - `unsafe` names every file the park names, and the active round's review file when it names none.
   Every other `stopped` reason names the file to delete, if any, and the command to type.
 - A call archives only the answered pairs it used: a fix's answer once that fix is committed, the
@@ -43,8 +47,9 @@ Each case runs over the run `fix_plan_drive_run.py` plants under `tmp_path`, wit
 `plugin/` and screen script, and a `claude` first on `PATH` that leaves a mark when it is started.
 A fix is committed by a copy of the real `commit-on-branch.sh` inside the round's own checkout,
 since that script takes the checkout it sits in for the main one, and so is a test fix plan; every
-other commit is that run's wrapper's. The checkout's `run-test-suite.sh` is `fake_launcher.py`'s,
-and a call's time is up at once, so one that finds its gate round running waits.
+other commit is that run's wrapper's. The main checkout's `run-summary.sh` is a fake that writes the
+first round's section. The checkout's `run-test-suite.sh` is `fake_launcher.py`'s, and a call's time
+is up at once, so one that finds its gate round running waits.
 The test is the session: it writes an agent's files and its return file, and calls the command's
 `main` in this process, adding the `--main-repo` and `--flows` that `flow-walker.sh` adds. A random
 step or token is read from the output and its form asserted. Every other expected value is a literal
@@ -58,8 +63,10 @@ Deliberately not covered:
 - What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
 - What the docs row does with each kind of return, and each agent's whole prompt:
   `test_terminal_review_docs_row.py`.
-- What the two closing rows do with each kind of return and each refused commit:
-  `test_terminal_review_statistics_row.py` and `test_terminal_review_observations_row.py`.
+- What the four closing rows do with each kind of return and each refused commit:
+  `test_terminal_review_statistics_row.py`, `test_terminal_review_observations_row.py`,
+  `test_terminal_review_digest_row.py` and `test_terminal_review_complete_row.py`.
+- When a newer review file's round starts: `test_terminal_round_starts.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -71,7 +78,7 @@ import os
 import re
 import shlex
 import shutil
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import Final
 
@@ -199,6 +206,9 @@ _STATISTICS_PROMPT: Final = (
 _STATISTICS_HEARTBEAT: Final = "[D · statistics · iter 0] → statistics-plan-writer"
 _STATISTICS_COMMITTED: Final = "chore: Update branch statistics for feat_x"
 _OBSERVATIONS_COMMITTED: Final = "chore: Log improvement observations for feat_x"
+_DIGEST: Final = "state/clarification_digests/feat_x.md"
+_DIGEST_COMMITTED: Final = "chore: Record clarification digest for feat_x"
+_SUMMARY_COMMITTED: Final = "chore: Add run summary for feat_x"
 _NOT_COMMITTED: Final = (
     "were not committed: commit-on-branch.sh --artifact {kind} exited 1: this commit is refused"
 )
@@ -215,6 +225,16 @@ _DOCUMENT_SUBJECT: Final = (
     '  ucl_document_subject "$word" "${given[0]}" "${given[0]}" || refuse "no document title"\n'
     "fi\n"
 )
+# Called as `write-round feat_x`, from the run copy.
+_SUMMARY_SCRIPT: Final = (
+    'if [ "$*" != "write-round feat_x" ]; then\n'
+    '  echo "run-summary: unexpected call $*" >&2; exit 1\n'
+    "fi\n"
+    'if [ -f "$fails" ]; then echo "run-summary: planted failure" >&2; exit 2; fi\n'
+    "mkdir -p state/run_summaries\n"
+    f"printf '# Run summary\\n\\n## User-review round 1\\n\\nReady.\\n' >{_SUMMARY}\n"
+    f"printf 'written: {_SUMMARY}\\n## User-review round 1\\nReady.\\n'\n"
+)
 # A `run` walks the setup again; a `returned` that goes on with a later step does not.
 _SETUP_PASSED: Final = "note: setup: passed"
 # The rows before the gates, as each call that finds them done notes them.
@@ -227,6 +247,15 @@ _BEFORE_THE_STATISTICS: Final = (
     *_BEFORE_THE_GATES,
     "note: phase user_review_run_gates: resolved",
     "note: phase user_review_docs_survey: resolved",
+)
+_BEFORE_THE_DIGEST: Final = (
+    *_BEFORE_THE_STATISTICS,
+    "note: phase user_review_branch_statistics: resolved",
+    "note: phase user_review_improvement_observations: resolved",
+)
+_BEFORE_THE_COMPLETION: Final = (
+    *_BEFORE_THE_DIGEST,
+    "note: phase user_review_clarification_digest: resolved",
 )
 # The state directory's run files, and the scripts planted in the checkout.
 _IGNORED: Final = (
@@ -275,6 +304,9 @@ class _Session:
         config.write_text(json.dumps(document), encoding="utf-8")
         self._script(self.main / "bin" / "check.sh", self.checked)
         self._plant_fix_commits()
+        self._summary_fails = root / "summary-fails"
+        fails = f"fails={shlex.quote(str(self._summary_fails))}\n"
+        (self.main / "bin" / "run-summary.sh").write_text(fails + _SUMMARY_SCRIPT, encoding="utf-8")
         self.gates(ends("pass"))
 
     def _plant_fix_commits(self) -> None:
@@ -296,8 +328,11 @@ class _Session:
             f'if [ "$3" = --unit ]; then exec bash {shlex.quote(str(real))} "$@"; fi\n'
             f"cases={shlex.quote(str(wrapper.parent))}\n"
             'if [ -f "$cases/refuse-$4" ]; then echo "error: this commit is refused"; exit 1; fi\n'
-            f'if [ ! -f "$cases/holds-pushes" ]; then exec {planted} "$@"; fi\n'
             "set -o pipefail\n"
+            'if [ -f "$cases/fails-push-$4" ]; then\n'
+            f'  {planted} "$@" | sed "s/^pushed: yes$/pushed: failed/"; exit\n'
+            "fi\n"
+            f'if [ ! -f "$cases/holds-pushes" ]; then exec {planted} "$@"; fi\n'
             f'{planted} "$@" | sed "s/^pushed: yes$/pushed: held/"\n',
             encoding="utf-8",
         )
@@ -336,6 +371,18 @@ class _Session:
         path = self.main / "bin" / f"refuse-{kind}"
         path.touch()
         return path
+
+    def fails_push_of(self, kind: str) -> None:
+        """The push after every commit of `kind` fails."""
+        (self.main / "bin" / f"fails-push-{kind}").touch()
+
+    def fails_summary(self) -> None:
+        self._summary_fails.touch()
+
+    def asked_before(self) -> None:
+        """A question resolved out of band: the digest gets a block, and there is no answer to
+        screen."""
+        self.round.write(_ARCHIVED.format(name="question", n=1), "# Asked\n\nWhich button?\n")
 
     def holds_pushes(self, held: bool) -> None:
         mark = self.main / "bin" / "holds-pushes"
@@ -659,6 +706,10 @@ class _Session:
         self.handed_out(lines, "write", "statistics-plan-writer", heartbeat)
         _goes_on_to_the_statistics(lines)
 
+    def ends(self) -> list[str]:
+        """The round's end, with its section in the summary at `HEAD`."""
+        return ["action: done", f"summary: {self.copy / _SUMMARY}"]
+
     def asks(self, n: int) -> list[str]:
         return [
             "action: ask",
@@ -878,8 +929,7 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
     session.round.commit(_SUMMARY, _OBSERVATIONS)
     head = session.head()
     lines = session.run()
-    summary = [f"summary: {session.copy / _SUMMARY}"] if named else []
-    assert _action(lines) == ["action: done", *summary]
+    assert _action(lines) == (session.ends() if named else ["action: done"])
     assert _notes(lines)[-1] == "note: the run was already finished"
     assert session.head() == head
 
@@ -1460,79 +1510,195 @@ def test_the_users_change_of_the_target_list_is_asked_about_and_the_phase_goes_o
     session.is_archived(question, "Put back.\n")
 
 
-# --- the statistics and the observations ----------------------------------------------------------
+# --- the closing steps ----------------------------------------------------------------------------
 
 
-def test_the_whole_output_of_the_call_that_takes_the_statistics_and_hands_the_round_over(
+def test_the_whole_output_of_the_call_that_takes_the_statistics_and_ends_the_round(
     session: _Session,
 ) -> None:
     lines = session.at_the_statistics()
+    session.asked_before()
     head = session.head()
     session.statistics_return()
     lines = session.then(lines)
-    statistics, observations = (
-        git(session.copy, "rev-parse", revision).strip() for revision in ("HEAD~1", "HEAD")
+    statistics, observations, digest, summary = (
+        git(session.copy, "rev-parse", f"HEAD~{back}").strip() for back in (3, 2, 1, 0)
     )
-    past_the_statistics = [
-        *_BEFORE_THE_STATISTICS,
-        "note: phase user_review_branch_statistics: resolved",
-    ]
-    handed_over = [
-        *past_the_statistics,
-        "note: phase user_review_improvement_observations: resolved",
-        "note: hand-off: next R5c",
-        "action: done",
-        "next: R5c",
+    finished = [
+        *_BEFORE_THE_COMPLETION,
+        "note: phase user_review_run_complete: resolved",
+        "note: hand-off: next done",
     ]
     assert lines == [
         *_BEFORE_THE_STATISTICS,
         f"note: D: branch statistics committed: {statistics} {_STATISTICS_COMMITTED}",
-        *past_the_statistics,
+        *_BEFORE_THE_STATISTICS,
+        "note: phase user_review_branch_statistics: resolved",
         f"note: D: improvement observations committed: {observations} {_OBSERVATIONS_COMMITTED}",
-        *handed_over,
+        *_BEFORE_THE_DIGEST,
+        f"note: D: clarification digest committed: {digest} {_DIGEST_COMMITTED}",
+        *_BEFORE_THE_COMPLETION,
+        "note: ## User-review round 1",
+        "note: Ready.",
+        f"note: D: run summary committed: {summary} {_SUMMARY_COMMITTED}",
+        *finished,
+        *session.ends(),
     ]
-    assert session.subjects(head) == [_STATISTICS_COMMITTED, _OBSERVATIONS_COMMITTED]
+    assert session.subjects(head) == [
+        _STATISTICS_COMMITTED,
+        _OBSERVATIONS_COMMITTED,
+        _DIGEST_COMMITTED,
+        _SUMMARY_COMMITTED,
+    ]
     assert git(session.copy, "show", f"HEAD:{_STATISTICS}") == "# Statistics\n"
     assert "\n# User-review fix round 1" in git(session.copy, "show", f"HEAD:{_OBSERVATIONS}")
+    assert "\nWhich button?\n" in git(session.copy, "show", f"HEAD:{_DIGEST}")
     marks = session.round.marks("HEAD")
-    assert [marks[entry] for entry in ("R5s", "R5o", "R5c", "R5")] == ["x", "x", " ", " "]
+    assert [marks[entry] for entry in ("R5s", "R5o", "R5c", "R5")] == ["x"] * 4
 
-    # Typed again, the round is handed over with nothing done.
+    # Typed again, the finished round does nothing.
     head = session.head()
-    assert session.run() == [_SETUP_PASSED, *handed_over]
+    assert session.run() == [
+        _SETUP_PASSED,
+        *finished,
+        "note: the run was already finished",
+        *session.ends(),
+    ]
     assert session.head() == head
 
 
+def _writes_no_statistics(session: _Session) -> None:
+    document = {"outcome": "not_written", "cause": "no story index"}
+    session.returns("write", return_block(document))
+
+
+def _refuses(kind: str) -> Callable[[_Session], None]:
+    def leads_to(session: _Session) -> None:
+        session.asked_before()
+        session.refuses(kind)
+        session.statistics_return()
+
+    return leads_to
+
+
+def _fails_push_of(kind: str) -> Callable[[_Session], None]:
+    def leads_to(session: _Session) -> None:
+        session.asked_before()
+        session.fails_push_of(kind)
+        session.statistics_return()
+
+    return leads_to
+
+
+def _writes_no_digest(session: _Session) -> None:
+    session.asked_before()
+    (session.copy / _DIGEST).mkdir(parents=True)
+    session.statistics_return()
+
+
+def _writes_no_summary(session: _Session) -> None:
+    session.fails_summary()
+    session.statistics_return()
+
+
 @pytest.mark.parametrize(
-    ("refused", "note"),
+    ("leads_to", "note", "named"),
     [
-        (None, "D: no branch statistics: no story index"),
+        (_writes_no_statistics, "D: no branch statistics: no story index", True),
         (
-            "statistics-update",
+            _refuses("statistics-update"),
             "D: the branch statistics " + _NOT_COMMITTED.format(kind="statistics-update"),
+            True,
         ),
         (
-            "observations",
+            _refuses("observations"),
             "D: the improvement observations " + _NOT_COMMITTED.format(kind="observations"),
+            True,
         ),
+        (
+            _writes_no_digest,
+            "D: the clarification digest was not written: [Errno 21] Is a directory: "
+            f"'<copy>/{_DIGEST}'",
+            True,
+        ),
+        (
+            _refuses("clarification-digest"),
+            "D: the clarification digest was not committed: commit-on-branch.sh --artifact "
+            "clarification-digest exited 1: this commit is refused",
+            True,
+        ),
+        (_fails_push_of("clarification-digest"), "D: the push did not land: failed", True),
+        (
+            _writes_no_summary,
+            "D: the run summary was not written: run-summary.sh write-round exited 2: "
+            "run-summary: planted failure",
+            False,
+        ),
+        (
+            _refuses("run-summary"),
+            "D: the run summary was not committed: commit-on-branch.sh --artifact run-summary "
+            "exited 1: this commit is refused",
+            False,
+        ),
+        (_fails_push_of("run-summary"), "D: the push did not land: failed", True),
     ],
-    ids=["not-written", "statistics", "observations"],
+    ids=[
+        "statistics-not-written",
+        "statistics-not-committed",
+        "observations-not-committed",
+        "digest-not-written",
+        "digest-not-committed",
+        "digest-not-pushed",
+        "summary-not-written",
+        "summary-not-committed",
+        "summary-not-pushed",
+    ],
 )
-def test_a_closing_step_that_fails_is_a_note_and_the_round_is_handed_over(
-    session: _Session, refused: str | None, note: str
+def test_a_closing_step_that_fails_is_a_note_and_the_round_ends(
+    session: _Session, leads_to: Callable[[_Session], None], note: str, named: bool
 ) -> None:
     lines = session.at_the_statistics()
-    if refused is None:
-        document = {"outcome": "not_written", "cause": "no story index"}
-        session.returns("write", return_block(document))
-    else:
-        session.refuses(refused)
-        session.statistics_return()
+    leads_to(session)
     lines = session.then(lines)
-    assert f"note: {note}" in lines
-    assert _action(lines) == ["action: done", "next: R5c"]
+    assert lines.count(f"note: {note.replace('<copy>', str(session.copy))}") == 1, lines
+    assert _action(lines) == (session.ends() if named else ["action: done"])
     marks = session.round.marks("HEAD")
-    assert [marks[entry] for entry in ("R5s", "R5o")] == ["x", "x"]
+    assert [marks[entry] for entry in ("R5s", "R5o", "R5c", "R5")] == ["x"] * 4
+
+
+def test_a_newer_review_file_is_a_note_that_it_waits_at_the_rounds_end(session: _Session) -> None:
+    lines = session.at_the_statistics()
+    session.round.write(_REVIEW_2, "1. The colour is wrong\n")
+    session.statistics_return()
+    lines = session.then(lines)
+    assert _notes(lines)[-1] == (
+        f"note: the review file {_REVIEW_2} waits: type {_TYPED} to start its round"
+    )
+    assert _action(lines) == session.ends()
+
+
+def test_a_failed_completion_check_is_asked_about_and_passes_after_its_answer(
+    session: _Session,
+) -> None:
+    lines = session.at_the_statistics()
+    session.switches_docs(True)
+    session.statistics_return()
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.round.question(1)
+    assert "\nRaised by: user_review_run_complete check (" in question
+    assert "\n- phases.docs: recorded false, live true — gates R5d\n" in question
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+    assert session.round.marks("HEAD")["R5"] == " "
+
+    session.switches_docs(False)
+    session.round.answer(1, "Switched back.\n")
+    lines = session.screened(session.then(lines), _ANSWER.format(n=1))
+    assert _action(lines) == session.ends()
+    assert "note: the run was already finished" not in lines
+    assert session.round.marks("HEAD")["R5"] == "x"
+    session.is_archived(question, "Switched back.\n")
 
 
 # --- what is asked --------------------------------------------------------------------------------

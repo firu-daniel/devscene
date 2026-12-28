@@ -45,8 +45,8 @@ What a headless drive does otherwise than a session, each asserted as it is toda
   leaves them alone while `R5o` is open.
 
 A drive of either route is ended by a `STOP` once `RG` is committed. One that finds it committed is
-not: a headless drive is killed at the statistics, and a session finds the statistics and the
-observations resolved and ends at `next: R5c`.
+not: a headless drive is killed at the statistics, and a session finds the four closing steps
+resolved and ends by itself.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graph and the commit-message
@@ -372,7 +372,7 @@ def _typed_again(
     with contextlib.nullcontext() if over else run.stops_after("RG"):
         action = drive_session(run, "user_review", answers, while_waiting=waiting)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    end = ("done", None, "R5c") if over else ("stopped", "stop", None)
+    end = ("done", None, None) if over else ("stopped", "stop", None)
     assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
 
 
@@ -529,7 +529,7 @@ def _goes_on(
         **fix_reviews,
         **kept,
     }
-    closed = ("R5s", "R5o") if session and _PASSED in made else ()
+    closed = ("R5s", "R5o", "R5c", "R5") if session and _PASSED in made else ()
     assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RG", *closed)
     assert marked(outcome.ledger, "-") == ("RU", "R4", "R5d")
     listed = git(run.copy, "ls-files", "--", ".", ":!state", ":!.gitignore", ":!*.json")

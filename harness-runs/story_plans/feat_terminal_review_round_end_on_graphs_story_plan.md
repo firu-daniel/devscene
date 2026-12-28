@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 4. [x] **Task 4** — Keep the ledger's round at work until it is finished _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 5** — End a typed round from the command _(layer: devscene-flow-host)_ _(points: 15)_
 6. [x] **Task 6** — Carry the shared planted round on to its end _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — End the older typed round suites where they ended before _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — End the older typed round suites where they ended before _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Hold the round's end equal on both routes _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Prove that the last steps' observations land once _(layer: devscene-flow-host)_ _(points: 15)_
 10. [ ] **Task 10** — Prove which round goes on until the end _(layer: devscene-flow-host)_ _(points: 15)_

@@ -31,14 +31,17 @@ round: one commit of the statistics and one block under the round's label. The o
 whole. These differences are allowed, and each is a literal where it occurs:
 - a round whose writer wrote nothing has no commit of the statistics, and one whose observations'
   commit was refused has no block of its own, interrupted or not;
-- a headless drive is ended by a `STOP` once `R5o` is committed, and commits that observation. One
-  that finds `R5o` ticked is ended at the tick of `R5c`;
+- a drive that finds `R5o` ticked is ended at the tick of `R5c`;
+- a drive that noticed nothing before the observations' step has its own section only once it is
+  stopped: a session adds it at the end of the file, a headless drive before the round's block;
 - the commits a question adds: the answer's screen, and what each call noticed that ended after the
   observations' step.
 
 What a headless drive does otherwise than a session, asserted as it is today: it does not take back
 a lone tick of `R5s` or `R5o` that no commit holds. It commits the ledger as it is on disk, under
 another subject, and goes on.
+
+A drive of either route is ended by a `STOP` once `R5o` is committed, and commits that observation.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graphs and the commit-message
@@ -58,6 +61,7 @@ Deliberately not covered, with what proves each:
   `test_terminal_review_closing_agreement.py` → `test_a_refused_tick` and
   `test_a_tick_that_landed_wrong`.
 - What each route sends the writer: that same agreement suite.
+- A cut at a step after `R5o`.
 - A change of the user's own in either file, and the question about it.
 """
 
@@ -319,21 +323,27 @@ class _GoOn(Protocol):
     ) -> None: ...
 
 
+def _until(run: RoundPlanningRun, reply: _Reply | None, *, over: bool) -> str:
+    """The entry whose commit ends the next drive: `R5o`, or `R5c` when the drive finds that one
+    ticked, as `over` says. With a `reply` the latter ends at the screen of its answer."""
+    if over and reply is not None:
+        run.stop_at_the_answer()
+    return "R5c" if over and reply is None else "R5o"
+
+
 def _typed_again(run: RoundPlanningRun, script: Script, reply: _Reply | None = None, /) -> None:
     replies = [_REPLY] if reply is not None and reply.asked_again else []
-    action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    # A session takes back a tick `HEAD` lacks.
+    over = "R5o" in marked(git(run.copy, "show", f"HEAD:{LEDGER}"), "x")
+    with run.stops_after(_until(run, reply, over=over)):
+        action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
 
 def _headless(run: RoundPlanningRun, script: Script, reply: _Reply | None = None, /) -> None:
-    """Ends by a `STOP` once `R5o` is committed. A drive that finds it ticked goes on to `R5c`, or
-    ends at the screen of its answer."""
     if reply is not None and reply.asked_again:
         run.answer(1, _REPLY)
-    over = "R5o" in marked(run.read(LEDGER), "x")
-    if over and reply is not None:
-        run.stop_at_the_answer()
-    until = "R5c" if over and reply is None else "R5o"
+    until = _until(run, reply, over="R5o" in marked(run.read(LEDGER), "x"))
     _drive_headless(run, script, until, consumed="" if reply is None else "consumed: 1\n")
 
 
@@ -372,7 +382,7 @@ def _assert_ended(
     writers: int = 1,
     digested: bool = False,
 ) -> None:
-    """`writers` is how often the writer went out. With `digested` a headless drive went on to the
+    """`writers` is how often the writer went out. With `digested` the last drive went on to the
     tick of `R5c`."""
     log = _log(run)
     assert log == list(commits)
@@ -408,9 +418,8 @@ def test_an_uninterrupted_round_ends_whole(
 
     go_on(run, variant.script)
 
-    headless = go_on is _headless
-    commits = [*variant.commits, *([_AT_THE_END] if headless and variant.labelled else [])]
-    section = (*variant.at_the_writer, _NOTED, *([_STOPPED] if headless else []))
+    commits = [*variant.commits, *([_AT_THE_END] if variant.labelled else [])]
+    section = (*variant.at_the_writer, _NOTED, _STOPPED)
     block = [_ROUND] if variant.labelled else []
     _assert_ended(run, commits, [_TASK_RUN, *_drives(section), *block], variant=variant)
 
@@ -440,9 +449,8 @@ def test_a_round_cut_at_the_writer_is_taken_up(
 
     go_on(run, _WRITES)
 
-    headless = go_on is _headless
-    sections = _drives((_OUT,), (_INTERRUPTED, _WROTE, _NOTED, *([_STOPPED] if headless else [])))
-    commits = [*_WHOLE.commits, *([_AT_THE_END] if headless else [])]
+    sections = _drives((_OUT,), (_INTERRUPTED, _WROTE, _NOTED, _STOPPED))
+    commits = [*_WHOLE.commits, _AT_THE_END]
     _assert_ended(run, commits, [_TASK_RUN, *sections, _ROUND], writers=2)
 
 
@@ -514,17 +522,14 @@ def test_a_round_killed_at_a_commit_is_taken_up(
     if at_the_statistics:
         first = variant.at_the_writer
         second = (_WROTE, _NOTED) if again else (_NOTED,)
-    digested = headless and not at_the_statistics and (lone or when == "landed")
-    if digested:
-        # What a refused commit left is in the one commit at that drive's end.
-        kept = commits if variant.labelled else commits[:-1]
-        commits = [*kept, _flip("R5c"), _AT_THE_END]
+    digested = not at_the_statistics and (when == "landed" or (headless and lone))
+    # What a refused commit left is in the one commit at that drive's end.
+    kept = commits if variant.labelled else commits[:-1]
+    commits = [*kept, *([_flip("R5c")] if digested else []), _AT_THE_END]
+    if digested or not (headless or second):
         blocks = [*_drives(first), *block, *_drives((_STOPPED,))]
-    elif headless:
-        commits = [*commits, _AT_THE_END]
-        blocks = [*_drives(first, (*second, _STOPPED)), *block]
     else:
-        blocks = [*_drives(first, second), *block]
+        blocks = [*_drives(first, (*second, _STOPPED)), *block]
     _assert_ended(
         run,
         commits,
@@ -584,11 +589,11 @@ def test_a_round_killed_before_the_digest_of_its_observations_is_noted(
 
     go_on(run, {})
 
-    headless = go_on is _headless
-    sections = _drives((_WROTE, _NOTED), (_STOPPED,) if headless else ())
-    commits = [*_WHOLE.commits, *([_AT_THE_END] if headless else [])]
+    noticed, stopped = _drives((_WROTE, _NOTED), (_STOPPED,))
+    commits = [*_WHOLE.commits, _AT_THE_END]
     older = [_TASK_RUN] if observed else []
-    _assert_ended(run, commits, [*older, *sections, _ROUND])
+    later = [stopped, _ROUND] if go_on is _headless else [_ROUND, stopped]
+    _assert_ended(run, commits, [*older, noticed, *later])
     assert run.questions() == []
 
 
@@ -645,9 +650,8 @@ def test_a_stop_at_the_writer_is_gone_on_from(
 
     go_on(run, {} if paused else _WRITES)
 
-    headless = go_on is _headless
-    again = (*([] if paused else [_WROTE]), _NOTED, *([_STOPPED] if headless else []))
-    commits = [*_WHOLE.commits, *([_AT_THE_END] if headless else [])]
+    again = (*([] if paused else [_WROTE]), _NOTED, _STOPPED)
+    commits = [*_WHOLE.commits, _AT_THE_END]
     blocks = [_TASK_RUN, *_drives((_WROTE, *noticed), again), _ROUND]
     _assert_ended(run, commits, blocks, writers=1 if paused else 2)
 
@@ -713,7 +717,7 @@ _QUESTIONS: Final = (
         lambda run: run.refuse_commit_of("ledger-flip-R5s", times=1),
         _nothing,
         (),
-        (_SCREENED, *_NO_STATISTICS.commits),
+        (_SCREENED, *_NO_STATISTICS.commits, _AT_THE_END),
         (_ledger_as_on_disk("R5s"), _SCREENED, _OBSERVED, _AT_THE_END),
         _NO_STATISTICS.at_the_writer,
         _NO_STATISTICS,
@@ -781,13 +785,12 @@ def test_a_question_left_open_is_asked_until_it_is_answered(
     go_on(run, {}, _Reply(asked_again))
 
     headless = go_on is _headless
-    stop = [_STOPPED] if headless else []
     if asked.name == "tick-R5s":
-        later = _drives(asked.first, (_sessions(_SCREEN), _NOTED, *stop))
+        later = _drives(asked.first, (_sessions(_SCREEN), _NOTED, _STOPPED))
         blocks = [_TASK_RUN, *later, _ROUND]
     else:
         screens = _sessions(_SCREEN) if headless else _sessions(_SCREEN, _SCREEN)
-        blocks = [_TASK_RUN, *_drives(asked.first), _ROUND, *_drives((screens, *stop))]
+        blocks = [_TASK_RUN, *_drives(asked.first), _ROUND, *_drives((screens, _STOPPED))]
     commits = [*asked.made, *(asked.headless if headless else asked.typed)]
     _assert_ended(run, commits, blocks, variant=asked.variant)
 
@@ -819,5 +822,6 @@ def test_a_return_typed_after_a_headless_drive_went_on_is_refused(
     assert _files(run) == files
     _typed_again(run, {})
     section = (_INTERRUPTED, _WROTE, _NOTED, *([_STOPPED] if finished else []))
-    commits = [*_WHOLE.commits, *([_AT_THE_END] if finished else [])]
-    _assert_ended(run, commits, [_TASK_RUN, *_drives((_OUT,), section), _ROUND], writers=2)
+    commits = [*_WHOLE.commits, *([_AT_THE_END, _flip("R5c")] if finished else []), _AT_THE_END]
+    blocks = [_TASK_RUN, *_drives((_OUT,), section), _ROUND, *_drives((_STOPPED,))]
+    _assert_ended(run, commits, blocks, writers=2, digested=finished)

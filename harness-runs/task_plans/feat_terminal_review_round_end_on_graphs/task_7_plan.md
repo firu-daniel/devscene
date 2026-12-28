@@ -29,3 +29,11 @@
 - `git grep -nE "next: R5c|next: R5\b" -- devscene-flow-host/tests/test_terminal_review_*.py devscene-flow-host/tests/test_terminal_fixes_users_changes.py devscene-flow-host/tests/test_terminal_ui_test_plan_users_changes.py`: no hit expects a hand-over there.
 - Every edited suite passes. A case whose expectation moved for any reason but the round's end is reported as a deviation.
 - No case is run twice for the two ends, with and without a stop.
+
+**Deviations from plan:**
+
+- `test_terminal_review_docs_users_changes.py` is unedited: each of its drives already ends inside `stops_after("R5d")`, and its docstring names no end that moved. It was not run here.
+- In the three closing suites a typed drive now ends by a `STOP`, so its expectations gain the `STOP` entry and the commit of the observations at the call's end. Where such a drive noticed nothing before the observations' step, its section stands after the round's block, and a headless one's before it. That follows `host/observations.py`: a typed drive edits the file in place, a headless one writes its section anew before the held block.
+- In `test_terminal_review_closing_interruptions.py` a typed drive that finds `R5o` committed is ended at the tick of `R5c`, as the headless one already was, because `resolve_closing_steps` needs all four entries open.
+- In `test_terminal_review_closing_users_changes.py` two tests plant `R5c` and `R5` ticked by a suite-local argument, `nothing_after`, since `resolve_closing_steps` would tick the two steps the suite is about. One more drive, which starts with `R5o` landed, ends at the tick of `R5c`.
+- `test_terminal_review_round.py` has one case the Work list does not name: the `note:` line of a waiting later review file, which Task 5 leaves to this task.

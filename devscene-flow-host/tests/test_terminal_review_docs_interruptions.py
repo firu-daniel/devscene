@@ -36,8 +36,8 @@ What a headless drive does otherwise than a session, asserted as it is today: th
 killed drive stay uncommitted, and a session leaves them alone while `R5o` is open.
 
 A drive of either route is ended by a `STOP` once `R5d` is committed. One that finds it committed is
-not: a headless drive is killed at the statistics, and a session finds the statistics and the
-observations resolved and ends at `next: R5c`.
+not: a headless drive is killed at the statistics, and a session finds the four closing steps
+resolved and ends by itself.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graph and the commit-message
@@ -351,7 +351,7 @@ def _typed_again(
     with contextlib.nullcontext() if over else run.stops_after("R5d"):
         action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    end = ("done", None, "R5c") if over else ("stopped", "stop", None)
+    end = ("done", None, None) if over else ("stopped", "stop", None)
     assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
 
 
@@ -459,7 +459,7 @@ def _goes_on(
     assert texts == {**end.files, **({_STRAY: _CUT_SHORT} if stray else {})}
 
     done = ("R0", "R1", "R2", "R3", "RG", *(() if end.skipped else ("R5d",)))
-    closed = ("R5s", "R5o") if was_over and go_on is _typed_again else ()
+    closed = ("R5s", "R5o", "R5c", "R5") if was_over and go_on is _typed_again else ()
     assert marked(outcome.ledger, "x") == (*done, *closed)
     assert marked(outcome.ledger, "-") == (("RU", "R4", "R5d") if end.skipped else ("RU", "R4"))
     assert outcome.commits[-1].ledger == outcome.ledger
@@ -1058,6 +1058,6 @@ def test_a_round_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "user_review", {})
 
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
+    assert (action.kind, action.next_entry) == ("done", None), action
     assert _files(run) == files
     assert len(run.started) == started

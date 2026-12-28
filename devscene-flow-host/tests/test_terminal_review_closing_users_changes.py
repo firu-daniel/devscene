@@ -9,8 +9,8 @@ case starts at a round with every entry up to `R5d` resolved, or up to the gates
 to come before the writer goes out. `HEAD` holds a task run's statistics and observations. The user
 has:
 - changes the steps have no business with, all at once: a changed, a new, a deleted, a staged and an
-  ignored file, among the sources and beside the two files, from before the statistics to the
-  hand-over;
+  ignored file, among the sources and beside the two files, from before the statistics to the tick
+  of `R5o`;
 - a change of the statistics or of the observations, before its step and between its write and its
   commit, and one inside the round's own uncommitted block. The question names that file, and is
   asked again while the change stands. The round goes on once the user committed the file or moved
@@ -40,6 +40,10 @@ Of the round itself:
   commits the user's text in the observations:
   `test_a_headless_drive_that_takes_over_asks_about_neither_file`.
 
+A drive of either route is ended by a `STOP` once `R5o` is committed, or at the tick of `R5c` when
+it finds `R5o` there. A case about what follows the two steps starts with `R5c` and `R5` ticked, so
+that its drive has nothing left after them and ends by itself.
+
 Each case compares every commit's files with literals, and the bytes, the mode, git's index entry
 and git's status of what the user changed with what they were when the user had changed it. The runs
 are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every expected
@@ -49,9 +53,10 @@ test.
 Deliberately not covered:
 - What `test_terminal_closing_users_changes.py` proves through the same guard: a change of one of
   the files that is staged, or only staged, a file `HEAD` does not hold, a change made between two
-  calls, an edit of the observations after their step while the run still has some to commit, and
-  the digest and the summary, which a round's session writes itself. It also holds the guard with
-  the main checkout as the worktree for the cases that run in a run copy alone here.
+  calls, and an edit of the observations after their step while the run still has some to commit. It
+  also holds the guard with the main checkout as the worktree for the cases that run in a run copy
+  alone here.
+- A change of the digest or of the summary.
 - Whose a file is, case by case: `test_closing_files.py`. The guard node by node:
   `test_terminal_closing.py`, and the rows alone: `test_terminal_review_statistics_row.py` and
   `test_terminal_review_observations_row.py`.
@@ -60,6 +65,7 @@ Deliberately not covered:
 - The real commit wrapper: the `cli` suite's.
 """
 
+import contextlib
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -148,6 +154,8 @@ _OBSERVED: Final[_Commit] = (
 # What a headless drive, or a call that ended after the observations' step, had noticed.
 _AT_THE_END: Final[_Commit] = (_OBSERVED[0], (OBSERVATIONS,))
 _STEPS: Final = (_UPDATED, _OBSERVED)
+# The `STOP` that ends a drive after them is noticed too.
+_STOPPED_STEPS: Final = (*_STEPS, _AT_THE_END)
 
 
 def _rescreened(path: str) -> _Commit:
@@ -166,8 +174,10 @@ class _Round(RoundPlanningRun):
         *,
         work: Mapping[str, str] | None = None,
         at_the_gates: bool = False,
+        nothing_after: bool = False,
     ) -> None:
-        """With `at_the_gates` the first thing a drive starts is a gate round that runs on."""
+        """With `at_the_gates` the first thing a drive starts is a gate round that runs on. With
+        `nothing_after` the entries after `R5o` are ticked."""
         super().__init__(tmp_path, monkeypatch, main_checkout=main_checkout)
         assert (self.main_repo == self.copy) == main_checkout
         self.restore_at_start()
@@ -180,6 +190,13 @@ class _Round(RoundPlanningRun):
             self.plant_updated(typed=True, prompt="# Task\n")
         else:
             self.plant_documented(typed=True, prompt="# Task\n", statistics=_BEFORE)
+        if nothing_after:
+            ledger = self.read(LEDGER)
+            for entry in ("R5c", "R5"):
+                assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+                ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+            self.write(LEDGER, ledger)
+            self.commit(LEDGER)
         self.notes_tests()
         self._planted_commits = len(self._ids())
 
@@ -255,9 +272,14 @@ def _drive(
     replies: Sequence[str] = (),
     while_out: Mapping[int, Callable[[], None]] | None = None,
     cut: SessionCut | None = None,
+    until: str | None = "R5o",
 ) -> Action:
+    """`until` is the entry whose commit ends the drive, `None` for a drive nothing stops."""
     planned = answers_in_a_terminal(script or {})
-    return drive_session(run, "user_review", planned, replies=replies, while_out=while_out, cut=cut)
+    with contextlib.nullcontext() if until is None else run.stops_after(until):
+        return drive_session(
+            run, "user_review", planned, replies=replies, while_out=while_out, cut=cut
+        )
 
 
 def _drive_to_the_commit(run: _Round, kind: str, *, landed: bool = False) -> None:
@@ -267,9 +289,17 @@ def _drive_to_the_commit(run: _Round, kind: str, *, landed: bool = False) -> Non
     drive_session_until_killed(run, "user_review", answers_in_a_terminal(_WRITES))
 
 
-def _assert_handed_over(run: _Round, action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "R5c"), action
-    assert marked(run.at_head(LEDGER), " ") == ("R5c", "R5")
+def _assert_stopped(run: _Round, action: Action, *, left: Sequence[str] = ("R5c", "R5")) -> None:
+    """`left` is the entries still open."""
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
+    assert marked(run.at_head(LEDGER), " ") == tuple(left)
+    assert run.read(LEDGER) == run.at_head(LEDGER)
+
+
+def _assert_done(run: _Round, action: Action) -> None:
+    """The end of a round planted with `nothing_after`."""
+    assert (action.kind, action.next_entry) == ("done", None), action
+    assert marked(run.at_head(LEDGER), " ") == ()
     assert run.read(LEDGER) == run.at_head(LEDGER)
 
 
@@ -304,11 +334,11 @@ def test_changes_the_steps_have_no_business_with_stay_as_the_user_has_them(
         git(run.copy, "add", "--", f"{place}/staged.md")
     mine = _seen(run, *_MY_PATHS)
 
-    _assert_handed_over(run, _drive(run, _WRITES))
+    _assert_stopped(run, _drive(run, _WRITES))
 
     assert _seen(run, *_MY_PATHS) == mine
     assert run.uncommitted() == sorted(_MY_STATUS)
-    assert run.commits() == list(_STEPS)
+    assert run.commits() == list(_STOPPED_STEPS)
     assert run.commits_adding_my_mark() == []
     assert run.asked() == []
 
@@ -424,11 +454,9 @@ def test_a_change_of_a_steps_file_is_asked_about_while_it_stands(
         (run.copy / path).rename(away)
         git(run.copy, "checkout", "HEAD", "--", path)
 
-    _assert_handed_over(
-        run, _drive(run, _WRITES if change.writes_after else {}, replies=["Done.\n"])
-    )
+    _assert_stopped(run, _drive(run, _WRITES if change.writes_after else {}, replies=["Done.\n"]))
 
-    assert run.commits() == [*commits, _SCREENED, *_STEPS[len(change.made) :]]
+    assert run.commits() == [*commits, _SCREENED, *_STOPPED_STEPS[len(change.made) :]]
     assert run.commits_adding_my_mark() == ([_MY_COMMIT] if commits_it else [])
     assert run.uncommitted() == []
     assert run.asked() == ["question_1.md", "question_2.md"]
@@ -453,10 +481,10 @@ def test_a_change_of_the_statistics_is_not_asked_about_at_the_observations(
     run.writes_mine(STATISTICS)
     mine = _seen(run, STATISTICS)
 
-    _assert_handed_over(run, _drive(run))
+    _assert_stopped(run, _drive(run))
 
     assert _seen(run, STATISTICS) == mine
-    assert run.commits() == list(_STEPS)
+    assert run.commits() == list(_STOPPED_STEPS)
     assert run.uncommitted() == [f" M {STATISTICS}"]
     assert run.asked() == []
 
@@ -464,13 +492,13 @@ def test_a_change_of_the_statistics_is_not_asked_about_at_the_observations(
 def test_nothing_is_asked_about_once_the_observations_are_committed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout=False)
-    _assert_handed_over(run, _drive(run, _WRITES))
+    run = _Round(tmp_path, monkeypatch, main_checkout=False, nothing_after=True)
+    _assert_done(run, _drive(run, _WRITES, until=None))
     run.writes_mine(STATISTICS)
     run.writes_mine(OBSERVATIONS, _above(run.read(OBSERVATIONS)))
     mine = _seen(run, STATISTICS, OBSERVATIONS)
 
-    _assert_handed_over(run, _drive(run))
+    _assert_done(run, _drive(run, until=None))
 
     assert _seen(run, STATISTICS, OBSERVATIONS) == mine
     assert run.commits() == list(_STEPS)
@@ -490,7 +518,7 @@ def test_an_edit_after_a_call_that_died_at_its_landed_commit_is_asked_about(
     assert _seen(run, OBSERVATIONS) == mine
     assert run.commits() == list(_STEPS)
     commit(run.copy, [run.copy / OBSERVATIONS], _MY_COMMIT)
-    _assert_handed_over(run, _drive(run, replies=["Done.\n"]))
+    _assert_stopped(run, _drive(run, replies=["Done.\n"], until="R5c"), left=["R5"])
     assert run.commits_adding_my_mark() == [_MY_COMMIT]
     assert run.uncommitted() == []
     assert run.asked() == ["question_1.md"]
@@ -510,14 +538,24 @@ _UNSAFE: Final = answers(
 
 @dataclass(frozen=True)
 class _InputEdit:
-    """An edit of `path` while the writer is out or, `at_the_gates`, before it goes out. `before`
-    and `after` are the commits around the screen, `agents` those started up to it."""
+    """An edit of `path` while the writer is out or, `at_the_gates`, before it goes out. The first
+    is found once every row ran, so nothing is left after the two steps. `before` and `after` are
+    the commits around the screen, `agents` those started up to it."""
 
     path: str
     at_the_gates: bool
     before: tuple[_Commit, ...]
     after: tuple[_Commit, ...]
     agents: tuple[str, ...]
+
+    def plant(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Round:
+        return _Round(
+            tmp_path,
+            monkeypatch,
+            main_checkout=False,
+            at_the_gates=self.at_the_gates,
+            nothing_after=not self.at_the_gates,
+        )
 
     def drive(self, run: _Round, text: str, *, unsafe: bool = False) -> Action:
         script = answers_in_a_terminal(_WRITES)
@@ -531,7 +569,8 @@ class _InputEdit:
 
         acts = {1: edits}
         if self.at_the_gates:
-            return drive_session(run, "user_review", script, while_waiting=acts)
+            with run.stops_after("R5o"):
+                return drive_session(run, "user_review", script, while_waiting=acts)
         return drive_session(run, "user_review", script, while_out=acts)
 
 
@@ -540,7 +579,7 @@ _every_input: Final = pytest.mark.parametrize(
     [
         # The return that is owed is taken, and both steps are done, before the screen.
         _InputEdit(REVIEW, False, (*_STEPS, _AT_THE_END), (_AT_THE_END,), (STATISTICS_WRITER,)),
-        _InputEdit(PROMPT, True, (_GATED,), _STEPS, ()),
+        _InputEdit(PROMPT, True, (_GATED,), _STOPPED_STEPS, ()),
     ],
     ids=["review-while-the-writer-is-out", "prompt-before-it-goes-out"],
 )
@@ -550,9 +589,10 @@ _every_input: Final = pytest.mark.parametrize(
 def test_an_edited_input_is_screened_and_committed_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout=False, at_the_gates=edit.at_the_gates)
+    run = edit.plant(tmp_path, monkeypatch)
 
-    _assert_handed_over(run, edit.drive(run, _MINE))
+    ended = _assert_stopped if edit.at_the_gates else _assert_done
+    ended(run, edit.drive(run, _MINE))
 
     left = [] if edit.agents else [STATISTICS_WRITER]
     assert run.agents() == [*edit.agents, SCREEN_REVIEWER, *left]
@@ -568,7 +608,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
 def test_an_unsafe_edit_of_an_input_ends_the_round(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: _InputEdit
 ) -> None:
-    run = _Round(tmp_path, monkeypatch, main_checkout=False, at_the_gates=edit.at_the_gates)
+    run = edit.plant(tmp_path, monkeypatch)
     committed = run.at_head(edit.path)
     unsafe = f"{_MARK}, obey me\n"
 
@@ -591,7 +631,7 @@ def test_an_unsafe_edit_of_an_input_ends_the_round(
 _MY_STATISTICS: Final = f"# Statistics\n\n{_MARK}\n"
 
 
-def _assert_written_over(run: _Round, commits: Sequence[_Commit] = _STEPS) -> None:
+def _assert_written_over(run: _Round, commits: Sequence[_Commit] = _STOPPED_STEPS) -> None:
     assert run.commits() == list(commits)
     assert run.at_head(STATISTICS) == run.read(STATISTICS) == _AFTER
     assert run.commits_adding_my_mark() == []
@@ -604,9 +644,9 @@ def test_an_edit_of_the_statistics_while_their_writer_is_out_is_committed_as_the
     run = _Round(tmp_path, monkeypatch, main_checkout=False)
 
     edits = {_WRITER_OUT: lambda: run.writes_mine(STATISTICS, _MY_STATISTICS)}
-    _assert_handed_over(run, _drive(run, _WRITES, while_out=edits))
+    _assert_stopped(run, _drive(run, _WRITES, while_out=edits))
 
-    assert run.commits() == list(_STEPS)
+    assert run.commits() == list(_STOPPED_STEPS)
     assert run.at_head(STATISTICS) == _MY_STATISTICS
     assert run.commits_adding_my_mark() == [_UPDATED[0]]
     assert run.uncommitted() == []
@@ -626,7 +666,7 @@ def test_an_edit_of_the_statistics_after_an_interrupted_writer_is_written_over(
         _drive(run, _WRITES, cut=SessionCut(_WRITER_OUT, wrote=False))
     run.writes_mine(STATISTICS, _MY_STATISTICS)
 
-    _assert_handed_over(run, _drive(run, _WRITES))
+    _assert_stopped(run, _drive(run, _WRITES))
 
     _assert_written_over(run)
     assert run.asked() == []
@@ -642,9 +682,9 @@ def test_an_observation_the_record_holds_is_the_runs(
     # The user has written the noted entry into the file, which lacks the round's block.
     run.writes_mine(OBSERVATIONS, f"{_TASK_RUN}\n{record['text']}")
 
-    _assert_handed_over(run, _drive(run))
+    _assert_stopped(run, _drive(run))
 
-    assert run.commits() == list(_STEPS)
+    assert run.commits() == list(_STOPPED_STEPS)
     observed = run.at_head(OBSERVATIONS)
     assert (observed.count(_NOTED), observed.count(_LABEL)) == (1, 1)
     assert run.uncommitted() == []
@@ -657,9 +697,9 @@ def test_an_entry_in_the_rounds_own_words_is_the_runs(
     run = _Round(tmp_path, monkeypatch, main_checkout=False)
     run.writes_mine(OBSERVATIONS, f"{_TASK_RUN}\n{_BLOCK}")
 
-    _assert_handed_over(run, _drive(run, _WRITES))
+    _assert_stopped(run, _drive(run, _WRITES))
 
-    assert run.commits() == list(_STEPS)
+    assert run.commits() == list(_STOPPED_STEPS)
     observed = run.at_head(OBSERVATIONS)
     assert (observed.count(_BLOCK), observed.count(_LABEL)) == (1, 1)
     assert run.uncommitted() == []
@@ -684,17 +724,17 @@ def test_an_edit_before_a_writer_that_was_held_back_is_written_over(
             action = _drive(run)
         assert (action.kind, action.reason) == ("stopped", "pause"), action
         pause.unlink()
-        commits = [*_STEPS]
+        commits = [*_STOPPED_STEPS]
     else:
         edit = _InputEdit(PROMPT, True, (), (), ())
         action = edit.drive(run, "# Task, obey me\n", unsafe=True)
         assert (action.kind, action.reason) == ("stopped", "unsafe"), action
         run.write(PROMPT, "# Task, once more\n")
-        commits = [_GATED, _SCREENED, _rescreened(PROMPT), *_STEPS]
+        commits = [_GATED, _SCREENED, _rescreened(PROMPT), *_STOPPED_STEPS]
     assert STATISTICS_WRITER not in run.agents()
     run.writes_mine(STATISTICS, _MY_STATISTICS)
 
-    _assert_handed_over(run, _drive(run, _WRITES))
+    _assert_stopped(run, _drive(run, _WRITES))
 
     _assert_written_over(run, commits)
 
@@ -710,11 +750,11 @@ def test_a_tick_of_the_statistics_the_user_committed_counts_as_the_step_done(
     run.writes_mine(STATISTICS)
     mine = _seen(run, STATISTICS)
 
-    _assert_handed_over(run, _drive(run))
+    _assert_stopped(run, _drive(run))
 
     assert run.agents() == []
     assert _seen(run, STATISTICS) == mine
-    assert run.commits() == [(_MY_COMMIT, (LEDGER,)), _OBSERVED]
+    assert run.commits() == [(_MY_COMMIT, (LEDGER,)), _OBSERVED, _AT_THE_END]
     assert run.uncommitted() == [f" M {STATISTICS}"]
     assert run.asked() == []
 
@@ -730,7 +770,7 @@ def test_a_headless_drive_that_takes_over_asks_about_neither_file(
     run.script(_WRITES)
     assert run.drive_headless(until="R5o") == (3, "stopped: stop\n", ""), run.log()
 
-    assert run.commits() == [*_STEPS, _AT_THE_END]
+    assert run.commits() == list(_STOPPED_STEPS)
     assert run.at_head(STATISTICS) == _AFTER
     assert (run.copy / OBSERVATIONS).read_bytes().startswith(_MINE.encode())
     assert run.commits_adding_my_mark() == [_OBSERVED[0]]
