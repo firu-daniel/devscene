@@ -59,7 +59,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 24. [x] **Task 24** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 20)_
 25. [x] **Task 25** — Hold the two corpus lists exactly again _(layer: cli)_ _(points: 5)_
 26. [x] **Task 26** — Document how a typed round ends _(layer: general)_ _(points: 20)_
-27. [ ] **Task 27** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
+27. [x] **Task 27** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
