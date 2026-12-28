@@ -34,7 +34,7 @@ one is named:
 - the target list by `devscene-flow-host`'s `host/docs_target_list.py`;
 - an observation's `## ` and `- **evidence:** ` lines by `devscene-flow-host`'s
   `host/observations.py`; the statistics failure titles by `host/statistics_step.py` alone;
-- a digest's `## question_<n>` keys by `plugin/instructions/clarification_digest_instructions.md`.
+- a digest's `## question_<n>` keys by `devscene-flow-host`'s `host/clarification_digest.py`.
 
 It returns values and decides no wording.
 

@@ -23,10 +23,8 @@ The rule:
   `replace_file`.
 
 Deliberately not covered:
-- Committing the file: the flow host, or the session of a user-review round typed in a terminal,
-  commits it through `--artifact run-summary`.
+- Committing the file: the flow host commits it on every route, through `--artifact run-summary`.
 - Reading any record: the caller reads the three records and passes their values in.
-- The session's own witnessed additions to the file, which are not this module's.
 """
 
 import functools

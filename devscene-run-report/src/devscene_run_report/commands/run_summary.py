@@ -1,6 +1,5 @@
-"""The `devscene-run-summary` command: the flow host, or the session of a user-review round typed in
-a terminal, calls it to write the run summary, and that session alone calls it to put back one that
-could not be committed.
+"""The `devscene-run-summary` command: the flow host calls it, on every route, to write the run
+summary.
 
 The rule: the command answers by `devscene-flow-walker`'s scheme
 (`devscene_flow_host.commands.flow_walker`):
@@ -16,21 +15,19 @@ The rule: the command answers by `devscene-flow-walker`'s scheme
 - `write-docs <branch>` does the same for the branch's docs catalog run, through
   `render/docs_catalog.py`. A run that is not finished, and `phases.docs` not `true`, are faults
   that create and change no file; any other unreadable source is a line in the section.
-- `put-back <branch>` prints `put back: <path>` or `unchanged: <path>`, as `render/put_back.py`
-  answers. It writes no file and runs no git for the restore itself.
-- `0`: that output. `1`: a refusal — any command line other than those four, `report …` included.
+- `0`: that output. `1`: a refusal — any command line other than those three, `report …` included.
   `2`: a fault — not inside a git repository, a `RecordError` from `read_config`, from the round's
-  ledger, from `require_finished_checklist` or from a put-back, any other `OSError`, and every
-  unanticipated exception as `internal error: <type>: <message>`.
+  ledger or from `require_finished_checklist`, any other `OSError`, and every unanticipated
+  exception as `internal error: <type>: <message>`.
 Every non-zero exit writes exactly one `run-summary: <cause>` line to stderr, a newline in the cause
 flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `SystemExit` escapes
 `main`. The checks run in this order: the command line; the root, from a bare
 `git rev-parse --show-toplevel`; the configuration's `stateDir`; then the verb.
 
 Deliberately not covered:
-- Committing the summary: the flow host, or the session of a user-review round typed in a terminal,
-  commits it through `--artifact run-summary`: together with the `D` tick on a task run and the `R5`
-  tick on a round, and with no tick on a docs catalog run.
+- Committing the summary: the flow host commits it on every route, through
+  `--artifact run-summary`: together with the `D` tick on a task run and the `R5` tick on a round,
+  and with no tick on a docs catalog run.
 - The launch route and `uv`: `run-summary.sh` → `harness-run-lib.sh` → `hr_flow_host_exec`.
 - A dropped machine needle: its log is discarded, because `scrub_absolute_paths` still runs after.
 - Recording a report: `devscene-flow-host`'s `devscene-run-reports`.
@@ -64,7 +61,6 @@ from devscene_run_report.records.review_round_scope import RoundScope, read_roun
 from devscene_run_report.records.task_run_phases import read_task_run_phases
 from devscene_run_report.records.task_run_review import read_task_run_review
 from devscene_run_report.render.docs_catalog import render_docs_catalog_section
-from devscene_run_report.render.put_back import put_back_summary
 from devscene_run_report.render.review_round import render_review_round_section, round_heading
 from devscene_run_report.render.run_summary import (
     AppendResult,
@@ -80,10 +76,8 @@ HOME_VARIABLE: Final = "HOME"
 WRITE_VERB: Final = "write"
 WRITE_ROUND_VERB: Final = "write-round"
 WRITE_DOCS_VERB: Final = "write-docs"
-PUT_BACK_VERB: Final = "put-back"
 USAGE: Final = (
-    "usage: devscene-run-summary write <branch> | write-round <branch> | "
-    "write-docs <branch> | put-back <branch>"
+    "usage: devscene-run-summary write <branch> | write-round <branch> | write-docs <branch>"
 )
 
 
@@ -182,17 +176,10 @@ def _write_docs(repo_root: Path, branch: str) -> str:
     return _appended(result, _summary_rel(repo_root, state_dir, branch))
 
 
-def _put_back(repo_root: Path, branch: str) -> str:
-    state_dir = read_config(repo_root).state_dir
-    result = put_back_summary(repo_root, state_dir, branch)
-    return f"{result.status}: {_summary_rel(repo_root, state_dir, branch)}\n"
-
-
 _VERBS: Final[Mapping[str, Callable[[Path, str], str]]] = {
     WRITE_VERB: _write,
     WRITE_ROUND_VERB: _write_round,
     WRITE_DOCS_VERB: _write_docs,
-    PUT_BACK_VERB: _put_back,
 }
 
 

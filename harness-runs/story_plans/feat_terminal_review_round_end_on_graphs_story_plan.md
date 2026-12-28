@@ -46,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 11. [x] **Task 11** — Prove interruptions, stops and changes of route at the round's end _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Prove the user's changes survive the round's end _(layer: devscene-flow-host)_ _(points: 15)_
 13. [x] **Task 13** — Let the flow host own the digest's form and the completion check _(layer: devscene-flow-host)_ _(points: 10)_
-14. [ ] **Task 14** — Remove the summary command's put-back _(layer: devscene-run-report)_ _(points: 10)_
+14. [x] **Task 14** — Remove the summary command's put-back _(layer: devscene-run-report)_ _(points: 10)_
 15. [ ] **Task 15** — Bring the shipped scripts and texts in line _(layer: cli)_ _(points: 20)_
 16. [ ] **Task 16** — Document the round's end in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 17. [ ] **Task 17** — Let two corpus checks admit the removed digest module _(layer: cli)_ _(points: 5)_
