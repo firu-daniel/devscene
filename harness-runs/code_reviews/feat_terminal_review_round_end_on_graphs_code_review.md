@@ -14,7 +14,7 @@ No behaviour defect was found in the flow host's code. The five findings are two
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the two citations of the deleted digest module _(layer: general)_
+1. [x] **Finding 1** — Drop the two citations of the deleted digest module _(layer: general)_
 2. [ ] **Finding 3** — Correct the two docstrings that give the round's end to the session _(layer: devscene-flow-host)_
 3. [ ] **Finding 5** — Drop "Before Phase D" from the interactive tests' fork _(layer: cli, plugin)_
 4. [ ] **Finding 2** — Correct the profile text on who runs the run-summary script _(layer: cli, general)_
