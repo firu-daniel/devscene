@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # run-summary.sh — adds a task run's, a user-review round's or a docs catalog
-# run's section to a branch's run summary, puts back a summary that could not be
-# committed, and records a dispatched agent's report. This script is a hand-off,
-# routed by its first argument: `write`, `write-round`, `write-docs` and
-# `put-back` go to `devscene-run-summary` (`devscene-run-report/pyproject.toml` →
-# `[project.scripts]`), `report` goes to `devscene-run-reports`
+# run's section to a branch's run summary, and records a dispatched agent's
+# report. This script is a hand-off, routed by its first argument: `write`,
+# `write-round` and `write-docs` go to `devscene-run-summary`
+# (`devscene-run-report/pyproject.toml` → `[project.scripts]`), `report` goes to
+# `devscene-run-reports`
 # (`devscene-flow-host/pyproject.toml` → `[project.scripts]`), and any other
 # first argument goes to `devscene-run-summary`, which refuses it with its
 # usage. It passes its arguments through untouched and never parses or re-words
@@ -15,27 +15,20 @@
 #   bash <scripts_dir>/run-summary.sh write <branch>
 #   bash <scripts_dir>/run-summary.sh write-round <branch>
 #   bash <scripts_dir>/run-summary.sh write-docs <branch>
-#   bash <scripts_dir>/run-summary.sh put-back <branch>
 #   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
 #
 #   `write` prints `written: <path>` or `unchanged: <path>` as its first stdout
 #   line, followed by the task-run section. `write-round` prints the same first
 #   line, followed by the user-review round's section, and `write-docs`, called
 #   once no entry of a docs catalog run's checklist is open, the same first
-#   line, followed by that run's section. The flow host calls `write` and
-#   `write-docs`, from the main checkout, on a headless run and on one typed in
-#   a terminal. The run driver calls `write-round`, from the main checkout; in a
-#   round typed in a terminal, that round's session does.
-#   `put-back`, called only by the session of a user-review round typed in a
-#   terminal, when the summary could not be committed, prints one
-#   `put back: <path>` or `unchanged: <path>` line. `report` prints one
-#   `recorded: <agent> <n>` line. No flow's session calls it: the flow host
-#   records the agents' reports itself.
+#   line, followed by that run's section. The flow host calls all three, from
+#   the main checkout, on a headless run and on one typed in a terminal.
+#   `report` prints one `recorded: <agent> <n>` line. No flow's session calls
+#   it: the flow host records the agents' reports itself.
 #
 # EXIT CODES — the command's, plus this script's own faults:
 #
-#   0  the section was written or found unchanged, the summary was put back or
-#      had nothing to put back, or the report was recorded
+#   0  the section was written or found unchanged, or the report was recorded
 #   1  refusal
 #   2  a fault. `write-docs` answers it, with no file written, while an entry of
 #      the checklist is open or `phases.docs` is not `true`. This script's own:

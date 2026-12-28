@@ -34,20 +34,16 @@
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
 #   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
-#   end-of-run checks included, or a user-review round (`user_review`), from its
-#   start through its improvement observations, up to the ledger entry `R5o` —
-#   and by nothing else: the main checkout's copy of this script, from the root
-#   of the checkout the run is in.
+#   end-of-run checks included, or a user-review round (`user_review`), to its
+#   end, which has no end-of-run checks — and by nothing else: the main
+#   checkout's copy of this script, from the root of the checkout the run is in.
 #   A task run is driven through its last ledger entry, `D`, and handed to the
 #   session once at most: at `E`, when that entry is open after the reviews, for
 #   the interactive tests, after which the session ticks `E` and issues `run`
-#   again. A user-review round is handed to the session at `R4`, when that entry
-#   is open after the UI-test plan update, for the interactive tests, after which
-#   the session ticks `R4` and issues `run` again; and at its first open entry
-#   after `R5o`, from which the rest of the round is the session's: the
-#   clarification digest, `R5c`, and the completion check and the run summary,
-#   `R5`. The flow host commits the round's statistics with `R5s` and its
-#   observations with `R5o`.
+#   again. A user-review round is driven through its last ledger entry, `R5`,
+#   and handed to the session once at most: at `R4`, when that entry is open
+#   after the UI-test plan update, for the interactive tests, after which the
+#   session ticks `R4` and issues `run` again.
 #   `run` starts the run, or goes on from the files on disk. `returned` goes on
 #   once every agent of the last `action: dispatch` has answered and each answer
 #   is in its `return_file:`, or at once after an `action: wait`, for which no
@@ -174,9 +170,7 @@
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
 #   done      action: done / next: <entry> when the run is handed over: for
-#             `task`, E; for `user_review`, R4 while it is open, else, with R5o
-#             resolved, the first open entry after R5o: R5c, or R5 when the
-#             session has ticked that.
+#             `task`, E; for `user_review`, R4.
 #             Otherwise no entry is open, and
 #             summary: <path> follows when `HEAD` holds the section of the run
 #             or the round
