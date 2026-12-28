@@ -29,4 +29,4 @@
 
 - `test_round_planning_run.py`: one planted round driven to its end each way; the summary holds `## User-review round 1` written by the real command; each new commit name killed, refused and held once; a call the wrapper or the script does not take fails its case.
 - The existing cases of that file pass, those about `resolve_closing_steps` with the two more ticks.
-- `test_boundary.py`'s rule is kept: no test module imports `devscene_run_report`.
+- No module under `tests/` imports `devscene_run_report` (`.claude/context/devscene-flow-host.md` → `## What it may depend on`): `git grep -nE "^[[:space:]]*(from|import) devscene_run_report" -- devscene-flow-host/tests` finds nothing.

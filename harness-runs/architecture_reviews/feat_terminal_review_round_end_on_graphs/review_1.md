@@ -1,0 +1,14 @@
+# Architecture review — round 1
+
+verdict: PASS
+review_mode: full
+
+## Should Fix
+- **`task_4_plan.md` — the helper `round_under_way` needs is not placed.** `_round_under_way` calls `_round_number(…, typed=True)`, a private function of `host/engine_run.py` that `_fix_round`, `_ledger_rounds_fixes_begun` and the interrupted-paths reading use too. The task moves `_round_under_way` to `host/round_at_work.py`, which `engine_run.py` then imports, so importing the helper back would be a cycle, and a copy would be a second home for one answer (`.claude/context/conventions.md` → `### Where a new responsibility goes`, *"A responsibility that already has a home does not get a second one"*). Say that `round_at_work.py` reads the round from `records/ledger.py` → `read_ledger_header` directly, or that the helper moves there and `engine_run.py` imports it.
+- **`task_4_plan.md` — the docstring of the new `host/round_at_work.py` is not called out.** `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here` requires a module docstring stating its rule and what it leaves out. "The docstrings of the module, `EngineRequest` and `EngineOutcome`" describes `engine_run.py`. Name the new module there.
+- **`task_2_plan.md`, `task_3_plan.md`, `task_4_plan.md` — the headers of the new test files are not called out.** `test_terminal_review_digest_row.py`, `test_terminal_review_complete_row.py` and `test_round_at_work.py` each owe the opening *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`).
+- **`task_16_plan.md` — the README's `## The layers` table is not in the Work.** Its `host` row names `open_step_header`, which Task 5 renames, and lists the layer's modules, to which Task 4 adds `host/round_at_work.py` and Task 2 adds `answered_before_commit`. Add a bullet that updates the row.
+- **`task_6_plan.md`, `task_16_plan.md` — the flow host's suite comes to run another layer's source, and no task records it.** The planted `run-summary.sh` runs `devscene_run_report.commands.run_summary` from `devscene-run-report/src` in a child process. `.claude/context/devscene-flow-host.md` → `## What it may depend on` states the tests' boundary for imports, so this is no breach, but a wording change in `devscene-run-report` can now fail this suite. Have Task 16 name the child-process use in the README's paragraph on the tests' boundary, beside the sentence on reading a tracked file.
+
+## Nice to Have
+- **`task_24_plan.md` — "the report file with its two owners".** `.claude/context/plugin.md` → `## The placeholder vocabulary` gives a run-artifact path shape one owner, the file that states it. Call `user_review_fixes_instructions_autonomous.md`, which writes the file, the owner, and `user_review_fix_plan_writing_instructions_autonomous.md` its reader.

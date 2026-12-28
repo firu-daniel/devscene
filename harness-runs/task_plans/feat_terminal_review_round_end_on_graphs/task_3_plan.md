@@ -23,13 +23,14 @@
 - `devscene-flow-host/src/devscene_flow_host/host/run_complete_park.py`
 - `devscene-flow-host/tests/test_terminal_review_complete_row.py` (new)
 - `devscene-flow-host/tests/test_review_complete_run.py`, `devscene-flow-host/tests/test_run_complete_step.py`
+- `devscene-flow-host/tests/test_call_failures.py`
 
 **Work:**
 
 - [ ] `run_review_complete_row` takes `round_number: int | None = None`. With a `terminal`, `None` is a `ValueError`, and the functions go through `closing_functions` with that round. Without one it is not read.
 - [ ] With a `terminal`, `answered_before_commit(request, "commit", ROUND_COMPLETE_ENTRY)` starts the walk again at `check`, narrated with `RERUN_LINE`. Without one it does so only while the summary on disk is as `HEAD` has it, both absent included. The answer still counts as used.
 - [ ] `round_commit_step.md`: keep the instruction and make its reason true on both routes. A headless launch parks on an uncommitted `devscene.config.json`, and a round typed in a terminal takes back an uncommitted ledger mark. Change nothing else in the park.
-- [ ] Update the docstrings, and the literal of the park's text wherever a test in the targets holds it.
+- [ ] Update the docstrings. In `test_call_failures.py`, bring the literal in `test_a_rounds_failed_completion_check_names_r5_and_the_commit_step` in line with the reworded `round_commit_step.md`: it asserts that paragraph in full, split over several source lines.
 
 **Verification:**
 
@@ -39,4 +40,5 @@
   - a change of the user's in the summary: asked at `write` and at `commit`, asked again while it stands; then one section in the step's commit;
   - an uncommitted section left with no noted digest: nothing asked, one section committed.
 - `test_review_complete_run.py` gains the two headless cases of an answered question at `commit`, with the summary as `HEAD` has it and with an uncommitted one.
-- `git grep -nF "next launch parks on the modified file" -- devscene-flow-host`: every hit agrees with the new text. A hit in a file outside the targets is brought in line too and reported as a deviation.
+- `test_call_failures.py` passes with the new literal, and `test_a_task_runs_failed_completion_check_has_no_commit_step` in it is unchanged.
+- `git grep -nE "commit each correction to the branch|next launch parks on the" -- devscene-flow-host`: every hit, read with the lines around it, agrees with the new text. A hit in a file outside the targets is brought in line too and reported as a deviation.
