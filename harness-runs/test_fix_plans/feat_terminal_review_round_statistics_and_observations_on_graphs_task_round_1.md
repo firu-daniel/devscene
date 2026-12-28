@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop; `[ ]` markers elsewhere are informational only.
 
-1. [ ] **Finding 1** — Resolve the closing steps before the newer round in the fixes suite. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Resolve the closing steps before the newer round in the fixes suite. _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Resolve the closing steps before the newer round in the UI-test plan suite. _(layer: devscene-flow-host)_
 
 ## Must Fix

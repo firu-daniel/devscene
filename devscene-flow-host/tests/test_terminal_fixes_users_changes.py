@@ -17,7 +17,8 @@ has two fixes, each implemented, then reviewed. The user has:
 - an edited review file or task prompt, while an implementer and while a reviewer is out, found
   safe, and found unsafe, which ends the round;
 - a newer review file, alone and with an edited task prompt: the next `run` stays with the older
-  round while its gates are open, and starts the newer one once a commit has `RG` resolved.
+  round while its gates are open, and starts the newer one once commits have `RG`, `R5s` and
+  `R5o` resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit made while an agent of a fix is out goes into that fix's commit:
@@ -901,6 +902,7 @@ def _assert_the_run_after_the_gates_starts_the_newer_round(round_: _Round) -> No
     assert ledger.count("- [ ] RG. ") == 1, ledger
     round_.run.write(LEDGER, ledger.replace("- [ ] RG. ", "- [x] RG. "))
     round_.run.commit(LEDGER)
+    round_.run.resolve_closing_steps()
 
     action = round_.drive(until="fix_plan_writer")
 
