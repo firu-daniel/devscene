@@ -24,3 +24,10 @@
 - The module docstring lists each allowed difference and the case that asserts it. Expected ones are the number of commits in the section, which counts those of the observations and of the session; the QA line, since a headless round skips those tests; and where an answered pair is quoted from. A difference with no reason in the two rounds is a defect to report, not to allow.
 - In every case the agent CLI first on `PATH` is never called.
 - Every function's own outcome is proved by `test_clarification_digest_step.py` and `test_run_complete_step.py`. Where two causes lead to one outcome, one of them is enough here.
+
+**Deviations from plan:**
+
+- The section differs in two more numbers than the plan expected: the observations logged, and the commits not on the remote. Both count what was committed before the section, as the number of commits does. A typed round commits its observations at the end of each call, a headless one when the drive ends. The docstring lists both and the cases assert them.
+- An answered pair is quoted from another path only when its question comes before the digest is written, which no question of the last two steps does. One case therefore starts at the statistics, with their push held.
+- "A held push of each commit" is covered for the digest's and the summary's. A push held after a tick committed alone is not, and a tick that landed wrong is covered at `R5c` alone: `tick_entry` and `report_push` serve both steps.
+- **Assumption:** the suite gives the planted commit the subject of the round's ledger commit, and commits an observations file after it. Without them the real summary command cannot tell where the round starts, and `R5o` is ticked with no file, which no real round leaves. Reversible: three lines of the suite's own `plant`.
