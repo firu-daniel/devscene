@@ -63,7 +63,7 @@ from devscene_flow_host.host.single_row import (
 from devscene_flow_host.host.terminal_closing import closing_functions
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
-from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
+from devscene_flow_host.records.git_tracked import is_as_committed
 from devscene_flow_host.records.ledger import ROUND_COMPLETE_ENTRY, USER_REVIEW_ENGINE
 from devscene_flow_host.records.run_reports import run_summary_path
 
@@ -134,9 +134,7 @@ def _restart_line(request: RowRequest) -> str | None:
 def _summary_as_in_head(request: RowRequest) -> bool:
     path = run_summary_path(request.worktree, request.state_dir, request.branch)
     rel = path.relative_to(request.worktree).as_posix()
-    return rel not in uncommitted_changes(request.worktree) or bool(
-        stored_as_committed(request.worktree, [rel])
-    )
+    return is_as_committed(request.worktree, rel)
 
 
 def _parked_with_no_question(request: RowRequest) -> bool:

@@ -110,11 +110,7 @@ from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.clarifications import AnsweredPair
-from devscene_flow_host.records.git_tracked import (
-    filtered_paths,
-    stored_as_committed,
-    uncommitted_changes,
-)
+from devscene_flow_host.records.git_tracked import filtered_paths, is_as_committed
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 from devscene_flow_host.records.text import encodable_line
 
@@ -477,9 +473,7 @@ class GuardedLoopFunctions:
         root, files = self._repo_root, self._files
         redoes, self._redoes = self._redoes, False
         reopen_index_ticks(root, self._index)
-        if self._index in uncommitted_changes(root) and not stored_as_committed(
-            root, (self._index,)
-        ):
+        if not is_as_committed(root, self._index):
             return INDEX_CHANGED_CAUSE.format(index=self._index)
         unit = files.unit
         if unit is None or redoes:

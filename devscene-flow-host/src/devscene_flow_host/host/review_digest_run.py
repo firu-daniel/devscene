@@ -63,7 +63,7 @@ from devscene_flow_host.host.single_row import (
 )
 from devscene_flow_host.host.terminal_closing import closing_functions
 from devscene_flow_host.host.users_changes import plain_path
-from devscene_flow_host.records.git_tracked import stored_as_committed, uncommitted_changes
+from devscene_flow_host.records.git_tracked import is_as_committed
 from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -137,9 +137,7 @@ def _starts_again(request: RowRequest) -> bool:
 
 def _digest_as_in_head(request: RowRequest) -> bool:
     rel = plain_path(clarification_digest_path(request.state_dir, request.branch))
-    return rel not in uncommitted_changes(request.worktree) or bool(
-        stored_as_committed(request.worktree, [rel])
-    )
+    return is_as_committed(request.worktree, rel)
 
 
 def unfinished_digest_paths(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:

@@ -9,6 +9,8 @@ outside a folder, `False` for a commit the repository does not hold;
 `filtered_paths` is the paths a `filter` attribute is set on;
 `stored_as_committed` is the regular files git would store as what `HEAD` holds, line endings
 converted, and runs no filter program;
+`is_as_committed` is whether one path is as `HEAD` has it, true when both lack it and when only its
+line endings differ;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
@@ -54,6 +56,7 @@ from devscene_flow_host.records.git_tracked import (
     head_commit,
     holds_commit,
     ignored_files,
+    is_as_committed,
     is_tracked,
     modified_tracked_files,
     same_content_outside,
@@ -645,6 +648,42 @@ def test_a_line_ending_only_difference_is_not_a_modified_tracked_file(tmp_path: 
     (root / "edited.bat").write_bytes(b"one\r\nchanged\r\n")
     assert list(uncommitted_changes(root)) == ["edited.bat", "same.bat"]
     assert modified_tracked_files(root) == ("edited.bat",)
+
+
+def test_an_unchanged_file_is_as_committed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert is_as_committed(root, "docs/index.md") is True
+
+
+def test_a_changed_file_is_not_as_committed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/index.md").write_bytes(b"changed\n")
+    assert is_as_committed(root, "docs/index.md") is False
+
+
+def test_a_path_neither_the_disk_nor_head_holds_is_as_committed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert is_as_committed(root, "docs/absent.md") is True
+
+
+def test_a_new_untracked_file_is_not_as_committed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/new.md").write_bytes(b"new\n")
+    assert is_as_committed(root, "docs/new.md") is False
+
+
+def test_a_file_differing_only_by_a_line_ending_conversion_is_as_committed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text("*.bat text eol=crlf\n", encoding="utf-8")
+    (root / "same.bat").write_bytes(b"one\r\ntwo\r\n")
+    commit(root, [root / ".gitattributes", root / "same.bat"], "two")
+    assert list(uncommitted_changes(root)) == ["same.bat"]
+    assert is_as_committed(root, "same.bat") is True
 
 
 def test_a_filtered_path_is_left_out_of_the_modified_tracked_files_and_nothing_runs(
