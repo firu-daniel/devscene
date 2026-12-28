@@ -7,6 +7,9 @@ The rule:
   category must be one of `CATEGORIES`, each text is flattened to one line (`\\r` and `\\n` become
   spaces) and an empty problem is refused. `add` appends one; `put` replaces this drive's entry for
   its key in place; `add_once` adds nothing when the file already has the line `## <problem>`.
+- `add_note` appends an entry as `add` does, unless the file or the record holds one equal in all
+  four lines; then it adds nothing and returns `False`. The same `## <problem>` line alone does not
+  count.
 - `add_closing` holds one entry under a round label, a line opening `ROUND_LABEL_PREFIX`; any other
   label is a `ValueError`. It adds nothing and returns `False` when the entry's `## <problem>` line
   is already in that label's block: the lines after the line equal to the label in what the file
@@ -42,8 +45,9 @@ The rule:
 - `start` drops from the file each line opening `ROUND_LABEL_PREFIX` that the file at `HEAD` does
   not hold as a line, a file `HEAD` does not hold holding none, with every line after it up to the
   next line opening `# `, before the text becomes this drive's base, and rewrites the file. Each
-  drop is one `DROPPED_LINE` log line. A failure to read the file at `HEAD` is one `observations: `
-  log line and drops nothing. A file with no such line is not compared with `HEAD`.
+  drop is one `DROPPED_LINE` log line, but for a block this drive wrote, which it writes again. A
+  failure to read the file at `HEAD` is one `observations: ` log line and drops nothing. A file
+  with no such line is not compared with `HEAD`.
 - `CLOSING_LABELS` maps an engine to the label its file ends on, empty for none.
 - The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
   then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
@@ -316,6 +320,17 @@ class Observations:
         heading = self._rendered(entry).split("\n", 1)[0]
         held = (self._base or "") + "".join(self._rendered(other) for other in self._entries)
         if heading in held.split("\n"):
+            return False
+        self._append(entry)
+        return True
+
+    def add_note(self, category: str, problem: str, evidence: str, cost: str) -> bool:
+        entry = _Entry(None, _block(category, problem, evidence, cost))
+        lines = self._rendered(entry).rstrip("\n")
+        # The base includes the recovered text, but there is no base when the file cannot be read.
+        held = (self._base or "") + self._recovered
+        held += "".join(self._rendered(other) for other in self._entries)
+        if f"\n{lines}\n" in f"\n{held}":
             return False
         self._append(entry)
         return True
@@ -704,12 +719,18 @@ class Observations:
             target.log(f"observations: cannot read '{target.rel}' at HEAD: {one_line(str(error))}")
             return text
         committed_lines = set(committed.split("\n")) if committed is not None else set()
+        # `_composed` writes this drive's own block again, so nothing of it is lost.
+        rewritten = {
+            self._rewritten(entry.label)
+            for entry in self._entries
+            if entry.label is not None and entry.in_file
+        }
         kept: list[str] = []
         dropping = False
         for line in lines:
             if line.startswith(_SECTION_MARK):
                 dropping = line.startswith(ROUND_LABEL_PREFIX) and line not in committed_lines
-                if dropping:
+                if dropping and line not in rewritten:
                     target.log(DROPPED_LINE.format(rel=target.rel, label=line))
             if not dropping:
                 kept.append(line)
@@ -743,7 +764,11 @@ class Observations:
         for entry in self._entries:
             if entry.label is not None:
                 label = self._rewritten(entry.label)
-                held[label] = held.get(label, "") + self._rendered(entry)
+                block = self._rendered(entry)
+                # With `users_checkout` the base may hold what an earlier write put under a
+                # committed label.
+                if _first_line(block) not in _block_lines(base, label):
+                    held[label] = held.get(label, "") + block
         for label, blocks in held.items():
             if label in base.split("\n"):
                 base = _appended(base, label, blocks)

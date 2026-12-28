@@ -33,3 +33,9 @@
 - `test_observations.py`: `add_note` beside an equal entry in the file, in this drive and in a recovered drive; beside one with the same heading alone; and after `resume`.
 - `test_observations_step.py`: a round's notes stand in the drive's section and the derived entries under the round's label; a refused commit keeps the notes in the record and `finish` lands them; an unreadable notes file is `NOT_WRITTEN_LINE`, stays, and the derived entries are kept.
 - Without a notes file the text a round's step writes is byte for byte what it was.
+
+**Deviations from plan:**
+
+- Two changes in `observations.py` go beyond the plan. Once a round calls `release()`, a typed drive reads the file again at every write, and `test_a_rounds_notes_join_the_drives_section_once` failed on both effects before the changes:
+  - each later write logged `DROPPED_LINE` for the round block the same drive had just written. `_uncommitted_blocks_dropped` no longer logs a block this drive wrote; it still drops it, and the write puts it back;
+  - with the round's label already at `HEAD`, each later write appended the held entries again. `_composed` now leaves out a held entry whose heading the label's block already has.

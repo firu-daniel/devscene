@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: every text the session left in its notes file reaches the
 reader's caller, as notes in file order. A line that is not a field joins the field before it, a
 missing field reads `not given`, text before the first `## ` line is a note of its own, an absent
-file has no notes, and text that is not UTF-8 is a `RecordError`.
+file has no notes, and text that is not UTF-8 is a `RecordError`. A round's notes are read from the
+file named for that round, and from no other.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the task
 plan's rules, never taken from the output of the code under test.
@@ -16,7 +17,11 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.session_notes import SessionNote, read_session_notes
+from devscene_flow_host.records.session_notes import (
+    SessionNote,
+    read_session_notes,
+    session_notes_path,
+)
 
 _REL = "state/scratch/session_observations/feat_x.md"
 _FULL = (
@@ -35,6 +40,23 @@ def _read(tmp_path: Path, data: bytes) -> tuple[SessionNote, ...]:
     path.parent.mkdir(parents=True)
     path.write_bytes(data)
     return read_session_notes(tmp_path, "state", "feat_x")
+
+
+def test_the_task_run_and_each_round_have_a_file_of_their_own(tmp_path: Path) -> None:
+    folder = tmp_path / "state/scratch/session_observations"
+    task_run = session_notes_path(tmp_path, "state", "feat_x")
+    first = session_notes_path(tmp_path, "state", "feat_x", 1)
+    assert task_run == folder / "feat_x.md"
+    assert first == folder / "feat_x/user_review_1.md"
+    assert session_notes_path(tmp_path, "state", "feat_x", 2) == folder / "feat_x/user_review_2.md"
+    first.parent.mkdir(parents=True)
+    first.write_text("## of round 1\n", encoding="utf-8")
+    assert read_session_notes(tmp_path, "state", "feat_x") == ()
+    task_run.write_text("## of the task run\n", encoding="utf-8")
+    assert read_session_notes(tmp_path, "state", "feat_x", 2) == ()
+    assert read_session_notes(tmp_path, "state", "feat_x", 1) == (
+        SessionNote("not given", "of round 1", "not given", "not given", None),
+    )
 
 
 def test_an_absent_file_has_no_notes(tmp_path: Path) -> None:

@@ -1,5 +1,6 @@
 """The rule this file exists to enforce: the branch's observations file is created by
-`Observations.start`, holds every entry as soon as `add`, `put` or `add_once` returns, and is
+`Observations.start`, holds every entry as soon as `add`, `put`, `add_once` or `add_note` returns,
+the last skipping only an entry equal in all four lines to one the file or the record holds, and is
 committed by `commit` and `finish` as the `observations` artifact. It keeps what it held before the
 drive, then one `# Run driver — <ts>` section once the drive has an entry, then the closing
 `# Task run (Phase D)` label once, at the end, with every machine path rewritten; a target with an
@@ -243,6 +244,49 @@ def test_add_once_skips_a_problem_the_file_already_has(tmp_path: Path) -> None:
     assert observations.add_once("convention", "new", "e", "c") is True
     assert observations.add_once("convention", "new", "e", "c") is False
     assert branch.text == _HEADING + _entry("held") + _LATER_HEADING + _entry("new") + _LABEL
+
+
+def test_add_note_skips_only_an_entry_equal_in_all_four_lines(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    held = _HEADING + _entry("held")
+    branch.track(held + _LABEL)
+    observations = branch.started(11)
+    assert observations.add_note("convention", "held", "e", "c") is False
+    assert branch.text == held + _LABEL
+    assert observations.add_note("convention", "held", "other", "c") is True
+    assert observations.add_note("convention", "held", "other", "c") is False
+    assert observations.add_note("tooling-gap", "held", "e", "c") is True
+    own = _entry("held", evidence="other") + _entry("held", category="tooling-gap")
+    assert branch.text == held + _LATER_HEADING + own + _LABEL
+    assert branch.recorded == {"text": _LATER_HEADING + own}
+
+
+@pytest.mark.parametrize("readable", [True, False])
+def test_add_note_skips_an_entry_a_killed_drive_left(tmp_path: Path, readable: bool) -> None:
+    branch = _Branch(tmp_path)
+    evidence = f"{branch.worktree}/a.py"
+    assert branch.started().add_note("convention", "p", evidence, "c") is True
+    if not readable:
+        branch.file.unlink()
+        branch.file.mkdir()
+    observations = branch.started(11)
+    assert observations.add_note("convention", "p", evidence, "c") is False
+    assert branch.recorded == {"text": _HEADING + _entry("p", evidence="a.py")}
+
+
+def test_add_note_after_resume_skips_what_the_drive_holds(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.typed_run()
+    assert first.add_note("convention", "landed", "e", "c") is True
+    asyncio.run(first.commit())
+    assert first.add_note("convention", "waiting", "e", "c") is True
+    later = branch.returned()
+    assert later.add_note("convention", "landed", "e", "c") is False
+    assert later.add_note("convention", "waiting", "e", "c") is False
+    assert later.add_note("convention", "waiting", "other", "c") is True
+    later.release()
+    own = _entry("landed") + _entry("waiting") + _entry("waiting", evidence="other")
+    assert branch.text == _HEADING + own + _LABEL
 
 
 # --- the drive's tallies ------------------------------------------------------------------------

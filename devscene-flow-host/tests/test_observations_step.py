@@ -9,10 +9,11 @@ call with neither `--flip` nor `--push`; an untracked file keeps its text.
 refusal a `Failed`. A push that did not land is logged and changes no outcome.
 `OBSERVATIONS_FUNCTIONS` binds exactly the shipped graph's functions.
 The session's notes follow the closing entries of a task run, each heading once, and their file is
-removed once they are taken over; unreadable notes cost no closing entry, and a round reads none.
+removed once they are taken over; unreadable notes cost no closing entry.
 For a user-review round, `write_closing_observations` puts the round's label and its derived
 entries after the drive's section, once, whatever an earlier block of another label holds, and the
-commit and the tick flip `R5o` in place of `Do`.
+commit and the tick flip `R5o` in place of `Do`. The notes of that round's own file join the drive's
+section, each kept beside an earlier one with its heading, and no other notes file is read.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -204,7 +205,10 @@ class _Run:
             self.file.parent.mkdir(parents=True)
             self.file.write_text(tracked, encoding="utf-8")
             commit(self.worktree, [self.file], "chore: Plant")
-        self.notes = self.worktree / "state/scratch/session_observations/feat_x.md"
+        self.folder = self.worktree / "state/scratch/session_observations"
+        self.notes = self.folder / (
+            "feat_x.md" if review_round is None else f"feat_x/user_review_{review_round}.md"
+        )
         self.record = tmp_path / "logs" / "observations.json"
         self.observations = Observations()
         self.observations.bind(
@@ -610,6 +614,7 @@ def _round(
     *,
     tracked: str | None = None,
     branch: str = "feat_x",
+    typed: bool = False,
 ) -> _Run:
     return _Run(
         tmp_path,
@@ -619,6 +624,7 @@ def _round(
         tracked=tracked,
         entry="R5o",
         review_round=2,
+        typed=typed,
     )
 
 
@@ -658,13 +664,72 @@ def test_an_earlier_task_run_block_with_the_same_heading_does_not_stop_a_round(
     assert run.lines == []
 
 
-def test_a_round_reads_no_session_notes(tmp_path: Path) -> None:
+@pytest.mark.parametrize("typed", [False, True])
+@pytest.mark.parametrize("block", ["", _ROUND_LABEL])
+def test_a_rounds_notes_join_the_drives_section_once(
+    tmp_path: Path, block: str, typed: bool
+) -> None:
+    earlier = "# Run driver — 2026-11-26T10:00:00Z\n\n" + _note("first")
+    run = _round(tmp_path, tracked=earlier + block, typed=typed)
+    run.plant_round_conditions()
+    run.plant_notes(
+        b"## first\n- **category:** convention\n- **evidence:** e\n- **cost this run:** c\n"
+        b"- **hypothesis:** a stale server\n\n"
+        b"## second\n- **category:** idea\n- **evidence:** e\n- **cost this run:** c\n"
+    )
+    own = (
+        _HEADING
+        + _note("first", evidence="e; hypothesis: a stale server")
+        + _note("second", category="flow-efficiency")
+    )
+    derived = _ROUND_LABEL + _ROUND_ENTRIES
+    expected = earlier + (derived + own if block else own + derived)
+    assert run.write() == Completed("written")
+    assert run.text == expected
+    assert not run.notes.exists()
+    assert run.write() == Completed("written")
+    assert run.text == expected
+    assert run.lines == []
+
+
+def test_a_round_reads_neither_the_task_runs_notes_nor_another_rounds(tmp_path: Path) -> None:
     run = _round(tmp_path)
+    run.plant_round_conditions()
+    others = [run.folder / "feat_x.md", run.folder / "feat_x/user_review_1.md"]
+    others[1].parent.mkdir(parents=True)
+    for other in others:
+        other.write_text(_note("p"), encoding="utf-8")
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _ROUND_LABEL + _ROUND_ENTRIES
+    assert [other.read_text(encoding="utf-8") for other in others] == [_note("p")] * 2
+
+
+def test_a_rounds_refused_commit_keeps_the_notes_and_finish_lands_them(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_REFUSED, _round_commit_return()], tracked=_COMMITTED_TEXT)
     run.plant_round_conditions()
     run.plant_notes(_note("p").encode())
     assert run.write() == Completed("written")
+    assert run.commit() == Completed("not_committed")
+    assert run.text == _COMMITTED_TEXT
+    assert not run.notes.exists()
+    assert json.loads(run.record.read_text(encoding="utf-8")) == {"text": _HEADING + _note("p")}
+    asyncio.run(run.observations.finish())
+    assert run.text == _COMMITTED_TEXT + "\n" + _HEADING + _note("p")
+    assert run.wrapper_calls == [
+        f"--repo {run.worktree} {_ROUND_COMMIT_CALL}",
+        f"--repo {run.worktree} --artifact observations --push",
+    ]
+    assert not run.record.exists()
+
+
+def test_a_rounds_unreadable_notes_are_logged_and_the_derived_entries_stay(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_notes(b"## p\n- **evidence:** \xff\n")
+    assert run.write() == Completed("written")
     assert run.text == _HEADING + _ROUND_LABEL + _ROUND_ENTRIES
-    assert run.notes.read_bytes() == _note("p").encode()
+    assert run.lines == [f"D: closing observations not written: {run.notes}: not UTF-8 text"]
+    assert run.notes.read_bytes() == b"## p\n- **evidence:** \xff\n"
 
 
 def test_a_round_derivation_that_raises_is_logged_and_still_written(tmp_path: Path) -> None:

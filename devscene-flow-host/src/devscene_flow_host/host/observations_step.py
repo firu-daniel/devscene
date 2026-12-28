@@ -7,15 +7,20 @@ and walked past, never parked; only a ledger entry nobody could tick parks, sinc
 would repeat the step.
 - `entry` is the ledger entry every commit flips and the tick ticks: `Do` by default, a task run's,
   and `R5o` for a round.
-- `write_closing_observations`, with no `review_round`, calls `Observations.release`, then adds each
-  of `closing_entries`' items and each of `read_session_notes`' notes with `add_once`, so a second
-  run adds nothing. A note's hypothesis joins its evidence, and a category outside `CATEGORIES` is
-  `UNKNOWN_CATEGORY`. The notes file is removed only after its last note was added; a removal that
-  fails is one `NOTES_KEPT_LINE`. With `review_round`, one `asyncio.to_thread` call takes
-  `round_closing_label` and `round_closing_entries` for that round, and each entry is added under
-  that label with `add_closing`, which adds nothing the label's block already has; the session's
-  notes are neither read nor removed. It answers only `Completed(WRITTEN_OUTCOME)`. Any `Exception`
-  is one `NOT_WRITTEN_LINE`, and what was added before it stays.
+- `write_closing_observations` calls `Observations.release`, adds the derived entries, then takes
+  over the session's notes. A second run adds nothing. It answers only
+  `Completed(WRITTEN_OUTCOME)`. Any `Exception` is one `NOT_WRITTEN_LINE`, and what was added
+  before it stays.
+  - With no `review_round`, each of `closing_entries`' items and each note of the task run's file
+    is added with `add_once`.
+  - With `review_round`, one `asyncio.to_thread` call takes `round_closing_label` and
+    `round_closing_entries` for that round. Each entry is added under that label with
+    `add_closing`, which adds nothing the label's block already has. Each note of that round's own
+    file is added to the drive's section with `add_note`, which keeps it beside an earlier one
+    with the same heading.
+  - A note's hypothesis joins its evidence, and a category outside `CATEGORIES` is
+    `UNKNOWN_CATEGORY`. The notes file is removed only after its last note was added; a removal
+    that fails is one `NOTES_KEPT_LINE`.
 - `commit_observations` answers only `Completed`. One `Observations.commit` carries the file, the
   `entry` tick and the push. A commit as asked, or the wrapper's nothing-to-commit, is
   `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
@@ -152,21 +157,20 @@ class ObservationsFunctions:
         )
         for entry in entries:
             self._observations.add_once(entry.category, entry.problem, entry.evidence, entry.cost)
-        self._take_over_session_notes()
+        self._take_over_session_notes(self._observations.add_once)
 
-    def _take_over_session_notes(self) -> None:
+    def _take_over_session_notes(self, add: Callable[[str, str, str, str], bool]) -> None:
+        place = (self._repo_root, self._state_dir, self._branch, self._review_round)
         # No `await` between the read and the removal: a cancellation there would leave the notes
         # half taken over.
-        for note in read_session_notes(self._repo_root, self._state_dir, self._branch):
+        for note in read_session_notes(*place):
             category = note.category if note.category in CATEGORIES else UNKNOWN_CATEGORY
             evidence = note.evidence
             if note.hypothesis is not None:
                 evidence += HYPOTHESIS_SUFFIX.format(text=note.hypothesis)
-            self._observations.add_once(category, note.problem, evidence, note.cost)
+            add(category, note.problem, evidence, note.cost)
         try:
-            session_notes_path(self._repo_root, self._state_dir, self._branch).unlink(
-                missing_ok=True
-            )
+            session_notes_path(*place).unlink(missing_ok=True)
         except OSError as error:
             self._narrate(NOTES_KEPT_LINE.format(cause=one_line(str(error))))
 
@@ -178,11 +182,13 @@ class ObservationsFunctions:
             )
             return label, entries
 
+        self._observations.release()
         label, entries = await asyncio.to_thread(derive)
         for entry in entries:
             self._observations.add_closing(
                 label, entry.category, entry.problem, entry.evidence, entry.cost
             )
+        self._take_over_session_notes(self._observations.add_note)
 
     async def _commit(self) -> Completed:
         try:
