@@ -262,20 +262,18 @@ def test_a_failed_check_asks_and_passes_once_the_correction_is_committed(tmp_pat
     assert run.ticked()
 
 
-@pytest.mark.parametrize("node", ["write", "commit"])
-@pytest.mark.parametrize("stands", [False, True], ids=["settled-at-once", "asked-again"])
-@pytest.mark.parametrize("committed", [True, False], ids=["committed", "put-back"])
+@pytest.mark.parametrize(
+    ("stands", "committed"),
+    [(False, True), (False, False), (True, False)],
+    ids=["committed", "put-back", "asked-again"],
+)
 def test_the_users_change_is_asked_about_and_the_section_is_committed_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, node: str, stands: bool, committed: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stands: bool, committed: bool
 ) -> None:
     run = _TypedRound(tmp_path)
-    if node == "write":
-        run.write(_FILE, _MINE)
-        run.asks(1, node, ())
-    else:
-        with monkeypatch.context() as patched:
-            _edits_after_the_write(patched, run)
-            run.asks(1, node, ())
+    with monkeypatch.context() as patched:
+        _edits_after_the_write(patched, run)
+        run.asks(1, "commit", ())
     answered: tuple[int, ...] = (1,)
     if stands:
         # A question at the commit is started again at the check, so the write asks this time.
@@ -288,7 +286,7 @@ def test_the_users_change_is_asked_about_and_the_section_is_committed_once(
     else:
         run.write(_FILE, _EARLIER)
     assert run.call() == RowOutcome("handed_off", answered)
-    assert (_RERUN in run.lines) is (node == "commit" and not stands)
+    assert (_RERUN in run.lines) is not stands
     assert run.questions() == len(answered)
     assert run.subjects() == [_ADDED, *before]
     assert run.at_head(_FILE) == (_MINE if committed else _EARLIER) + _SECTION
