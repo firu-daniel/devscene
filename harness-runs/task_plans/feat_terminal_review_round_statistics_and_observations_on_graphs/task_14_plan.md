@@ -29,3 +29,8 @@
 - `git grep -nE "flow-walker\.sh observations|\bobservations\)|R5d|R5s" -- cli/templates/scripts/flow-walker.sh cli/templates/scripts/README.md cli/templates/state-dir`: no hit offers the call, and every other hit agrees with the facts above.
 - The hand-off suite passes. A `flow-walker.sh observations …` in a provisioned checkout gets the command's own refusal of an unknown subcommand; `test_flow_walker.py` holds that text, so add no case here.
 - `bash -n` accepts the script. The header's **REPRO** block still holds.
+
+**Deviations from plan:**
+
+- `bash -n cli/templates/scripts/flow-walker.sh` was refused by the permission mode, so it was not run on its own. That the script parses rests on `bash scripts/typecheck.sh`, whose `check-shell-parse` step parses every shell script git lists: 134 files, 0 failed.
+- The **REPRO** block was not executed. That it holds rests on reading: no command or output it names changed, and the hand-off suite covers its unprovisioned, `check-round-file` and flat-state steps.
