@@ -1,6 +1,6 @@
-"""`unfinished_summary_paths`: the run summary file the run driver's completion step, or the session
-of a flow typed in a terminal, may leave modified when it dies after writing a user-review round's
-section and before the commit that ticks `R5`.
+"""`unfinished_summary_paths`: the run summary file a user-review round's completion step may leave
+modified when its process dies after writing the round's section and before the commit that ticks
+`R5`.
 
 The rule: the answer is read from `HEAD`, never from the disk. It is the repo-relative path of
 `records/run_reports.py` → `run_summary_path` while the ledger `HEAD` holds has
@@ -8,10 +8,10 @@ The rule: the answer is read from `HEAD`, never from the disk. It is the repo-re
 ledger included. A `RecordError` propagates.
 
 **What cannot be told apart:** in that window a person's uncommitted edit of the file cannot be told
-from the step's or the session's own, so it does not park the launch either; that cost is accepted.
+from the step's own, so it does not park the launch either; that cost is accepted.
 
 Deliberately not covered:
-- Writing the section and committing it: `host/run_complete_step.py`'s, or that session's.
+- Writing the section and committing it: `host/run_complete_step.py`'s.
 - The working-tree check that parks on other edits, and the use of the path: `host/engine_run.py`
   and the setup row's.
 """

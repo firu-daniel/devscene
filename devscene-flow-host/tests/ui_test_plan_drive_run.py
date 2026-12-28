@@ -7,11 +7,11 @@ as the branch's UI-test plan; without it the branch has none.
   entries. A session with no entry left names other paths than the branch's plan, which the driver
   refuses, so a case scripts every one.
 - `returned` is the entry of a writer that finished after writing `writes`.
-- `done_summary` is the arm the Done summary's UI-test plan bullet takes, by the rule
-  `plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## Override L` states.
+- `done_summary` is the form the **UI-test plan** line of the round's summary section takes, by the
+  rule `devscene-run-report`'s `records/review_round_phases.py` states.
 
 Deliberately not covered:
-- The Done summary's own text: the session of a flow typed in a terminal writes it.
+- The section's own text: `devscene-run-report`'s suite.
 """
 
 import re
