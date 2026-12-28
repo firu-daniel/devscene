@@ -28,3 +28,10 @@
 - Every case ends with the digest, section, ledger marks and commit subjects of the uninterrupted round. An added commit is a literal where it occurs.
 - The commit of one step holds no file of the other.
 - The module docstring names the combinations left out and the case that already proves each, those of `test_user_review_digest_interruptions.py` and `test_user_review_complete_interruptions.py` included.
+
+**Deviations from plan:**
+
+- "Headless then session" is there only for the digest and the section written and not committed. At a lone tick and right after a landed commit, a headless drive leaves the walk and the files a killed session leaves, so that order is left out, as the first Work bullet asks.
+- The refused tick of `R5` is not among the questions left open: the one of `R5c` stands for both. A held push of the last commit was added, because every entry is resolved by then and the open question alone keeps the round at work.
+- **Assumption:** each stop is one case, STOP before the digest and the other two before the completion, continued on one route. Both rows take the same signals. Reversible: more parameters of one test.
+- **Assumption:** a stop is placed as the engine enters the step's row, by a wrapper around the row's runner, since a file placed any earlier stops the drive before that row. Reversible: one helper inside the test.
