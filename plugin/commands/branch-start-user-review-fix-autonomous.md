@@ -24,9 +24,8 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything up to the end of the improvement observations but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the gates with their fixes, the documentation phase, the branch statistics and the improvement observations. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **Everything but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the gates with their fixes, the documentation phase and the closing steps. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
 - **The interactive tests with their fixes**, between the UI-test plan update and the gates, are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
-- **The clarification digest, the completion check and the round's summary**, after the improvement observations, are yours to carry out.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -42,14 +41,10 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run your part of the round**, from the entry `next:` named. Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved:
-   - **`next: R4`** — run the interactive tests alone. Once the flip of `R4` is committed, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where the tests halt with `R4` still open, end as that file states and do not go back.
-   - **`next: R5c` or a later entry** — the improvement observations are over: run that file's Phase D from that entry, to its end.
-
-   Where that file returns you to this command because the first open entry is `R5o` or an earlier one but `R4`, or because none is open, go back to step 5 at once and issue the first command again.
+6. **Run the interactive tests**, when step 5 ended at `next: R4`. Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it for the interactive tests alone, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Once the flip of `R4` is committed, or where that file returns you to this command because `R4` is not the first open entry, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where the tests halt with `R4` still open, end as that file states and do not go back.
 
 ## Hard boundary
 
-The flow ends at Phase D **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's `<state_dir>/user_reviews/<branch>_review_<n+1>.md` drop.
+The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's `<state_dir>/user_reviews/<branch>_review_<n+1>.md` drop.
 
 The flow **does** push its own **non-protected** run/feature branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — this is expected behaviour, not a boundary violation. The protected-branch prohibition above is unaffected and is enforced by `push-branch.sh` (it self-refuses a branch in `<protected_branches>`) plus the protected-branch guard.

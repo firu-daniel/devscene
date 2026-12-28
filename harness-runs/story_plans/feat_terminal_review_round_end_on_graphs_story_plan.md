@@ -50,7 +50,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 15. [x] **Task 15** — Bring the shipped scripts and texts in line _(layer: cli)_ _(points: 20)_
 16. [x] **Task 16** — Document the round's end in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 17. [x] **Task 17** — Let two corpus checks admit the removed digest module _(layer: cli)_ _(points: 5)_
-18. [ ] **Task 18** — Give the session the round's end instead of its last steps _(layer: plugin)_ _(points: 15)_
+18. [x] **Task 18** — Give the session the round's end instead of its last steps _(layer: plugin)_ _(points: 15)_
 19. [ ] **Task 19** — Cut the round's fork down to the interactive tests _(layer: plugin)_ _(points: 20)_
 20. [ ] **Task 20** — Remove the digest's instruction module _(layer: plugin)_ _(points: 10)_
 21. [ ] **Task 21** — Take the round's end out of the shared modules _(layer: plugin)_ _(points: 15)_

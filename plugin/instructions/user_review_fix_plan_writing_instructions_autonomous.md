@@ -1,4 +1,4 @@
-# Autonomous user-review round — the session's part up to the end of the improvement observations, less the interactive tests
+# Autonomous user-review round — the session's part, less the interactive tests
 
 ---
 
@@ -18,7 +18,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the round up to the end of its improvement observations but the interactive tests.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the round but the interactive tests, the closing steps included.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -27,20 +27,27 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
    ```
 
 2. **Act on what it prints** as `${CLAUDE_PLUGIN_ROOT}/instructions/terminal_walk.md` states, until `action: done`, or until another action or a failed call ends the run.
-3. **On `action: done` with a `next:` line**, each time a call ends there, take the round `<n>` from the first line of `<state_dir>/flow_progress/<branch>_progress.md`, `(engine: user_review, round <n>)`, and resolve:
+3. **On `action: done` with `next: R4`**, take the round `<n>` from the first line of `<state_dir>/flow_progress/<branch>_progress.md`, `(engine: user_review, round <n>)`, and resolve:
    - `<fix_plan_path>` — `<state_dir>/user_reviews/<branch>_fix_plan.md` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>.md` above it.
    - `<fix_finding_dir>` — `<state_dir>/user_reviews/<branch>_fix_plan/` for round 1, `<state_dir>/user_reviews/<branch>_fix_plan_<n>/` above it.
 
-   When `next:` names a later entry than `R4`, show the user, word for word, each `note:` line of this session's calls, the earlier ones included, that says one of these:
+   Then go to the calling command's step for the interactive tests, straight on in this session. There is no approval gate: do not pause or ask.
+4. **On `action: done` with no `next:` line**, the round is over. Take `<n>` as in step 3. Tell the user, in this order, and end:
+   1. That the round was already finished, when the first call of this session is the one that ended here and a `note:` line says so. After any other call, leave that note out: this session finished the round.
+   2. The round's section, `## User-review round <n>`, word for word:
+      - from the file the `summary:` line names;
+      - with no `summary:` line, from the `note:` lines of the last call of this session that printed the section, without the `note: ` before each line. Say that it is not committed;
+      - where neither has it, say instead that the branch holds no committed section of this round.
+   3. Word for word, each `note:` line of this session's calls, the earlier ones included, that says one of these. Show nothing when there is none.
+      - About the documentation phase: a survey, a review, a revision, a document, a commit or a push failed, was not made, was refused or was skipped; the phase stopped; its target list could not be read, written or committed; or a file was not put back. Leave out a line that says no survey was needed or that there was nothing to write.
+      - About the branch statistics: their writer failed or wrote none, or their file was not written, not committed, not pushed or not put back.
+      - About the improvement observations: they, or your notes of the interactive tests, were not written, not taken over, not committed, not pushed or not put back.
+      - About the clarification digest or the run summary: it was not written, not committed, not pushed or not put back.
+   4. The whole of `<state_dir>/scratch/session_report/<branch>/user_review_<n>.md`, word for word, where that file exists.
+   5. The `note:` line that says a review file waits, where there is one. Never type the command it names yourself.
+   6. **Optional next round.** If you have further observations after this round, drop them with `/devscene:branch-user-review <branch>: <your observations>`, then type `/devscene:branch-start-user-review-fix-autonomous` again.
 
-   - about the documentation phase: a survey, a review, a revision, a document, a commit or a push failed, was not made, was refused or was skipped; the phase stopped; its target list could not be read, written or committed; or a file was not put back. Leave out a line that says no survey was needed or that there was nothing to write.
-   - about the branch statistics: their writer failed or wrote none, or their file was not written, not committed, not pushed or not put back.
-   - about the improvement observations: they, or your notes of the interactive tests, were not written, not taken over, not committed, not pushed or not put back.
-
-   Show nothing when there is none.
-
-   Then go to the calling command's step for the entry `next:` names, straight on in this session. There is no approval gate: do not pause or ask.
-4. **On `action: done` with no `next:` line**, tell the user that the round is finished, show the `## User-review round <n>` section of the file the `summary:` line names, word for word, with `<n>` taken as in step 3, and end. With no `summary:` line, show the `note:` lines that say why there is none, those of this session's earlier calls included. When none says why, say that the branch holds no committed summary of this round.
+   Never start that next round yourself.
 
 These bind every step above:
 
