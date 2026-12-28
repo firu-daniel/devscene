@@ -28,3 +28,8 @@
 - `git grep -nE "flow-walker\.sh observations|until its documentation phase is over|until .R5d. is|closing steps" -- docs/cli.md`: no hit offers the call or ends the flow host's part of a round at its documents. Hits on a task run's closing steps stay.
 - Every question the two steps can raise in Task 11's suite has its line, and so has every case of Task 13's that cannot be told apart.
 - `docs/config.md` §5 stays true: a round typed in a terminal gets no end-of-run checks.
+
+**Deviations from plan:**
+
+- The bullet **Your own changes during the closing steps.** is now **Your own changes during the statistics and the observations.**, because a typed round no longer has closing steps of its own. No other file cites the old heading.
+- The list of cases that cannot be told apart also has one that Task 11 names and Task 13 does not: observations whose commit and tick were both refused while no commit holds the file.
