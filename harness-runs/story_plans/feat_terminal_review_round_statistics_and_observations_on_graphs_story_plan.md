@@ -55,7 +55,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_s
 21. [x] **Task 21** — Say in the plugin's flow documents who runs the two steps _(layer: plugin)_ _(points: 10)_
 22. [x] **Task 22** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 23. [x] **Task 23** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
-24. [ ] **Task 24** — Hold the main-checkout list exactly again _(layer: cli)_ _(points: 5)_
+24. [x] **Task 24** — Hold the main-checkout list exactly again _(layer: cli)_ _(points: 5)_
 25. [ ] **Task 25** — Document how a typed round takes the two steps _(layer: general)_ _(points: 20)_
 26. [ ] **Task 26** — Record the decisions and update the watcher reference _(layer: general)_ _(points: 15)_
 
