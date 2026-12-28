@@ -20,6 +20,8 @@ outstanding.
   observations, digest and section as they are.
 - Beside a held push of the round's last commit, and after a kill right after that commit landed,
   the older round's end is shown once more before the newer round starts.
+- Once a typed or a headless run has ended the older round, a held push of a later commit, asked
+  about by the command that starts the newer round, starts that round when it is answered.
 - A finished round typed again, after a typed and after a headless run, says that it was finished.
   It makes no commit, starts no agent and changes no file the user left uncommitted, the digest and
   the summary included.
@@ -2169,6 +2171,39 @@ def test_a_round_whose_last_commit_landed_is_shown_at_its_end_before_the_newer_o
     _assert_round_1_over_beside_the_newer_file(run, action, before, commits)
     assert _closing_files(run) == ended
     _assert_the_run_after_the_end_starts_round_2(run)
+
+
+@_AFTER
+def test_an_answered_push_of_a_commit_made_after_the_rounds_end_starts_the_newer_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool
+) -> None:
+    run = _observed_round(tmp_path, monkeypatch, typed=typed)
+    if typed:
+        assert _type(run).kind == "done"
+    else:
+        assert run.drive_headless(until="R5") == (0, "consumed:\nnext: done\n", "")
+    _drop(run)
+    run.await_push_of_a_workflow()
+    run.hold_pushes()
+    ended = _head(run)
+
+    def push() -> None:
+        assert "\nRaised by: held-push " in run.question(2)
+        assert (_head(run), run.read(LEDGER).splitlines()[0]) == (ended, _HEADER.format(number=1))
+        run.take_pushes()
+
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal({}),
+        replies=["Pushed.\n"],
+        before_reply={1: push},
+        until="fix_plan_writer",
+    )
+
+    assert action.kind == "dispatch", action
+    _assert_at_work(run, 2)
+    assert _headers_since(run, ended) == {_HEADER.format(number=2)}
 
 
 def test_a_headless_run_beside_the_newer_file_starts_its_round_with_the_older_ones_questions(

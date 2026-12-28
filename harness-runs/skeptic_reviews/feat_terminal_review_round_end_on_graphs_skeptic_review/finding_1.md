@@ -64,3 +64,7 @@ That the old code started round 2 was read from `_round_under_way` at `origin/de
    - `tests/test_terminal_round_starts.py`: one case, parametrized by whether round 1 was ended by a typed or by a headless run. End round 1 from `_observed_round`, drop round 2's file, commit a workflow change with `await_push_of_a_workflow`, hold the push, type the command, take the pushes and answer. The same session then hands out `fix_plan_writer`, and the ledger's first line names round 2. State it in the file's docstring. The existing case `test_a_round_whose_last_commit_landed_is_shown_at_its_end_before_the_newer_one_starts` stays as it is.
 
 **Verification:** `bash scripts/python-service.sh --package devscene-flow-host test --workers 5 tests/test_round_at_work.py tests/test_terminal_round_starts.py`, then that package's `lint` and `typecheck`.
+
+**Deviations from plan:**
+
+- `tests/round_planning_run.py` gains `RoundPlanningRun.hold_pushes`, which the plan did not name: its `hold_push_after` holds only from a named commit on, and the new case needs the push held before the start.

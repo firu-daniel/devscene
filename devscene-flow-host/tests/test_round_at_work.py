@@ -3,10 +3,12 @@ names is still at work. `round_under_way` holds while `HEAD`'s ledger has `R3`, 
 resolved and any of `R5s`, `R5o`, `R5c` and `R5` open, whatever the disk says, and not once all are
 resolved. `round_is_finishing` holds with `R5` resolved in `HEAD` and the completion row's walk
 saved as a call or at a function node's park, or with a held push's answer used; not with that walk
-at its end, unreadable or missing, and never while `R5` is open. A task run's ledger and no ledger
-answer `False` in both. `waiting_round` is the newest review file's round when it is later than the
-ledger's; it is `None` with no review file, with none later, and beside a task run's ledger or no
-ledger.
+at its end, unreadable or missing, and never while `R5` is open. The answer no longer counts once
+`note_round_ended` recorded the end over the ledger `HEAD` still holds; it counts with a record of
+another ledger or one that cannot be decoded, and the walk counts whatever is recorded. A task run's
+ledger and no ledger answer `False` in both. `waiting_round` is the newest review file's round when
+it is later than the ledger's; it is `None` with no review file, with none later, and beside a task
+run's ledger or no ledger.
 
 Every repository is planted under `tmp_path`; the graph is
 `cli/templates/scripts/flows/user_review_run_complete.graph.json`, read-only. Every expected value
@@ -27,6 +29,7 @@ import pytest
 from graphscene import FlowGraph, load_graph_file
 
 from devscene_flow_host.host.round_at_work import (
+    note_round_ended,
     round_is_finishing,
     round_under_way,
     waiting_round,
@@ -38,6 +41,7 @@ _FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scr
 _FLOW: Final = "user_review_run_complete"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _WALK: Final = f"state/.flow_walker_state/{_FLOW}/feat_x.json"
+_ENDED: Final = "state/.flow_walker_state/ended_rounds/feat_x.json"
 _ENTRIES: Final = ("R1", "R2", "R3", "RU", "R4", "RG", "R5d", "R5s", "R5o", "R5c", "R5")
 _TASK_LEDGER: Final = "# Flow progress — feat_x   (engine: task)\n\n- [x] D. Done\n"
 
@@ -140,6 +144,40 @@ def test_a_resolved_round_is_finishing_by_its_walk_or_by_an_answered_push(
     assert not round_under_way(root, "state", "feat_x")
     assert _finishing(root, push_answered=False) is finishing
     assert _finishing(root, push_answered=True)
+
+
+def test_an_answered_push_counts_only_until_the_end_of_that_ledgers_round_is_recorded(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    note_round_ended(root, "state", "feat_x")
+    assert not _finishing(root, push_answered=True)
+
+    (root / _LEDGER).write_text(_ledger().replace("round 2", "round 3"), encoding="utf-8")
+    # The ledger on disk decides nothing until a commit holds it.
+    assert not _finishing(root, push_answered=True)
+    commit(root, [root / _LEDGER], "two")
+    assert _finishing(root, push_answered=True)
+
+
+@pytest.mark.parametrize("record", ["{", "[]", "{}", '{"ledger": null}', b"\xff"])
+def test_a_record_of_the_end_that_names_no_ledger_counts_as_none(
+    tmp_path: Path, record: str | bytes
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    note_round_ended(root, "state", "feat_x")
+    (root / _ENDED).write_bytes(record.encode("utf-8") if isinstance(record, str) else record)
+    assert _finishing(root, push_answered=True)
+
+
+@pytest.mark.parametrize("push_answered", [False, True], ids=["no-answer", "push-answered"])
+def test_a_walk_saved_at_a_call_counts_after_the_end_is_recorded(
+    tmp_path: Path, push_answered: bool
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    _at_a_call(root)
+    note_round_ended(root, "state", "feat_x")
+    assert _finishing(root, push_answered=push_answered)
 
 
 @pytest.mark.parametrize("ledger", [_TASK_LEDGER, None], ids=["task-run", "no-ledger"])

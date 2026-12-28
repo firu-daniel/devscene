@@ -159,6 +159,7 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `hold_push_after` and `lose_branch_after` make every push from that landed commit on answer that
   it was held for a workflow file, or that the remote deleted the branch, until `take_pushes`. After
   a finding's commit that is every push of the push script alone: the wrapper's own still land.
+- `hold_pushes` does that to the push script's pushes at once.
 - `log` is what the headless drives narrated.
 - `drive_until_killed` runs the driver as a process of its own, which must die of `SIGKILL`: at the
   commit `kill_at_commit` named, or at `cut`, the `call`-th session of an agent, the screen's
@@ -909,6 +910,9 @@ class RoundPlanningRun(FixPlanRun):
 
     def _answer_push_after(self, kind: str | int | GateCommit, text: str) -> None:
         Path(f"{self._push_next}.{_commit_name(kind)}").write_text(text, encoding="utf-8")
+
+    def hold_pushes(self) -> None:
+        set_push_stdout(self._records, HOLD)
 
     def take_pushes(self) -> None:
         self._own_pushes.unlink(missing_ok=True)

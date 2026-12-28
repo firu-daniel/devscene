@@ -18,27 +18,41 @@ The rule:
   - `RU` is resolved and `RG` is open, or both are resolved and `R5d` is open, or all three are and
     any of `R5s`, `R5o`, `R5c` and `R5` is open, with no other sign.
 - `round_is_finishing` holds with `R5` resolved while something of the last step is outstanding:
-  `push_answered`, whether the caller used the answer to a held push, or the walk of `graph`, the
-  completion row's, saved as a `Call`, or as an `Interrupt` at a function node resuming at itself.
-  After the commit that ticks `R5` a held push asks its question with that walk at its end, so
-  neither the ledger nor the walk tells of it. A saved walk that cannot be read counts as none.
+  - the walk of `graph`, the completion row's, is saved as a `Call`, or as an `Interrupt` at a
+    function node resuming at itself. A saved walk that cannot be read counts as none;
+  - or `push_answered`, whether the caller used the answer to a held push, while no drive has
+    recorded this round's end. After the commit that ticks `R5` a held push asks its question with
+    that walk at its end, so neither the ledger nor the walk tells of it. Once the end is recorded,
+    the push was of a later commit, and the answer says nothing of the round.
+- `note_round_ended` records that end: the SHA-256 of `HEAD`'s ledger, in the branch's own file,
+  `<repo_root>/<stateDir>/.flow_walker_state/ended_rounds/<quote(branch, safe="")>.json`, written
+  under `RefusalStore`'s lock. The digest is kept, not the round's number, so that a branch created
+  again under the same name is not taken for the old one. A record that is missing, cannot be
+  decoded or holds another ledger's digest counts as none. It has no bash reader.
 - A `RecordError` reading the ledger or a question propagates.
 
 Deliberately not covered:
-- When a start asks, and what it does with the answer: `host/engine_run.py`.
+- When a start asks, what it does with the answer, and when a round's end is recorded:
+  `host/engine_run.py`.
 - A held-push question that is still open: the start's held-push check parks before it asks.
 """
 
+import hashlib
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Final
+from urllib.parse import quote
 
 from graphscene import Call, FlowGraph, FunctionNode, Interrupt
 
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
 from devscene_flow_host.host.phases import UI_TEST_PLAN_PHASE
-from devscene_flow_host.host.store import saved_walk_stamp
+from devscene_flow_host.host.refusals import RefusalStore
+from devscene_flow_host.host.store import STATE_DIRECTORY, saved_walk_stamp
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.ledger import (
     FIX_IMPLEMENTATION_ENTRY,
     OPEN_VALUE,
@@ -60,6 +74,8 @@ from devscene_flow_host.records.ui_test_plan_parks import (
     read_update_pairs,
 )
 
+ENDED_ROUNDS_DIRECTORY: Final = "ended_rounds"
+_LEDGER_KEY: Final = "ledger"
 _CLOSING_ENTRIES: Final = (
     REVIEW_STATISTICS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
@@ -99,7 +115,22 @@ def round_is_finishing(
     marks = _committed_marks(repo_root, state_dir, branch)
     if marks.get(ROUND_COMPLETE_ENTRY) not in RESOLVED_VALUES:
         return False
-    return push_answered or _saved_at_a_function_node(repo_root, branch, graph)
+    if _saved_at_a_function_node(repo_root, branch, graph):
+        return True
+    return push_answered and not _end_was_reached(repo_root, state_dir, branch)
+
+
+def ended_round_path(repo_root: Path, state_dir: str, branch: str) -> Path:
+    if not branch:
+        raise ValueError("a walk's branch is empty")
+    name = quote(branch, safe="") + ".json"
+    return repo_root / state_dir / STATE_DIRECTORY / ENDED_ROUNDS_DIRECTORY / name
+
+
+def note_round_ended(repo_root: Path, state_dir: str, branch: str) -> None:
+    document = json.dumps({_LEDGER_KEY: _ledger_digest(repo_root, state_dir, branch)})
+    with RefusalStore(repo_root, state_dir, branch).lock():
+        replace_file(ended_round_path(repo_root, state_dir, branch), document.encode("utf-8"))
 
 
 def ledgers_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
@@ -120,6 +151,22 @@ def waiting_round(repo_root: Path, state_dir: str, branch: str) -> int | None:
 def _committed_marks(repo_root: Path, state_dir: str, branch: str) -> Mapping[str, str]:
     committed = read_committed_ledger_entries(repo_root, state_dir, branch)
     return {entry.id: entry.mark for entry in committed}
+
+
+def _ledger_digest(repo_root: Path, state_dir: str, branch: str) -> str | None:
+    """`None` when `HEAD` holds no ledger."""
+    rel = ledger_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
+    ledger = committed_bytes(repo_root, rel)
+    return None if ledger is None else hashlib.sha256(ledger).hexdigest()
+
+
+def _end_was_reached(repo_root: Path, state_dir: str, branch: str) -> bool:
+    try:
+        document = json.loads(ended_round_path(repo_root, state_dir, branch).read_bytes())
+    except (FileNotFoundError, ValueError):
+        return False
+    recorded = document.get(_LEDGER_KEY) if isinstance(document, dict) else None
+    return isinstance(recorded, str) and recorded == _ledger_digest(repo_root, state_dir, branch)
 
 
 def _saved_at_a_function_node(repo_root: Path, branch: str, graph: FlowGraph) -> bool:

@@ -241,6 +241,10 @@ reports commit, and differs from a headless one in this:
   this drive used the answer to a held push: a review file dropped during the interactive tests or
   any later step changes nothing until `R5` is resolved in `HEAD` and nothing of its step is
   outstanding. A headless drive asks neither.
+  A `user_review` drive, headless or not, that hands off with no entry open records the round's end
+  (`note_round_ended`), after which an answered push no longer keeps that round at work. A round
+  whose last commit's push is held stops before it. An `OSError` or `RecordError` there is ignored:
+  without the record, an answered push shows the finished round's end once more.
   No walk is discarded, `restart` is unset and the setup row is handed that round as `fixing_round`.
   A newer review file is screened with the others, and its round starts with the next drive that
   resumes no row and finds neither holding.
@@ -302,6 +306,7 @@ Deliberately not covered:
 """
 
 import asyncio
+import contextlib
 import hashlib
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -405,7 +410,11 @@ from devscene_flow_host.host.review_statistics_run import (
     run_review_statistics_row,
     unfinished_statistics_paths,
 )
-from devscene_flow_host.host.round_at_work import round_is_finishing, round_under_way
+from devscene_flow_host.host.round_at_work import (
+    note_round_ended,
+    round_is_finishing,
+    round_under_way,
+)
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
 from devscene_flow_host.host.run_control import PAUSE_FILE, FileRunSignals, kill_switch_present
 from devscene_flow_host.host.run_exits import (
@@ -1112,6 +1121,7 @@ async def _run_table(
         if owner is not None:
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
+    await _note_rounds_end(request, state_dir)
     return _hand_off(drive, consumed)
 
 
@@ -1253,8 +1263,17 @@ async def _hand_to_the_session(
         of_round = request.engine == USER_REVIEW_ENGINE
         check = require_screened_round if of_round else require_screened_prompt
         await asyncio.to_thread(check, request.worktree, state_dir, request.branch)
+    if entry is None:
+        await _note_rounds_end(request, state_dir)
     outcome = _hand_off(drive, consumed, entry)
     return replace(outcome, already_finished=entry is None and not request.row_ran)
+
+
+async def _note_rounds_end(request: EngineRequest, state_dir: str) -> None:
+    if request.engine != USER_REVIEW_ENGINE:
+        return
+    with contextlib.suppress(OSError, RecordError):
+        await asyncio.to_thread(note_round_ended, request.worktree, state_dir, request.branch)
 
 
 def _hand_off(
