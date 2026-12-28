@@ -35,3 +35,8 @@
 - `test_observations.py`, for `finish`: a typed target, no file at `HEAD`, a held round block and a recorded entry, and a first `commit` that is refused. `finish` commits the recorded entry without the block, logs no `EDITED_LINE`, and a later `start` recovers nothing. The same case with a line of the user's added to the file: `finish` logs `EDITED_LINE`, commits nothing and leaves the file as it is.
 - `test_terminal_closing.py`: one case that the round reaches the check. `runs_closing_changes` answers as before.
 - Expected labels and entries are literals.
+
+**Deviations from plan:**
+
+- **Assumption:** `round_closing_entries` logs a condition it cannot derive and raises nothing. Such a line counts as an error while deriving, so the file is the user's even where its block lacks that condition's entry. Reversible: it is one test in `closing_files.py` → `_is_runs_observations`.
+- **Assumption:** an entry whose `## ` line the round's block at `HEAD` already holds is never counted as the run's, because `add_closing` adds none there. Reversible: it is one test in `Observations._is_edited`.

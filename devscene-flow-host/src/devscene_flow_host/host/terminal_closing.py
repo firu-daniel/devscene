@@ -8,7 +8,8 @@ The rule:
   and only that function's file is looked at. A change of the user's in it is `Failed("agent", …)`
   worded `USERS_CHANGES_CAUSE`, and an error of the check is one worded `NOT_CHECKED_CAUSE`; the
   inner function has then not run. The graph asks and resumes at the same node, so the answer has
-  the file checked again.
+  the file checked again. In a user-review round, `review_round` goes with the question, so what an
+  interrupted step of that round left is not asked about.
 - After the inner function returned, whatever it answered, `ClosingFilesRecord` holds the digest of
   its file while the file differs from `HEAD`, and none otherwise. So a new file that a refused
   commit left on disk stays the run's. An error there is one `NOT_NOTED_LINE` and changes no
@@ -109,6 +110,7 @@ class GuardedClosingFunctions:
         observations: Observations,
         graphs: Mapping[str, FlowGraph],
         narrate: Callable[[str], None],
+        review_round: int | None = None,
     ) -> None:
         self._inner = inner
         self._repo_root = repo_root
@@ -119,6 +121,7 @@ class GuardedClosingFunctions:
         self._observations = observations
         self._graphs = graphs
         self._narrate = narrate
+        self._review_round = review_round
         self._record = ClosingFilesRecord(repo_root, state_dir, branch)
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
@@ -152,6 +155,7 @@ class GuardedClosingFunctions:
                 home=self._home,
                 observations=self._observations,
                 graphs=self._graphs,
+                review_round=self._review_round,
             )
         except Exception as error:
             return NOT_CHECKED_CAUSE.format(cause=self._cause(error))
@@ -204,7 +208,9 @@ async def asked_before_agent(
     return True
 
 
-def guarded_functions(request: RowRequest, functions: FunctionHost) -> GuardedClosingFunctions:
+def guarded_functions(
+    request: RowRequest, functions: FunctionHost, *, review_round: int | None = None
+) -> GuardedClosingFunctions:
     return GuardedClosingFunctions(
         functions,
         repo_root=request.worktree,
@@ -215,4 +221,5 @@ def guarded_functions(request: RowRequest, functions: FunctionHost) -> GuardedCl
         observations=request.observations,
         graphs={request.graph.flow: request.graph},
         narrate=request.narrate,
+        review_round=review_round,
     )

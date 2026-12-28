@@ -101,7 +101,15 @@ processes and whose file lies in the user's checkout. For it alone:
   under the same heading, each as often as it holds it. A `put` entry not yet committed counts by
   its `## ` line and its four-line form, because the record is written before the file. Everything
   `HEAD` holds must be there, unchanged and in order. A file only `HEAD` holds is the user's edit.
-  `finish` then logs `EDITED_LINE` and writes and commits nothing. A failure to read `HEAD` raises.
+  A failure to read `HEAD` raises.
+- `users_edit` with a round's label, and the entries the round's step writes under it, also counts
+  as the run's that label line, once and only while `HEAD` lacks it, and each of those entries,
+  once, under that label and equal in all four lines, unless `HEAD` holds its `## ` line there.
+  Label and entries are compared rewritten and scrubbed, as the file holds them. Without them, and
+  under any other round label, an uncommitted block is the user's edit.
+- `finish` asks the same with the held entries this drive wrote into the file and has not committed,
+  so a block that a refused commit left behind is the run's and is dropped by the rewrite. When the
+  file has a change of the user's, it logs `EDITED_LINE` and writes and commits nothing.
 
 Deliberately not covered:
 - How a machine path is rewritten: `records/machine_paths.py`.
@@ -119,15 +127,16 @@ Deliberately not covered:
 - A round label whose text changed between two drives: it is a second block.
 - With `users_checkout`, a refused-calls tally, stale item or session counted before `resume`: the
   drive's own takes its place.
-- In `users_edit`, blank lines at the end of the file, and a changed value in a `put` entry not yet
-  committed.
+- In `users_edit`, blank lines at the end of the file, a changed value in a `put` entry not yet
+  committed, and an entry the user adds under the given round label in the exact words of a given
+  one.
 - A headless `start` over a file that a refused typed commit left untracked and whose `put` entry
   the record has since replaced: both versions are in the file.
 """
 
 import json
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -510,7 +519,16 @@ class Observations:
         self._save_record(target)
         return _entry_count(after) - _entry_count(before)
 
-    def users_edit(self) -> bool:
+    def users_edit(
+        self, label: str | None = None, entries: Sequence[tuple[str, str, str, str]] = ()
+    ) -> bool:
+        """Each of `entries` is an `add_closing` call's category, problem, evidence and cost."""
+        return self._is_edited(
+            {} if label is None else {label: [_block(*entry) for entry in entries]}
+        )
+
+    def _is_edited(self, rounds: Mapping[str, Sequence[str]]) -> bool:
+        """`users_edit` over each round label's entry blocks, neither rewritten yet."""
         target = self._target
         if target is None:
             return False
@@ -523,8 +541,24 @@ class Observations:
         if held == committed:
             return False
         before = self._comparable(target, committed or b"")
+        # The step adds neither a label nor an entry heading that `HEAD` already holds.
+        in_head = {(segment.section, _first_line(segment.text)) for segment in before}
+        labels: set[str] = set()
+        written: list[_Own] = []
+        for label, blocks in rounds.items():
+            heading = self._rewritten(label)
+            if (heading, heading) not in in_head:
+                labels.add(heading)
+            for block in blocks:
+                own = _Own(heading, self._rewritten(block), is_put=False, committed=False)
+                if (heading, _first_line(own.block)) not in in_head:
+                    written.append(own)
         return not _only_adds(
-            before, self._comparable(target, held), self._owned(), target.closing_label
+            before,
+            self._comparable(target, held),
+            self._owned() + written,
+            target.closing_label,
+            labels,
         )
 
     async def commit(self, flip: str | None = None) -> CommitResult:
@@ -539,6 +573,10 @@ class Observations:
         target = self._target
         if target is None:
             return
+        rounds: dict[str, list[str]] = {}
+        for entry in self._entries:
+            if entry.label is not None and entry.in_file and not entry.committed:
+                rounds.setdefault(entry.label, []).append(entry.block)
         kept = [entry for entry in self._entries if entry.label is None or entry.committed]
         held = len(kept) != len(self._entries)
         if held:
@@ -547,7 +585,7 @@ class Observations:
         if not (self._started or self._entries):
             return
         try:
-            if target.users_checkout and self.users_edit():
+            if target.users_checkout and self._is_edited(rounds):
                 target.log(EDITED_LINE.format(rel=target.rel))
                 return
             self._released = True
@@ -1051,9 +1089,15 @@ def _with_owned(base: str, owned: Sequence[_Own]) -> str:
 
 
 def _only_adds(
-    before: Sequence[_Segment], now: Sequence[_Segment], owned: Sequence[_Own], closing_label: str
+    before: Sequence[_Segment],
+    now: Sequence[_Segment],
+    owned: Sequence[_Own],
+    closing_label: str,
+    round_labels: Collection[str],
 ) -> bool:
-    """Whether `now` is `before`, whole and in order, with only the run's own text added."""
+    """Whether `now` is `before`, whole and in order, with only the run's own text added, each of
+    `round_labels` at most once."""
+    labels_left = set(round_labels)
     expected = [segment for segment in before if segment.text]
     in_head = Counter((segment.section, segment.text.rstrip("\n")) for segment in expected)
     left: list[_Own] = []
@@ -1072,6 +1116,9 @@ def _only_adds(
         if segment.is_bare and (
             segment.section.startswith(SECTION_HEADING) or segment.section == closing_label
         ):
+            continue
+        if segment.is_bare and segment.section in labels_left:
+            labels_left.remove(segment.section)
             continue
         mine = next((own for own in left if segment.holds(own)), None)
         if mine is None:

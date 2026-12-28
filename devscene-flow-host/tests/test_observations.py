@@ -23,9 +23,11 @@ With `users_checkout`, one drive is spread over several objects bound to one rec
 give the text one headless drive gives, the file stays as it was until `release`, `commit` or
 `finish`, sessions are numbered from 1 across the calls, either route takes over what the other
 left with every entry once, and `users_edit` tells the user's change of the file from the run's, a
-change `finish` leaves alone. `hand_over` writes the entries into the file once, commits nothing and
-keeps an uncommitted round block; what it handed over is dropped from the record by the next start
-or resume once `HEAD`'s ledger has `R5o` resolved, and taken over with every entry once before that.
+change `finish` leaves alone. An uncommitted round block is the run's only as the given label and
+entries make it, or as this drive wrote it, and `finish` then drops it. `hand_over` writes the
+entries into the file once, commits nothing and keeps an uncommitted round block; what it handed
+over is dropped from the record by the next start or resume once `HEAD`'s ledger has `R5o` resolved,
+and taken over with every entry once before that.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -1370,6 +1372,118 @@ def test_an_unbound_object_reads_no_edit() -> None:
     observations.suspend()
     observations.release()
     assert observations.users_edit() is False
+
+
+# --- the round's uncommitted block and the user's change ----------------------------------------
+
+
+_CLOSING_ENTRY = ("convention", "closing", "e", "c")
+
+
+@pytest.mark.parametrize(
+    ("block", "edit"),
+    [
+        (_ROUND_BLOCK + _entry("closing"), False),
+        (_ROUND_BLOCK + _entry("closing", evidence="other"), True),
+        (_ROUND_BLOCK + _entry("closing") + _entry("closing"), True),
+        (_ROUND_BLOCK + _entry("closing") + "a note\n\n", True),
+        (_ROUND_BLOCK + _entry("p"), True),
+        (_ROUND_BLOCK + _ROUND_BLOCK + _entry("closing"), True),
+        (_EARLIER_ROUND + _entry("closing"), True),
+        (_entry("closing"), True),
+    ],
+    ids=[
+        "as-given",
+        "changed",
+        "twice",
+        "a-note",
+        "a-recorded-entry",
+        "label-twice",
+        "another-round",
+        "no-label",
+    ],
+)
+@pytest.mark.parametrize("tracked", [True, False])
+def test_a_rounds_block_beside_recorded_entries_is_no_edit_only_as_given(
+    tmp_path: Path, tracked: bool, block: str, edit: bool
+) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    if tracked:
+        branch.track("# Improvement observations\n")
+    observations = branch.typed_run()
+    observations.add("convention", "p", "e", "c")
+    observations.release()
+    assert observations.users_edit(_ROUND, [_CLOSING_ENTRY]) is False
+    branch.file.write_text(branch.text + block, encoding="utf-8")
+    assert observations.users_edit(_ROUND, [_CLOSING_ENTRY]) is edit
+    assert observations.users_edit() is True
+
+
+def test_a_given_label_and_entry_are_compared_as_the_file_holds_them(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    observations = branch.typed_run()
+    written = "# User-review fix round 2 — fix a.py\n\n" + _entry("closing", evidence="~/x")
+    branch.file.parent.mkdir(parents=True)
+    branch.file.write_text(written, encoding="utf-8")
+    label = f"# User-review fix round 2 — fix {branch.worktree}/a.py"
+    entry = ("convention", "closing", f"{branch.home}/x", "c")
+    assert observations.users_edit(label, [entry]) is False
+
+
+def test_an_entry_whose_heading_the_committed_block_holds_is_an_edit(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    branch.track(_ROUND_BLOCK + _entry("closing"))
+    observations = branch.typed_run()
+    entries = [_CLOSING_ENTRY, ("convention", "second", "e", "c")]
+    branch.file.write_text(_ROUND_BLOCK + _entry("closing") + _entry("second"), encoding="utf-8")
+    assert observations.users_edit(_ROUND, entries) is False
+    branch.file.write_text(_ROUND_BLOCK + _entry("closing") + _entry("closing"), encoding="utf-8")
+    assert observations.users_edit(_ROUND, entries) is True
+
+
+def _refused_with_a_round_block(tmp_path: Path) -> tuple[_Branch, Observations]:
+    """A typed round's step whose commit was refused, with no file at `HEAD` to go back to."""
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    observations = branch.typed_run()
+    observations.add("convention", "p", "e", "c")
+    observations.release()
+    observations.add_closing(_ROUND, *_CLOSING_ENTRY)
+    branch.refuse(True)
+    with pytest.raises(CommitPointError, match="exited 1: refused$"):
+        asyncio.run(observations.commit(flip="R5o"))
+    asyncio.run(observations.put_back(left_staged=False))
+    branch.refuse(False)
+    assert branch.text == _HEADING + _entry("p") + _ROUND_BLOCK + _entry("closing")
+    return branch, observations
+
+
+def test_finish_drops_the_round_block_a_refused_commit_left_and_commits_the_rest(
+    tmp_path: Path,
+) -> None:
+    branch, observations = _refused_with_a_round_block(tmp_path)
+    asyncio.run(observations.finish())
+    assert branch.committed == _HEADING + _entry("p")
+    assert branch.text == _HEADING + _entry("p")
+    assert _EDITED not in branch.lines
+    later = branch.typed_run(11)
+    later.release()
+    assert branch.text == _HEADING + _entry("p")
+    assert _recorded(branch, "text") == ""
+
+
+def test_finish_leaves_a_refused_round_block_the_user_added_a_line_to(tmp_path: Path) -> None:
+    branch, observations = _refused_with_a_round_block(tmp_path)
+    text = branch.text + "mine\n"
+    branch.file.write_text(text, encoding="utf-8")
+    calls = branch.calls
+    asyncio.run(observations.finish())
+    assert branch.text == text
+    assert branch.calls == calls
+    assert _EDITED in branch.lines
 
 
 # --- the hand-over at the session's own step ----------------------------------------------------
