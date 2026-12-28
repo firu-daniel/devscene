@@ -5,8 +5,8 @@
  * byte-identical at every plugin site that resolves `<MAIN_REPO>`, and the roster of its single
  * home, `plugin/instructions/main_repo_resolution.md`, names exactly those sites.** The roster is
  * that module's section of `docs/instruction-files.md`.
- * The expected carrier set is the roster's `plugin/` entries (`ROSTER`),
- * each carrying the clause once, and every entry must
+ * The expected carrier set is the roster's `plugin/` entries less what `expectedCarriers` leaves out
+ * (`ROSTER`), each carrying the clause once, and every entry must
  * name an existing file; so a plugin change moves a carrier and its roster entry together, in one
  * unit, with no edit here. Every roster entry not in `EXEMPT` is an autonomous binder and carries the
  * byte-identical `<MAIN_REPO>` `## Resolved values` row (`MAIN_REPO_ROW`); every `EXEMPT` entry
@@ -125,9 +125,8 @@ const ROSTER_HEADING = `### \`${MODULE}\``;
 const ROSTER_DOC_LINES = readFileSync(join(WORKSPACE_ROOT, ROSTER_DOC), 'utf8').split('\n');
 
 /**
- * The `plugin/` entries of `ROSTER_DOC`'s section for `MODULE`, as sorted repo-relative paths: the
- * expected clause-carrier set every case below derives from. The section's other entries (`cli/…`,
- * `docs/…`) lie outside the cases' `plugin` root.
+ * The `plugin/` entries of `ROSTER_DOC`'s section for `MODULE`, as sorted repo-relative paths. The
+ * section's other entries (`cli/…`, `docs/…`) lie outside the cases' `plugin` root.
  */
 function readRoster(lines) {
   const start = lines.indexOf(ROSTER_HEADING);
@@ -141,7 +140,29 @@ function readRoster(lines) {
     .sort();
 }
 
-const ROSTER = readRoster(ROSTER_DOC_LINES);
+const OBSERVATIONS_MODULE = 'plugin/instructions/improvement_observations_instructions.md';
+
+/** The files of `texts` (repo-relative path to text) that carry the resolution clause, sorted. */
+const clauseCarriers = (texts) =>
+  Object.keys(texts)
+    .filter((file) => texts[file].includes(NEW_CLAUSE))
+    .sort();
+
+/** The files of `listed` that must carry the resolution clause, given the plugin files' `texts`. */
+function expectedCarriers(listed, texts) {
+  // Task 19 of `feat_terminal_review_round_statistics_and_observations_on_graphs` needs this
+  // allowance, and Task 24 removes it: the module may stay listed once it stops carrying the clause.
+  return listed.filter((file) => file !== OBSERVATIONS_MODULE || clauseCarriers(texts).includes(file));
+}
+
+const PLUGIN_TEXTS = Object.fromEntries(
+  filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
+);
+
+const LISTED = readRoster(ROSTER_DOC_LINES);
+
+/** The expected clause-carrier set every case below derives from. */
+const ROSTER = expectedCarriers(LISTED, PLUGIN_TEXTS);
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
 const SUPERVISED_NO_PUSH =
@@ -232,14 +253,38 @@ test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in 
   assert.equal(MODULE_LINES.filter((line) => line === '## The fallback').length, 1);
   assert.notEqual(ROSTER_DOC_LINES.indexOf(ROSTER_HEADING), -1, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
 
-  const missing = ROSTER.filter((file) => !existsSync(join(WORKSPACE_ROOT, file)));
+  const missing = LISTED.filter((file) => !existsSync(join(WORKSPACE_ROOT, file)));
   assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
 
   // The tree, not `CASES`, is the other side: the clause case's `expected` is the roster itself.
-  const carriers = filesUnder('plugin', '.md')
-    .filter((file) => readFileSync(join(WORKSPACE_ROOT, file), 'utf8').includes(NEW_CLAUSE))
-    .sort();
-  assert.deepEqual(ROSTER, carriers);
+  assert.deepEqual(ROSTER, clauseCarriers(PLUGIN_TEXTS));
+});
+
+test('the expected carriers leave out the observations module only while it is listed without the clause', async (t) => {
+  const other = 'plugin/commands/other.md';
+  const carrying = `before ${NEW_CLAUSE} after`;
+  const without = 'no clause here';
+  const rows = [
+    { name: 'listed and carrying', listed: [other, OBSERVATIONS_MODULE], module: carrying, other: carrying, accepted: true },
+    { name: 'listed and not carrying', listed: [other, OBSERVATIONS_MODULE], module: without, other: carrying, accepted: true },
+    { name: 'neither listed nor carrying', listed: [other], module: without, other: carrying, accepted: true },
+    { name: 'carrying and not listed', listed: [other], module: carrying, other: carrying, accepted: false },
+    {
+      name: 'a second file listed and not carrying',
+      listed: [other, OBSERVATIONS_MODULE],
+      module: without,
+      other: without,
+      accepted: false,
+    },
+  ];
+  for (const row of rows) {
+    await t.test(row.name, () => {
+      const texts = { [other]: row.other, [OBSERVATIONS_MODULE]: row.module };
+      const compare = () => assert.deepEqual(expectedCarriers(row.listed, texts), clauseCarriers(texts));
+      if (row.accepted) compare();
+      else assert.throws(compare, assert.AssertionError);
+    });
+  }
 });
 
 test('every clause-carrier is a row binder or listed in EXEMPT, never both', () => {
