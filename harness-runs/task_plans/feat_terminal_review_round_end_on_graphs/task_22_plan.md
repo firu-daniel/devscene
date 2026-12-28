@@ -20,3 +20,8 @@
 - `git grep -nE "clarification_digest_instructions|Override [JKLM][^A-Za-z]" -- plugin`: no hit.
 - No sentence says that a typed round gets end-of-run checks.
 - Each cited heading exists in the file it is cited from.
+
+**Deviations from plan:**
+
+- `AUTONOMOUS_FLOW_WHITEBOARD.md` also counts the files under `plugin/instructions/`. Task 20 removed one, so the counts went down by one.
+- `claude plugin validate --strict plugin`, which the plugin conventions name as the manifest gate, was refused by the permission mode and did not run. That the manifests still hold rests on the diff, which touches only two files under `plugin/docs/`.

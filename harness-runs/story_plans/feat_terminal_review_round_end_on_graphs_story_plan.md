@@ -54,7 +54,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 19. [x] **Task 19** — Cut the round's fork down to the interactive tests _(layer: plugin)_ _(points: 20)_
 20. [x] **Task 20** — Remove the digest's instruction module _(layer: plugin)_ _(points: 10)_
 21. [x] **Task 21** — Take the round's end out of the shared modules _(layer: plugin)_ _(points: 15)_
-22. [ ] **Task 22** — Say in the plugin's flow documents who ends a round _(layer: plugin)_ _(points: 10)_
+22. [x] **Task 22** — Say in the plugin's flow documents who ends a round _(layer: plugin)_ _(points: 10)_
 23. [ ] **Task 23** — Update this repository's own copies of the shipped files _(layer: general)_ _(points: 5)_
 24. [ ] **Task 24** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 20)_
 25. [ ] **Task 25** — Hold the two corpus lists exactly again _(layer: cli)_ _(points: 5)_
