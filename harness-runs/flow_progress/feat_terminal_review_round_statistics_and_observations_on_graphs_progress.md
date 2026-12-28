@@ -16,7 +16,7 @@
 - [x] A.      Tasks implemented (story-index readiness all [x])
 - [-] A1.5g.  Branch parity review resolved (index committed, with or without findings)
 - [-] A1.5f.  Parity findings fixed (findings index all [x], or listing none)
-- [ ] A2g.    Branch architecture review resolved (index committed, with or without findings)
+- [x] A2g.    Branch architecture review resolved (index committed, with or without findings)
 - [ ] A2f.    Architecture findings fixed (findings index all [x], or listing none)
 - [ ] Bg.     Branch review generated & committed
 - [ ] Bm.     Review-plan meta-review PASS (B.2)
