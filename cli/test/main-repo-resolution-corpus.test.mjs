@@ -94,7 +94,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 
@@ -145,7 +145,18 @@ function readRoster(lines) {
     .sort();
 }
 
-const ROSTER = readRoster(ROSTER_DOC_LINES);
+const PLUGIN_TEXTS = Object.fromEntries(
+  filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
+);
+
+// Task 20 of `feat_terminal_review_round_end_on_graphs` needs this allowance; Task 25 removes it.
+const DIGEST_MODULE = 'plugin/instructions/clarification_digest_instructions.md';
+
+/** `listed` without `DIGEST_MODULE` while `texts` has no such file; every other entry stays. */
+const withoutAbsentDigest = (listed, texts) =>
+  listed.filter((file) => file !== DIGEST_MODULE || Object.hasOwn(texts, file));
+
+const ROSTER = withoutAbsentDigest(readRoster(ROSTER_DOC_LINES), PLUGIN_TEXTS);
 
 /** The files of `texts` (repo-relative path to text) that carry the resolution clause, sorted. */
 const clauseCarriers = (texts) =>
@@ -156,9 +167,13 @@ const clauseCarriers = (texts) =>
 /** Fails unless `listed` names exactly the files of `texts` that carry the resolution clause. */
 const assertListedExactly = (listed, texts) => assert.deepEqual(listed, clauseCarriers(texts));
 
-const PLUGIN_TEXTS = Object.fromEntries(
-  filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
-);
+/** Fails unless every file of `listed` is in `texts` and `listed` is exactly the clause carriers. */
+function assertRosterMatchesTree(listed, texts) {
+  const roster = withoutAbsentDigest(listed, texts);
+  const missing = roster.filter((file) => !Object.hasOwn(texts, file));
+  assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
+  assertListedExactly(roster, texts);
+}
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
 const SUPERVISED_NO_PUSH =
@@ -249,11 +264,37 @@ test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in 
   assert.equal(MODULE_LINES.filter((line) => line === '## The fallback').length, 1);
   assert.notEqual(ROSTER_DOC_LINES.indexOf(ROSTER_HEADING), -1, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
 
-  const missing = ROSTER.filter((file) => !existsSync(join(WORKSPACE_ROOT, file)));
-  assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
-
   // The tree, not `CASES`, is the other side: the clause case's `expected` is the roster itself.
-  assertListedExactly(ROSTER, PLUGIN_TEXTS);
+  assertRosterMatchesTree(readRoster(ROSTER_DOC_LINES), PLUGIN_TEXTS);
+});
+
+test('the roster check admits an absent digest module, listed or not, and no other absent file', async (t) => {
+  const digest = 'plugin/instructions/clarification_digest_instructions.md';
+  const other = 'plugin/instructions/other.md';
+  const carrying = `before ${NEW_CLAUSE} after`;
+
+  const accepted = [
+    { name: 'present, listed and carrying', listed: [digest, other], texts: { [digest]: carrying, [other]: carrying } },
+    { name: 'absent and listed', listed: [digest, other], texts: { [other]: carrying } },
+    { name: 'absent and not listed', listed: [other], texts: { [other]: carrying } },
+  ];
+  for (const row of accepted) {
+    await t.test(`accepted: ${row.name}`, () => assertRosterMatchesTree(row.listed, row.texts));
+  }
+
+  await t.test('refused: present and carrying but not listed', () => {
+    assert.throws(() => assertRosterMatchesTree([other], { [digest]: carrying, [other]: carrying }), {
+      actual: [other],
+      expected: [digest, other],
+    });
+  });
+
+  await t.test('refused: a second file absent and listed', () => {
+    assert.throws(() => assertRosterMatchesTree([digest, other], {}), {
+      actual: [other],
+      expected: [],
+    });
+  });
 });
 
 test('a file on one side alone, the list or the clause carriers, is refused', async (t) => {
