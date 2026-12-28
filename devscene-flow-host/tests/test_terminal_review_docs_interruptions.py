@@ -32,9 +32,12 @@ uninterrupted round. These differences are allowed, and each is a literal where 
   makes no commit of a mark alone, so the next document's commit holds it;
 - a ledger that records the phase as off, when the commit that skips `R5d` never landed: the next
   start takes the mark back and commits that record by itself, before the entry is skipped again.
-What a headless drive does otherwise than a session, each asserted as it is today:
-- the observations of a killed drive stay uncommitted, and a session leaves them alone;
-- with `R5d` committed it goes on to the statistics, where a session ends at `next: R5s`.
+What a headless drive does otherwise than a session, asserted as it is today: the observations of a
+killed drive stay uncommitted, and a session leaves them alone while `R5o` is open.
+
+A drive of either route is ended by a `STOP` once `R5d` is committed. One that finds it committed is
+not: a headless drive is killed at the statistics, and a session finds the statistics and the
+observations resolved and ends at `next: R5c`.
 
 The runs are `round_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
 expected value is a literal written from the task plan's rules, the graph and the commit-message
@@ -49,6 +52,7 @@ Deliberately not covered:
   `test_terminal_docs_phase_interruptions.py`.
 """
 
+import contextlib
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -341,9 +345,14 @@ def _typed_again(
     run: RoundPlanningRun, script: _Answers, reply: str | None, _consumed: str
 ) -> None:
     replies = [] if reply is None else [reply]
-    action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
+    over = _is_over(run)
+    if over:
+        run.resolve_closing_steps()
+    with contextlib.nullcontext() if over else run.stops_after("R5d"):
+        action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    assert (action.kind, action.next_entry, asked) == ("done", "R5s", []), "\n".join(asked)
+    end = ("done", None, "R5c") if over else ("stopped", "stop", None)
+    assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
 
 
 def _headless(run: RoundPlanningRun, script: _Answers, reply: str | None, consumed: str) -> None:
@@ -449,12 +458,14 @@ def _goes_on(
     }
     assert texts == {**end.files, **({_STRAY: _CUT_SHORT} if stray else {})}
 
-    done = ("R0", "R1", "R2", "R3", "RG")
-    assert marked(outcome.ledger, "x") == (done if end.skipped else (*done, "R5d"))
+    done = ("R0", "R1", "R2", "R3", "RG", *(() if end.skipped else ("R5d",)))
+    closed = ("R5s", "R5o") if was_over and go_on is _typed_again else ()
+    assert marked(outcome.ledger, "x") == (*done, *closed)
     assert marked(outcome.ledger, "-") == (("RU", "R4", "R5d") if end.skipped else ("RU", "R4"))
     assert outcome.commits[-1].ledger == outcome.ledger
-    # The headless drive that finds `R5d` committed is killed here too.
-    unobserved = killed_headless if go_on is _typed_again else was_over
+    # The headless drive that finds `R5d` committed is killed here too, and the session that does
+    # finds `R5o` resolved, so it commits the observations that are left.
+    unobserved = killed_headless and not was_over if go_on is _typed_again else was_over
     assert list(outcome.uncommitted) == [
         *([f"?? {_STRAY}"] if stray else []),
         *([f"?? {OBSERVATIONS}"] if unobserved else []),
@@ -1032,6 +1043,9 @@ def test_a_round_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
     _goes_on(run, _typed_again, _STEPS)
+    run.resolve_closing_steps()
+    # With `R5o` resolved the next call commits the observations that are left.
+    drive_session(run, "user_review", {})
     later = {
         "src/a.py": "changed by a later step\n",
         _GUIDE_DOC: "# Guide\n\nHalf a later text",
@@ -1044,6 +1058,6 @@ def test_a_round_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "user_review", {})
 
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.next_entry) == ("done", "R5c"), action
     assert _files(run) == files
     assert len(run.started) == started

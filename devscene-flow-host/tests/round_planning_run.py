@@ -44,6 +44,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - A poll of a gate round takes no time, and a typed call ends at the first one that finds the round
   running.
 - `tests_pass` is what the session does at `R4`: it ticks the entry and commits the ledger.
+  `resolve_closing_steps` commits `R5s` and `R5o` ticked, so that a typed drive with nothing left
+  to do before them ends by itself at `R5c`.
   `notes_tests` appends one note to the round's notes file, which git ignores, and ticks nothing,
   so a stand-in's `tests` calls both.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
@@ -775,6 +777,14 @@ class RoundPlanningRun(FixPlanRun):
         assert ledger.count("- [ ] R4. ") == 1, ledger
         self.write(LEDGER, ledger.replace("- [ ] R4. ", "- [x] R4. "))
         commit(self.copy, [self.copy / LEDGER], "chore: Flow progress R4 for feat_x")
+
+    def resolve_closing_steps(self) -> None:
+        ledger = self.read(LEDGER)
+        for entry in ("R5s", "R5o"):
+            assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
+            ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
+        self.write(LEDGER, ledger)
+        self.commit(LEDGER)
 
     def notes_tests(
         self, problem: str = "The test server was started twice", *, number: int = 1

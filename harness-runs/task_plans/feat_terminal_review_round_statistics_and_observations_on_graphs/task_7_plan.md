@@ -24,3 +24,10 @@
 - `git grep -nE "next: R5s|\"R5s\"" -- devscene-flow-host/tests/test_terminal_review_*.py devscene-flow-host/tests/test_terminal_ui_test_plan_agreement.py`: no hit that expects a hand-over at `R5s`.
 - Every edited suite passes. A case whose expectation moved for any reason but the run's end is reported as a deviation.
 - No case is run twice for the two ends, with and without a stop.
+
+**Deviations from plan:**
+
+- `round_planning_run.py`, no target of this task, gained `resolve_closing_steps`, which commits `R5s` and `R5o` ticked. Three suites plant that state, so it has one owner.
+- `test_terminal_ui_test_plan_agreement.py` is not edited: every drive of it ends at `R4`, and its `R5s` hits are the entries its ledgers have open.
+- Expectations that moved for a reason besides the run's end, all because `R5o` is planted resolved: a session that finds the phase over after a killed headless drive now commits the observations that drive left, so they are no longer uncommitted (`test_terminal_review_docs_interruptions.py`, `test_terminal_review_gates_interruptions.py`). For the same reason `test_a_round_past_the_phase_started_again_leaves_a_later_steps_files_alone` types the command once more before it plants the later files.
+- `test_terminal_review_round.py`: the case of a round typed again past its gates no longer ticks `R5s` by hand to reach `next: R5o`, an end no drive has now.

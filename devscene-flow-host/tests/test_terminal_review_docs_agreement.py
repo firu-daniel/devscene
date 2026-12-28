@@ -13,8 +13,8 @@ documents, reviews, register, ticks, ledger entries, questions and commits, up t
   so the user types one command.
 - What goes wrong without ending the phase is named in a `note:` of the typed round, and both rounds
   go on to the tick of `R5d`.
-- A headless round that parked is resumed by its next drive, and is stopped by a `STOP` once `R5d`
-  is committed. The terminal's ends by itself at the next entry, `R5s`.
+- A headless round that parked is resumed by its next drive. Either round is stopped by a `STOP`
+  once `R5d` is committed.
 - A terminal round starts no agent session: in every case the agent CLI first on `PATH` is never
   called, and its agents are those an `action: dispatch` printed.
 - One byte more in a writer's prompt fails the comparison.
@@ -395,8 +395,9 @@ def _answers_instead(run: RoundPlanningRun, call: str, was: str, now: str) -> No
 
 
 def _stop_at_the_answer(run: RoundPlanningRun) -> None:
-    """Ends a headless drive once the commit of the answer's screen landed, as the planted wrapper
-    does after a held push: `R5d` is ticked in the ledger by then."""
+    """Ends a drive once the commit of the answer's screen landed, as the planted wrapper does after
+    a held push: `R5d` is ticked in the ledger by then, and a typed round has its `STOP` already."""
+    (run.copy / "state/STOP").unlink(missing_ok=True)
     (run.copy.parent / "stop-after-answer").touch()
 
 
@@ -487,7 +488,7 @@ class _Case:
         def prepares(reply: _Reply) -> Callable[[], None]:
             return lambda: reply.first(run)
 
-        with monkeypatch.context() as patched:
+        with monkeypatch.context() as patched, run.stops_after("R5d"):
             patched.setattr(terminal_docs_run, "read_action", noted)
             action = drive_session(
                 run,
@@ -529,7 +530,7 @@ def _driven(
 
     expected = [_PARKED, _STOPPED_ANSWERED] if case.replies else [_STOPPED]
     assert answers == (expected if answered is None else list(answered))
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
     assert headless.observations == ((OBSERVATIONS,),) * len(answers)
     assert terminal.observations == ()
@@ -1311,7 +1312,7 @@ def test_an_older_rounds_answer_about_the_phase_is_taken_by_the_headless_round_a
     terminal_run, action, notes = typed.terminal(tmp_path / "terminal", monkeypatch)
 
     assert answers == [_STOPPED_ANSWERED]
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
     first = {"question_1.md": asked, "answer_1.md": older}
     assert headless.clarifications == first

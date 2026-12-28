@@ -65,6 +65,7 @@ Deliberately not covered:
 - The real commit wrapper and the real gate script: the `cli` suite's.
 """
 
+import contextlib
 import hashlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -398,21 +399,24 @@ def _drive(
     cut: SessionCut | None = None,
     tests: Callable[[], None] | None = None,
     unsafe: bool = False,
+    past_the_gates: bool = False,
 ) -> Action:
-    """With `unsafe` the screen's reviewer finds every file unsafe."""
+    """To the tick of `RG`, or to what ends the round before it. With `past_the_gates` the tick does
+    not end it. With `unsafe` the screen's reviewer finds every file unsafe."""
     script = answers_in_a_terminal(_script(steps))
     if unsafe:
         script[SCREEN_REVIEWER] = scripted_answers(_UNSAFE)[SCREEN_REVIEWER]
-    return drive_session(
-        run,
-        "user_review",
-        script,
-        replies=replies,
-        while_out=while_out,
-        while_waiting=while_waiting,
-        cut=cut,
-        tests=tests,
-    )
+    with contextlib.nullcontext() if past_the_gates else run.stops_after("RG"):
+        return drive_session(
+            run,
+            "user_review",
+            script,
+            replies=replies,
+            while_out=while_out,
+            while_waiting=while_waiting,
+            cut=cut,
+            tests=tests,
+        )
 
 
 _UNSAFE: Final = answers(
@@ -435,8 +439,8 @@ def _while_round_1_runs(run: _Round, acts: Callable[[], None]) -> _Acts:
     return {1: acts_then_fails}
 
 
-def _assert_done(action: Action, next_entry: str = "R5s") -> None:
-    assert (action.kind, action.next_entry) == ("done", next_entry), action
+def _assert_ended(action: Action) -> None:
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
 
 def _question(action: Action) -> str:
@@ -513,7 +517,7 @@ def test_changes_made_before_the_gates_stay_as_the_user_has_them(
     run = _Round(tmp_path, monkeypatch, main_checkout)
     _makes_my_changes(run)
 
-    _assert_done(_drive(run, _ALL_STEPS))
+    _assert_ended(_drive(run, _ALL_STEPS))
 
     _assert_mine_stand(run, commits=_ALL_COMMITS, files=_DONE)
     assert run.agents() == _of(_ALL_STEPS)
@@ -531,7 +535,7 @@ def test_changes_made_during_the_interactive_tests_stay_as_the_user_has_them(
         run.tests_pass()
         _makes_my_changes(run)
 
-    _assert_done(_drive(run, _ALL_STEPS, tests=tests))
+    _assert_ended(_drive(run, _ALL_STEPS, tests=tests))
 
     _assert_mine_stand(run, commits=[_TESTED, *_ALL_COMMITS], files=_DONE)
     assert run.agents() == _of(_ALL_STEPS)
@@ -545,7 +549,7 @@ def test_changes_made_between_two_calls_stay_as_the_user_has_them(
     run = _Round(tmp_path, monkeypatch, main_checkout, runs_on(), ends("pass"))
     waiting = _while_round_1_runs(run, lambda: _makes_my_changes(run))
 
-    _assert_done(_drive(run, _ALL_STEPS, while_waiting=waiting))
+    _assert_ended(_drive(run, _ALL_STEPS, while_waiting=waiting))
 
     _assert_mine_stand(run, commits=_ALL_COMMITS, files=_DONE)
     assert run.agents() == _of(_ALL_STEPS)
@@ -575,7 +579,7 @@ def test_changes_made_between_two_fixes_stay_as_the_user_has_them(
     _waits_between_two_fixes(run)
     _makes_my_changes(run)
 
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
 
     _assert_mine_stand(run, commits=[*_BETWEEN_FIXES, *_REST], files=_DONE)
     assert run.asked() == ["question_1.md"]
@@ -621,7 +625,7 @@ def test_a_verdict_is_kept_while_no_file_outside_the_state_directory_changed(
     if not runs:
         changes()
 
-    _assert_done(_drive(run, _ALL_STEPS))
+    _assert_ended(_drive(run, _ALL_STEPS))
 
     files = _with_my_changes(_DONE) | ({} if path is None else {path: _MY_EDIT})
     status = {None: [], _ASIDE: [f" M {_ASIDE}"], "src/new.md": []}.get(path, [f"?? {path}"])
@@ -731,7 +735,7 @@ def test_a_change_in_the_plans_own_files_is_asked_about_while_it_stands(
 
     acts(run, own.path)
     left = [_USES_THE_ANSWER if own.asks else _WRITES, _CHECKS, *_FROM_FIXES]
-    _assert_done(_drive(run, left, replies=["Done.\n"]))
+    _assert_ended(_drive(run, left, replies=["Done.\n"]))
 
     files = dict(_DONE)
     if own.asks:
@@ -785,7 +789,7 @@ def test_a_change_in_another_gates_plan_is_not_asked_about(
         changes()
     waiting = _while_round_1_runs(run, changes) if runs else None
 
-    _assert_done(_drive(run, _ALL_STEPS, while_waiting=waiting))
+    _assert_ended(_drive(run, _ALL_STEPS, while_waiting=waiting))
 
     run.assert_left(
         commits=_ALL_COMMITS,
@@ -852,7 +856,7 @@ def test_a_file_the_implementer_changed_too_is_asked_about_once(
         run.commits_mine(_BASE)
         run.write(_BASE, _BOTH_PARTS)
         mine = [(_MY_COMMIT, "", (_BASE,))]
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=["Done.\n"]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=["Done.\n"]))
 
     done = {path: text for path, text in _DONE.items() if path != "one.txt"}
     run.assert_left(
@@ -888,7 +892,7 @@ def test_a_finding_edited_at_a_refused_commit_is_asked_about_once_then_committed
         starts=[_ROUND_1],
     )
 
-    _assert_done(_drive(run, _FROM_FIXES, replies=["Take it.\n"]))
+    _assert_ended(_drive(run, _FROM_FIXES, replies=["Take it.\n"]))
 
     run.assert_left(commits=[_SCREENED, _SCREENED, *_ALL_COMMITS], files={**_DONE, _ONE: mine})
     assert run.agents() == [*_of(steps), SCREEN_REVIEWER, SCREEN_REVIEWER, *_of(_FROM_FIXES)]
@@ -917,7 +921,7 @@ def test_a_fixs_review_edited_at_a_refused_commit_is_asked_about_once_then_commi
         starts=[_ROUND_1],
     )
 
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=["Take it.\n"]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=["Take it.\n"]))
 
     run.assert_left(
         commits=[_COMMIT_PLAN, _SCREENED, _SCREENED, _COMMIT_ONE, *_REST],
@@ -953,7 +957,7 @@ def test_a_failed_review_edited_before_its_fix_is_done_again_is_asked_about_befo
     )
     assert set_aside_copies(run) == {"one.txt": "one\n"}
 
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=["Take it.\n"]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=["Take it.\n"]))
 
     run.assert_left(
         commits=[_COMMIT_PLAN, _SCREENED, _SCREENED, _fixed_one(reviews=2), *_REST],
@@ -990,7 +994,7 @@ def test_the_plans_index_edited_between_two_fixes_is_asked_about_before_the_next
     )
 
     run.commits_mine(_PLAN)
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=["Done.\n"]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=["Done.\n"]))
 
     run.assert_left(
         commits=[*_BETWEEN_FIXES, (_MY_COMMIT, "", (_PLAN,)), _SCREENED, *_REST],
@@ -1015,7 +1019,7 @@ def test_a_tick_set_by_hand_is_taken_back(
     assert run.agents()[_FIRST_REVIEW_OUT:] == [SCREEN_REVIEWER, IMPLEMENTER]
     run.assert_left(commits=_BETWEEN_FIXES, files=_FIRST_FIXED, starts=[_ROUND_1])
 
-    _assert_done(_drive(run, _FROM_FIX_TWO))
+    _assert_ended(_drive(run, _FROM_FIX_TWO))
 
     run.assert_left(commits=[*_BETWEEN_FIXES, *_REST], files=_DONE)
     assert run.asked() == ["question_1.md"]
@@ -1156,7 +1160,7 @@ def test_only_what_came_after_the_hand_out_is_put_back_after_a_cut(
         starts=starts,
     )
 
-    _assert_done(_drive(run, at.left))
+    _assert_ended(_drive(run, at.left))
 
     _assert_mine_stand(
         run,
@@ -1180,7 +1184,7 @@ def test_a_file_added_to_a_review_folder_after_a_cut_goes_into_the_commit(
     _drive(run, [*at.before, at.step], cut=SessionCut(len(at.before) + 1, wrote=True))
     run.write(notes, _MINE)
 
-    _assert_done(_drive(run, at.left))
+    _assert_ended(_drive(run, at.left))
 
     steps = [_COMMIT_PLAN, _fixed_one(notes)] if fix else [_planned(notes), _COMMIT_ONE]
     run.assert_left(commits=[*steps, *_REST], files={**_DONE, notes: _MINE})
@@ -1213,7 +1217,7 @@ def test_an_edit_made_after_a_killed_call_is_put_back(
 
     # The reviewer never went out, so the fix's first review is still to come.
     left = _FROM_FIXES if at is _AT_A_REVIEW else at.left
-    _assert_done(_drive(run, left))
+    _assert_ended(_drive(run, left))
 
     run.assert_left(
         commits=_ALL_COMMITS,
@@ -1245,7 +1249,7 @@ def test_an_edit_made_before_a_session_takes_over_is_put_back(
     assert at.note(run, put_back) in again.notes
     assert set_aside_copies(run) == put_back
 
-    _assert_done(_drive(run, at.left))
+    _assert_ended(_drive(run, at.left))
 
     kept = at.kept(_LATER_EDITS)
     run.assert_left(
@@ -1347,7 +1351,7 @@ def test_an_edit_made_while_an_agent_is_out_goes_into_the_commit_that_takes_the_
         if not fix:
             run.write(_ONE, finding)
 
-    _assert_done(_drive(run, _ALL_STEPS, while_out={out: edits}))
+    _assert_ended(_drive(run, _ALL_STEPS, while_out={out: edits}))
 
     if fix:
         run.assert_left(
@@ -1396,7 +1400,12 @@ class _InputEdit:
 
     def plant(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool) -> _Round:
         first = runs_on() if self.out is None else ends("fail")
-        return _Round(tmp_path, monkeypatch, main_checkout, first, ends("pass"))
+        run = _Round(tmp_path, monkeypatch, main_checkout, first, ends("pass"))
+        if not self.left:
+            # The edit is found at the hand-over, which comes after `RG` is ticked.
+            run.resolve_closing_steps()
+            run.planted += 1
+        return run
 
     def drive(self, run: _Round, path: str, text: str, *, unsafe: bool = False) -> Action:
         def edits() -> None:
@@ -1408,6 +1417,7 @@ class _InputEdit:
             while_out={} if self.out is None else {self.out: edits},
             while_waiting=_while_round_1_runs(run, edits) if self.out is None else {},
             unsafe=unsafe,
+            past_the_gates=not self.left,
         )
 
 
@@ -1479,8 +1489,12 @@ def test_an_edited_input_is_screened_and_committed_alone(
 ) -> None:
     run = edit.plant(tmp_path, monkeypatch, main_checkout)
 
-    _assert_done(edit.drive(run, path, _MINE))
+    action = edit.drive(run, path, _MINE)
 
+    if edit.left:
+        _assert_ended(action)
+    else:
+        assert (action.kind, action.next_entry) == ("done", "R5c"), action
     assert run.agents() == [*_of(edit.before), SCREEN_REVIEWER, *_of(edit.left)]
     assert run.screened() == [path]
     run.assert_left(
@@ -1528,7 +1542,7 @@ def test_an_input_edited_at_a_question_between_two_fixes_is_screened_with_the_an
     _waits_between_two_fixes(run)
     run.write(path, _MINE)
 
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
 
     assert run.screened() == [path, f"{PAIRS}/answer_1.md"]
     screens = [SCREEN_REVIEWER, SCREEN_REVIEWER]
@@ -1565,7 +1579,7 @@ def test_a_newer_review_file_changes_nothing(
     waiting = _while_round_1_runs(run, drops) if out is None else None
     while_out = None if out is None else {out: drops}
 
-    _assert_done(_drive(run, _ALL_STEPS, while_out=while_out, while_waiting=waiting))
+    _assert_ended(_drive(run, _ALL_STEPS, while_out=while_out, while_waiting=waiting))
 
     run.assert_left(
         commits=_ALL_COMMITS, files={**_DONE, _REVIEW_3: _MINE}, status=[f"?? {_REVIEW_3}"]
@@ -1583,7 +1597,7 @@ def test_a_newer_review_file_dropped_at_a_question_is_screened_and_left_alone(
     _waits_between_two_fixes(run)
     run.write(_REVIEW_3, _MINE)
 
-    _assert_done(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
+    _assert_ended(_drive(run, _FROM_FIX_TWO, replies=[_PUSHED]))
 
     assert run.screened() == [_REVIEW_3, f"{PAIRS}/answer_1.md"]
     run.assert_left(

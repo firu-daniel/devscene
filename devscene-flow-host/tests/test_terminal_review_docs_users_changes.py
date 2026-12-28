@@ -364,12 +364,16 @@ def _drive(
     while_out: Mapping[int, Callable[[], None]] | None = None,
     cut: SessionCut | None = None,
 ) -> Action:
+    """To the commit that resolves `R5d`, or to what ends the round before it."""
     script = answers_in_a_terminal(_script(steps, other))
-    return drive_session(run, "user_review", script, replies=replies, while_out=while_out, cut=cut)
+    with run.stops_after("R5d"):
+        return drive_session(
+            run, "user_review", script, replies=replies, while_out=while_out, cut=cut
+        )
 
 
-def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "R5s"), action
+def _assert_ended(action: Action) -> None:
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
 
 def _asked(run: RoundPlanningRun) -> list[str]:
@@ -516,7 +520,7 @@ def test_changes_the_phase_has_no_business_with_stay_as_the_user_has_them(
     if not out:
         _makes_my_changes(run)
 
-    _assert_done(_drive(run, _STEPS, while_out={out: lambda: _makes_my_changes(run)}))
+    _assert_ended(_drive(run, _STEPS, while_out={out: lambda: _makes_my_changes(run)}))
 
     _assert_mine_stand(run, commits=_ALL_COMMITS, files=_DONE)
     _assert_docs_entry(run, "x")
@@ -579,7 +583,7 @@ class _Ending:
             changes(run)
         if self.off_at is None:
             acts = {} if before else {len(self.steps): lambda: changes(run)}
-            _assert_done(_drive(run, self.steps, other=self.other, while_out=acts))
+            _assert_ended(_drive(run, self.steps, other=self.other, while_out=acts))
             assert _asked(run) == []
         else:
             off = {self.off_at: lambda: _turns_docs_off(run)}
@@ -590,7 +594,7 @@ class _Ending:
             assert question.read_text(encoding="utf-8").startswith(title)
             if not before:
                 changes(run)
-            _assert_done(_drive(run, (), replies=["Without them.\n"]))
+            _assert_ended(_drive(run, (), replies=["Without them.\n"]))
             assert _asked(run) == ["question_1.md"]
         _assert_docs_entry(run, "x" if self.off_at is None else "-")
         assert [step for step in _steps(run) if step != _SCREEN] == list(self.steps)
@@ -1038,7 +1042,7 @@ def test_a_change_the_phase_would_touch_is_asked_about_while_it_stands(
             git(run.copy, "checkout", "HEAD", "--", path)
     rest = change.committed if commits_it else change.moved
 
-    _assert_done(_drive(run, rest.left, replies=["Done.\n"]))
+    _assert_ended(_drive(run, rest.left, replies=["Done.\n"]))
 
     files = _with(_DONE, rest.files)
     status = [*rest.status]
@@ -1067,7 +1071,9 @@ def _drive_with_another_path_named(
     script = _script(_STEPS)
     script[DOCS_WRITER].insert(1, names_it)
     acts = {_WRITER_OUT: while_out}
-    _assert_done(drive_session(run, "user_review", answers_in_a_terminal(script), while_out=acts))
+    with run.stops_after("R5d"):
+        action = drive_session(run, "user_review", answers_in_a_terminal(script), while_out=acts)
+    _assert_ended(action)
     assert _steps(run) == ["survey", "write-guide", *_STEPS[1:]]
     assert _asked(run) == []
 
@@ -1165,7 +1171,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
 ) -> None:
     run = _planted(tmp_path, monkeypatch, main_checkout)
 
-    _assert_done(_drive(run, _STEPS, while_out={edit.out: lambda: run.write(path, _MINE)}))
+    _assert_ended(_drive(run, _STEPS, while_out={edit.out: lambda: run.write(path, _MINE)}))
 
     # The agent that was out is not started again.
     assert _steps(run) == [*_STEPS[: edit.out], _SCREEN, *_STEPS[edit.out :]]
@@ -1220,14 +1226,13 @@ def test_an_edit_of_the_survey_before_its_first_commit_is_committed_as_the_surve
 ) -> None:
     run = _planted(tmp_path, monkeypatch, main_checkout)
     stop = run.copy / "state/STOP"
-    # A STOP leaves the list on disk with no commit.
+    # A STOP leaves the list on disk with no commit. `_drive` removes the file once it ended.
     action = _drive(run, _STEPS[:1], while_out={_SURVEY_OUT: stop.touch})
     assert (action.kind, action.reason) == ("stopped", "stop"), action
     _assert_left(run, commits=(), files=_SURVEYED, status=[f" M {DOCS_LIST}"])
-    stop.unlink()
     _writes_mine(run, DOCS_LIST, _list((" ", GUIDE), (" ", _MY_REASON)))
 
-    _assert_done(_drive(run, _STEPS[1:]))
+    _assert_ended(_drive(run, _STEPS[1:]))
 
     listed = _list(("x", GUIDE), ("x", _MY_REASON), ("x", INDEX))
     _assert_left(run, commits=_ALL_COMMITS, files={**_DONE, DOCS_LIST: listed})
@@ -1462,7 +1467,7 @@ def test_a_change_that_reads_as_the_rounds_own_is_taken_for_it(
         steps = (*change.before, *change.left)
         action = _drive(run, steps, other=change.other, while_out={out: makes})
 
-    _assert_done(action)
+    _assert_ended(action)
     _assert_left(run, commits=change.commits, files=_with(_DONE, change.files))
     assert _commits_adding_my_mark(run) == list(change.taken)
     assert _steps(run) == [*change.before, *change.left]
@@ -1499,7 +1504,7 @@ def test_a_tick_on_a_refused_target_closes_it_as_skipped(
     _killed_at_a_skip(run)
     _writes_mine(run, DOCS_LIST, _ONE_WRITTEN)
 
-    _assert_done(_drive(run, _FROM_SETUP))
+    _assert_ended(_drive(run, _FROM_SETUP))
 
     skip: _Commit = (_LIST_SUBJECT, (DOCS_LIST, review_file("guide")))
     _assert_left(run, commits=[_LISTED, skip, *_AFTER_GUIDE], files=_SKIP_DONE)
@@ -1542,7 +1547,7 @@ def test_a_version_that_is_only_staged_is_dropped(
         _stages_only(run, review_file("guide"))
 
     staging = {_SURVEY_OUT: before_the_documents, _REVIEWER_OUT: over_the_rounds_own_texts}
-    _assert_done(_drive(run, _STEPS, while_out=staging))
+    _assert_ended(_drive(run, _STEPS, while_out=staging))
 
     _assert_left(run, commits=_ALL_COMMITS, files=_DONE)
     assert _commits_adding_my_mark(run) == []
@@ -1563,7 +1568,7 @@ def test_a_refused_commit_unstages_what_the_user_staged(
 
     # The status at the kill shows nothing staged.
     _killed_at_a_skip(run, stages)
-    _assert_done(_drive(run, _FROM_SETUP))
+    _assert_ended(_drive(run, _FROM_SETUP))
 
     # The round starts again at its check, so the next document's commit holds the skipped mark, and
     # the review file left over is committed at the end.
@@ -1583,7 +1588,7 @@ def test_a_list_put_back_takes_the_staged_one_with_it(
     run.refuse_commit_of("docs-targets-1", times=1)
 
     staging = {_SURVEY_OUT: lambda: _stages_only(run, DOCS_LIST)}
-    _assert_done(_drive(run, _STEPS[:1], while_out=staging))
+    _assert_ended(_drive(run, _STEPS[:1], while_out=staging))
 
     _assert_left(run, commits=[_TICKED], files=_PLANTED)
     assert _steps(run) == ["survey"]
