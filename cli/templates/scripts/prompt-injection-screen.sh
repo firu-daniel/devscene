@@ -123,10 +123,10 @@
 #
 #   READERS OF THESE STRINGS — a rename here is an edit there, byte for byte:
 #   the `Raised by:` line (PIS_RAISED) is keyed on by the modules under
-#   devscene-flow-host/src/devscene_flow_host/host/ that import SCREEN_ORIGIN,
-#   and by plugin/instructions/clarification_digest_instructions.md
-#   (`## The entry format`), which also keys on the re-ask heading. The file
-#   format itself is
+#   devscene-flow-host/src/devscene_flow_host/host/ that import SCREEN_ORIGIN.
+#   One of them,
+#   devscene-flow-host/src/devscene_flow_host/host/clarification_digest.py,
+#   also keys on the re-ask heading (DISCARDED_HEADING). The file format itself is
 #   plugin/instructions/task_plan_writing_instructions_autonomous.md
 #   → `## Clarification channel — file format (canonical, single source of truth)`.
 #   The `plan`, `park` and `verdict` stdout lines and exit codes are also parsed,
