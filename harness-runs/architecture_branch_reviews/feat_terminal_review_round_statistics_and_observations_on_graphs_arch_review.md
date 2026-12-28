@@ -7,7 +7,7 @@ Branch `feat_terminal_review_round_statistics_and_observations_on_graphs`, revie
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Name the current writer of observation lines in the round reader's docstring _(layer: devscene-run-report)_
-2. [ ] **Finding 2** — Point the revert rule in `docs/cli.md` at the module that now states it _(layer: general)_
+2. [x] **Finding 2** — Point the revert rule in `docs/cli.md` at the module that now states it _(layer: general)_
 
 ## Should Fix
 
