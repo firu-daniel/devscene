@@ -110,6 +110,7 @@ git grep -lE "(typed|started) (in|from) a terminal|terminal_walk\.md|user_review
 | 25 | `docs/cli.md` | — | A, B | `change` | Task 26 |
 | 26 | `docs/flow-graph-walker.md` (a new dated section; older entries keep their text), `docs/watcher.md` | — | A, B | `change` | Task 27 |
 | 27 | `docs/config.md`, `schemas/devscene.config.schema.json` | — | B | `no-change` | still true: a typed round gets no end-of-run checks |
-| 28 | `docs/development.md`, `docs/remote-execution.md`, `ARCHITECTURE.md` | — | A, B | `no-change` | speak of this repository's checks, of jobs, or of what a person types |
+| 28 | `docs/development.md`, `ARCHITECTURE.md` | — | A, B | `no-change` | speak of this repository's checks, or of what a person types |
 | 29 | `docs/converging-plan-reviews.md`, `docs/sandbox-verification.md`, `docs/structured-agent-returns.md`, `docs/typecheck-key-decision.md` | — | A, B | `no-change` | dated records, or the summary script's `report` verb, which stays |
 | 30 | `.claude/context/conventions.md`, `.claude/context/devscene-flow-host.md`, `.claude/context/devscene-run-report.md`, `.claude/context/plugin.md` | — | A, B | `no-change` | conventions documents; the falsified sentences go to `corpus_staleness` |
+| 31 | `docs/remote-execution.md` | — | A, B | `change` | Task 27, the sentence on the fork's Override K and the session's Done summary |
