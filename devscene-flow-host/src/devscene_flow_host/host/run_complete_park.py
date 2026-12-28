@@ -1,11 +1,15 @@
 """`incomplete_park`, the title and body of the park a failed completion check raises.
 
-The rule: the text is `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.8`'s remedy.
+The rule: the park hands the operator four dispositions, and the run picks none of them: the phase
+is owed, so run it; it was switched off before the run began and its marker never seeded, so correct
+the recorded block and its markers; a `phases.*` value was edited mid-branch, so restore the
+recorded line and its markers or re-seed the ledger; the entry is stale for a reason the operator
+names.
 - The body is `run_complete_templates/incomplete_park.md` beside this module, read through
   `importlib.resources` less its one trailing newline, its `<node>`, `<detail>`, `<entry>` and
   `<commit_step>` tokens replaced in one pass, so a substituted value is never rescanned.
 - It names the check's node, quotes `detail` — every unresolved entry and every disagreeing
-  `phases.*` value — verbatim, gives the operator's four dispositions, states that the run never
+  `phases.*` value — verbatim, gives the four dispositions, states that the run never
   edits a marker to clear the check, and ends with one `## Q1 — …` question whose answer re-runs
   the node.
 - `entry` is the ledger entry that stays open until the check passes: `D` for a task run, `R5` for

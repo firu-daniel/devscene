@@ -1,14 +1,14 @@
 """`digested_indices`, the question indices a clarification digest holds, and the END line of an
 untrusted-data block, for the `host` steps that write one and `devscene-run-report`'s digest reader.
 
-The rule: a key is a line at column 0 opening `## question_<n>`, with or without text after the
-number, outside quoted text.
+The rule: a key is a line at column 0 opening `## question_<n>`, outside quoted text, its whole
+number compared.
+- A key with text after the number is read too: committed digests hold such blocks.
 - Quoted text runs from a BEGIN line to the first END line after it naming the same source. Spaces
   and tabs around a marker line are allowed. A BEGIN line with no such END opens nothing.
 - `untrusted_end_line` is the END line naming `source`; `UNTRUSTED_END_MARKER` opens every one.
-The key's form is `plugin/instructions/clarification_digest_instructions.md` → `## The entry
-format`'s, the markers' `plugin/instructions/untrusted_input.md` → `## The markers`'. No bash reader
-of a digest's keys exists.
+This module owns the key's form; the markers' is `plugin/instructions/untrusted_input.md` →
+`## The markers`'. No bash reader of a digest's keys exists.
 
 Deliberately not covered:
 - Reading the digest file: the caller passes its text.

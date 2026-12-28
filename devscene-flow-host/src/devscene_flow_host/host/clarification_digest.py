@@ -1,15 +1,14 @@
 """`append_blocks`, the clarification digest's text with one block per question file it lacks.
 
-The rule: the text is `plugin/instructions/clarification_digest_instructions.md` → `## The
-script-driven path — what the run driver writes`, its keys and absent-answer literals those of
-`## The entry format`.
+The rule: this module owns a block's form and the three literals that stand in for an absent answer.
 - `append_blocks` returns `existing` unchanged when it holds every question's index. Otherwise it
   appends the missing blocks in index order, adding only the line breaks that put a blank line
   after `existing`. No byte of `existing` is changed or dropped.
 - A block is `digest_templates/block.md` and each quoted file in it `quoted_file.md`, package data
   less its one trailing newline, its tokens replaced in one pass, so quoted text is never scanned
-  for tokens. The block's heading carries the index alone: a problem statement would be quoted
-  text outside the markers.
+  for tokens. It quotes the question file whole under `asked`, and under `answered` the answer file
+  whole or one of the three literals. The block's heading carries the index alone: a problem
+  statement would be quoted text outside the markers.
 - `clean` is applied to a question's and an answer's text first; everything below is measured on
   its result. A text without a final line break gets one before its END line.
 - The fence is one backtick longer than the longest run in the text, and at least three.
@@ -25,9 +24,9 @@ script-driven path — what the run driver writes`, its keys and absent-answer l
 Deliberately not covered:
 - Reading the question files and the digest, writing the digest, and choosing `clean`: this module
   does no I/O beyond its own templates.
-- An unclosed BEGIN line outside quoted text in `existing`, which only a hand or the session of a
-  flow typed in a terminal can leave: an END line for its source quoted by a later block closes it,
-  as the rule states, and the keys between them are then read as quoted.
+- An unclosed BEGIN line outside quoted text in `existing`, which this module never writes: an END
+  line for its source quoted by a later block closes it, as `records/digest_keys.py` states, and the
+  keys between them are then read as quoted.
 """
 
 import functools
@@ -46,7 +45,7 @@ DIGEST_TEMPLATE_DIRECTORY: Final = "digest_templates"
 BLOCK_TEMPLATE: Final = "block.md"
 QUOTED_FILE_TEMPLATE: Final = "quoted_file.md"
 DISCARDED_HEADING: Final = "## Prompt-injection screen: the answer to `{name}` was discarded"
-# One line each, so a search for the instruction file's literal finds it here.
+# One line each, so a search for a literal read in a digest finds it here.
 DISCARDED_ANSWER: Final = "no answer file on disk — discarded unread by the prompt-injection screen; re-asked as question_<m>"  # noqa: E501
 SCREEN_PARK_ANSWER: Final = "no answer file on disk — a prompt-injection screen park, cleared by an edit to the screened file, never by an answer"  # noqa: E501
 OUT_OF_BAND_ANSWER: Final = "no answer file on disk — resolved out of band"

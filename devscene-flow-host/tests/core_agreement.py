@@ -399,10 +399,10 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         REVIEW_STATISTICS_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
         REVIEW_OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
-        CLARIFICATION_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
-        REVIEW_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
-        RUN_COMPLETE_FLOW: "plugin/instructions/plan_orchestration_instructions_autonomous.md",
-        REVIEW_COMPLETE_FLOW: "plugin/instructions/user_review_fixes_instructions_autonomous.md",
+        CLARIFICATION_DIGEST_FLOW: LEDGER_DOC,
+        REVIEW_DIGEST_FLOW: LEDGER_DOC,
+        RUN_COMPLETE_FLOW: LEDGER_DOC,
+        REVIEW_COMPLETE_FLOW: LEDGER_DOC,
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a

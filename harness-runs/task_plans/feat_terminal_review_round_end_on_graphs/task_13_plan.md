@@ -27,3 +27,8 @@
 
 - `git grep -nE "clarification_digest_instructions|1\.8" -- devscene-flow-host/src devscene-flow-host/tests`: no hit.
 - The edited test files pass with their cases unchanged.
+
+**Deviations from plan:**
+
+- The new `CORE_FOR_FLOW` values are checked by `devscene-flow-host/tests/test_core_agreement.py`, which this task does not edit, so it was not run here: deferred to the Run gates phase. Until then the four rows rest on reading `core_agreement_violations`.
+- `host/clarification_digest.py`'s "Deliberately not covered" item on an unclosed BEGIN line no longer names a session as its writer, since no session writes a digest after this story.

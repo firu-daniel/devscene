@@ -19,7 +19,7 @@ Each case runs `review_digest_drive_run.py`'s planted run, whose `R5` is planted
 past the digest hands off `done`. Every expected answer, log line, subject
 and file text is a literal written from the task plan, `host/review_digest_run.py`,
 `host/clarification_digest_step.py`, `host/time_budget.py` and
-`plugin/instructions/clarification_digest_instructions.md`, never taken from the output of the code
+`host/clarification_digest.py`, which owns a block's form, never taken from the output of the code
 under test; a short sha is read back from the planted repository.
 
 Deliberately not covered:

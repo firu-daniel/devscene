@@ -1,7 +1,8 @@
 """The completion check a run's last step makes before it flips the ledger's last entry.
 
-The rule: `check_completion` is `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.8`'s
-predicate over the ledger on disk and the live `devscene.config.json`. `unresolved` is every ledger
+The rule: a run is complete when every ledger entry but its last is resolved and the ledger's
+recorded `- phases:` line matches the live `devscene.config.json`; `check_completion` reads both
+from disk. `unresolved` is every ledger
 entry whose mark is not in `records/ledger.py` → `RESOLVED_VALUES`, in ledger order with its text;
 `TERMINAL_ENTRIES[engine]`, the entry the check guards (`D` for a task run, `R5` for a user-review
 round), is left out. `disagreements` is every `records/config.py` → `PHASES` name, in that order,
