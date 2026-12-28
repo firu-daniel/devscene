@@ -16,7 +16,7 @@ are committed and its update is not started. The user has:
   and found unsafe, which ends the round;
 - a newer review file, while the writer is out and while a question is open: the next `run` stays
   with the older round while its interactive tests and gates are open, and starts the newer one once
-  a commit has both resolved.
+  commits have both, `R5s` and `R5o` resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit of the plan made while the writer is out goes into the update's commit, with no copy:
@@ -712,6 +712,7 @@ def _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(
         ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
     round_.run.write(LEDGER, ledger)
     round_.run.commit(LEDGER)
+    round_.run.resolve_closing_steps()
 
     action = round_.drive(until="fix_plan_writer")
 
