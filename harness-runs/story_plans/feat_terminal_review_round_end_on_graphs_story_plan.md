@@ -34,7 +34,7 @@
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_end_on_graphs/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Know a round's uncommitted summary section as the run's _(layer: devscene-flow-host)_ _(points: 10)_
-2. [ ] **Task 2** — Run the round's digest row in a typed round _(layer: devscene-flow-host)_ _(points: 15)_
+2. [x] **Task 2** — Run the round's digest row in a typed round _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Run the round's completion row in a typed round _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Keep the ledger's round at work until it is finished _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — End a typed round from the command _(layer: devscene-flow-host)_ _(points: 15)_

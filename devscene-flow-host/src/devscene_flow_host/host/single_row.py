@@ -55,6 +55,10 @@ The rule:
   row's saved walk is a `Call` at `node` and `entry` is not resolved in the ledger `HEAD` holds
   (`read_committed_ledger_entries`), no line counting as open; a walk the store cannot read is
   `False`. A `RecordError` reading `HEAD`'s ledger propagates.
+- `answered_before_commit(request, node, entry)` is that test for a question at `node`: true when
+  the saved walk is an `Interrupt` there that one of this graph's own answered pairs answers, no
+  question of the graph stands open, and `entry` is not resolved in the ledger `HEAD` holds. An
+  unreadable walk and a `RecordError` go as for `uncommitted_call`.
 
 Deliberately not covered:
 - Whether the row runs, and how the drive ends: the engine's, `host/engine_run.py`.
@@ -184,8 +188,33 @@ def uncommitted_call(request: RowRequest, node: str, entry: str) -> bool:
         return False
     if not (isinstance(saved, Call) and saved.node == node):
         return False
+    return not _resolved_in_head(request, entry)
+
+
+def answered_before_commit(request: RowRequest, node: str, entry: str) -> bool:
+    worktree, state_dir, branch, graph = (
+        request.worktree,
+        request.state_dir,
+        request.branch,
+        request.graph,
+    )
+    try:
+        saved = open_walker(worktree, branch, graph).current()
+    except ValueError:
+        return False
+    if not (isinstance(saved, Interrupt) and saved.node == node):
+        return False
+    if open_park_nodes(graph, worktree, state_dir, branch):
+        return False
+    pairs = own_answered_pairs(graph, worktree, state_dir, branch)
+    if not answered_function_interrupt(graph, saved, pairs):
+        return False
+    return not _resolved_in_head(request, entry)
+
+
+def _resolved_in_head(request: RowRequest, entry: str) -> bool:
     entries = read_committed_ledger_entries(request.worktree, request.state_dir, request.branch)
-    return not any(e.id == entry and e.mark in RESOLVED_VALUES for e in entries)
+    return any(e.id == entry and e.mark in RESOLVED_VALUES for e in entries)
 
 
 def own_answered_pairs(

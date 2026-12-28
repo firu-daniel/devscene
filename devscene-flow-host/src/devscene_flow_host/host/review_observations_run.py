@@ -12,9 +12,10 @@ The rule:
   wrote it, so a saved walk at `commit` would commit the file without it. With the entry resolved
   in `HEAD` the saved walk continues at `commit`, which finds nothing to commit, and nothing is
   written again.
-- With a `terminal`, the same goes for a walk saved as an answered question at `commit`, while no
-  question of the row stands open: the answer is read by a new process, which has no closing block.
-  The run still reports the answer as consumed. Without one, such a walk continues at `commit`.
+- With a `terminal`, the same goes while `answered_before_commit(request, COMMIT_NODE,
+  REVIEW_OBSERVATIONS_ENTRY)` holds: the answer is read by a new process, which has no closing
+  block. The run still reports the answer as consumed. Without one, such a walk continues at
+  `commit`.
 - The run is `run_single_row`'s, with `ObservationsFunctions` over `REVIEW_OBSERVATIONS_ENTRY`
   and the round, the executor `RefusingExecutor("observations")`, the phase
   `OBSERVATIONS_PAUSE_PHASE`, the text `ALREADY_PARKED_NARRATION`, the STOP line's
@@ -31,9 +32,6 @@ Deliberately not covered:
 import asyncio
 from typing import Final
 
-from graphscene import Interrupt
-
-from devscene_flow_host.host.call_failures import answered_function_interrupt
 from devscene_flow_host.host.graph_change import discard_walk
 from devscene_flow_host.host.observations_run import (
     ALREADY_PARKED_NARRATION,
@@ -42,25 +40,18 @@ from devscene_flow_host.host.observations_run import (
 from devscene_flow_host.host.observations_step import ObservationsFunctions
 from devscene_flow_host.host.push_points import HeldPushLatch
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
-from devscene_flow_host.host.row_walk import open_park_nodes
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import (
     RefusingExecutor,
     RowOutcome,
     RowRequest,
-    own_answered_pairs,
+    answered_before_commit,
     run_single_row,
     uncommitted_call,
 )
 from devscene_flow_host.host.terminal_closing import closing_functions
-from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import (
-    RESOLVED_VALUES,
-    REVIEW_OBSERVATIONS_ENTRY,
-    USER_REVIEW_ENGINE,
-    read_committed_ledger_entries,
-)
+from devscene_flow_host.records.ledger import REVIEW_OBSERVATIONS_ENTRY, USER_REVIEW_ENGINE
 from devscene_flow_host.records.review_rounds import active_review_round
 
 COMMIT_NODE: Final = "commit"
@@ -124,28 +115,6 @@ async def run_review_observations_row(
 def _writes_again(request: RowRequest) -> bool:
     if uncommitted_call(request, COMMIT_NODE, REVIEW_OBSERVATIONS_ENTRY):
         return True
-    return request.terminal is not None and _answered_before_the_commit(request)
-
-
-def _answered_before_the_commit(request: RowRequest) -> bool:
-    worktree, state_dir, branch, graph = (
-        request.worktree,
-        request.state_dir,
-        request.branch,
-        request.graph,
-    )
-    try:
-        saved = open_walker(worktree, branch, graph).current()
-    except ValueError:
-        return False
-    if not (isinstance(saved, Interrupt) and saved.node == COMMIT_NODE):
-        return False
-    if open_park_nodes(graph, worktree, state_dir, branch):
-        return False
-    pairs = own_answered_pairs(graph, worktree, state_dir, branch)
-    if not answered_function_interrupt(graph, saved, pairs):
-        return False
-    entries = read_committed_ledger_entries(worktree, state_dir, branch)
-    return not any(
-        entry.id == REVIEW_OBSERVATIONS_ENTRY and entry.mark in RESOLVED_VALUES for entry in entries
+    return request.terminal is not None and answered_before_commit(
+        request, COMMIT_NODE, REVIEW_OBSERVATIONS_ENTRY
     )
