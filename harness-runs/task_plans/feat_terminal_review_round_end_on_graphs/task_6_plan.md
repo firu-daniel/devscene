@@ -30,3 +30,10 @@
 - `test_round_planning_run.py`: one planted round driven to its end each way; the summary holds `## User-review round 1` written by the real command; each new commit name killed, refused and held once; a call the wrapper or the script does not take fails its case.
 - The existing cases of that file pass, those about `resolve_closing_steps` with the two more ticks.
 - No module under `tests/` imports `devscene_run_report` (`.claude/context/devscene-flow-host.md` → `## What it may depend on`): `git grep -nE "^[[:space:]]*(from|import) devscene_run_report" -- devscene-flow-host/tests` finds nothing.
+
+**Deviations from plan:**
+
+- Two existing cases of `test_round_planning_run.py` expected the hand-over at `R5c` that Task 4 removed, and failed before this task's change. They now end inside `stops_after("R5o")`. The first then has one more commit of the observations file, made by the stopped call at its end, which the case states as a literal.
+- `test_round_planning_run.py` had no case about `resolve_closing_steps`. One was added, with all four ticks.
+- **Assumption:** the new argument value for a headless drive to its own end is `until="R5"`, as `task_planning_run.py` takes `until="D"`. `stops_after("R5")` is refused. Reversible: one name in a test-support module.
+- **Assumption:** the wrapper refuses the call without a tick that the digest and completion steps make after a ref lock, because the planted wrapper never answers one. Reversible: one more accepted form.
