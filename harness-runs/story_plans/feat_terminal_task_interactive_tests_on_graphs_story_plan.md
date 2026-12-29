@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 3. [x] **Task 3** — Read the test rounds a branch holds _(layer: devscene-flow-host)_ _(points: 15)_
 4. [x] **Task 4** — Keep a round's results between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 5. [x] **Task 5** — Know the run's own dev server and stop only that _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Start the dev server and wait for its answer _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — Start the dev server and wait for its answer _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Put a failed round's findings into one list _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Hand out one tester and take its return _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Commit a passed test and tick `E` from the host _(layer: devscene-flow-host)_ _(points: 10)_

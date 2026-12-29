@@ -30,3 +30,15 @@
 
 - The caller's process can exit while the server goes on answering, and a second process then gets `Ready` with the same URL and starts nothing.
 - After every `NotStarted` and `Halted`, no process of the run's is alive.
+
+**Deviations from plan:**
+
+- The `bash` that leads the session stays as a `sleep` after the command has ended, until the server is stopped. A wrapper can start its server and exit between two readings of the process table; `own_processes` could then no longer tell that server as the run's, and it would be left behind.
+- The command's exit status goes to a file beside the log, `dev_server-<branch>-<attempt>.exit`, and the attempt's number is in the log's name. A later call has no other way to know when the command ended, with what status, and how many attempts were made; `DevServerRecord` is unchanged.
+- Without a readable process table, an attempt that leaves something behind is the last one: a further start would replace the only record of it. `NotStarted` then names the process ids, and the next call starts again once they are gone. So "nothing of the run's is alive" does not hold in that case.
+- `lsof` exits alike for a failure and for no listener. On a port that answers, no listener named therefore counts as "`lsof` cannot be read".
+- After an answer that was not the run's, the next attempt looks for a port from the next number up.
+- **Assumption:** `NotStarted` carries the end of the log in a field of its own, `log`, beside `cause`, since Task 12 takes the two apart; it has no caller yet, so its shape is reversible.
+- **Assumption:** `ensure_dev_server` takes a `DevServerRequest` with the worktree, state directory, branch, plugin directory and environment, and reads the command and the port seed from the run copy's configuration; it has no caller yet, so its shape is reversible.
+- **Assumption:** an unusable `qa.portSeed` reads as `3001`, as an unusable `docs.root` reads as unset, and a `commands.devServer` that is not a string is a `RecordError`, as `commands.typecheck` is; one function each, so it is reversible.
+- **Evidence downgrade:** the suite ran without `ps`, which this session's sandbox refuses. Its process table came from `lsof`, with the time a process was first seen as its start time. The start, the wait and the stop over the real `ps` table were therefore not run here; the same cases use `ps` wherever it runs.
