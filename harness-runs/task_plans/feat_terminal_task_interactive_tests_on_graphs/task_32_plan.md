@@ -22,3 +22,8 @@
 - Older sections of `docs/flow-graph-walker.md` keep their text; the new one names what it supersedes in them.
 - No sentence claims that a real session has run the tests this way.
 - Every module, suite and heading named exists.
+
+**Deviations from plan:**
+
+- `docs/cli.md` names one more question than the plan's: the run also asks about a change of the user's in the index of the UI-test plan (`host/test_round_functions.py` → `INDEX_CHANGED_CAUSE`). Its sentences on STOP and PAUSE, on what does not follow the branch, on changing routes and on the session's notes are brought in line too, since they spoke of tests the session ran.
+- `docs/development.md` → **Gate 3** lists the graphs `npm run validate:graphscene-schema` validates and lacks `task_interactive_tests.graph.json`, which `package.json` now passes to it. It is not a target here, and row 28 of the scope register keeps it as it is, so it was left alone and is reported.

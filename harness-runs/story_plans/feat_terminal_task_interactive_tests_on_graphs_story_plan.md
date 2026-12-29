@@ -65,7 +65,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 30. [x] **Task 29** — Say in the flow documents who runs the tests _(layer: plugin)_ _(points: 10)_
 31. [x] **Task 30** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
 32. [x] **Task 31** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
-33. [ ] **Task 32** — Document how a typed run takes its interactive tests _(layer: general)_ _(points: 20)_
+33. [x] **Task 32** — Document how a typed run takes its interactive tests _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
