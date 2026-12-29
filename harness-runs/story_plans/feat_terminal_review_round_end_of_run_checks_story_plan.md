@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 2. [x] **Task 2** — Let the end of a drive end a round _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Name a round's own leftovers for the checks _(layer: devscene-flow-host)_ _(points: 8)_
 4. [x] **Task 4** — Run the checks at the end of a typed round _(layer: devscene-flow-host)_ _(points: 20)_
-5. [ ] **Task 5** — Prove what the calls print at a round's checks _(layer: devscene-flow-host)_ _(points: 15)_
+5. [x] **Task 5** — Prove what the calls print at a round's checks _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Hold a round's checks equal on both routes _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Prove interruptions, stops and changes of route at a round's checks _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Prove the user's changes survive a round's checks _(layer: devscene-flow-host)_ _(points: 20)_

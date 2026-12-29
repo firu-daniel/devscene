@@ -23,7 +23,12 @@ run gets.
   handed over. It names the summary only when `HEAD` holds that section. Statistics, a digest or a
   summary that was not written, a refused commit of any of the four files, and a push of the digest
   or the summary that failed are each a note with the cause, and the round ends all the same. A
-  newer review file is a note that it waits. No end-of-run check runs.
+  newer review file is a note that it waits.
+- That call then runs the end-of-run checks, as does a finished round typed again, and names each
+  check in a note; with none configured it adds none. No other call runs one: not a hand-over at
+  `R4`, a stop or a question before the end. A fix, its commit and a push of it that failed are
+  notes too. A check that still fails is asked about, with no summary named and no newer review file
+  noted until the checks have passed.
 - A planned round typed again hands out its first implementer in one call, and one past its gates
   the statistics writer. A finished one says that it was finished, and names the run summary only
   when `HEAD` holds that round's section.
@@ -67,6 +72,8 @@ Deliberately not covered:
   `test_terminal_review_statistics_row.py`, `test_terminal_review_observations_row.py`,
   `test_terminal_review_digest_row.py` and `test_terminal_review_complete_row.py`.
 - When a newer review file's round starts: `test_terminal_round_starts.py`.
+- The other questions of the end-of-run checks: `test_end_of_run_step.py` and
+  `test_end_of_run_parks.py`.
 - What every engine shares, such as the other refusals of `returned` and the call lock:
   `test_terminal_run.py`.
 - `flow-walker.sh` itself: the `cli` suite's.
@@ -257,6 +264,25 @@ _BEFORE_THE_COMPLETION: Final = (
     *_BEFORE_THE_DIGEST,
     "note: phase user_review_clarification_digest: resolved",
 )
+_AT_THE_END: Final = (
+    *_BEFORE_THE_COMPLETION,
+    "note: phase user_review_run_complete: resolved",
+    "note: hand-off: next done",
+)
+_CHECKED: Final = "note: planted: running the check bin/check.sh"
+_FAILED_CHECK_AND_FIX: Final = (
+    _CHECKED,
+    "note: planted: the check failed, exit 1",
+    "note: fixed.txt is missing",
+    "note: planted: running the fix bin/fix.sh",
+)
+_FIXED_FILE: Final = "fixed.txt"
+_FAILS_UNFIXED: Final = f'[ -f {_FIXED_FILE} ] || {{ echo "{_FIXED_FILE} is missing"; exit 1; }}\n'
+_FIXES_COMMITTED: Final = "chore: Apply end-of-run fixes for feat_x"
+_ALREADY_FINISHED: Final = "note: the run was already finished"
+_REVIEW_2_WAITS: Final = (
+    f"note: the review file {_REVIEW_2} waits: type {_TYPED} to start its round"
+)
 # The state directory's run files, and the scripts planted in the checkout.
 _IGNORED: Final = (
     "/bin/\nstate/.flow_walker_state/\nstate/.dispatch_counter*\nstate/clarifications/\n"
@@ -286,6 +312,8 @@ class _Session:
         self.record = self.main / "state/autonomous_logs/feat_x.planning/observations.json"
         self.started = root / "claude-started"
         self.checked = root / "check-ran"
+        self.has_check = True
+        self.reached_the_end = False
         self._gate_play = root / "gate-play"
         cli = root / "agent-cli" / "claude"
         cli.parent.mkdir()
@@ -299,10 +327,10 @@ class _Session:
         self.round.write("devscene.config.json", json.dumps(document))
         self.round.commit("devscene.config.json")
         document["endOfRunChecks"] = [
-            {"name": "planted", "check": "bin/check.sh", "fix": "bin/check.sh"}
+            {"name": "planted", "check": "bin/check.sh", "fix": "bin/fix.sh"}
         ]
         config.write_text(json.dumps(document), encoding="utf-8")
-        self._script(self.main / "bin" / "check.sh", self.checked)
+        self.checks()
         self._plant_fix_commits()
         self._summary_fails = root / "summary-fails"
         fails = f"fails={shlex.quote(str(self._summary_fails))}\n"
@@ -392,8 +420,21 @@ class _Session:
             mark.unlink()
         set_push_stdout(self.main.parent / "records", _HOLD if held else pushed("feat_x"))
 
-    def _script(self, path: Path, mark: Path) -> None:
-        path.write_text(f"#!/usr/bin/env bash\ntouch {shlex.quote(str(mark))}\n", encoding="utf-8")
+    def checks(self, check: str = "", fix: str = "") -> None:
+        """The bash the end-of-run check runs after it leaves its mark, and its fix's."""
+        self._script(self.main / "bin" / "check.sh", self.checked, check)
+        (self.main / "bin" / "fix.sh").write_text(fix, encoding="utf-8")
+
+    def configures_no_check(self) -> None:
+        config = self.main / "devscene.config.json"
+        document = json.loads(config.read_text(encoding="utf-8"))
+        del document["endOfRunChecks"]
+        config.write_text(json.dumps(document), encoding="utf-8")
+        self.has_check = False
+
+    def _script(self, path: Path, mark: Path, body: str = "") -> None:
+        text = f"#!/usr/bin/env bash\ntouch {shlex.quote(str(mark))}\n{body}"
+        path.write_text(text, encoding="utf-8")
         path.chmod(0o755)
 
     def exists(self, rel: str) -> bool:
@@ -438,6 +479,8 @@ class _Session:
         out, err = io.StringIO(), io.StringIO()
         added = ["--main-repo", str(self.main), "--flows", str(_SCRIPTS / "flows")]
         status = main([*argv, *added], stdout=out, stderr=err, cwd=self.copy)
+        if _AT_THE_END[-1] in out.getvalue().splitlines():
+            self.reached_the_end = True
         return status, out.getvalue(), err.getvalue()
 
     def _lines(self, argv: list[str]) -> list[str]:
@@ -739,7 +782,8 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[_Sessio
     planted = _Session(tmp_path, monkeypatch)
     yield planted
     assert not planted.started.exists(), "the command started an agent session"
-    assert not planted.checked.exists(), "the command ran an end-of-run check"
+    checked = planted.has_check and planted.reached_the_end
+    assert planted.checked.exists() == checked, "the check runs exactly at the round's end"
 
 
 def _then(lines: list[str]) -> list[str]:
@@ -930,7 +974,7 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
     head = session.head()
     lines = session.run()
     assert _action(lines) == (session.ends() if named else ["action: done"])
-    assert _notes(lines)[-1] == "note: the run was already finished"
+    assert _notes(lines)[-3:] == [_AT_THE_END[-1], _CHECKED, _ALREADY_FINISHED]
     assert session.head() == head
 
 
@@ -1513,23 +1557,10 @@ def test_the_users_change_of_the_target_list_is_asked_about_and_the_phase_goes_o
 # --- the closing steps ----------------------------------------------------------------------------
 
 
-def test_the_whole_output_of_the_call_that_takes_the_statistics_and_ends_the_round(
-    session: _Session,
-) -> None:
-    lines = session.at_the_statistics()
-    session.asked_before()
-    head = session.head()
-    session.statistics_return()
-    lines = session.then(lines)
-    statistics, observations, digest, summary = (
-        git(session.copy, "rev-parse", f"HEAD~{back}").strip() for back in (3, 2, 1, 0)
-    )
-    finished = [
-        *_BEFORE_THE_COMPLETION,
-        "note: phase user_review_run_complete: resolved",
-        "note: hand-off: next done",
-    ]
-    assert lines == [
+def _closing_notes(commits: Sequence[str]) -> list[str]:
+    """The notes from the statistics to the round's end, over the closing steps' four commits."""
+    statistics, observations, digest, summary = commits
+    return [
         *_BEFORE_THE_STATISTICS,
         f"note: D: branch statistics committed: {statistics} {_STATISTICS_COMMITTED}",
         *_BEFORE_THE_STATISTICS,
@@ -1541,9 +1572,21 @@ def test_the_whole_output_of_the_call_that_takes_the_statistics_and_ends_the_rou
         "note: ## User-review round 1",
         "note: Ready.",
         f"note: D: run summary committed: {summary} {_SUMMARY_COMMITTED}",
-        *finished,
-        *session.ends(),
+        *_AT_THE_END,
     ]
+
+
+def test_the_whole_output_of_the_call_that_takes_the_statistics_and_ends_the_round(
+    session: _Session,
+) -> None:
+    session.configures_no_check()
+    lines = session.at_the_statistics()
+    session.asked_before()
+    head = session.head()
+    session.statistics_return()
+    lines = session.then(lines)
+    commits = git(session.copy, "log", "--reverse", "--format=%H", "-4").split()
+    assert lines == [*_closing_notes(commits), *session.ends()]
     assert session.subjects(head) == [
         _STATISTICS_COMMITTED,
         _OBSERVATIONS_COMMITTED,
@@ -1560,11 +1603,72 @@ def test_the_whole_output_of_the_call_that_takes_the_statistics_and_ends_the_rou
     head = session.head()
     assert session.run() == [
         _SETUP_PASSED,
-        *finished,
-        "note: the run was already finished",
+        *_AT_THE_END,
+        _ALREADY_FINISHED,
         *session.ends(),
     ]
     assert session.head() == head
+
+
+def test_the_whole_output_of_a_rounds_end_whose_check_is_fixed_and_whose_push_fails(
+    session: _Session,
+) -> None:
+    session.checks(_FAILS_UNFIXED, f"echo fixed >{_FIXED_FILE}\n")
+    session.fails_push_of("end-of-run-fixes")
+    lines = session.at_the_statistics()
+    session.asked_before()
+    head = session.head()
+    session.statistics_return()
+    lines = session.then(lines)
+    *commits, fixes = git(session.copy, "log", "--reverse", "--format=%H", "-5").split()
+    # The fixed check runs again, and then once more in the round that ends the checks.
+    assert lines == [
+        *_closing_notes(commits),
+        *_FAILED_CHECK_AND_FIX,
+        _CHECKED,
+        _CHECKED,
+        f"note: end-of-run fixes committed: {fixes} {_FIXES_COMMITTED}",
+        "note: the push did not land: failed",
+        *session.ends(),
+    ]
+    assert session.subjects(head) == [
+        _STATISTICS_COMMITTED,
+        _OBSERVATIONS_COMMITTED,
+        _DIGEST_COMMITTED,
+        _SUMMARY_COMMITTED,
+        _FIXES_COMMITTED,
+    ]
+    assert git(session.copy, "show", f"HEAD:{_FIXED_FILE}") == "fixed\n"
+
+
+def test_a_check_that_still_fails_is_asked_about_and_the_round_ends_after_its_answer(
+    session: _Session,
+) -> None:
+    session.checks(_FAILS_UNFIXED)
+    lines = session.at_the_statistics()
+    # Committed, since an uncommitted file of the user's would be asked about before the fix.
+    session.round.write(_REVIEW_2, "1. The colour is wrong\n")
+    session.round.commit(_REVIEW_2)
+    session.statistics_return()
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert _REVIEW_2_WAITS not in lines
+    question = session.round.question(1)
+    assert question.startswith("# End-of-run check planted still fails\n")
+    assert "\nRaised by: end-of-run-checks (" in question
+    assert f"\n{_FIXED_FILE} is missing\n" in question
+    assert session.round.marks("HEAD")["R5"] == "x"
+    # Typed with the question still open, nothing is driven.
+    assert session.then(lines) == session.asks(1)
+
+    session.round.write(_FIXED_FILE, "fixed\n")
+    session.round.commit(_FIXED_FILE)
+    session.round.answer(1, "Corrected.\n")
+    lines = session.screened(session.then(lines), _REVIEW_2, _ANSWER.format(n=1))
+    assert _action(lines) == session.ends()
+    assert _notes(lines)[-3:] == [_AT_THE_END[-1], _CHECKED, _REVIEW_2_WAITS]
+    assert _ALREADY_FINISHED not in lines
+    session.is_archived(question, "Corrected.\n")
 
 
 def _writes_no_statistics(session: _Session) -> None:
@@ -1662,6 +1766,7 @@ def test_a_closing_step_that_fails_is_a_note_and_the_round_ends(
     lines = session.then(lines)
     assert lines.count(f"note: {note.replace('<copy>', str(session.copy))}") == 1, lines
     assert _action(lines) == (session.ends() if named else ["action: done"])
+    assert _notes(lines)[-1] == _CHECKED
     marks = session.round.marks("HEAD")
     assert [marks[entry] for entry in ("R5s", "R5o", "R5c", "R5")] == ["x"] * 4
 
@@ -1671,9 +1776,7 @@ def test_a_newer_review_file_is_a_note_that_it_waits_at_the_rounds_end(session: 
     session.round.write(_REVIEW_2, "1. The colour is wrong\n")
     session.statistics_return()
     lines = session.then(lines)
-    assert _notes(lines)[-1] == (
-        f"note: the review file {_REVIEW_2} waits: type {_TYPED} to start its round"
-    )
+    assert _notes(lines)[-3:] == [_AT_THE_END[-1], _CHECKED, _REVIEW_2_WAITS]
     assert _action(lines) == session.ends()
 
 
@@ -1688,6 +1791,7 @@ def test_a_failed_completion_check_is_asked_about_and_passes_after_its_answer(
     question = session.round.question(1)
     assert "\nRaised by: user_review_run_complete check (" in question
     assert "\n- phases.docs: recorded false, live true — gates R5d\n" in question
+    assert not session.checked.exists()
     # Typed with the question still open, nothing is driven.
     assert session.then(lines) == session.asks(1)
     assert session.round.marks("HEAD")["R5"] == " "
@@ -1696,7 +1800,8 @@ def test_a_failed_completion_check_is_asked_about_and_passes_after_its_answer(
     session.round.answer(1, "Switched back.\n")
     lines = session.screened(session.then(lines), _ANSWER.format(n=1))
     assert _action(lines) == session.ends()
-    assert "note: the run was already finished" not in lines
+    assert _notes(lines)[-2:] == [_AT_THE_END[-1], _CHECKED]
+    assert _ALREADY_FINISHED not in lines
     assert session.round.marks("HEAD")["R5"] == "x"
     session.is_archived(question, "Switched back.\n")
 
