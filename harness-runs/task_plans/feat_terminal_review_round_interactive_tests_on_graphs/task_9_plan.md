@@ -27,3 +27,8 @@
 
 - No `task` or `docs` case changes.
 - With `R4` at `[-]`, as with `phases.qa` off, a drive goes from the update to the gates and starts no server.
+
+**Deviations from plan:**
+
+- **Assumption:** a list or UI-test plan that cannot be read when the row is picked again is its `RecordError`, not step 8's fault and not a further run of the row; the row's own `resolve` read both files just before, and the choice is one function, `_rounds_fixes_wait`.
+- The two existing cases of an open entry with no owner in a round now also run typed, since that drive handed over there before.
