@@ -23,3 +23,7 @@
 
 - The existing cases of both suites pass unchanged, so a round that ran no interactive tests has the entries it had.
 - Both docstrings state the new rule.
+
+**Deviations from plan:**
+
+- The older session's note is left out only when the number is at the threshold **and** the round's `ROUNDS_PROBLEM` entry was derived. When that entry could not be derived (an unreadable fix-plan index, for example), dropping the note would lose the fact instead of removing a duplicate, so the note is kept; a third case covers it.

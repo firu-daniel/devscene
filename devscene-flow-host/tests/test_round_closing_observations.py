@@ -59,6 +59,8 @@ _GATE_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_review_{n}_round_{j}"
 _GATE_ITEM: Final = "state/test_fix_point_reviews/feat_x_review_{n}_round_{j}/item_{p}"
 _TASK_GATE_PLAN: Final = "state/test_fix_plans/feat_x_task_round_{j}.md"
 _TASK_GATE_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_1"
+_TEST_ROUND: Final = "state/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 
 
 @pytest.fixture(autouse=True)
@@ -182,6 +184,16 @@ def test_each_tracked_test_fix_plan_is_one_failed_gate_round(repo: Path) -> None
     assert _derive(repo) == ()
     commit(repo, [third], "chore: Plant")
     assert _derive(repo) == (_rounds("the round's Run gates: 3 rounds"),)
+
+
+def test_the_rounds_own_failed_test_rounds_are_counted_from_three_on(repo: Path) -> None:
+    _land(repo, {_TEST_ROUND.format(suffix=suffix): _index("1") for suffix in ("", "_2", "_3")})
+    _land(repo, {_LEDGER: "# Flow progress — feat_x   (engine: user_review, round 2)\n"})
+    assert _derive(repo) == ()
+    _land(repo, {_TEST_ROUND.format(suffix=suffix): _index("1") for suffix in ("_4", "_5")})
+    assert _derive(repo) == ()
+    _land(repo, {_TEST_ROUND.format(suffix="_6"): _index("1")})
+    assert _derive(repo) == (_rounds("the round's interactive tests: 3 rounds"),)
 
 
 @pytest.mark.parametrize(

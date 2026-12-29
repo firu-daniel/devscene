@@ -11,7 +11,9 @@ The rule: `round_closing_entries` returns one `ClosingEntry` per condition that 
   `HEAD` holds; the fixes' item folders, which every round shares, count round files only.
 - `ROUNDS_PROBLEM`: a unit with `ROUNDS_THRESHOLD` or more rounds — the fix plan's distinct review
   numbers across its gate folders; a fix's, a test fix plan's or a test fix's review files carrying
-  a Must Fix; the round's Run gates' tracked test fix plans, one per failed gate round.
+  a Must Fix; the round's Run gates' tracked test fix plans, one per failed gate round; the
+  round's interactive tests' failed rounds (`records/ui_test_rounds.py` →
+  `failed_review_test_rounds`), never the session's note of them.
 - `NO_CHANGE_PROBLEM`: a fix-plan gate with review files and no `FAIL`; a fix-plan index `HEAD`
   holds that lists no entry, or whose every entry has a `User review finding` commit in the round
   and those commits hold only paths under the state directory; a layer review with review files and
@@ -77,6 +79,7 @@ from devscene_flow_host.records.test_fix_plans import (
     test_fix_review_folder,
 )
 from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.ui_test_rounds import failed_review_test_rounds
 from devscene_flow_host.records.unit_commits import (
     TEST_FIX_LABEL,
     USER_REVIEW_FINDING_LABEL,
@@ -240,6 +243,10 @@ def _review_rounds(scope: _Round) -> ClosingEntry | None:
             files = scope.files(scope.gate_item_folder(j, entry))
             rounds.append((f"Finding {entry.id} of gate round {j}", must_fix_count(files)))
     rounds.append(("the round's Run gates", len(plans)))
+    failed_tests = failed_review_test_rounds(
+        scope.repo_root, scope.state_dir, scope.branch, scope.number
+    )
+    rounds.append(("the round's interactive tests", failed_tests))
     reached = [f"{name}: {count} rounds" for name, count in rounds if count >= ROUNDS_THRESHOLD]
     return closing_entry(
         "optimization", ROUNDS_PROBLEM, reached, "unit(s) with three or more rounds"
