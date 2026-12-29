@@ -203,14 +203,22 @@ the parity reviewer with parity on and the architecture reviewer with it off, an
 end to the next one's reviewer, and hands off at the first open entry after `C2f`. A call that
 brings a reviewer's return goes straight to that row, and a STOP waits for the return. A task prompt
 edited while a reviewer is out is screened and committed alone, and that review starts over. With
-the Run gates row in the table and `E` open, the drive hands off at `E` and never calls that row, a
-task prompt edited meanwhile screened first; with `E` skipped or ticked it calls the row, handed the
-drive and `call_ends`. A drive resumed at that row, by a round it waits for or by an agent that is
-out, calls the row before a STOP, a held-push check, the gate or the setup row, and passes its
-`WaitNeeded` or `AgentsNeeded` on with no reports commit. A `PromptEdited` out of it runs the setup
-row, then the row again with nothing waited for. With the docs-survey row in the table and `Dd`
-open, a fresh drive hands the survey out after the start's steps, and a drive resumed at the survey
-or at a document's writer goes straight to that row. A task prompt edited before the writer is
+the interactive-tests row, replaced by a stand-in, and the Run gates row in the table and `E` open,
+the drive calls the first, handed the drive and `call_ends`. Once `E` is ticked it goes on to the
+second in the same drive; while a failed round's committed index has an open finding it hands off at
+`E` and never calls the second, a task prompt edited meanwhile screened first; with `E` open and no
+such finding it fails as for any row that leaves its entry open. With `E` skipped or ticked the
+interactive tests are passed over, whatever walk is saved but one at `tick` or `tick_push`, as a
+call or as its park, and the Run gates row is handed the drive and `call_ends`. A headless drive
+never calls the interactive tests: it passes over a marked `E` with a walk saved at `tick` too, and
+an `E` still open is the fault of an entry no row runs. A park holds an answered pair the
+interactive tests raised and the drive did not use. A drive resumed at the Run
+gates row, by a round it waits for or by an agent that is out, calls the row before a STOP, a
+held-push check, the gate or the setup row, and passes its `WaitNeeded` or
+`AgentsNeeded` on with no reports commit. A `PromptEdited` out of it runs the setup row, then
+the row again with nothing waited for. With the docs-survey row in the table and `Dd` open, a fresh
+drive hands the survey out after the start's steps, and a drive resumed at the survey or at
+a document's writer goes straight to that row. A task prompt edited before the writer is
 screened first and nothing is surveyed again; edited while the last reviewer is out, it is screened
 before the hand-off at `Ds`. `Dd` at `[-]` or `[x]` is passed over, but a walk saved at `tick` is
 finished, as is one saved at `switched_off` with `Dd` `[-]`, or at `land` with a list on disk that
@@ -290,7 +298,7 @@ The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and 
 `docs_catalog_documents.graph.json`, `task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
-`task_skeptic_review.graph.json`,
+`task_skeptic_review.graph.json`, `task_interactive_tests.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
 `task_run_complete.graph.json`, `user_review_setup.graph.json`,
@@ -299,10 +307,11 @@ The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and 
 `user_review_docs_survey.graph.json`, `user_review_branch_statistics.graph.json`,
 `user_review_improvement_observations.graph.json`, `user_review_clarification_digest.graph.json`
 and `user_review_run_complete.graph.json`, read-only.
-The Run gates, docs-survey, statistics, observations, clarification-digest, run-complete, UI-test
-plan, round Run gates, round docs, round statistics, round observations, round
+The interactive-tests, Run gates, docs-survey, statistics, observations, clarification-digest,
+run-complete, UI-test plan, round Run gates, round docs, round statistics, round observations, round
 clarification-digest, round completion and fix-planning rows' runners are replaced with
-`pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`, `run_docs_survey_row`,
+`pytest`'s `monkeypatch` on `host/engine_run.py` → `run_interactive_tests_row`,
+`run_gates_row`, `run_docs_survey_row`,
 `run_statistics_row`, `run_observations_row`, `run_clarification_digest_row`,
 `run_run_complete_row`, `run_ui_test_plan_row`, `run_review_gates_row`,
 `run_review_docs_row`, `run_review_statistics_row`, `run_review_observations_row`,
@@ -312,7 +321,7 @@ on `run_entry_loop` and `act_on_loop_exit`, the setup row's on `run_setup` in th
 its request, the documents row's on `run_catalog_row` in the cases that name its outcome (its own
 drives are `tests/test_catalog_run.py`'s), and `commit_row_reports` in the row-bracket cases, its
 comparison rule being `tests/test_run_reports.py`'s; their own drives are
-`tests/test_run_gates_drive.py`'s,
+`tests/test_interactive_tests_row.py`'s, `tests/test_run_gates_drive.py`'s,
 `tests/test_docs_survey_run.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
 `tests/test_clarification_digest_run.py`'s, `tests/test_run_complete_run.py`'s,
@@ -378,6 +387,7 @@ from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.open_ui_test_update import UiTestUpdateStore
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
+    INTERACTIVE_TESTS_PHASE,
     OBSERVATIONS_PHASE,
     PHASE_TABLES,
     PLANNING_PHASE,
@@ -6292,8 +6302,58 @@ def test_the_planning_rows_partial_commit_leaves_the_users_files_alone(
     assert _wrapper_calls(root) == []
 
 
-def test_a_prompt_edited_before_the_hand_off_at_e_is_screened_first(task_run: _TaskRun) -> None:
-    task_run.at_the_first_task((*_LOOP_TABLE, _GATES_PHASE))
+_TESTS_FLOW: Final = "task_interactive_tests"
+_TESTS_TABLE: Final = (PLANNING_PHASE, INTERACTIVE_TESTS_PHASE, _GATES_PHASE)
+_TESTS_RESOLVED: Final = "[run-drive] phase task_interactive_tests: resolved"
+_TESTS_NARRATED: Final = "[tests-drive] stand-in ran"
+_MERGED_INDEX: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
+
+
+def _tests_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    request = _gates_request(tmp_path, root, log)
+    tests = load_graph_file(_FLOWS / (_TESTS_FLOW + ".graph.json"))
+    return replace(request, table=_TESTS_TABLE, graphs={**request.graphs, _TESTS_FLOW: tests})
+
+
+def _stand_in_for_the_tests(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+) -> list[tuple[TerminalDrive | None, Callable[[], bool]]]:
+    """Replaces the row's runner: records the drive and `call_ends` it is handed, and ticks `E` when
+    `tick`."""
+    calls: list[tuple[TerminalDrive | None, Callable[[], bool]]] = []
+
+    async def stand_in(request: RowRequest, *, call_ends: Callable[[], bool]) -> RowOutcome:
+        calls.append((request.terminal, call_ends))
+        request.narrate("stand-in ran")
+        if tick:
+            _replace_on_disk(request.worktree, _LEDGER, "- [ ] E. ", "- [x] E. ")
+        return outcome
+
+    monkeypatch.setattr(engine_run, "run_interactive_tests_row", stand_in)
+    return calls
+
+
+def _commit_failed_round(root: Path, mark: str = " ") -> None:
+    index = root / _MERGED_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(
+        "# Round 1\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{mark}] **Finding 1** — f1 _(layer: general)_\n",
+        encoding="utf-8",
+    )
+    commit(root, [index], "fixture: a failed round")
+
+
+def _accept_the_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The fixture's ledger names no screened prompt, which the hand-off after a row asks for."""
+    monkeypatch.setattr(engine_run, "require_screened_prompt", lambda *_: None)
+
+
+def test_a_prompt_edited_before_the_hand_off_at_e_is_screened_first(
+    task_run: _TaskRun, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("handed_off"))
+    task_run.at_the_first_task((*_LOOP_TABLE, INTERACTIVE_TESTS_PHASE, _GATES_PHASE))
     task_run.implemented()
     assert task_run.call() == ["implement"]
     before, a, after = task_run.read(_LEDGER).partition("- [ ] A. ")
@@ -6302,10 +6362,12 @@ def test_a_prompt_edited_before_the_hand_off_at_e_is_screened_first(task_run: _T
     reviews = reviews.replace("- [ ] ", "- [x] ").replace("- [-] E. ", "- [ ] E. ")
     task_run.write(_LEDGER, before + a + reviews + g + tail)
     commit(task_run.root, [task_run.root / _LEDGER], "fixture: reviewed, E open")
+    _commit_failed_round(task_run.root)
 
     task_run.implemented()
     task_run.write(_PROMPT, "# Task prompt, edited\n")
     assert task_run.call() == ["screen_review"]
+    assert len(tests) == 1
     assert _PROMPT_CHANGED in task_run.log
     assert "[run-drive] hand-off: next E" not in task_run.log
     assert _FLIPPED_A in task_run.subjects()
@@ -6315,17 +6377,66 @@ def test_a_prompt_edited_before_the_hand_off_at_e_is_screened_first(task_run: _T
     assert git(task_run.root, "show", f"HEAD:{_PROMPT}") == "# Task prompt, edited\n"
 
 
-def test_a_terminal_drive_hands_off_at_an_open_e_and_never_calls_the_gates_row(
+def test_a_failed_rounds_fixes_are_handed_over_at_e_and_the_gates_row_is_not_called(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gates(tmp_path, e=" ", g=" ")
-    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
+    _commit_failed_round(root)
+    _accept_the_prompt(monkeypatch)
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("handed_off", (4,)))
+    gates = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
     for _ in range(2):
         log: list[str] = []
-        outcome = _run(replace(_gates_request(tmp_path, root, log), terminal=_terminal(root)))
-        assert outcome == EngineOutcome("handed_off", next_entry="E")
-        assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, "[run-drive] hand-off: next E"]
-    assert calls == []
+        outcome = _run(replace(_tests_request(tmp_path, root, log), terminal=_terminal(root)))
+        assert outcome == EngineOutcome("handed_off", consumed=(4,), next_entry="E")
+        assert log == [
+            _SETUP_PASSED,
+            _PLANNING_RESOLVED,
+            _TESTS_NARRATED,
+            _PLANNING_RESOLVED,
+            "[run-drive] hand-off: next E",
+        ]
+    assert (len(tests), gates) == (2, [])
+
+
+@pytest.mark.parametrize("fixed", [True, False], ids=["all-fixed", "no-round"])
+def test_the_tests_leaving_e_open_with_no_fix_to_make_fail_the_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fixed: bool
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    if fixed:
+        _commit_failed_round(root, "x")
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("handed_off"))
+    request = replace(_tests_request(tmp_path, root, []), terminal=_terminal(root))
+    assert _fault(request) == "phase 'task_interactive_tests' ended its walk with E still open"
+    assert len(tests) == 1
+
+
+def test_the_tick_of_e_leads_to_the_gates_row_in_the_same_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    _accept_the_prompt(monkeypatch)
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("handed_off"), tick=True)
+    gates = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
+    drive = _terminal(root)
+
+    def ends() -> bool:
+        return True
+
+    log: list[str] = []
+    request = replace(_tests_request(tmp_path, root, log), terminal=drive, call_ends=ends)
+
+    assert _run(request) == EngineOutcome("handed_off")
+    assert tests == [(drive, ends)]
+    assert len(gates) == 1
+    assert log[:5] == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _TESTS_NARRATED,
+        _PLANNING_RESOLVED,
+        _TESTS_RESOLVED,
+    ]
 
 
 @pytest.mark.parametrize("e", ["-", "x"], ids=["e-skipped", "e-ticked"])
@@ -6333,20 +6444,110 @@ def test_a_terminal_drive_passes_a_resolved_e_and_hands_the_gates_row_its_drive(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, e: str
 ) -> None:
     root = _plant_gates(tmp_path, e=e, g=" ")
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("park"))
     calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
-    # The fixture's ledger names no screened prompt, which the hand-off after a row asks for.
-    monkeypatch.setattr(engine_run, "require_screened_prompt", lambda *_: None)
+    _accept_the_prompt(monkeypatch)
     drive = _terminal(root)
 
     def ends() -> bool:
         return True
 
-    request = replace(_gates_request(tmp_path, root, []), terminal=drive, call_ends=ends)
+    request = replace(_tests_request(tmp_path, root, []), terminal=drive, call_ends=ends)
 
     assert _run(request) == EngineOutcome("handed_off")
+    assert tests == []
     [passed] = calls
     assert passed.terminal is drive
     assert passed.call_ends is ends
+
+
+def _save_tests_walk(root: Path, *steps: tuple[str, str]) -> None:
+    """Saves the walk after `steps`, each a node and its outcome, from the graph's start."""
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_TESTS_FLOW + ".graph.json")))
+    walker.start("resolve")
+    for node, outcome in steps:
+        walker.next(outcome, node)
+
+
+_AT_PICK: Final = (("resolve", "run"),)
+_AT_TICK: Final = (("resolve", "passed"),)
+_AT_TICK_PUSH: Final = (*_AT_TICK, ("tick", "committed"))
+
+
+@pytest.mark.parametrize("e", ["-", "x"], ids=["e-skipped", "e-ticked"])
+@pytest.mark.parametrize(
+    ("steps", "runs"),
+    [
+        (_AT_PICK, False),
+        ((*_AT_PICK, ("pick", "error")), False),
+        ((("resolve", "round_cap"),), False),
+        (_AT_TICK, True),
+        ((*_AT_TICK, ("tick", "error")), True),
+        (_AT_TICK_PUSH, True),
+        ((*_AT_TICK_PUSH, ("tick_push", "push_held")), True),
+    ],
+    ids=["pick", "pick-park", "round-cap", "tick", "tick-park", "tick-push", "tick-push-park"],
+)
+def test_a_marked_e_ends_the_tests_unless_their_own_tick_is_unfinished(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    steps: tuple[tuple[str, str], ...],
+    runs: bool,
+    e: str,
+) -> None:
+    root = _plant_gates(tmp_path, e=e, g=" ")
+    _save_tests_walk(root, *steps)
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("park"))
+    gates = _fake_gates(monkeypatch, RunGatesOutcome("park"))
+    request = replace(_tests_request(tmp_path, root, []), terminal=_terminal(root))
+    assert _run(request) == EngineOutcome("park")
+    assert (len(tests), len(gates)) == ((1, 0) if runs else (0, 1))
+
+
+def test_a_headless_drive_passes_over_a_marked_e_with_a_walk_saved_at_tick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    _save_tests_walk(root, *_AT_TICK)
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("park"))
+    gates = _fake_gates(monkeypatch, RunGatesOutcome("park"))
+    assert _run(_tests_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert (tests, len(gates)) == ([], 1)
+
+
+def test_an_e_still_open_in_a_headless_drive_is_the_fault_of_an_entry_no_row_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    tests = _stand_in_for_the_tests(monkeypatch, RowOutcome("handed_off"), tick=True)
+
+    async def leaves_e_open(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("passed")
+
+    monkeypatch.setattr(engine_run, "run_setup", leaves_e_open)
+    assert _fault(_tests_request(tmp_path, root, [])) == (
+        "ledger entry 'E' is open, and no row of the 'task' engine runs it"
+    )
+    assert tests == []
+
+
+@pytest.mark.parametrize(("used", "held"), [((), (1,)), ((1,), ())], ids=["unused", "used"])
+def test_a_park_holds_an_answer_to_the_tests_that_the_drive_did_not_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, used: tuple[int, ...], held: tuple[int, ...]
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    question = "# Q\n\nRaised by: task_interactive_tests pick (script-driven planning)\n\n"
+    (pairs / "question_1.md").write_text(question + "## Q1 — Go?\n", encoding="utf-8")
+    (pairs / "answer_1.md").write_text("Done.\n", encoding="utf-8")
+
+    async def parks(request: SetupRequest) -> SetupOutcome:
+        return SetupOutcome("park", used)
+
+    monkeypatch.setattr(engine_run, "run_setup", parks)
+    outcome = _run(_tests_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("park", consumed=used, held=held)
 
 
 def _typed(request: EngineRequest, root: Path) -> EngineRequest:

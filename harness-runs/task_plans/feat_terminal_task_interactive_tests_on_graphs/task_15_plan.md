@@ -24,3 +24,10 @@
 - With `E` at `[-]` or `[x]` a typed call goes from the last review's fix to the gates, as today.
 - A `user_review` drive still hands over at `R4`, with no change to its cases.
 - No headless case changes, but for the narration line a resolved row prints, `phase task_interactive_tests: resolved`.
+
+**Deviations from plan:**
+
+- **Assumption:** the engine reads the mark of `E` from the ledger on disk and does not check that `HEAD` holds it, because only `tick` lets the run set it, and a fresh drive's setup row commits the ledger as it is on disk. Reversible: one condition in `_tests_marked_by_hand`.
+- **Assumption:** "today's fault" for an open `E` in a headless drive is `UNOWNED_OPEN_ENTRY` with its text unchanged. Reversible: one message.
+- A headless drive passes over a marked `E` with a walk saved at `tick` or `tick_push` too, since it never runs the row. The plan states the exception for those two nodes without naming the route.
+- Evidence downgrade: "No headless case changes" is proven by `test_engine_run.py` alone. The `test_run_driver_*.py` suites, which Task 14 left failing for want of this task's runner, were not run, since this task does not edit them: deferred to the Run gates phase.
