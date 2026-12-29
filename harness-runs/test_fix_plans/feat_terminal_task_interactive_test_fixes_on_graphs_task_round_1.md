@@ -29,113 +29,113 @@ This list is the **single source of truth** for the fix loop; `[ ]` markers else
 15. [x] **Finding 15** — Task gates agreement: the writer's questions. _(layer: devscene-flow-host)_
 16. [x] **Finding 16** — Task gates agreement: a blocker of the writer. _(layer: devscene-flow-host)_
 17. [x] **Finding 17** — Task gates agreement: a blocker of the reviewer. _(layer: devscene-flow-host)_
-18. [ ] **Finding 18** — Task gates agreement: a blocker of a finding's implementer. _(layer: devscene-flow-host)_
-19. [ ] **Finding 19** — Task gates agreement: an authorised fix. _(layer: devscene-flow-host)_
-20. [ ] **Finding 20** — Task gates agreement: a review that fails five times. _(layer: devscene-flow-host)_
-21. [ ] **Finding 21** — Task gates agreement: one session from prompt to passed gates. _(layer: devscene-flow-host)_
-22. [ ] **Finding 22** — Task gates interruptions: an uninterrupted run. _(layer: devscene-flow-host)_
-23. [ ] **Finding 23** — Task gates interruptions: a session cut at an agent. _(layer: devscene-flow-host)_
-24. [ ] **Finding 24** — Task gates interruptions: a headless drive killed at an agent. _(layer: devscene-flow-host)_
-25. [ ] **Finding 25** — Task gates interruptions: a run killed at a commit. _(layer: devscene-flow-host)_
-26. [ ] **Finding 26** — Task gates interruptions: a round a session was cut at. _(layer: devscene-flow-host)_
-27. [ ] **Finding 27** — Task gates interruptions: a verdict over a user's file. _(layer: devscene-flow-host)_
-28. [ ] **Finding 28** — Task gates interruptions: a round a killed drive left. _(layer: devscene-flow-host)_
-29. [ ] **Finding 29** — Task gates interruptions: a stop while a round runs. _(layer: devscene-flow-host)_
-30. [ ] **Finding 30** — Task gates interruptions: a stop while an agent is out. _(layer: devscene-flow-host)_
-31. [ ] **Finding 31** — Task gates interruptions: three overloaded returns. _(layer: devscene-flow-host)_
-32. [ ] **Finding 32** — Task gates interruptions: a question left open. _(layer: devscene-flow-host)_
-33. [ ] **Finding 33** — Task gates interruptions: a run cut at the writer with an answer. _(layer: devscene-flow-host)_
-34. [ ] **Finding 34** — Task gates interruptions: a refused commit. _(layer: devscene-flow-host)_
-35. [ ] **Finding 35** — Task gates interruptions: a held push. _(layer: devscene-flow-host)_
-36. [ ] **Finding 36** — Task gates interruptions: a workflow change. _(layer: devscene-flow-host)_
-37. [ ] **Finding 37** — Task gates interruptions: a passed run started again. _(layer: devscene-flow-host)_
-38. [ ] **Finding 38** — Task gates, user's changes: before the gates. _(layer: devscene-flow-host)_
-39. [ ] **Finding 39** — Task gates, user's changes: while a round runs. _(layer: devscene-flow-host)_
-40. [ ] **Finding 40** — Task gates, user's changes: between two fixes. _(layer: devscene-flow-host)_
-41. [ ] **Finding 41** — Task gates, user's changes: in the plan's own files. _(layer: devscene-flow-host)_
-42. [ ] **Finding 42** — Task gates, user's changes: a file the implementer changed too. _(layer: devscene-flow-host)_
-43. [ ] **Finding 43** — Task gates, user's changes: a finding edited at a refused commit. _(layer: devscene-flow-host)_
-44. [ ] **Finding 44** — Task gates, user's changes: the index edited between two fixes. _(layer: devscene-flow-host)_
-45. [ ] **Finding 45** — Task gates, user's changes: a tick set by hand. _(layer: devscene-flow-host)_
-46. [ ] **Finding 46** — Task gates, user's changes: what is put back after a cut. _(layer: devscene-flow-host)_
-47. [ ] **Finding 47** — Task gates, user's changes: a file added to the review folder. _(layer: devscene-flow-host)_
-48. [ ] **Finding 48** — Task gates, user's changes: an edit before a session takes over. _(layer: devscene-flow-host)_
-49. [ ] **Finding 49** — Task gates, user's changes: an edit while an agent is out. _(layer: devscene-flow-host)_
-50. [ ] **Finding 50** — Task gates, user's changes: an edited task prompt. _(layer: devscene-flow-host)_
-51. [ ] **Finding 51** — Task gates, user's changes: an unsafe task prompt edit. _(layer: devscene-flow-host)_
-52. [ ] **Finding 52** — Review gates agreement: two findings and a pass in round 2. _(layer: devscene-flow-host)_
-53. [ ] **Finding 53** — Review gates agreement: a plan review that fails once. _(layer: devscene-flow-host)_
-54. [ ] **Finding 54** — Review gates agreement: a layer review that fails twice. _(layer: devscene-flow-host)_
-55. [ ] **Finding 55** — Review gates agreement: an unusable return. _(layer: devscene-flow-host)_
-56. [ ] **Finding 56** — Review gates agreement: a fix closed without work. _(layer: devscene-flow-host)_
-57. [ ] **Finding 57** — Review gates agreement: a reviewed fix already on the branch. _(layer: devscene-flow-host)_
-58. [ ] **Finding 58** — Review gates agreement: the writer's questions. _(layer: devscene-flow-host)_
-59. [ ] **Finding 59** — Review gates agreement: a blocker of the writer. _(layer: devscene-flow-host)_
-60. [ ] **Finding 60** — Review gates agreement: a blocker of the plan's reviewer. _(layer: devscene-flow-host)_
-61. [ ] **Finding 61** — Review gates agreement: a blocker about a fix. _(layer: devscene-flow-host)_
-62. [ ] **Finding 62** — Review gates agreement: an authorised fix. _(layer: devscene-flow-host)_
-63. [ ] **Finding 63** — Review gates agreement: a plan review that fails five times. _(layer: devscene-flow-host)_
-64. [ ] **Finding 64** — Review gates agreement: a layer whose reviews fail five times. _(layer: devscene-flow-host)_
-65. [ ] **Finding 65** — Review gates agreement: a workflow change made by hand. _(layer: devscene-flow-host)_
-66. [ ] **Finding 66** — Review gates agreement: a refused commit. _(layer: devscene-flow-host)_
-67. [ ] **Finding 67** — Review gates agreement: a commit that finds no work. _(layer: devscene-flow-host)_
-68. [ ] **Finding 68** — Review gates agreement: a held push. _(layer: devscene-flow-host)_
-69. [ ] **Finding 69** — Review gates agreement: one session from review file to passed gates. _(layer: devscene-flow-host)_
-70. [ ] **Finding 70** — Review gates interruptions: an uninterrupted round. _(layer: devscene-flow-host)_
-71. [ ] **Finding 71** — Review gates interruptions: a session cut at an agent. _(layer: devscene-flow-host)_
-72. [ ] **Finding 72** — Review gates interruptions: a headless drive killed at an agent. _(layer: devscene-flow-host)_
-73. [ ] **Finding 73** — Review gates interruptions: a fix with failed reviews. _(layer: devscene-flow-host)_
-74. [ ] **Finding 74** — Review gates interruptions: a round killed at a commit. _(layer: devscene-flow-host)_
-75. [ ] **Finding 75** — Review gates interruptions: a round a session was cut at. _(layer: devscene-flow-host)_
-76. [ ] **Finding 76** — Review gates interruptions: a verdict over a user's file. _(layer: devscene-flow-host)_
-77. [ ] **Finding 77** — Review gates interruptions: a round a killed drive left. _(layer: devscene-flow-host)_
-78. [ ] **Finding 78** — Review gates interruptions: a stop while a round runs. _(layer: devscene-flow-host)_
-79. [ ] **Finding 79** — Review gates interruptions: a stop while an agent is out. _(layer: devscene-flow-host)_
-80. [ ] **Finding 80** — Review gates interruptions: a pause while a plan agent is out. _(layer: devscene-flow-host)_
-81. [ ] **Finding 81** — Review gates interruptions: three overloaded returns. _(layer: devscene-flow-host)_
-82. [ ] **Finding 82** — Review gates interruptions: a question left open. _(layer: devscene-flow-host)_
-83. [ ] **Finding 83** — Review gates interruptions: a round cut at the writer with an answer. _(layer: devscene-flow-host)_
-84. [ ] **Finding 84** — Review gates interruptions: a refused commit. _(layer: devscene-flow-host)_
-85. [ ] **Finding 85** — Review gates interruptions: a held push. _(layer: devscene-flow-host)_
-86. [ ] **Finding 86** — Review gates interruptions: a workflow change. _(layer: devscene-flow-host)_
-87. [ ] **Finding 87** — Review gates row: a failure planned, fixed, reviewed and gated again. _(layer: devscene-flow-host)_
-88. [ ] **Finding 88** — Review gates row: a function's failure asked and answered. _(layer: devscene-flow-host)_
-89. [ ] **Finding 89** — Review gates row: earlier answers stay out of round 2. _(layer: devscene-flow-host)_
-90. [ ] **Finding 90** — Review gates row: the given round beside a newer review file. _(layer: devscene-flow-host)_
-91. [ ] **Finding 91** — Review gates, user's changes: before the gates. _(layer: devscene-flow-host)_
-92. [ ] **Finding 92** — Review gates, user's changes: during the interactive tests. _(layer: devscene-flow-host)_
-93. [ ] **Finding 93** — Review gates, user's changes: between two calls. _(layer: devscene-flow-host)_
-94. [ ] **Finding 94** — Review gates, user's changes: between two fixes. _(layer: devscene-flow-host)_
-95. [ ] **Finding 95** — Review gates, user's changes: when a verdict is kept. _(layer: devscene-flow-host)_
-96. [ ] **Finding 96** — Review gates, user's changes: in the plan's own files. _(layer: devscene-flow-host)_
-97. [ ] **Finding 97** — Review gates, user's changes: in another gate's plan. _(layer: devscene-flow-host)_
-98. [ ] **Finding 98** — Review gates, user's changes: a file the implementer changed too. _(layer: devscene-flow-host)_
-99. [ ] **Finding 99** — Review gates, user's changes: a finding edited at a refused commit. _(layer: devscene-flow-host)_
-100. [ ] **Finding 100** — Review gates, user's changes: a fix's review edited at a refused commit. _(layer: devscene-flow-host)_
-101. [ ] **Finding 101** — Review gates, user's changes: a failed review edited before the redo. _(layer: devscene-flow-host)_
-102. [ ] **Finding 102** — Review gates, user's changes: the index edited between two fixes. _(layer: devscene-flow-host)_
-103. [ ] **Finding 103** — Review gates, user's changes: a tick set by hand. _(layer: devscene-flow-host)_
-104. [ ] **Finding 104** — Review gates, user's changes: what is put back after a cut. _(layer: devscene-flow-host)_
-105. [ ] **Finding 105** — Review gates, user's changes: a file added to a review folder. _(layer: devscene-flow-host)_
-106. [ ] **Finding 106** — Review gates, user's changes: an edit after a killed call. _(layer: devscene-flow-host)_
-107. [ ] **Finding 107** — Review gates, user's changes: an edit before a session takes over. _(layer: devscene-flow-host)_
-108. [ ] **Finding 108** — Review gates, user's changes: an edit while an agent is out. _(layer: devscene-flow-host)_
-109. [ ] **Finding 109** — Review gates, user's changes: an edited input. _(layer: devscene-flow-host)_
-110. [ ] **Finding 110** — Review gates, user's changes: an unsafe input edit. _(layer: devscene-flow-host)_
-111. [ ] **Finding 111** — Review gates, user's changes: an input edited at a question. _(layer: devscene-flow-host)_
-112. [ ] **Finding 112** — Review gates, user's changes: a newer review file. _(layer: devscene-flow-host)_
-113. [ ] **Finding 113** — Review gates, user's changes: a newer review file at a question. _(layer: devscene-flow-host)_
-114. [ ] **Finding 114** — Review round: a failed round's agents and the next gate round. _(layer: devscene-flow-host)_
-115. [ ] **Finding 115** — Round observations: each kind of entry once. _(layer: devscene-flow-host)_
-116. [ ] **Finding 116** — Round observations: the entries of every part. _(layer: devscene-flow-host)_
-117. [ ] **Finding 117** — Round observations: a round taken over from a killed drive. _(layer: devscene-flow-host)_
-118. [ ] **Finding 118** — Round starts: a newer file during the interactive tests. _(layer: devscene-flow-host)_
-119. [ ] **Finding 119** — Round starts: a newer file during the gates. _(layer: devscene-flow-host)_
-120. [ ] **Finding 120** — Round starts: a second round's gates hold nothing earlier. _(layer: devscene-flow-host)_
-121. [ ] **Finding 121** — Round starts: one command to the round's end. _(layer: devscene-flow-host)_
-122. [ ] **Finding 122** — Round starts: a newer round a headless run starts. _(layer: devscene-flow-host)_
-123. [ ] **Finding 123** — Round starts: a finished round leaves everything committed. _(layer: devscene-flow-host)_
-124. [ ] **Finding 124** — Task run: a failed round's agents and the next round. _(layer: devscene-flow-host)_
+18. [x] **Finding 18** — Task gates agreement: a blocker of a finding's implementer. _(layer: devscene-flow-host)_
+19. [x] **Finding 19** — Task gates agreement: an authorised fix. _(layer: devscene-flow-host)_
+20. [x] **Finding 20** — Task gates agreement: a review that fails five times. _(layer: devscene-flow-host)_
+21. [x] **Finding 21** — Task gates agreement: one session from prompt to passed gates. _(layer: devscene-flow-host)_
+22. [x] **Finding 22** — Task gates interruptions: an uninterrupted run. _(layer: devscene-flow-host)_
+23. [x] **Finding 23** — Task gates interruptions: a session cut at an agent. _(layer: devscene-flow-host)_
+24. [x] **Finding 24** — Task gates interruptions: a headless drive killed at an agent. _(layer: devscene-flow-host)_
+25. [x] **Finding 25** — Task gates interruptions: a run killed at a commit. _(layer: devscene-flow-host)_
+26. [x] **Finding 26** — Task gates interruptions: a round a session was cut at. _(layer: devscene-flow-host)_
+27. [x] **Finding 27** — Task gates interruptions: a verdict over a user's file. _(layer: devscene-flow-host)_
+28. [x] **Finding 28** — Task gates interruptions: a round a killed drive left. _(layer: devscene-flow-host)_
+29. [x] **Finding 29** — Task gates interruptions: a stop while a round runs. _(layer: devscene-flow-host)_
+30. [x] **Finding 30** — Task gates interruptions: a stop while an agent is out. _(layer: devscene-flow-host)_
+31. [x] **Finding 31** — Task gates interruptions: three overloaded returns. _(layer: devscene-flow-host)_
+32. [x] **Finding 32** — Task gates interruptions: a question left open. _(layer: devscene-flow-host)_
+33. [x] **Finding 33** — Task gates interruptions: a run cut at the writer with an answer. _(layer: devscene-flow-host)_
+34. [x] **Finding 34** — Task gates interruptions: a refused commit. _(layer: devscene-flow-host)_
+35. [x] **Finding 35** — Task gates interruptions: a held push. _(layer: devscene-flow-host)_
+36. [x] **Finding 36** — Task gates interruptions: a workflow change. _(layer: devscene-flow-host)_
+37. [x] **Finding 37** — Task gates interruptions: a passed run started again. _(layer: devscene-flow-host)_
+38. [x] **Finding 38** — Task gates, user's changes: before the gates. _(layer: devscene-flow-host)_
+39. [x] **Finding 39** — Task gates, user's changes: while a round runs. _(layer: devscene-flow-host)_
+40. [x] **Finding 40** — Task gates, user's changes: between two fixes. _(layer: devscene-flow-host)_
+41. [x] **Finding 41** — Task gates, user's changes: in the plan's own files. _(layer: devscene-flow-host)_
+42. [x] **Finding 42** — Task gates, user's changes: a file the implementer changed too. _(layer: devscene-flow-host)_
+43. [x] **Finding 43** — Task gates, user's changes: a finding edited at a refused commit. _(layer: devscene-flow-host)_
+44. [x] **Finding 44** — Task gates, user's changes: the index edited between two fixes. _(layer: devscene-flow-host)_
+45. [x] **Finding 45** — Task gates, user's changes: a tick set by hand. _(layer: devscene-flow-host)_
+46. [x] **Finding 46** — Task gates, user's changes: what is put back after a cut. _(layer: devscene-flow-host)_
+47. [x] **Finding 47** — Task gates, user's changes: a file added to the review folder. _(layer: devscene-flow-host)_
+48. [x] **Finding 48** — Task gates, user's changes: an edit before a session takes over. _(layer: devscene-flow-host)_
+49. [x] **Finding 49** — Task gates, user's changes: an edit while an agent is out. _(layer: devscene-flow-host)_
+50. [x] **Finding 50** — Task gates, user's changes: an edited task prompt. _(layer: devscene-flow-host)_
+51. [x] **Finding 51** — Task gates, user's changes: an unsafe task prompt edit. _(layer: devscene-flow-host)_
+52. [x] **Finding 52** — Review gates agreement: two findings and a pass in round 2. _(layer: devscene-flow-host)_
+53. [x] **Finding 53** — Review gates agreement: a plan review that fails once. _(layer: devscene-flow-host)_
+54. [x] **Finding 54** — Review gates agreement: a layer review that fails twice. _(layer: devscene-flow-host)_
+55. [x] **Finding 55** — Review gates agreement: an unusable return. _(layer: devscene-flow-host)_
+56. [x] **Finding 56** — Review gates agreement: a fix closed without work. _(layer: devscene-flow-host)_
+57. [x] **Finding 57** — Review gates agreement: a reviewed fix already on the branch. _(layer: devscene-flow-host)_
+58. [x] **Finding 58** — Review gates agreement: the writer's questions. _(layer: devscene-flow-host)_
+59. [x] **Finding 59** — Review gates agreement: a blocker of the writer. _(layer: devscene-flow-host)_
+60. [x] **Finding 60** — Review gates agreement: a blocker of the plan's reviewer. _(layer: devscene-flow-host)_
+61. [x] **Finding 61** — Review gates agreement: a blocker about a fix. _(layer: devscene-flow-host)_
+62. [x] **Finding 62** — Review gates agreement: an authorised fix. _(layer: devscene-flow-host)_
+63. [x] **Finding 63** — Review gates agreement: a plan review that fails five times. _(layer: devscene-flow-host)_
+64. [x] **Finding 64** — Review gates agreement: a layer whose reviews fail five times. _(layer: devscene-flow-host)_
+65. [x] **Finding 65** — Review gates agreement: a workflow change made by hand. _(layer: devscene-flow-host)_
+66. [x] **Finding 66** — Review gates agreement: a refused commit. _(layer: devscene-flow-host)_
+67. [x] **Finding 67** — Review gates agreement: a commit that finds no work. _(layer: devscene-flow-host)_
+68. [x] **Finding 68** — Review gates agreement: a held push. _(layer: devscene-flow-host)_
+69. [x] **Finding 69** — Review gates agreement: one session from review file to passed gates. _(layer: devscene-flow-host)_
+70. [x] **Finding 70** — Review gates interruptions: an uninterrupted round. _(layer: devscene-flow-host)_
+71. [x] **Finding 71** — Review gates interruptions: a session cut at an agent. _(layer: devscene-flow-host)_
+72. [x] **Finding 72** — Review gates interruptions: a headless drive killed at an agent. _(layer: devscene-flow-host)_
+73. [x] **Finding 73** — Review gates interruptions: a fix with failed reviews. _(layer: devscene-flow-host)_
+74. [x] **Finding 74** — Review gates interruptions: a round killed at a commit. _(layer: devscene-flow-host)_
+75. [x] **Finding 75** — Review gates interruptions: a round a session was cut at. _(layer: devscene-flow-host)_
+76. [x] **Finding 76** — Review gates interruptions: a verdict over a user's file. _(layer: devscene-flow-host)_
+77. [x] **Finding 77** — Review gates interruptions: a round a killed drive left. _(layer: devscene-flow-host)_
+78. [x] **Finding 78** — Review gates interruptions: a stop while a round runs. _(layer: devscene-flow-host)_
+79. [x] **Finding 79** — Review gates interruptions: a stop while an agent is out. _(layer: devscene-flow-host)_
+80. [x] **Finding 80** — Review gates interruptions: a pause while a plan agent is out. _(layer: devscene-flow-host)_
+81. [x] **Finding 81** — Review gates interruptions: three overloaded returns. _(layer: devscene-flow-host)_
+82. [x] **Finding 82** — Review gates interruptions: a question left open. _(layer: devscene-flow-host)_
+83. [x] **Finding 83** — Review gates interruptions: a round cut at the writer with an answer. _(layer: devscene-flow-host)_
+84. [x] **Finding 84** — Review gates interruptions: a refused commit. _(layer: devscene-flow-host)_
+85. [x] **Finding 85** — Review gates interruptions: a held push. _(layer: devscene-flow-host)_
+86. [x] **Finding 86** — Review gates interruptions: a workflow change. _(layer: devscene-flow-host)_
+87. [x] **Finding 87** — Review gates row: a failure planned, fixed, reviewed and gated again. _(layer: devscene-flow-host)_
+88. [x] **Finding 88** — Review gates row: a function's failure asked and answered. _(layer: devscene-flow-host)_
+89. [x] **Finding 89** — Review gates row: earlier answers stay out of round 2. _(layer: devscene-flow-host)_
+90. [x] **Finding 90** — Review gates row: the given round beside a newer review file. _(layer: devscene-flow-host)_
+91. [x] **Finding 91** — Review gates, user's changes: before the gates. _(layer: devscene-flow-host)_
+92. [x] **Finding 92** — Review gates, user's changes: during the interactive tests. _(layer: devscene-flow-host)_
+93. [x] **Finding 93** — Review gates, user's changes: between two calls. _(layer: devscene-flow-host)_
+94. [x] **Finding 94** — Review gates, user's changes: between two fixes. _(layer: devscene-flow-host)_
+95. [x] **Finding 95** — Review gates, user's changes: when a verdict is kept. _(layer: devscene-flow-host)_
+96. [x] **Finding 96** — Review gates, user's changes: in the plan's own files. _(layer: devscene-flow-host)_
+97. [x] **Finding 97** — Review gates, user's changes: in another gate's plan. _(layer: devscene-flow-host)_
+98. [x] **Finding 98** — Review gates, user's changes: a file the implementer changed too. _(layer: devscene-flow-host)_
+99. [x] **Finding 99** — Review gates, user's changes: a finding edited at a refused commit. _(layer: devscene-flow-host)_
+100. [x] **Finding 100** — Review gates, user's changes: a fix's review edited at a refused commit. _(layer: devscene-flow-host)_
+101. [x] **Finding 101** — Review gates, user's changes: a failed review edited before the redo. _(layer: devscene-flow-host)_
+102. [x] **Finding 102** — Review gates, user's changes: the index edited between two fixes. _(layer: devscene-flow-host)_
+103. [x] **Finding 103** — Review gates, user's changes: a tick set by hand. _(layer: devscene-flow-host)_
+104. [x] **Finding 104** — Review gates, user's changes: what is put back after a cut. _(layer: devscene-flow-host)_
+105. [x] **Finding 105** — Review gates, user's changes: a file added to a review folder. _(layer: devscene-flow-host)_
+106. [x] **Finding 106** — Review gates, user's changes: an edit after a killed call. _(layer: devscene-flow-host)_
+107. [x] **Finding 107** — Review gates, user's changes: an edit before a session takes over. _(layer: devscene-flow-host)_
+108. [x] **Finding 108** — Review gates, user's changes: an edit while an agent is out. _(layer: devscene-flow-host)_
+109. [x] **Finding 109** — Review gates, user's changes: an edited input. _(layer: devscene-flow-host)_
+110. [x] **Finding 110** — Review gates, user's changes: an unsafe input edit. _(layer: devscene-flow-host)_
+111. [x] **Finding 111** — Review gates, user's changes: an input edited at a question. _(layer: devscene-flow-host)_
+112. [x] **Finding 112** — Review gates, user's changes: a newer review file. _(layer: devscene-flow-host)_
+113. [x] **Finding 113** — Review gates, user's changes: a newer review file at a question. _(layer: devscene-flow-host)_
+114. [x] **Finding 114** — Review round: a failed round's agents and the next gate round. _(layer: devscene-flow-host)_
+115. [x] **Finding 115** — Round observations: each kind of entry once. _(layer: devscene-flow-host)_
+116. [x] **Finding 116** — Round observations: the entries of every part. _(layer: devscene-flow-host)_
+117. [x] **Finding 117** — Round observations: a round taken over from a killed drive. _(layer: devscene-flow-host)_
+118. [x] **Finding 118** — Round starts: a newer file during the interactive tests. _(layer: devscene-flow-host)_
+119. [x] **Finding 119** — Round starts: a newer file during the gates. _(layer: devscene-flow-host)_
+120. [x] **Finding 120** — Round starts: a second round's gates hold nothing earlier. _(layer: devscene-flow-host)_
+121. [x] **Finding 121** — Round starts: one command to the round's end. _(layer: devscene-flow-host)_
+122. [x] **Finding 122** — Round starts: a newer round a headless run starts. _(layer: devscene-flow-host)_
+123. [x] **Finding 123** — Round starts: a finished round leaves everything committed. _(layer: devscene-flow-host)_
+124. [x] **Finding 124** — Task run: a failed round's agents and the next round. _(layer: devscene-flow-host)_
 
 ## Must Fix
 
