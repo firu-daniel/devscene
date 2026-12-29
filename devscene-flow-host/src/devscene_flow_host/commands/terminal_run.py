@@ -29,7 +29,9 @@ The rule:
     are of the ledger's round, also beside a newer review file, whose round starts with the first
     `run` after the ledger's round has ended. A mark of `R5s`, `R5o`, `R5c` or `R5` the user
     committed counts as that step being done, unless a walk of the row is saved at a function node.
-    No end-of-run check follows a round: `end_drive` never runs on this engine.
+    The call that ends the completion goes on to the end-of-run checks, and the round is at work
+    until they have passed: a `run` after a question of theirs, or after a call that was killed,
+    goes on with that round, also beside a newer review file.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
@@ -40,8 +42,9 @@ The rule:
   what is left of the observations once the run's own step, `Do` or this round's `R5o`, is resolved
   in the ledger at `HEAD`, and until then keeps them in their record. Then, in the headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
-  - on `task` alone, and only after a hand-off with no entry open, `end_drive` with
-    `users_checkout` and `own_changes`, whose consumed pairs are archived too.
+  - only after a hand-off with no entry open, `end_drive` with `users_checkout` and `own_changes`,
+    whose consumed pairs are archived too. On `user_review` it is also given `ends_round`, and
+    `own_changes` the ledger's round.
 - A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
   time counts from the call's start, since a call may commit and push before its round.
   `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
@@ -75,7 +78,7 @@ The rule:
     handed over, on every engine, `summary:` when `HEAD` holds the section of the run, or of the
     round the ledger's first line names, never of a newer review file's.
   Every path is absolute, except the one in `REVIEW_WAITS`.
-- A round that ends with no entry handed over while a review file of a later round is there narrates
+- A round whose checks have passed while a review file of a later round is there narrates
   `REVIEW_WAITS`, naming the newest one.
 - A `run` whose outcome has `already_finished` has `ALREADY_FINISHED` as its last `note:`.
 - A `then:` command calls the `flow-walker.sh` beside `--flows`, each value quoted for a shell. It
@@ -407,8 +410,9 @@ class _Call:
         if not_committed is not None:
             terminal.narrate(not_committed)
         ended_its_table = outcome.kind == "handed_off" and outcome.next_entry is None
-        if self.engine != TASK_ENGINE or not ended_its_table:
+        if not ended_its_table:
             return outcome
+        review_round = ledgers_round(*run) if self.engine == USER_REVIEW_ENGINE else None
 
         def own_changes() -> tuple[str, ...]:
             return runs_closing_changes(
@@ -417,6 +421,7 @@ class _Call:
                 home=request.environ.get("HOME"),
                 observations=observations,
                 graphs=request.graphs,
+                review_round=review_round,
             )
 
         ended = await self._checked(outcome, request, terminal, own_changes)
@@ -446,6 +451,7 @@ class _Call:
             checks_narrate=terminal.narrate,
             users_checkout=True,
             own_changes=own_changes,
+            ends_round=self.engine == USER_REVIEW_ENGINE,
         )
 
     # --- The actions ----------------------------------------------------------------------------

@@ -42,8 +42,9 @@ so a resumed job finds the record committed. Each row's own commit of the record
 refused row commit left untracked, never the reports of a row whose refused commit put the record
 back to its bytes at `HEAD`. Then, on every engine, `host/drive_end.py` → `end_drive`, whose
 end-of-run checks cover the files those two commits land and, on the `docs` engine, the section of
-the run summary the documents row committed. The outcome it returns is the one answered; its
-held-push checks narrate under `DRIVE_NARRATION`, and their `PushPointError` is a fault.
+the run summary the documents row committed. On the `user_review` engine alone it is given
+`ends_round`. The outcome it returns is the one answered; its held-push checks narrate under
+`DRIVE_NARRATION`, and their `PushPointError` is a fault.
 **Nothing that writes a file on the branch may run after `end_drive`.** Narration is appended to
 `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
 whose `write_ledger` node creates the ledger on a fresh drive and which creates none on the `docs`
@@ -110,7 +111,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import DOCS_ENGINE
+from devscene_flow_host.records.ledger import DOCS_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
@@ -402,6 +403,7 @@ async def _drive(
         environ=os.environ,
         drive_narrate=drive,
         checks_narrate=narrator(END_OF_RUN_NARRATION),
+        ends_round=invocation.engine == USER_REVIEW_ENGINE,
     )
     return answer(outcome)
 
