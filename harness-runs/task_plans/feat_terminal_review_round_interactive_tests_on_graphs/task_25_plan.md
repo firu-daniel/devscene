@@ -25,3 +25,7 @@
 
 - `diff cli/templates/scripts/flow-walker.sh scripts/flow-walker.sh` and the same for the graph print nothing.
 - Read in `package.json`: the `validate:graphscene-schema` line holds `-d cli/templates/scripts/flows/user_review_interactive_tests.graph.json` once, directly after the entry of `user_review_ui_test_plan.graph.json`.
+
+**Deviations from plan:**
+
+- The plan gives `scripts/flow-walker.sh` its template's file mode. The template is tracked `100644`; `cli/src/generators/outerLoopScripts.ts` → `OUTER_LOOP_SCRIPTS` has `init` write the script `0o755`, and every wrapper copy here is `100755`. Kept `100755`. The graph takes `100644`, which is both its template's mode and its table mode.
