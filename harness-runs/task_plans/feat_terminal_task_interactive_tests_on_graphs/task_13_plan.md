@@ -24,3 +24,10 @@
 - With no plan, or with every test ticked, no server is started, no tester goes out and `E` is ticked.
 - After a park, a halt, a hand-over, the tick of `E` and an exception, no process of the run's is alive.
 - Two tests that fail and one that passes give one commit for the pass, right after its return, and one for the findings, after the last return.
+
+**Deviations from plan:**
+
+- A drive that resumes at `test` with no test due does not continue the saved `Dispatch`: it abandons the hand-out and enters as a fresh drive at `resolve`. That is the call killed after it stored a result, which Task 8's note leaves to this row.
+- **Assumption:** the stop `branch_gone` has the text of `function_failure_park`, since Task 12 gives it none. Its question says that an answer re-runs the push node, while the walk starts at `resolve`, whose drive publishes first. Reversible: one branch of `_question`.
+- **Assumption:** a function node's `Interrupt` with neither an open question nor an answer starts at `resolve`, where the gates row answers `park`. It is left by a call killed before it wrote its question, and `park` would then wait for an answer nobody was asked for. Reversible: one condition in `_entry`.
+- "No process of the run's is alive" is shown here with the fake server the plan asks for, not with a real process. Task 21 has the real one.
