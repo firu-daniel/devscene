@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 7. [x] **Task 7** — Prove interruptions, stops and changes of route at a round's checks _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Prove the user's changes survive a round's checks _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Prove that a newer review file waits for the checks _(layer: devscene-flow-host)_ _(points: 15)_
-10. [ ] **Task 10** — Document a round's checks in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Document a round's checks in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Correct the shipped scripts' texts _(layer: cli)_ _(points: 5)_
 12. [ ] **Task 12** — Tell the session about a round's checks _(layer: plugin)_ _(points: 10)_
 13. [ ] **Task 13** — Correct the plugin's flow documents _(layer: plugin)_ _(points: 10)_
