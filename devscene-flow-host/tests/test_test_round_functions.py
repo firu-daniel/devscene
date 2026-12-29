@@ -687,8 +687,29 @@ def test_e_is_ticked_in_one_commit_and_many_rounds_are_noted(
     assert run.observations.added == noted
 
 
+def test_a_blocked_result_does_not_outlive_the_tick(run: _Run) -> None:
+    blocked = run.result("blocked", cause="No account.")
+    run.hold({1: blocked, 2: blocked, 3: blocked})
+    held = run.store.read()
+    assert held is not None
+    assert run.run("tick_interactive_tests") == Completed("committed")
+    assert run.store.read() is None
+
+    # A call killed between the commit and the clearing.
+    run.store.write(held)
+    assert run.run("tick_interactive_tests") == Completed("committed")
+    assert run.store.read() is None
+    assert run.commits() == [(_LEDGER_SUBJECT, [_LEDGER])]
+    assert run.run("pick_test") == Completed("next")
+
+
 def test_a_tick_that_landed_wrong_is_said(run: _Run) -> None:
+    blocked = run.result("blocked", cause="No account.")
+    run.hold({1: blocked, 2: blocked, 3: blocked})
+    held = run.store.read()
+    assert held is not None
     run.answer_with(0, "files_committed: 1")
     assert _twice(run, "tick_interactive_tests") == Completed(
         "landed_wrong", "commit_sha: not reported — no commit_sha: line"
     )
+    assert run.store.read() == held

@@ -32,7 +32,7 @@ comes from the tree by `read_test_round` on every call, and the testers' results
 - Both commits are refused while a file of a result differs from what its tester left and no commit
   holds it.
 - `tick_interactive_tests` calls `note_rounds`, then flips `E` and makes the unpushed `ledger-flip`
-  commit.
+  commit. The record is cleared once that tick is committed.
 - `push_branch` is `push_outcome` over the main checkout's push script; a refused push's
   `PushPointError` propagates.
 - A refusal is `Failed("agent", …)` for as long as it holds. A `CommitPointError` or a `RecordError`
@@ -534,8 +534,11 @@ class TestRoundFunctions:
             push=False,
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
-        if result.committed and outcome.outcome == COMMITTED_OUTCOME:
-            log_landed(TICKED_LINE, QA_ENTRY, result, self._narrate, phase=QA_ENTRY)
+        if outcome.outcome == COMMITTED_OUTCOME:
+            if result.committed:
+                log_landed(TICKED_LINE, QA_ENTRY, result, self._narrate, phase=QA_ENTRY)
+            # A blocked result has no file to go stale, so it would count again if `E` is reopened.
+            await asyncio.to_thread(self._store.clear)
         return outcome
 
 
