@@ -7,6 +7,13 @@
       ],
       "returns": 2
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule` says that the session of a task run typed in a terminal commits the fixes of a failed round of interactive tests and their dispatch-additions record, and cites `plugin/instructions/plan_orchestration_instructions_autonomous.md`. This branch gives those commits to the flow host and deletes that file, which `## Naming` and `## The sections an asset carries` cite too. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors` says that `run` and `returned` hand over to the session at a task run's open `E`, for the fixes of a failed round of interactive tests. After this branch only a user-review round hands over, at `R4`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/plugin.md: three statements become false. (1) The commit-step bullet under `## Cores, forks and the single-owner rule` says that the session of a task run typed in a terminal commits the fixes of a failed round of interactive tests and their dispatch-additions record, and cites `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`. (2) `## The sections an asset carries` cites that file's `## What this file does NOT redefine` as an example. (3) `## Naming` lists `…_autonomous.md` as a fork of the plan-orchestration family. The branch deletes that file, and the session of a typed task run commits nothing. The restatement would say that the flow host makes every commit of a typed task run, cite the user-review fixes fork for the example, and list the semi-autonomous fork alone for that family. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
