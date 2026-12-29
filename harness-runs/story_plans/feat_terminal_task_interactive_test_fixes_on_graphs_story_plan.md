@@ -1,0 +1,101 @@
+# Story: A task run typed in a terminal has its interactive-test findings fixed from a graph
+
+## Context
+
+`/devscene:branch-start-plan-autonomous` leaves one part of a run to its session: having the findings of a failed round of interactive tests fixed. The flow host commits the round's list and ends its call. The session then follows long instructions, commits each fix with every changed file in the repository, and has to start the flow host again. This story moves that part onto a graph, so that one series of calls drives the run from its start to its end.
+
+**How it works.** The loop that already implements tasks and fixes review findings also takes a failed round's list. It gets a graph and a row of its own in the task run's table, between the interactive tests and the gates. The tests' graph stays the loop over the rounds: it decides whether to test, to have a list fixed or to ask the user first. After the last fix the next round starts in the same series of calls.
+
+**What the user notices.** No call ends before the run is over, stopped or asking. A change of theirs is left out of these commits as it is during the run's other fixes. Questions, STOP, PAUSE and interruptions work as they do there too.
+
+**What binds every task.**
+
+- The session starts every implementer as its own sub-agent, and the fixes are not reviewed one by one.
+- Headless runs, docs catalog runs, user-review rounds and the other parts of a typed task run behave as before. A headless run starts none of these fixes.
+- The supervised and semi-autonomous flows, `/devscene:branch-qa-test` and the user-review fix flow keep every instruction they read.
+- What a tester does and returns, and how a round is counted, does not change.
+- There is no fallback to the old way and no setting for it.
+- A test case is added only for a behaviour no other case proves, those of the run's other fixes included.
+- Conventions documents are not edited.
+
+**One effect on runs under way.** The new graph changes the digest a task run records, so a run started before the upgrade is asked once whether to go on with the new graphs. That question exists today.
+
+**Ship order.** The graph ships first, because the flow host reads it. The flow host follows. The shipped texts, the plugin's instructions and the documentation describe the finished command, so they come after it, with the catch-all layer last.
+
+**Top risks:** The new order of the rows could skip the question after a third failed round or repeat a round without end; Task 7 decides the order and tests it. A finding of one round could be taken for the same number of another, or a leftover of an interrupted agent could reach a commit, which Tasks 3 and 4 prevent and Task 11 proves. Deleting the instruction file could take something another flow reads, which Tasks 14 and 16 guard with their searches.
+
+## Phase 2 Readiness — Ordered Fix List
+
+**This list is the single source of truth for the implementation loop.** The loop walks the `[ ]` entries top to bottom. Only the committing role flips a marker to `[x]`: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere, such as sub-step bullets in per-task files, are informational only, and the commit step never touches them.
+
+Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interactive_test_fixes_on_graphs/task_<K>_plan.md`.
+
+1. [ ] **Task 1** — Ship the graph of the fixes _(layer: cli)_ _(points: 10)_
+2. [ ] **Task 2** — Find a finding's file through its list _(layer: devscene-flow-host)_ _(points: 15)_
+3. [ ] **Task 3** — Describe a failed round's list as a row of the loop _(layer: devscene-flow-host)_ _(points: 10)_
+4. [ ] **Task 4** — Let the loop run a round's list in a typed run _(layer: devscene-flow-host)_ _(points: 15)_
+5. [ ] **Task 5** — Note a finding that was closed without a fix _(layer: devscene-flow-host)_ _(points: 15)_
+6. [ ] **Task 6** — Hold the fixes' graph to its documents _(layer: devscene-flow-host)_ _(points: 5)_
+7. [ ] **Task 7** — Run the fixes between two rounds of tests _(layer: devscene-flow-host)_ _(points: 20)_
+8. [ ] **Task 8** — Play the fixes' implementers in the planted runs _(layer: devscene-flow-host)_ _(points: 15)_
+9. [ ] **Task 9** — Drop the hand-over from what a call prints _(layer: devscene-flow-host)_ _(points: 20)_
+10. [ ] **Task 10** — Hold the fixes to what the session's steps leave _(layer: devscene-flow-host)_ _(points: 20)_
+11. [ ] **Task 11** — Prove that interrupted fixes go on _(layer: devscene-flow-host)_ _(points: 20)_
+12. [ ] **Task 12** — Prove that the user's changes survive the fixes _(layer: devscene-flow-host)_ _(points: 15)_
+13. [ ] **Task 13** — Prove takeovers and observations, and document the fixes _(layer: devscene-flow-host)_ _(points: 20)_
+14. [ ] **Task 14** — Bring the shipped texts and the corpus suites in line _(layer: cli)_ _(points: 15)_
+15. [ ] **Task 15** — Take the fixes out of the session's instructions _(layer: plugin)_ _(points: 10)_
+16. [ ] **Task 16** — Remove the orchestration fork of a typed task run _(layer: plugin)_ _(points: 15)_
+17. [ ] **Task 17** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
+18. [ ] **Task 18** — Update this repository's own copies and its maintainer notes _(layer: general)_ _(points: 20)_
+19. [ ] **Task 19** — Record the decision and correct the operator documents _(layer: general)_ _(points: 15)_
+
+## Scope register
+
+**Scope predicate**, quoted verbatim from the task prompt: *"The instructions of a task run typed in a terminal hold only what its session itself has to do, and no longer describe how to fix the findings of a round. The supervised and semi-autonomous flows, `/devscene:branch-qa-test` and the user-review fix flow still find everything they do themselves."* and *"The documentation says how these fixes run, and nothing still says that the session of a task run makes them."*
+
+**Derivation entry A — files that speak of a flow typed in a terminal, its command, its hand-over or the orchestration fork (command).** Re-run verbatim:
+
+```
+git grep -lE "terminal_walk\.md|(typed|started) (in|from) a terminal|next: E|branch-start-plan-autonomous|plan_orchestration_instructions_autonomous" -- plugin docs cli/templates cli/README.md scripts schemas devscene.config.json .claude/context harness-runs/lessons.md "harness-runs/*/README.md" README.md ARCHITECTURE.md llms.txt devscene-flow-host/README.md devscene-run-report/README.md ":(exclude,glob)docs/*-research/**"
+```
+
+**Derivation entry B — files that name the interactive tests, their fixes or the session's notes (command).** Re-run verbatim:
+
+```
+git grep -lE "interactive tests?|E\.3|session_observations|QA (fix|finding)" -- plugin docs cli/templates cli/README.md scripts schemas .claude/context harness-runs/lessons.md "harness-runs/*/README.md" README.md ARCHITECTURE.md llms.txt devscene-flow-host/README.md devscene-run-report/README.md devscene.config.json ":(exclude,glob)docs/*-research/**"
+```
+
+**Derivation entry C — standing-artifact rows (procedure).** Artifact: `harness-runs/lessons.md`. Traversal: its `## ` headings in file order, then each one-line rule under them. Decision rule: a rule is a site when it gives the session of a typed task run a step of these fixes.
+
+**Closure invariant:** every site any derivation entry reaches appears as a row below. Entry C reaches none. The research folders under `docs/` are left out because they record what was true when they were written.
+
+| # | Site | Copy | Evidence | Disposition | Owning task or reason |
+|---|---|---|---|---|---|
+| 1 | `plugin/commands/branch-start-plan-autonomous.md`, `plugin/instructions/task_plan_writing_instructions_autonomous.md`, `plugin/instructions/terminal_walk.md` | — | A, B; the last is the module A's pattern names | `change` | Task 15 |
+| 2 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | A, B | `change` | Task 16, deleted |
+| 3 | `plugin/instructions/dispatch_discipline_instructions.md`, `plugin/instructions/improvement_observations_instructions.md`, `plugin/docs/AUTONOMOUS_FLOW.md`, `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` | — | A, B | `change` | Task 16 |
+| 4 | `plugin/instructions/plan_orchestration_instructions_core.md`, `plugin/instructions/unit_loop_core.md`, `plugin/instructions/mode_contract.md`, `plugin/instructions/review_files.md` | — | B | `no-change` | the semi-autonomous and the user-review flows run Phase E and row `E.3` from them |
+| 5 | `plugin/instructions/autonomous_pause_and_ledger.md` | — | A | `no-change` | says who writes the ledger's run mode, which does not change; the user-review session still follows its pause protocol |
+| 6 | `plugin/instructions/user_review_fixes_instructions_autonomous.md`, `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`, `plugin/commands/branch-start-user-review-fix-autonomous.md` | — | A, B | `no-change` | the user-review flow, whose session still runs its tests and their fixes |
+| 7 | `plugin/instructions/docs_orchestration_instructions_autonomous.md` | — | A | `no-change` | the docs catalog flow |
+| 8 | `plugin/commands/branch-start-plan.md`, `plugin/commands/analyze.md`, `plugin/agents/qa-tester.md`, `plugin/agents/ui-tests-plan-writer.md`, `plugin/scripts/README.md` | — | A, B | `no-change` | the supervised flow, what a tester does, and helpers whose callers stay |
+| 9 | `cli/templates/scripts/flows/task_interactive_tests.graph.json` | template | A, B | `change` | Task 1 |
+| 10 | `cli/templates/scripts/README.md`, `cli/templates/scripts/flow-walker.sh`, `cli/templates/state-dir/flow_progress/README.md`, `cli/templates/state-dir/improvement_observations/README.md`, `cli/templates/state-dir/scratch/README.md`, `cli/templates/state-dir/qa_reviews/README.md` | template | A, B | `change` | Task 14; the graph's name in the first is Task 1's |
+| 11 | `cli/templates/state-dir/clarification_digests/README.md`, and `docs_catalog/README.md`, `plan_revisions/README.md`, `qa_review_point_reviews/README.md`, `run_summaries/README.md`, `test_fix_plans/README.md`, `ui_test_plans/README.md` in the same folder | template | A, B | `no-change` | other steps, or files that stay as they are whoever makes the fixes |
+| 12 | `cli/templates/scripts/flows/docs_catalog_documents.graph.json`, `docs_catalog_setup.graph.json`, `task_plan_writing.graph.json`, `task_setup.graph.json` | template | A | `no-change` | other steps |
+| 13 | `cli/templates/scripts/autonomous-watcher.sh`, `prompt-injection-screen.sh`, `run-summary.sh`, `run-test-suite.sh`, `lib/unit-commit-lib.sh` in the same folder | template | A, B | `no-change` | headless runs, and scripts whose behaviour and text stay true |
+| 14 | `cli/templates/claude/CLAUDE.md`, `cli/templates/claude/README.md`, `cli/templates/claude/context/docs-catalog.md`, `cli/templates/claude/context/presentation.md`, `cli/templates/claude/qa-accounts.env.example`, `cli/templates/claude/qa_test_scenarios.md`, `cli/templates/claude/settings.autonomous.json`, `cli/templates/claude/settings.autonomous.qa.json`, `cli/templates/repo/README.md`, `cli/templates/repo/mcp.json` | template | A, B | `no-change` | how the tests and the browser are configured |
+| 15 | `scripts/flow-walker.sh`, `scripts/flows/task_interactive_tests.graph.json`, `harness-runs/flow_progress/README.md`, `harness-runs/improvement_observations/README.md`, `harness-runs/scratch/README.md` | self-adopted | A, B | `change` | Task 18 |
+| 16 | `scripts/autonomous-watcher.sh`, `scripts/prompt-injection-screen.sh`, `scripts/run-summary.sh`, `scripts/run-test-suite.sh`, `scripts/lib/unit-commit-lib.sh`, and the four graphs of row 12 under `scripts/flows/` | self-adopted | A, B | `no-change` | as rows 12 and 13 |
+| 17 | `harness-runs/clarification_digests/README.md`, `harness-runs/plan_revisions/README.md`, `harness-runs/run_summaries/README.md`, `harness-runs/test_fix_plans/README.md` | self-adopted | A | `no-change` | as row 11 |
+| 18 | `scripts/check-command-spelling.sh` | — | A | `no-change` | this repository's own check of command names |
+| 19 | `devscene.config.json`, `docs/instruction-files.md` | — | A, B | `change` | Task 18 |
+| 20 | `devscene-flow-host/README.md` | — | A, B | `change` | Task 13 |
+| 21 | `devscene-run-report/README.md` | — | A | `no-change` | the summary reads the same committed files |
+| 22 | `docs/cli.md` | — | A, B | `change` | Task 17 |
+| 23 | `docs/watcher.md`, `docs/remote-execution.md`, `docs/flow-graph-walker.md` (a new section; older ones keep their text) | — | A, B | `change` | Task 19 |
+| 24 | `docs/config.md`, `docs/analyze.md`, `schemas/devscene.config.schema.json` | — | A, B | `no-change` | what a key means does not change |
+| 25 | `docs/converging-plan-reviews.md`, `docs/outer-loop-verification.md`, `docs/sandbox-verification.md`, `docs/typecheck-key-decision.md` | — | A | `no-change` | dated records |
+| 26 | `docs/development.md`, `ARCHITECTURE.md` | — | A, B | `no-change` | speak of the gates, the manifests and the sub-agents of a typed flow, not of who has these findings fixed |
+| 27 | `.claude/context/cli.md`, `.claude/context/conventions.md`, `.claude/context/devscene-flow-host.md`, `.claude/context/docs-retrieval.md`, `.claude/context/plugin.md` | — | A, B | `no-change` | conventions documents; the falsified sentences go to `corpus_staleness` |

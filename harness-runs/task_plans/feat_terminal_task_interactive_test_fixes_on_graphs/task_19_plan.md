@@ -1,0 +1,31 @@
+### Task 19 — Record the decision and correct the operator documents
+
+**Goal:** Record how and why a typed task run's fixes moved onto a graph, and correct the remaining operator documents that give them to the session.
+
+**Depends on:** Tasks 3 to 7, which hold the design recorded here; Task 16, which deleted `plugin/instructions/plan_orchestration_instructions_autonomous.md`.
+
+### Targets
+
+- `docs/flow-graph-walker.md`
+- `docs/watcher.md`
+- `docs/remote-execution.md`
+
+**Work:**
+
+- [ ] `flow-graph-walker.md`: a new last section, `### A task run's interactive-test fixes typed in a terminal`, in the form of the section before it, dated with the day it is written and naming this branch. Each decision has its reason and its cost:
+  - the fixes use the loop that implements tasks, over a row built per round, in a graph of their own beside the tests' graph;
+  - the tests' row always comes first, so the question after the third failed round cannot be passed by, except when a fix's agent is out or a commit or push of a fix waits to be finished;
+  - a finding's file comes from the list's pointer, read as the commit wrapper reads it;
+  - they are not reviewed one by one;
+  - the user's changes are left out of the commits;
+  - the closing step derives the findings closed without a fix from the commits, under the heading sessions used;
+  - the orchestration fork is deleted, with no fallback and no setting;
+  - the new graph changes the digest of runs under way, which are asked once.
+- [ ] The same section says what it supersedes in `### A task run's interactive tests typed in a terminal` and in the older sections that give these fixes to the session, what stays, and under **Not yet run.** what only a real session can show, with the suites that hold the rest. Do not edit an older section.
+- [ ] `watcher.md`: the passage on the graph of the interactive tests names the new graph, and the passage on what a typed run hands over names a user-review round's `R4` alone.
+- [ ] `remote-execution.md`: the sentence on a plan's workflow change cites `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## The session's part` in place of the deleted file. The recorded `grep` command further up stays, as part of a dated record.
+
+**Verification:**
+
+- Every path and symbol the new section names exists.
+- `git grep -nE "hand over at .E.|session has them fixed" -- docs/watcher.md` prints nothing.
