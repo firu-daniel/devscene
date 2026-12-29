@@ -42,14 +42,17 @@ from graphscene import Completed, Dispatch, Executor, Failed, FlowGraph, NodeRes
 
 from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.docs_survey_dispatch import dispatch_block
-from devscene_flow_host.host.loop_prompts import render_loop_template
+from devscene_flow_host.host.loop_prompts import (
+    FAIL_OUTCOME,
+    FINDINGS_FILE_FIELD,
+    PASS_OUTCOME,
+    render_loop_template,
+)
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.set_aside import set_aside
 from devscene_flow_host.host.test_findings import read_test_findings
 from devscene_flow_host.host.test_results import (
     BLOCKED_OUTCOME,
-    FAIL_OUTCOME,
-    PASS_OUTCOME,
     RoundResults,
     RoundResultsStore,
     TestResult,
@@ -79,7 +82,6 @@ NO_TEST_DUE: Final = "no interactive test is due"
 # Every round of a typed run has its own folder, so no index name ever counts past 0.
 _ITERATION: Final = "0"
 _CREDENTIALS_COMMENT: Final = "# test_credentials"
-_FINDINGS_FILE_FIELD: Final = "findings_file"
 _BLOCKED_TESTS_FIELD: Final = "blocked_tests"
 _BLOCKER_FIELD: Final = "blocker"
 
@@ -234,7 +236,7 @@ class TesterExecutor:
         if outcome not in (PASS_OUTCOME, FAIL_OUTCOME):
             raise RecordError("the outcome is not one a tester has")
         index = test_index_path(self._state_dir, self._branch, round_number, test)
-        self._check_named(document.get(_FINDINGS_FILE_FIELD), index)
+        self._check_named(document.get(FINDINGS_FILE_FIELD), index)
         rels = [index]
         if outcome == FAIL_OUTCOME:
             rels += [finding.file for finding in read_test_findings(self._repo_root, index)]
@@ -244,11 +246,11 @@ class TesterExecutor:
 
     def _check_named(self, named: object, index: str) -> None:
         if not isinstance(named, str):
-            raise RecordError(f"it names no {_FINDINGS_FILE_FIELD}")
+            raise RecordError(f"it names no {FINDINGS_FILE_FIELD}")
         # An agent may report the run copy by its resolved path, `/private/var/…` for `/var/…`.
         roots = (Path(), self._repo_root, self._repo_root.resolve())
         if PurePosixPath(named) not in [PurePosixPath(root / index) for root in roots]:
-            raise RecordError(f"its {_FINDINGS_FILE_FIELD} is not {index}")
+            raise RecordError(f"its {FINDINGS_FILE_FIELD} is not {index}")
         if not (self._repo_root / index).is_file():
             raise RecordError(f"{index} was not written")
 

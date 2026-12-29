@@ -33,7 +33,7 @@ from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.readiness import read_committed_readiness, read_readiness
 from devscene_flow_host.records.review_rounds import round_suffix
 
-_TEST_WORD: Final = "Test"
+TEST_WORD: Final = "Test"
 _TEST_INDEX_FILENAME: Final = "qa_review_0_t{test}.md"
 _TEST_FINDING_PREFIX: Final = "finding_t{test}_"
 
@@ -98,7 +98,7 @@ def fixes_started(repo_root: Path, index: str) -> bool:
 def _open_tests(plan: Path) -> tuple[int, ...]:
     tests: list[int] = []
     for entry in read_readiness(plan):
-        if entry.word != _TEST_WORD:
+        if entry.word != TEST_WORD:
             continue
         if not entry.id.isdigit():
             raise RecordError(f"{plan}: the id of 'Test {entry.id}' is not a number")

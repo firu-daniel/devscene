@@ -31,14 +31,13 @@ from typing import Final
 from urllib.parse import quote
 
 from devscene_flow_host.host.docs_progress import document_digest
+from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.ui_test_rounds import TestRound
 
 TEST_RESULTS_DIRECTORY: Final = "test_results"
-PASS_OUTCOME: Final = "PASS"
-FAIL_OUTCOME: Final = "FAIL"
 BLOCKED_OUTCOME: Final = "blocked"
 _OUTCOMES: Final = (PASS_OUTCOME, FAIL_OUTCOME, BLOCKED_OUTCOME)
 _VERSION: Final = 1

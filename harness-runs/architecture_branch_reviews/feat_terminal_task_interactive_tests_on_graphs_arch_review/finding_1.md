@@ -20,11 +20,13 @@ This is a Should Fix: the copies agree today, so no step gives a wrong result.
 
 **Fix.**
 
-- [ ] Add `host/interactive_tests_flow.py`, holding `INTERACTIVE_TESTS_FLOW` alone and importing nothing from `devscene_flow_host`, with a docstring in the form of `host/review_docs_flow.py`. Such a module is needed because `host/call_failures.py` imports `host/phases.py` back. Import the constant from it in `host/phases.py`, in place of the literal, in `host/test_round_functions.py`, in place of the definition, and in `devscene-flow-host/tests/core_agreement.py`, which imports it from `test_round_functions` now.
-- [ ] In `host/test_dispatch.py`, delete `_FINDINGS_FILE_FIELD` and import `FINDINGS_FILE_FIELD` from `host/loop_prompts.py`.
-- [ ] In `host/test_results.py`, delete the definitions of `PASS_OUTCOME` and `FAIL_OUTCOME` and import both from `host/loop_prompts.py`. In `host/test_dispatch.py`, `host/test_findings.py` and `host/test_round_functions.py`, import the two from `host/loop_prompts.py` too, since `mypy` `strict` refuses a name re-exported by import. `BLOCKED_OUTCOME` stays in `host/test_results.py`.
-- [ ] In `records/ui_test_rounds.py`, rename `_TEST_WORD` to `TEST_WORD`. In `host/test_round_functions.py`, delete `_TEST_WORD` and import `TEST_WORD` from there.
+- [x] Add `host/interactive_tests_flow.py`, holding `INTERACTIVE_TESTS_FLOW` alone and importing nothing from `devscene_flow_host`, with a docstring in the form of `host/review_docs_flow.py`. Such a module is needed because `host/call_failures.py` imports `host/phases.py` back. Import the constant from it in `host/phases.py`, in place of the literal, in `host/test_round_functions.py`, in place of the definition, and in `devscene-flow-host/tests/core_agreement.py`, which imports it from `test_round_functions` now.
+- [x] In `host/test_dispatch.py`, delete `_FINDINGS_FILE_FIELD` and import `FINDINGS_FILE_FIELD` from `host/loop_prompts.py`.
+- [x] In `host/test_results.py`, delete the definitions of `PASS_OUTCOME` and `FAIL_OUTCOME` and import both from `host/loop_prompts.py`. In `host/test_dispatch.py`, `host/test_findings.py` and `host/test_round_functions.py`, import the two from `host/loop_prompts.py` too, since `mypy` `strict` refuses a name re-exported by import. `BLOCKED_OUTCOME` stays in `host/test_results.py`.
+- [x] In `records/ui_test_rounds.py`, rename `_TEST_WORD` to `TEST_WORD`. In `host/test_round_functions.py`, delete `_TEST_WORD` and import `TEST_WORD` from there.
 
 No behaviour changes, so no new case is needed.
+
+**Deviations from plan:** `devscene-flow-host/README.md` is edited too, which the fix does not list: it named `host/test_round_functions.py` as the home of `INTERACTIVE_TESTS_FLOW`, and it lists each flow-name module.
 
 **Verification:** `bash scripts/typecheck.sh` passes, and a search of `devscene-flow-host/src` finds `"task_interactive_tests"` as a flow-name constant in the new module alone.

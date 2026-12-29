@@ -37,13 +37,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.host.loop_prompts import render_loop_template
-from devscene_flow_host.host.test_results import (
-    BLOCKED_OUTCOME,
-    FAIL_OUTCOME,
-    PASS_OUTCOME,
-    RoundResults,
-)
+from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, render_loop_template
+from devscene_flow_host.host.test_results import BLOCKED_OUTCOME, RoundResults
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.fix_severity import FixSeverity, read_fix_severity
 from devscene_flow_host.records.readiness import READINESS_HEADING, read_readiness

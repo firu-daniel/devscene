@@ -26,6 +26,7 @@ from typing import Final
 
 from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW
 from devscene_flow_host.host.fix_plan_graph import FIX_PLANNING_FLOW
+from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
     BRANCH_REVIEW_FLOW,
@@ -98,7 +99,7 @@ BRANCH_REVIEW_PHASE: Final = Phase(
 
 SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES, "[skeptic-drive] ")
 
-INTERACTIVE_TESTS_PHASE: Final = Phase("task_interactive_tests", (QA_ENTRY,), "[tests-drive] ")
+INTERACTIVE_TESTS_PHASE: Final = Phase(INTERACTIVE_TESTS_FLOW, (QA_ENTRY,), "[tests-drive] ")
 
 RUN_GATES_PHASE: Final = Phase("task_run_gates", (RUN_GATES_ENTRY,), "[gates-drive] ")
 

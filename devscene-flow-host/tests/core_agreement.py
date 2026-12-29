@@ -290,6 +290,7 @@ from devscene_flow_host.host.fix_plan_graph import (
     WRITER_NODE,
 )
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE
+from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
     DEFAULT_BRANCH_TOKEN,
@@ -344,7 +345,6 @@ from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_S
 from devscene_flow_host.host.test_round_functions import (
     COMMIT_TEST_FINDINGS,
     COMMIT_TEST_PASS,
-    INTERACTIVE_TESTS_FLOW,
     ROUND_CAP,
     TEST_ROUND_FUNCTIONS,
     TICK_INTERACTIVE_TESTS,

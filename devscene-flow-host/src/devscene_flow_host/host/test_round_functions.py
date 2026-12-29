@@ -81,6 +81,8 @@ from devscene_flow_host.host.dev_server_record import (
 )
 from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.entry_ticks import TICKED_LINE, log_landed
+from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
+from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import (
     COMMITTED_OUTCOME,
@@ -101,8 +103,6 @@ from devscene_flow_host.host.test_observations import (
 )
 from devscene_flow_host.host.test_results import (
     BLOCKED_OUTCOME,
-    FAIL_OUTCOME,
-    PASS_OUTCOME,
     RoundResults,
     RoundResultsStore,
     TestResult,
@@ -122,6 +122,7 @@ from devscene_flow_host.records.readiness import read_committed_readiness, read_
 from devscene_flow_host.records.round_parks import read_round_pairs
 from devscene_flow_host.records.text import encodable_line
 from devscene_flow_host.records.ui_test_rounds import (
+    TEST_WORD,
     TestRound,
     fixes_started,
     merged_index_path,
@@ -130,7 +131,6 @@ from devscene_flow_host.records.ui_test_rounds import (
     test_round_folder,
 )
 
-INTERACTIVE_TESTS_FLOW: Final = "task_interactive_tests"
 RESOLVE_TEST_ROUND: Final = "resolve_test_round"
 PICK_TEST: Final = "pick_test"
 START_DEV_SERVER: Final = "start_dev_server"
@@ -191,7 +191,6 @@ NO_FAILURES_CAUSE: Final = "no failed test of round {number} is recorded, so the
 _REFUSED: Final = "{function} at '{node}': {cause}"
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
 _LEAVE_OUT_SUFFIX: Final = ".leave-out"
-_TEST_WORD: Final = "Test"
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -355,7 +354,7 @@ class TestRoundFunctions:
                 findings_file=findings_file,
             )
             wrong = landed_wrong_reason(result, flip=None) or unit_landed_wrong_reason(
-                result, word=_TEST_WORD, unit_id=str(test)
+                result, word=TEST_WORD, unit_id=str(test)
             )
             if wrong is not None:
                 return commit_outcome(wrong)
@@ -372,7 +371,7 @@ class TestRoundFunctions:
             return False
         committed = read_committed_readiness(self._repo_root, self._plan)
         if not any(
-            entry.word == _TEST_WORD and entry.id == str(test) and not entry.open
+            entry.word == TEST_WORD and entry.id == str(test) and not entry.open
             for entry in committed
         ):
             return False
@@ -404,7 +403,7 @@ class TestRoundFunctions:
             for old, new in zip(at_head, read_readiness(path), strict=True)
             if old.open != new.open
         ]
-        return marked == [(_TEST_WORD, str(test))]
+        return marked == [(TEST_WORD, str(test))]
 
     def _changed(self, results: Sequence[TestResult]) -> list[str]:
         return [

@@ -4,7 +4,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Take the tests' shared names from one owner each _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Take the tests' shared names from one owner each _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Write the leave-out list in one place _(layer: devscene-flow-host)_
 
 ## Should Fix
