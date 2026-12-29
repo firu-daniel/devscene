@@ -22,7 +22,7 @@ This list is the **single source of truth** for the fix loop; `[ ]` markers else
 8. [x] **Finding 8** — Task planning: a failed round passes on both routes. _(layer: devscene-flow-host)_
 9. [x] **Finding 9** — Task planning: a kill at a fix waits for its gate round. _(layer: devscene-flow-host)_
 10. [x] **Finding 10** — Task gates agreement: two findings and a pass in round 2. _(layer: devscene-flow-host)_
-11. [ ] **Finding 11** — Task gates agreement: a review that fails once. _(layer: devscene-flow-host)_
+11. [x] **Finding 11** — Task gates agreement: a review that fails once. _(layer: devscene-flow-host)_
 12. [ ] **Finding 12** — Task gates agreement: an unusable return. _(layer: devscene-flow-host)_
 13. [ ] **Finding 13** — Task gates agreement: a fix with no work. _(layer: devscene-flow-host)_
 14. [ ] **Finding 14** — Task gates agreement: a fix that is already passing. _(layer: devscene-flow-host)_
