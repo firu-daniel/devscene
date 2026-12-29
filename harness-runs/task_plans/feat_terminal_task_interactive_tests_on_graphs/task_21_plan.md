@@ -22,3 +22,7 @@
 
 - After each case `alive()` is empty, but for a listener the case itself started.
 - No case asserts a duration.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the cases ran here against a stand-in for `ps`, not the real one, because the run's sandbox does not let `ps` run. The stand-in is first on `PATH` and lists the processes `lsof` shows, as `tests/test_dev_server.py` already does. Where `ps` runs, the same cases use the real one; that path was not executed in this unit.
