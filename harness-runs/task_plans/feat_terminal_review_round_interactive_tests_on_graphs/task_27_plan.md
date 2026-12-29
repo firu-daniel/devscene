@@ -22,3 +22,9 @@
 
 - Every command a user is meant to type stands in a fenced block of its own.
 - `grep -nE "but for its interactive tests|\bR4\b" docs/cli.md docs/watcher.md` shows no sentence that contradicts the new one.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` changed beyond the rows on the graphs and `flow-walker.sh`: the `commit-on-branch.sh` row, the paragraph **Where it runs, by execution mode.** and the headless round's step on its closing observations also gave the tests, or the notes on them, to the session. The new graph is the engine's fourth row, so the later rows' ordinals moved up by one.
+- `docs/cli.md`'s paragraph on the two script families also said that a task run is driven "whole but for the interactive tests", which was out of date since the task run's own tests moved. Corrected in the same sentence as the round's.
+- The new section of `docs/flow-graph-walker.md` records three decisions the plan does not list: the record of what the user is told at the end, that a mark of `R4` counts once committed, and that there is no fallback.

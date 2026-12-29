@@ -60,7 +60,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 24. [x] **Task 24** — Say in the flow documents who runs a round's tests _(layer: plugin)_ _(points: 10)_
 25. [x] **Task 25** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
 26. [x] **Task 26** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
-27. [ ] **Task 27** — Document how a typed round takes its interactive tests _(layer: general)_ _(points: 20)_
+27. [x] **Task 27** — Document how a typed round takes its interactive tests _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
