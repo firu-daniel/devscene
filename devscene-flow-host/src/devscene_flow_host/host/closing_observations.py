@@ -17,6 +17,13 @@ Only a file `HEAD` holds counts: an untracked one, test fix plan indices include
 Each condition is derived on its own. A `RecordError` or an `OSError` in one is one `log` line and
 no entry, and the others still run.
 
+`unfixed_finding_entries` returns one entry per commit that closed a finding of the task run's
+interactive tests without a fix, `already passing` ones left out. Its heading,
+`UNFIXED_FINDING_HEADING`, names the finding and the commit, exactly as a session's own note does,
+so `add_once` keeps the note. Only a commit that changes the merged index of one of this run's
+failed rounds counts: another review's commit can carry the same label. What cannot be read is one
+`log` line and no entry.
+
 Deliberately not covered:
 - Writing the entries: `host/observations.py` → `add_once`, called by the closing step.
 - Work redone after a resume and stale conventions documents, recorded when they happen.
@@ -61,6 +68,7 @@ from devscene_flow_host.records.test_fix_plans import (
     test_fix_review_folder,
 )
 from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.ui_test_rounds import merged_index_path, read_test_round
 from devscene_flow_host.records.unit_commits import (
     ARCHITECTURE_FINDING_LABEL,
     CODE_FINDING_LABEL,
@@ -69,6 +77,8 @@ from devscene_flow_host.records.unit_commits import (
     TASK_LABEL,
     TEST_FIX_LABEL,
     UnitCommit,
+    qa_fix_commits,
+    read_branch_commits,
     read_unit_commits,
 )
 
@@ -78,6 +88,11 @@ INDEX_ONLY_PROBLEM: Final = "A unit's commit changed only its index"
 NO_FIX_PROBLEM: Final = "A unit was closed without a fix"
 ROUNDS_THRESHOLD: Final = 3
 NOT_DERIVED_LINE: Final = "D: closing observation '{problem}' not derived: {cause}"
+UNFIXED_FINDING_HEADING: Final = "{label} was closed without a fix ({sha})"
+UNFIXED_FINDING_EVIDENCE: Final = "{sha}: {label}; the cause recorded on the commit: {cause}"
+UNFIXED_FINDING_COST: Final = "one finding closed without a fix"
+# What `NOT_DERIVED_LINE` names in place of a heading, which only a commit gives.
+UNFIXED_FINDINGS_PROBLEM: Final = "A QA finding was closed without a fix"
 
 # The gates of the plan's round, which share its round numbers.
 _PLAN_ROUND_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
@@ -131,6 +146,35 @@ def closing_entries(
         if entry is not None:
             entries.append(entry)
     return tuple(entries)
+
+
+def unfixed_finding_entries(
+    repo_root: Path, state_dir: str, branch: str, log: Callable[[str], None]
+) -> tuple[ClosingEntry, ...]:
+    try:
+        failed = read_test_round(repo_root, state_dir, branch).failed
+        if not failed:
+            return ()
+        indices = {merged_index_path(state_dir, branch, number) for number in range(1, failed + 1)}
+        commits = read_branch_commits(repo_root, read_config(repo_root).default_branch).commits
+    except (RecordError, OSError) as error:
+        cause = one_line(str(error))
+        log(NOT_DERIVED_LINE.format(problem=UNFIXED_FINDINGS_PROBLEM, cause=cause))
+        return ()
+    return tuple(
+        ClosingEntry(
+            "agent-contract",
+            UNFIXED_FINDING_HEADING.format(label=commit.label, sha=commit.sha),
+            UNFIXED_FINDING_EVIDENCE.format(
+                sha=commit.sha, label=commit.label, cause=commit.disposition
+            ),
+            UNFIXED_FINDING_COST,
+        )
+        for commit in qa_fix_commits(commits)
+        if commit.disposition is not None
+        and not commit.already_passing
+        and not indices.isdisjoint(commit.paths)
+    )
 
 
 @dataclass(frozen=True)

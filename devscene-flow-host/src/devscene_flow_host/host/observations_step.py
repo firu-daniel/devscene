@@ -12,7 +12,8 @@ would repeat the step.
   `Completed(WRITTEN_OUTCOME)`. Any `Exception` is one `NOT_WRITTEN_LINE`, and what was added
   before it stays.
   - With no `review_round`, each of `closing_entries`' items and each note of the task run's file
-    is added with `add_once`.
+    is added with `add_once`, then each of `unfixed_finding_entries`' items, so a session's own
+    note of the same commit stands. Notes that cannot be read do not keep those items out.
   - With `review_round`, one `asyncio.to_thread` call takes `round_closing_label` and
     `round_closing_entries` for that round. Each entry is added under that label with
     `add_closing`, which adds nothing the label's block already has. Each note of that round's own
@@ -42,14 +43,18 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
 from graphscene import Call, Completed, NodeResult
 
-from devscene_flow_host.host.closing_observations import ClosingEntry, closing_entries
+from devscene_flow_host.host.closing_observations import (
+    ClosingEntry,
+    closing_entries,
+    unfixed_finding_entries,
+)
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitRefLockError,
@@ -152,12 +157,17 @@ class ObservationsFunctions:
 
     async def _write_task_run(self) -> None:
         self._observations.release()
-        entries = await asyncio.to_thread(
-            closing_entries, self._repo_root, self._state_dir, self._branch, self._narrate
-        )
+        place = (self._repo_root, self._state_dir, self._branch, self._narrate)
+        self._add_each_once(await asyncio.to_thread(closing_entries, *place))
+        unfixed = await asyncio.to_thread(unfixed_finding_entries, *place)
+        try:
+            self._take_over_session_notes(self._observations.add_once)
+        finally:
+            self._add_each_once(unfixed)
+
+    def _add_each_once(self, entries: Sequence[ClosingEntry]) -> None:
         for entry in entries:
             self._observations.add_once(entry.category, entry.problem, entry.evidence, entry.cost)
-        self._take_over_session_notes(self._observations.add_once)
 
     def _take_over_session_notes(self, add: Callable[[str, str, str, str], bool]) -> None:
         place = (self._repo_root, self._state_dir, self._branch, self._review_round)

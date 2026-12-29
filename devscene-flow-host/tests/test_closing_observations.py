@@ -1,6 +1,9 @@
 """The rule this file exists to enforce: `closing_entries` returns one entry per counted condition
 that occurred on the branch and none for one that did not, reads only files `HEAD` holds, and
 derives each condition on its own, so one that cannot be read is one log line.
+`unfixed_finding_entries` returns one entry per commit that closed a finding of this run's failed
+test rounds without a fix, headed by the finding and the commit, and none for an `already passing`
+one or for a commit of another review's index; what cannot be read is one log line.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -22,6 +25,7 @@ from devscene_flow_host.host.closing_observations import (
     PLAN_REVIEW_FOLDERS,
     ClosingEntry,
     closing_entries,
+    unfixed_finding_entries,
 )
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git, plant_review
 
@@ -35,6 +39,9 @@ _ARCH: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
 _CODE: Final = "state/code_reviews/feat_x_code_review.md"
 _SKEPTIC: Final = "state/skeptic_reviews/feat_x_skeptic_review.md"
 _GATE_PLAN: Final = "state/test_fix_plans/feat_x_task_round_{j}.md"
+_QA_1: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
+_QA_2: Final = "state/qa_reviews/feat_x_qa_review_2/qa_review_0.md"
+_REVIEW_QA: Final = "state/qa_reviews/feat_x_user_review_qa_review/qa_review_0.md"
 
 _PARITY_ROUNDS: Final = "state/business_parity_reviews/feat_x"
 _ARCH_ROUNDS: Final = "state/architecture_reviews/feat_x"
@@ -314,6 +321,66 @@ def test_four_conditions_come_in_one_order_and_twice_the_same(repo: Path) -> Non
         "A unit was closed without a fix",
     ]
     assert _derive(repo) == first
+
+
+def _unfixed(root: Path) -> tuple[ClosingEntry, ...]:
+    lines: list[str] = []
+    entries = unfixed_finding_entries(root, "state", "feat_x", lines.append)
+    assert lines == []
+    return entries
+
+
+def _close(root: Path, index: str, record: str, text: str) -> str:
+    """Commits the closing of Finding 1 with `index` changed to `text`."""
+    return _land(root, {index: text}, f"fix: QA finding 1 — Fix it\n\n{record}")
+
+
+def test_each_rounds_finding_closed_without_a_fix_is_its_own_entry(repo: Path) -> None:
+    _land(repo, {_QA_1: "open\n"})
+    first = _close(repo, _QA_1, "record disposition of Finding 1 — refused", _index("Finding", "1"))
+    _land(repo, {_QA_2: "open\n"})
+    second = _close(repo, _QA_2, "record disposition of Finding 1 — no way", _index("Finding", "1"))
+    assert _unfixed(repo) == (
+        ClosingEntry(
+            "agent-contract",
+            f"QA finding 1 was closed without a fix ({first})",
+            f"{first}: QA finding 1; the cause recorded on the commit: refused",
+            "one finding closed without a fix",
+        ),
+        ClosingEntry(
+            "agent-contract",
+            f"QA finding 1 was closed without a fix ({second})",
+            f"{second}: QA finding 1; the cause recorded on the commit: no way",
+            "one finding closed without a fix",
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("index", "record"),
+    [
+        (_REVIEW_QA, "record disposition of Finding 1 — refused"),
+        (_QA_1, "mark Finding 1 already passing — fixed earlier"),
+        (_QA_1, "mark Finding 1 done — i.md"),
+    ],
+)
+def test_a_commit_that_left_no_finding_of_this_run_unfixed_has_no_entry(
+    repo: Path, index: str, record: str
+) -> None:
+    _land(repo, {_QA_1: _index("Finding", "1")})
+    _close(repo, index, record, _index("Finding", "1", "2"))
+    assert _unfixed(repo) == ()
+
+
+def test_an_unreadable_round_is_one_line_and_no_entry(repo: Path) -> None:
+    _land(repo, {_QA_1: "# Index\n"})
+    lines: list[str] = []
+    assert unfixed_finding_entries(repo, "state", "feat_x", lines.append) == ()
+    (line,) = lines
+    assert line.startswith(
+        "D: closing observation 'A QA finding was closed without a fix' not derived: "
+    )
+    assert "no '## Phase 2 Readiness — Ordered Fix List' section" in line
 
 
 def test_the_plan_review_folders_are_the_planning_graphs(repo: Path) -> None:
