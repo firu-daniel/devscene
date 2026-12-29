@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 7. [x] **Task 7** — Put a failed round's findings into one list _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Hand out one tester and take its return _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Commit a passed test and tick `E` from the host _(layer: devscene-flow-host)_ _(points: 10)_
-10. [ ] **Task 10** — Note what went wrong in the tests _(layer: devscene-flow-host)_ _(points: 10)_
+10. [x] **Task 10** — Note what went wrong in the tests _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Take the steps of a round that need no agent _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Ask the user when the tests cannot go on _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Walk the interactive tests in a typed run _(layer: devscene-flow-host)_ _(points: 20)_
