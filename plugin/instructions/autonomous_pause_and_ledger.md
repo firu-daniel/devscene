@@ -1,6 +1,6 @@
 # Autonomous pause/resume + flow-progress ledger (canonical, single source of truth)
 
-This file states the flow-progress ledger and the pause/resume protocol of the autonomous forks. Supervised and semi-autonomous flows use neither.
+This file states the flow-progress ledger and the pause/resume protocol of the autonomous flows. Supervised and semi-autonomous flows use neither.
 
 ---
 
@@ -216,9 +216,6 @@ every flip and artifact commit that cites this section. Halt and hand off throug
    re-commit.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
 5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
-
-**A task run's session never resumes from the ledger by itself.** It takes none of the steps above: it resumes at the
-fixes the flow host hands it, and at nothing else.
 
 **A user-review round's session resumes at `R4` alone.** When the first `[ ]` entry is any other, or none is `[ ]`,
 it runs nothing and returns to its calling command, whose steps start the flow host.
