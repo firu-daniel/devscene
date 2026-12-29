@@ -28,7 +28,7 @@ This list is the **single source of truth** for the fix loop; `[ ]` markers else
 14. [x] **Finding 14** — Task gates agreement: a fix that is already passing. _(layer: devscene-flow-host)_
 15. [x] **Finding 15** — Task gates agreement: the writer's questions. _(layer: devscene-flow-host)_
 16. [x] **Finding 16** — Task gates agreement: a blocker of the writer. _(layer: devscene-flow-host)_
-17. [ ] **Finding 17** — Task gates agreement: a blocker of the reviewer. _(layer: devscene-flow-host)_
+17. [x] **Finding 17** — Task gates agreement: a blocker of the reviewer. _(layer: devscene-flow-host)_
 18. [ ] **Finding 18** — Task gates agreement: a blocker of a finding's implementer. _(layer: devscene-flow-host)_
 19. [ ] **Finding 19** — Task gates agreement: an authorised fix. _(layer: devscene-flow-host)_
 20. [ ] **Finding 20** — Task gates agreement: a review that fails five times. _(layer: devscene-flow-host)_
