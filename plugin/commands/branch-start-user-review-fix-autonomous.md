@@ -24,8 +24,8 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the gates with their fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The interactive tests with their fixes**, between the UI-test plan update and the gates, are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Everything but the fixes of a failed round of interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the interactive tests, the gates with their fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The fixes of a failed round of interactive tests** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -41,7 +41,7 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run the interactive tests**, when step 5 ended at `next: R4`. Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it for the interactive tests alone, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. Once the flip of `R4` is committed, or where that file returns you to this command because `R4` is not the first open entry, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where the tests halt with `R4` still open, end as that file states and do not go back.
+6. **Have the findings of a failed test round fixed**, each time step 5 ends at `next: R4`. Keep the path its `findings:` line gave: it names the list to fix, and a later round names another. Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it for the fixes of that list alone, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. After the last fix, go back to step 5 at once and issue the first command again: ask the user nothing, and start no test and no gate yourself. Where the fixes halt, end as that file states and do not go back.
 
 ## Hard boundary
 

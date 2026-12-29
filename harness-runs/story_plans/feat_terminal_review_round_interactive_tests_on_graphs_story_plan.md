@@ -54,7 +54,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 18. [x] **Task 18** — Prove takeovers, observations and the report of a round's tests _(layer: devscene-flow-host)_ _(points: 15)_
 19. [x] **Task 19** — Document a round's tests in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 20. [x] **Task 20** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
-21. [ ] **Task 21** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
+21. [x] **Task 21** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
 22. [ ] **Task 22** — Cut the fixes fork down to the fixes of a failed test round _(layer: plugin)_ _(points: 20)_
 23. [ ] **Task 23** — Take a round's tests out of the shared modules _(layer: plugin)_ _(points: 10)_
 24. [ ] **Task 24** — Say in the flow documents who runs a round's tests _(layer: plugin)_ _(points: 10)_
