@@ -352,7 +352,7 @@ def test_a_cut_testers_leftovers_stay_out_of_the_findings_commit(
         drive_session(run, "task", answers, cut=SessionCut(1, wrote=True))
         action = drive_session(run, "task", answers)
 
-    assert (action.next_entry, action.findings) == ("E", run.copy / _merged(1)), action
+    assert action.next_entry == "E", action
     assert _commits(run) == [_found(1, "finding_t1_1.md", "qa_review_0_t1.md")]
     assert set_aside_copies(run) == dict(cut.writes)
     assert f"{_folder(1)}/finding_t1_2.md" in cut.writes

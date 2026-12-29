@@ -356,7 +356,7 @@ def test_a_tester_that_fails_is_asked_about_and_the_results_so_far_are_kept(
     assert "\nRaised by: task_interactive_tests test " in question
     # Test 1 is not run again, and its finding is in the round's list.
     assert [test for test, _ in _tested(run)] == [1, *[2] * len(failures), 2]
-    assert (action.next_entry, action.findings) == ("E", run.copy / _MERGED), action
+    assert action.next_entry == "E", action
     assert "1. [ ] **Finding 1** — The page is blank" in run.read(_MERGED)
 
 

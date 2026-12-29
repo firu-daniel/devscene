@@ -188,8 +188,8 @@ def _assert_done(action: Action) -> None:
     assert (action.kind, action.next_entry) == ("done", None), action
 
 
-def _assert_hands_the_fixes_over(run: TaskPlanningRun, action: Action) -> None:
-    assert (action.next_entry, action.findings) == ("E", run.copy / _MERGED), action
+def _assert_hands_the_fixes_over(action: Action) -> None:
+    assert action.next_entry == "E", action
 
 
 # --- changes the tests have no business with ------------------------------------------------------
@@ -246,7 +246,7 @@ def test_changes_the_tests_have_no_business_with_stay_as_the_user_has_them(
         calls = _compares_around_every_call(run, monkeypatch)
 
         action = drive_session(run, "task", _testers(_passes(1), _fails(2)))
-        _assert_hands_the_fixes_over(run, action)
+        _assert_hands_the_fixes_over(action)
 
         round_1 = [_passed(1), _found(2)]
         assert _commits(run) == round_1
@@ -333,7 +333,7 @@ def test_an_edit_in_a_finding_is_kept_as_a_copy_and_the_test_runs_again(
         answers = _testers(failed, _passes(2), failed)
         action = drive_session(run, "task", answers, while_out=edits)
 
-    _assert_hands_the_fixes_over(run, action)
+    _assert_hands_the_fixes_over(action)
     assert _sent(run) == [1, 2, 1]
     assert _commits(run) == [_passed(2), _found(1)]
     _assert_blob(run, f"HEAD:{_FINDING}", failed.writes[_FINDING])
@@ -376,7 +376,7 @@ def test_a_file_where_the_merged_index_goes_is_moved_away(
         _write_mine(run, _MERGED)
         action = drive_session(run, "task", _testers(_fails(1)))
 
-    _assert_hands_the_fixes_over(run, action)
+    _assert_hands_the_fixes_over(action)
     assert _commits(run) == [_found(1)]
     merged = git(run.copy, "show", f"HEAD:{_MERGED}")
     assert "1. [ ] **Finding 1** — The page is blank _(layer: app)_\n" in merged
@@ -395,7 +395,7 @@ def test_an_edit_made_while_the_tester_is_out_goes_into_the_findings_commit(
         edits = {1: lambda: mine.append(_appends_mine(run, _FINDING))}
         action = drive_session(run, "task", _testers(_fails(1)), while_out=edits)
 
-    _assert_hands_the_fixes_over(run, action)
+    _assert_hands_the_fixes_over(action)
     assert _sent(run) == [1]
     assert _commits(run) == [_found(1)]
     _assert_blob(run, f"HEAD:{_FINDING}", mine[0])

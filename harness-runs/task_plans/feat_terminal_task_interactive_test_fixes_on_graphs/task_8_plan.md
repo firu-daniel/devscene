@@ -23,3 +23,10 @@
 
 - `test_task_planning_run.py` passes.
 - `git grep -n "_commit_fix\|_fixes_all" -- devscene-flow-host/tests` prints nothing.
+
+**Deviations from plan:**
+
+- The `git grep` of the verification prints one line, which is no use of the removed helpers: the name of `test_fix_plan_functions.py` → `test_commit_fix_plan_commits_the_plan_with_its_flip` contains `_commit_fix`. Neither removed name is left anywhere under `devscene-flow-host/tests`.
+- The planted wrapper already read the recorded cause from the file the list points at, through `ucl_detail_file`, so only its docstring changed. The new case proves it.
+- Removing `Action.findings` broke the typecheck of five suites that are no targets here: `test_terminal_tests_agreement.py`, `test_terminal_tests_interruptions.py`, `test_terminal_tests_server.py`, `test_terminal_tests_takeover.py` and `test_terminal_tests_users_changes.py`. Their checks of that field are removed, and nothing else in them is changed.
+- 18 cases of those five suites fail, each with `no answer is scripted for devscene:layer-implementer at implement`: they still expect the hand-over at `E` that Task 7 removed, or script too few fixes for the implementers that now go out. Tasks 10 to 13 own the suites and bring those cases in line.

@@ -181,9 +181,8 @@ def _open_entries(index: str) -> list[str]:
     return re.findall(r"^\d+\. \[ \] .*$", index, re.MULTILINE)
 
 
-def _hands_the_fixes_over(run: TaskPlanningRun, action: Action, round_number: int) -> None:
+def _hands_the_fixes_over(action: Action) -> None:
     assert (action.kind, action.next_entry) == ("done", "E"), action
-    assert action.findings == run.copy / _merged(round_number)
 
 
 def _assert_ended_whole(
@@ -326,7 +325,7 @@ def test_a_session_cut_between_two_fixes_gets_the_hand_over_again(
         drive_session(run, "task", _answers(*_ROUND_1), fixes=_FIXES[:1])
         assert _commits(run) == list(_WHOLE[:3])
 
-        _hands_the_fixes_over(run, drive_session(run, "task", {}), 1)
+        _hands_the_fixes_over(drive_session(run, "task", {}))
         assert _sent(run) == list(_ROUND_1)
         assert _commits(run) == list(_WHOLE[:3])
 
@@ -366,7 +365,7 @@ def test_the_question_after_the_third_failed_round_is_asked_until_it_is_answered
         # Cut once the answer is written, then before the fix.
         run.answer(1, "Once more.\n")
         for each in (answers_in_a_terminal({}), {}):
-            _hands_the_fixes_over(run, drive_session(run, "task", each), 3)
+            _hands_the_fixes_over(drive_session(run, "task", each))
             assert _sent(run) == [(1, 1), (1, 2), (1, 3)]
             assert _commits(run) == commits[:6]
 

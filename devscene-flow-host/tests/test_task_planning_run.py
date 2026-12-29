@@ -17,8 +17,10 @@ of `Dd` and from there to the run's end.
   no `.commit` over an uncommitted file, and one nobody scripted is asked about.
 - A kill at a test fix plan's commit and at a fix's, at each of its points, leaves the tick and the
   commits that point has, and names its gate round.
-- One typed run goes from the reviews through a failed round of interactive tests, whose finding the
-  session fixes, and a passed one to the gates.
+- One typed run goes from the reviews through a failed round of interactive tests, whose finding an
+  implementer fixes, and a passed one to the gates.
+- The commit of such a finding that was closed without a fix has the cause its own file gives, and a
+  kill at a finding's commit waits for its round and leaves the tick and the commits its point has.
 - The wrapper commits a target list and a document under the subject and paths the real
   `unit-commit-lib.sh` gives them, skips a record that is not there and refuses a document that is
   not.
@@ -469,6 +471,12 @@ def test_the_commits_of_a_review_leave_the_users_files_out(
 _LANE: Final = "state/test_run_logs/feat_x"
 _ROUND_1: Final = "task_round_1"
 _UI_TEST_FILES: Final = tuple(f"state/ui_test_plans/feat_x/ui_test_{n}.md" for n in (1, 2))
+# The folders of the first two rounds of interactive tests, and the list of each.
+_TESTS_1: Final = "state/qa_reviews/feat_x_qa_review"
+_TESTS_2: Final = f"{_TESTS_1}_2"
+_LIST_1: Final = f"{_TESTS_1}/qa_review_0.md"
+_LIST_2: Final = f"{_TESTS_2}/qa_review_0.md"
+_BLANK: Final = fake_interactive_tests.UiFinding("The page is blank")
 _TWO_LAYERS: Final = Finding(2, "both", ("app", "general"))
 _FAILS_ONCE: Final[Script] = {
     FIX_PLAN_WRITER: [writes_fix_plan([_FIX, _TWO_LAYERS])],
@@ -676,24 +684,16 @@ def test_a_failed_round_of_interactive_tests_is_fixed_and_passed_between_the_rev
         SKEPTIC_REVIEWER: [reviews(SKEPTIC_REVIEWER)],
         REVIEW_CHECKER: [checks(BRANCH_REVIEWER)],
     }
-    blank = fake_interactive_tests.UiFinding("The page is blank")
     tests = [
         fake_interactive_tests.tester_answers(1),
-        fake_interactive_tests.tester_answers(2, findings=[blank]),
+        fake_interactive_tests.tester_answers(2, findings=[_BLANK]),
         fake_interactive_tests.tester_answers(2, round_number=2),
     ]
-    folder = "state/qa_reviews/feat_x_qa_review"
-    merged = f"{folder}/qa_review_0.md"
 
     with run.with_ui_tests(["The page opens", "The page is ready"]):
         answers = answers_in_a_terminal(script, tests=tests)
-        action = drive_session(run, "task", answers)
-        assert action.next_entry == "E", action
-        assert action.findings == run.copy / merged
-        assert run.starts() == []
-
         action = drive_session(run, "task", answers, fixes=[{"app/page.txt": "ready\n"}])
-        assert (action.kind, action.next_entry) == ("done", None), action
+    assert (action.kind, action.next_entry) == ("done", None), action
 
     outcome = outcome_of(run)
     assert _agents(outcome) == [
@@ -701,7 +701,9 @@ def test_a_failed_round_of_interactive_tests_is_fixed_and_passed_between_the_rev
         BRANCH_REVIEWER,
         REVIEW_CHECKER,
         SKEPTIC_REVIEWER,
-        *[UI_TESTER] * 3,
+        *[UI_TESTER] * 2,
+        IMPLEMENTER,
+        UI_TESTER,
     ]
     assert _commits(outcome) == [
         ("ui tests", ("devscene.config.json", *_UI_TEST_FILES, UI_INDEX)),
@@ -711,15 +713,68 @@ def test_a_failed_round_of_interactive_tests_is_fixed_and_passed_between_the_rev
         _flip("C"),
         _REPORTED,
         *_SKEPTIC_CLEAN,
-        ("chore: Mark UI test 1 passing for feat_x", (f"{folder}/qa_review_0_t1.md", UI_INDEX)),
-        _reviewed(f"{folder}/finding_t2_1.md", merged, f"{folder}/qa_review_0_t2.md"),
-        ("fix: QA finding 1 — The page is blank", ("app/page.txt", merged)),
-        ("chore: Mark UI test 2 passing for feat_x", (f"{folder}_2/qa_review_0_t2.md", UI_INDEX)),
+        ("chore: Mark UI test 1 passing for feat_x", (f"{_TESTS_1}/qa_review_0_t1.md", UI_INDEX)),
+        _reviewed(f"{_TESTS_1}/finding_t2_1.md", _LIST_1, f"{_TESTS_1}/qa_review_0_t2.md"),
+        ("fix: QA finding 1 — The page is blank", ("app/page.txt", _LIST_1)),
+        ("chore: Mark UI test 2 passing for feat_x", (f"{_TESTS_2}/qa_review_0_t2.md", UI_INDEX)),
         _flip("E"),
         _flip("G"),
     ]
     assert outcome.uncommitted == ()
     assert run.starts() == [_ROUND_1]
+
+
+def test_a_finding_of_a_test_closed_without_a_fix_has_the_cause_of_its_own_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run.commit_reviews(tests_open=True)
+    run.gates(ends("pass"))
+    failed = fake_interactive_tests.tester_answers(1, findings=[_BLANK])
+    finding = f"{_TESTS_1}/finding_t1_1.md"
+    cause = "the write is refused"
+    recorded = f"{failed.writes[finding]}\n## Disposition\n\n**Cause:** {cause}\n"
+    refused = implements({finding: recorded}, outcome="prohibited", cause=cause)
+    tests = [failed, fake_interactive_tests.tester_answers(1, round_number=2)]
+
+    with run.with_ui_tests(["The page is ready"]):
+        answers = answers_in_a_terminal({IMPLEMENTER: [refused]}, tests=tests)
+        action = drive_session(run, "task", answers)
+
+    assert (action.kind, action.next_entry) == ("done", None), action
+    [closed] = [each for each in outcome_of(run).commits if each.subject.startswith("fix: ")]
+    assert (closed.subject, closed.body, closed.files) == (
+        "fix: QA finding 1 — The page is blank",
+        "record disposition of Finding 1 — the write is refused",
+        (finding, _LIST_1),
+    )
+
+
+@pytest.mark.parametrize("when", ["before", "ticked", "landed"])
+def test_a_kill_at_the_fix_of_a_test_waits_for_its_own_round(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, when: str
+) -> None:
+    run = TaskPlanningRun(tmp_path, monkeypatch)
+    run.commit_reviews(tests_open=True)
+    run.kill_at_commit("qa_review", 1, landed=when == "landed", ticked=when == "ticked", j=2)
+    tests = [
+        fake_interactive_tests.tester_answers(1, findings=[_BLANK], round_number=each)
+        for each in (1, 2)
+    ]
+    fixes = [implements({"app/page.txt": f"fix {n}\n"}) for n in (1, 2)]
+
+    with run.with_ui_tests(["The page is ready"]):
+        drive_session_until_killed(
+            run, "task", answers_in_a_terminal({IMPLEMENTER: fixes}, tests=tests)
+        )
+
+    made = [each for each in _gate_commits(run) if each[0].startswith("fix: ")]
+    whole = [
+        ("fix: QA finding 1 — The page is blank", ("app/page.txt", merged))
+        for merged in (_LIST_1, _LIST_2)
+    ]
+    assert made == (whole if when == "landed" else whole[:1])
+    assert ("1. [x] **Finding 1**" in run.read(_LIST_2)) == (when != "before")
 
 
 @pytest.mark.parametrize("headless", [False, True], ids=["session", "headless"])

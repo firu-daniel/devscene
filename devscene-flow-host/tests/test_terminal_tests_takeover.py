@@ -131,7 +131,7 @@ def _cut_in_the_fixes(run: TaskPlanningRun) -> None:
         _tester(3, findings=[_EMPTY]),
         fixes=[{_PAGE: "fix 1\n"}],
     )
-    assert (action.next_entry, action.findings) == ("E", run.copy / _MERGED), action
+    assert action.next_entry == "E", action
 
 
 def _subjects_and_files(commits: Sequence[LandedCommit]) -> list[_Commit]:
@@ -336,7 +336,7 @@ def _note(run: TaskPlanningRun, *entries: _Entry) -> None:
 
 def _round_on_the_graph(run: TaskPlanningRun) -> None:
     action = _typed(run, _tester(1, findings=[_BLANK]), _tester(2, blocked="No second account."))
-    assert (action.next_entry, action.findings) == ("E", run.copy / _MERGED), action
+    assert action.next_entry == "E", action
 
 
 def _round_from_the_instructions(run: TaskPlanningRun) -> None:
