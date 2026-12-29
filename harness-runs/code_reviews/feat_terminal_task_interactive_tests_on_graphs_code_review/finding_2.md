@@ -19,3 +19,7 @@ Skip the reset in step 5 of that `## Setup`: go on from the count `<state_dir>/.
 ```
 
 The safety contract already reads a missing file as `0`, so no other text changes. Leave the core as it is: the semi-autonomous flow still needs the reset.
+
+**Deviations from plan:**
+
+- The fix said no other text changes. The same file's `## What this file does NOT redefine` lists the fork's changes to the core as a closed count ("Four changes apply"), which the new sentence made incomplete. It now says five and names the skipped reset.

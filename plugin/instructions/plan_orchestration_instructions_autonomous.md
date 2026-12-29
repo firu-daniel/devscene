@@ -2,7 +2,7 @@
 
 Autonomous variant. Run `### E.3 Fix loop` of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` verbatim by reference, with the bindings below and the overrides that follow them.
 
-**The fixes of one failed round of interactive tests are the whole of this fork.** The core's `## Setup`, `## Safety contract — applies before EVERY Agent dispatch` and `## What you must NOT do` bind them. Run no other step of the core's phases: the tests, their dev server and every other step of the run are the flow host's.
+**The fixes of one failed round of interactive tests are the whole of this fork.** The core's `## Setup`, `## Safety contract — applies before EVERY Agent dispatch` and `## What you must NOT do` bind them. Skip the reset in step 5 of that `## Setup`: go on from the count `<state_dir>/.dispatch_counter` holds. Run no other step of the core's phases: the tests, their dev server and every other step of the run are the flow host's.
 
 **The list to fix** is the file the flow host's `findings:` line names. Take these three paths from that line, anew each time the calling command sends you here, instead of from the core's `## Setup`:
 
@@ -171,4 +171,4 @@ Every point the session commits pushes in the same call as its commit. No failed
 
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. Four changes apply: only E.3 runs, and it ends at the return to the calling command; the `findings:` line gives the three QA paths; Override G's PAUSE check follows the STOP check; and Override I writes the notes file.
+Everything else is canonical in the core and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. Five changes apply: only E.3 runs, and it ends at the return to the calling command; Setup does not reset the dispatch count; the `findings:` line gives the three QA paths; Override G's PAUSE check follows the STOP check; and Override I writes the notes file.
