@@ -1,5 +1,11 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, the rule opening \"A rendered line a caller parses keeps\": it says `run` and `returned` drive the user_review engine \"over its whole table too, with no end-of-run checks\". This branch makes them go on to the end-of-run checks through `end_drive`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit that restates the sentence."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md, `## Errors`, the bullet on a rendered line a caller parses. It says that `run` and `returned` drive the user_review engine over its whole table \"with no end-of-run checks\". After this branch a user-review round typed in a terminal goes on through `end_drive` to the end-of-run checks, as a docs catalog run and a task run do, and hands over only at an open `R4`. Restate it by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
