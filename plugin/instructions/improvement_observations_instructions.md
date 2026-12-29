@@ -1,4 +1,4 @@
-# Improvement observations — noting harness/workflow problems met in the interactive tests or their fixes (best-effort)
+# Improvement observations — noting harness/workflow problems met in a user-review round's interactive tests or their fixes (best-effort)
 
 ## Resolved values
 
@@ -12,12 +12,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`.
 
 ---
 
-Note the harness, workflow and architecture problems you **met in your session's own part of the run** in the notes file your fork's Override names, and in no other file. That part is:
-
-- **in a task run**, the fixes of the failed rounds of interactive tests, and never the tests themselves;
-- **in a user-review round**, the interactive tests and their fixes.
-
-That Override also names the parts of this file you follow, the units and the review folders.
+Note the harness, workflow and architecture problems you **met in your session's own part of a user-review round**, the interactive tests and their fixes, in the notes file your fork's Override names, and in no other file. That Override also names the parts of this file you follow, the units and the review folders.
 
 **Never a gate.** Log a failure to note a problem and go on.
 
