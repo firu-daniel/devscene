@@ -26,3 +26,9 @@
 
 - `core_agreement_violations` answers nothing for the shipped graph.
 - The digest of a `user_review` run covers the new graph, since `table_graph_files` lists every row, and a headless and a typed drive compute the same one.
+
+**Deviations from plan:**
+
+- `test_run_driver_command.py` → `test_a_finished_round_runs_its_end_of_run_check_and_hands_off_done_with_no_closing_label` and `test_a_finished_round_with_no_check_configured_logs_no_check_line` fail after this task, with exit status 2 naming `user_review_interactive_tests`: the row has no runner in `host/engine_run.py` → `_ROW_RUNNERS` until Task 9. Their literals are written from the contract and have not been seen to pass.
+- That a headless and a typed drive compute the same digest rests on reading `table_graph_files`, which lists every row for either drive; no typed drive was run here.
+- `core_agreement.py` needed no edit for the `landed_wrong` parks: `_OWED_PARK` is keyed by function name, so check 14 holds the new graph through its `_FUNCTION_TABLES` entry.

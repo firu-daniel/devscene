@@ -16,8 +16,7 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   and the two take turns while a failed round's findings are fixed.
 
 Deliberately not covered:
-- The ledger ids with no row: the user-review engine's `R4`, which the setup row marks skipped when
-  open, and the screen's `P0` and `R0`, which it writes.
+- The ledger ids with no row: the screen's `P0` and `R0`, which the setup row writes.
 """
 
 from collections.abc import Mapping, Sequence
@@ -28,7 +27,10 @@ from typing import Final
 
 from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW
 from devscene_flow_host.host.fix_plan_graph import FIX_PLANNING_FLOW
-from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
+from devscene_flow_host.host.interactive_tests_flow import (
+    INTERACTIVE_TESTS_FLOW,
+    REVIEW_INTERACTIVE_TESTS_FLOW,
+)
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
     BRANCH_REVIEW_FLOW,
@@ -61,6 +63,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_DOCS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
+    REVIEW_QA_ENTRY,
     REVIEW_STATISTICS_ENTRY,
     ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
@@ -129,6 +132,10 @@ FIX_ITEMS_PHASE: Final = Phase(FIX_ITEMS_FLOW, (FIX_IMPLEMENTATION_ENTRY,), "[fi
 
 UI_TEST_PLAN_PHASE: Final = Phase(UI_TEST_PLAN_FLOW, (UI_TEST_PLAN_ENTRY,), "[uitests-drive] ")
 
+REVIEW_INTERACTIVE_TESTS_PHASE: Final = Phase(
+    REVIEW_INTERACTIVE_TESTS_FLOW, (REVIEW_QA_ENTRY,), "[roundtests-drive] "
+)
+
 REVIEW_RUN_GATES_PHASE: Final = Phase(
     "user_review_run_gates", (USER_REVIEW_RUN_GATES_ENTRY,), "[roundgates-drive] "
 )
@@ -175,6 +182,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             FIX_PLANNING_PHASE,
             FIX_ITEMS_PHASE,
             UI_TEST_PLAN_PHASE,
+            REVIEW_INTERACTIVE_TESTS_PHASE,
             REVIEW_RUN_GATES_PHASE,
             REVIEW_DOCS_PHASE,
             REVIEW_STATISTICS_PHASE,

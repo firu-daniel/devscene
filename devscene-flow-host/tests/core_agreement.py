@@ -2,7 +2,8 @@
 planning graph, the three setup graphs, the docs catalog documents graph, the fix-planning graph,
 the user-review fixes graph, the user-review UI-test plan graph, the unit-loop graph, the two
 review graphs, the branch review
-graph, the skeptic review graph, the interactive-tests graph, the interactive-test fixes graph, the
+graph, the skeptic review graph, the interactive-tests graph, the user-review round's
+interactive-tests graph, the interactive-test fixes graph, the
 Run gates graph, the user-review
 round's Run gates graph, the docs-survey graph, the user-review round's docs-survey graph, the
 branch-statistics graph, the user-review round's branch-statistics graph,
@@ -87,7 +88,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
   `user_review_ui_test_plan`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`,
-  `host/test_round_functions.py` → `TEST_ROUND_FUNCTIONS` for `task_interactive_tests`,
+  `host/test_round_functions.py` → `TEST_ROUND_FUNCTIONS` for `task_interactive_tests` and
+  `user_review_interactive_tests`,
   `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates` and `user_review_run_gates`,
   `host/docs_survey_step.py` →
@@ -185,10 +187,12 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `MISSING_OUTCOME` edge is a binding edge to a stop binding with the reason `missing`, reported
   at `nodes.check_checklist.outcomes.missing`, or at `nodes.check_checklist.outcomes` when the
   edge is missing.
-- 24 `tests-round-cap`, for `task_interactive_tests` only: `host/test_round_functions.py` →
-  `ROUND_CAP`, the number of failed rounds from which the user is asked, equals every value of
-  `` `MAX_QA_ROUNDS = <N>` `` in the core's `### E.4 Re-test`, reported at
-  `rows.task_interactive_tests.round_cap`; and the `resolve` function node's `ROUND_CAP_OUTCOME`
+- 24 `tests-round-cap`, for `task_interactive_tests` and `user_review_interactive_tests` only:
+  `host/test_round_functions.py` → `ROUND_CAP`, the number of failed rounds from which the user is
+  asked, equals every value of `` `MAX_QA_ROUNDS = <N>` `` in the core's `### E.4 Re-test` and, for
+  `user_review_interactive_tests`, in `FIX_ITEMS_CORE` →
+  `### QA.1+ Run the QA loop (Phase E, E.0–E.4)`, reported at
+  `rows.<flow>.round_cap`; and the `resolve` function node's `ROUND_CAP_OUTCOME`
   edge is a binding edge to a stop binding with the reason `round_cap`, reported at
   `nodes.resolve.outcomes.round_cap`, at `nodes.resolve.outcomes` when the edge is missing, and at
   `nodes` when the function node is.
@@ -291,7 +295,10 @@ from devscene_flow_host.host.fix_plan_graph import (
     WRITER_NODE,
 )
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE
-from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
+from devscene_flow_host.host.interactive_tests_flow import (
+    INTERACTIVE_TESTS_FLOW,
+    REVIEW_INTERACTIVE_TESTS_FLOW,
+)
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
     DEFAULT_BRANCH_TOKEN,
@@ -415,6 +422,10 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         INTERACTIVE_TESTS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        # The user-review core runs this core's Phase E verbatim.
+        REVIEW_INTERACTIVE_TESTS_FLOW: (
+            "plugin/instructions/plan_orchestration_instructions_core.md"
+        ),
         TEST_ROUND_FIXES_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         # The user-review core runs this core's Phase G verbatim.
@@ -446,7 +457,8 @@ LOOP_FLOWS: Final = frozenset(
 )
 # The core whose `## Setup` step 2 table a review row's generator tokens restate.
 GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
-# The core whose `## Setup` step 2 table row `UR-A`'s placeholders resolve from.
+# The core whose `## Setup` step 2 table row `UR-A`'s placeholders resolve from, and which states
+# how many rounds of a user-review round's interactive tests may fail.
 FIX_ITEMS_CORE: Final = "plugin/instructions/user_review_fixes_instructions_core.md"
 # The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
@@ -476,6 +488,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
+        REVIEW_INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
         TEST_ROUND_FIXES_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
@@ -522,6 +535,7 @@ _GATES_NODE: Final = "gates"
 _RESOLVE_NODE: Final = "resolve"
 _ROUND_CAP_REASON: Final = "round_cap"
 _RETEST_HEADING: Final = "### E.4 Re-test"
+_ROUND_TESTS_HEADING: Final = "### QA.1+ Run the QA loop (Phase E, E.0–E.4)"
 _QA_ROUNDS: Final = re.compile(r"`MAX_QA_ROUNDS = ([0-9]+)`")
 _SPENT_REASON: Final = "cap"
 _CHECKLIST_NODE: Final = "check_checklist"
@@ -1459,26 +1473,42 @@ def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
     return _stop_violations("gate-stops", graph, node, ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
 
 
-def _tests_round_cap_violations(
-    graph: FlowGraph, core: str, core_lines: list[str]
+def _stated_round_cap_violations(
+    check: str, flow: str, document: str, lines: list[str], heading: str
 ) -> list[Violation]:
-    check = "tests-round-cap"
-    label = f"{_RETEST_HEADING} `MAX_QA_ROUNDS = <N>`"
-    # The step is its phase's last, so the next `## ` heading ends it.
-    values = _QA_ROUNDS.findall("\n".join(_between(core_lines, _RETEST_HEADING, "## ")))
-    found = [
+    label = f"{heading} `MAX_QA_ROUNDS = <N>`"
+    # Each step read here is its phase's last, so the next `## ` heading ends it.
+    values = _QA_ROUNDS.findall("\n".join(_between(lines, heading, "## ")))
+    if not values:
+        return [
+            Violation(
+                "", f"{check}: {label} yields no value in {document}; refusing to pass without it"
+            )
+        ]
+    return [
         Violation(
-            f"rows.{graph.flow}.round_cap",
-            f"{check}: the user is asked from {ROUND_CAP} failed rounds, {core} states {value}"
+            f"rows.{flow}.round_cap",
+            f"{check}: the user is asked from {ROUND_CAP} failed rounds, {document} states {value}"
             f" at {label}",
         )
         for value in values
         if int(value) != ROUND_CAP
     ]
-    if not values:
-        found.append(
-            Violation(
-                "", f"{check}: {label} yields no value in {core}; refusing to pass without it"
+
+
+def _tests_round_cap_violations(
+    graph: FlowGraph, core: str, core_lines: list[str], repo_root: Path
+) -> list[Violation]:
+    check = "tests-round-cap"
+    found = _stated_round_cap_violations(check, graph.flow, core, core_lines, _RETEST_HEADING)
+    if graph.flow == REVIEW_INTERACTIVE_TESTS_FLOW:
+        found.extend(
+            _stated_round_cap_violations(
+                check,
+                graph.flow,
+                FIX_ITEMS_CORE,
+                _read(repo_root, FIX_ITEMS_CORE),
+                _ROUND_TESTS_HEADING,
             )
         )
     node = graph.nodes.get(_RESOLVE_NODE)
@@ -1794,8 +1824,8 @@ def core_agreement_violations(
                 *_limit_violations(graph),
                 *_fix_row_violations(graph.flow, core, core_lines, repo_root),
             ]
-        if graph.flow == INTERACTIVE_TESTS_FLOW:
-            round_cap_findings = _tests_round_cap_violations(graph, core, core_lines)
+        if graph.flow in (INTERACTIVE_TESTS_FLOW, REVIEW_INTERACTIVE_TESTS_FLOW):
+            round_cap_findings = _tests_round_cap_violations(graph, core, core_lines, repo_root)
     return (
         found
         + _function_bound_violations(graph)
