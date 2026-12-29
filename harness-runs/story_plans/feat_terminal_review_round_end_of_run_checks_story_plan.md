@@ -49,7 +49,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_e
 13. [x] **Task 13** — Correct the plugin's flow documents _(layer: plugin)_ _(points: 10)_
 14. [x] **Task 14** — Update the schema's text and this repository's copy of the script _(layer: general)_ _(points: 5)_
 15. [x] **Task 15** — Document a round's checks for the user _(layer: general)_ _(points: 20)_
-16. [ ] **Task 16** — Update the configuration, watcher and maintainer references _(layer: general)_ _(points: 15)_
+16. [x] **Task 16** — Update the configuration, watcher and maintainer references _(layer: general)_ _(points: 15)_
 17. [ ] **Task 17** — Record the decisions _(layer: general)_ _(points: 15)_
 
 ## Scope register
