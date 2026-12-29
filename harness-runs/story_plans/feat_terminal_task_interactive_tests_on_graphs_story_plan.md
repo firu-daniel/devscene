@@ -56,7 +56,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 21. [x] **Task 21** — Prove that no server is left and no other one stopped _(layer: devscene-flow-host)_ _(points: 20)_
 22. [x] **Task 22** — Prove that the user's changes survive the tests _(layer: devscene-flow-host)_ _(points: 15)_
 23. [x] **Task 23** — Prove takeovers and the observations of the tests _(layer: devscene-flow-host)_ _(points: 15)_
-24. [ ] **Task 24** — Document the typed tests in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
+24. [x] **Task 24** — Document the typed tests in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 25. [ ] **Task 33** — Take the merged index's name from its one owner _(layer: devscene-run-report)_ _(points: 5)_
 26. [ ] **Task 25** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 27. [ ] **Task 26** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
