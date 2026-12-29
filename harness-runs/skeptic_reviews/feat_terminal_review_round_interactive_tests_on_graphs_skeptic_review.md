@@ -8,7 +8,7 @@ Headline: the new row is wired from the phase table to its runner, its hand-over
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Give each session its own dispatch allowance in the fixes of a failed test round _(layer: plugin)_
+1. [x] **Finding 1** — Give each session its own dispatch allowance in the fixes of a failed test round _(layer: plugin)_
 
 ## Must Fix
 

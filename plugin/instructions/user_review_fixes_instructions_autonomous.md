@@ -2,8 +2,8 @@
 
 Have the findings of **one failed round of interactive tests** fixed: the list a `findings:` line of the flow host names. Run `### E.3 Fix loop` of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` over it, with the bindings below and the overrides that follow them, under these sections of `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md`, "the core" below:
 
-- `## Setup (once per session)`, **without its reset of the dispatch count**: never write `0` to `<state_dir>/.dispatch_counter`;
-- `## Safety contract — applies before EVERY Agent dispatch`;
+- `## Setup (once per session)`, **without its reset of the dispatch count**: never write `0` to `<state_dir>/.dispatch_counter`. The first time a `findings:` line sends this session here, read the number in that file, `0` when it is absent, and keep it as this session's start for every later list too;
+- `## Safety contract — applies before EVERY Agent dispatch`, with one change to its step 2: halt when `total_dispatches` less this session's start is above `MAX_TOTAL_DISPATCHES`. The heartbeat keeps showing `total_dispatches` itself;
 - `## What you must NOT do`.
 
 Run no other part of either core. The `phases.qa` gate is met whenever a `findings:` line names a list: do not test it again. Heartbeats carry the `QA` phase tag, e.g. `[QA · Finding 2 · presentation · iter 0] → layer-implementer  (#N)`.
@@ -183,7 +183,7 @@ With nothing to tell, write no file.
 Everything else is canonical in the sections the opening names and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. These changes apply:
 
 - Of the two cores only E.3 runs, under the three sections of the core the opening names. It ends at the last fix's closing steps and the return to the calling command.
-- The core's `## Setup (once per session)` does not reset the dispatch count, and the three QA placeholders come from the `findings:` path.
+- The core's `## Setup (once per session)` does not reset the dispatch count, `MAX_TOTAL_DISPATCHES` limits the dispatches since this session's start, and the three QA placeholders come from the `findings:` path.
 - The `phases.qa` gate is not tested again, and heartbeats carry the `QA` phase tag.
 - Override B adds the global kill switch.
 - Override E has every commit push in its own call.
