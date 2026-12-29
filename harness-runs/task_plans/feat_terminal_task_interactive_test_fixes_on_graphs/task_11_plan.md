@@ -20,3 +20,7 @@
 
 - `test_terminal_tests_interruptions.py` passes.
 - Every case ends with the commits, ticks and ledger marks of the uninterrupted run, but for the differences its header names.
+
+**Deviations from plan:**
+
+- **Assumption:** the half-made second fix of the list begun in the old way is a new file, `app/left.txt`, which the run's own implementer does not write. The plan does not say which files it touched. A leftover in a file that the implementer changes too holds changes of both, which is the subject of Task 12. Reversible: it is one line of the case.
