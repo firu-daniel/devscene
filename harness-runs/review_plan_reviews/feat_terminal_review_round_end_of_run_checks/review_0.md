@@ -1,0 +1,6 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **The finding does not say that the task plan asked for the case it removes** — refers to review finding #2. File: `harness-runs/code_reviews/feat_terminal_review_round_end_of_run_checks_code_review/finding_2.md`.
+   The finding has `test_a_question_a_session_left_open_is_asked_again_with_nothing_run` deleted and quotes the task prompt's rule against duplicate proof. It does not mention that `harness-runs/task_plans/feat_terminal_review_round_end_of_run_checks/task_7_plan.md` lists that case under **Work:** — "One left open by a session is asked again by the next command, with nothing run in between." The removal is still sound: the prompt's rule stands above the plan, the three cited cases exist and cover the behaviour between them, and `terminal_call` answers an open question before it drives any engine. The same task's **Verification:** has the docstring name the case that proves each combination left out, and step 4 of the fix does that. This was confirmed by reading those files; no test was run.
+   **Fix:** in `finding_2.md`, add one sentence saying that Task 7 lists this case, and that the prompt's rule decides against it because the cited cases already prove it.

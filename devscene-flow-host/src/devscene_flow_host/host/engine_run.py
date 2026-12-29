@@ -188,8 +188,11 @@ A `task` drive with a `terminal` differs in this:
   that ran before an edited prompt took the table again counts.
 - A row's reports are committed by `commit_run_reports`, which compares the record with `HEAD`: an
   earlier call may have written the report, so a snapshot taken before the row would hide it.
-A `user_review` drive with a `terminal` has a `task` drive's `next_entry`, `already_finished` and
-reports commit, and differs from a headless one in this:
+A `user_review` drive with a `terminal` has a `task` drive's `next_entry` and reports commit, and
+differs from a headless one in this:
+- A hand-off at `NEXT_DONE` has `already_finished` set when the whole call ran no table row and the
+  round owed nothing before it: `round_is_finishing`, asked before that hand-off records the checks
+  as owed, does not hold. So a call that only finishes an interrupted round's checks has it unset.
 - Its table is the engine's whole one, so after the round observations row it runs the round
   clarification-digest and the round completion rows. Step 4 discards every row's older walk: a
   headless run that takes over must not find one. The interactive tests, whose entry is `R4`, are
@@ -239,12 +242,13 @@ reports commit, and differs from a headless one in this:
   round's open fixes unmade. A drive that resumes no row goes by it too while
   `host/round_at_work.py` → `round_under_way` or `round_is_finishing` holds, the latter told whether
   this drive used the answer to a held push: a review file dropped during the interactive tests or
-  any later step changes nothing until `R5` is resolved in `HEAD` and nothing of its step is
-  outstanding. A headless drive asks neither.
-  A `user_review` drive, headless or not, that hands off with no entry open records the round's end
-  (`note_round_ended`), after which an answered push no longer keeps that round at work. A round
-  whose last commit's push is held stops before it. An `OSError` or `RecordError` there is ignored:
-  without the record, an answered push shows the finished round's end once more.
+  any later step changes nothing until `R5` is resolved in `HEAD`, nothing of its step is
+  outstanding and the round's end-of-run checks have passed. A headless drive asks neither.
+  A `user_review` drive, headless or not, records those checks as owed (`note_checks_owed`) before
+  the round completion row runs, so that a drive killed right after the commit of `R5` leaves the
+  record, and again when it hands off with no entry open, for an `R5` the user ticked and committed.
+  An `OSError` or `RecordError` there is ignored. The engine never records them as passed:
+  `host/drive_end.py` → `end_drive` does.
   No walk is discarded, `restart` is unset and the setup row is handed that round as `fixing_round`.
   A newer review file is screened with the others, and its round starts with the next drive that
   resumes no row and finds neither holding.
@@ -411,7 +415,7 @@ from devscene_flow_host.host.review_statistics_run import (
     unfinished_statistics_paths,
 )
 from devscene_flow_host.host.round_at_work import (
-    note_round_ended,
+    note_checks_owed,
     round_is_finishing,
     round_under_way,
 )
@@ -612,7 +616,8 @@ class EngineOutcome:
     by a `task` or a `user_review` drive with a `terminal` that handed off: the first ledger entry
     still open, which in a round is `R4`, or `None` when there is none. `already_finished` is true
     only for such a drive that handed off with no entry open and ran no row of the table in the
-    whole call."""
+    whole call, and in a round only when the round owed nothing before that hand-off, its
+    end-of-run checks included."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -912,7 +917,9 @@ async def _run_rows(
                 )
                 if stopped is not None:
                     return stopped
-            outcome = await _run_table(request, state_dir, drive, consumed)
+            outcome = await _run_table(
+                request, state_dir, drive, consumed, push_answered=push_answered
+            )
         except PromptEdited:
             if request.terminal is None:
                 raise
@@ -1074,6 +1081,8 @@ async def _run_table(
     state_dir: str,
     drive: Callable[[str], None],
     consumed: list[int],
+    *,
+    push_answered: bool,
 ) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
@@ -1095,7 +1104,13 @@ async def _run_table(
             if request.terminal is None:
                 raise _unowned_fault(request, unowned)
             return await _hand_to_the_session(
-                request, state_dir, drive, consumed, unowned, ended=ended
+                request,
+                state_dir,
+                drive,
+                consumed,
+                unowned,
+                ended=ended,
+                push_answered=push_answered,
             )
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
@@ -1115,13 +1130,15 @@ async def _run_table(
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
     if request.terminal is not None:
-        return await _hand_to_the_session(request, state_dir, drive, consumed, entry, ended=ended)
+        return await _hand_to_the_session(
+            request, state_dir, drive, consumed, entry, ended=ended, push_answered=push_answered
+        )
     if entry is not None:
         owner = owning_phase(request.table, entry)
         if owner is not None:
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
-    await _note_rounds_end(request, state_dir)
+    await _note_checks_owed(request, state_dir)
     return _hand_off(drive, consumed)
 
 
@@ -1255,25 +1272,36 @@ async def _hand_to_the_session(
     entry: str | None,
     *,
     ended: Collection[str],
+    push_answered: bool,
 ) -> EngineOutcome:
-    """`ended` is the flows of the rows this pass ran."""
+    """`ended` is the flows of the rows this pass ran; `push_answered` is `_run_rows`'."""
     if any(flow in _LEDGER_ROUND_FLOWS for flow in ended):
         await _require_screened_fixes(request, state_dir)
     elif request.row_ran:
         of_round = request.engine == USER_REVIEW_ENGINE
         check = require_screened_round if of_round else require_screened_prompt
         await asyncio.to_thread(check, request.worktree, state_dir, request.branch)
+    already_finished = entry is None and not request.row_ran
+    if already_finished and request.engine == USER_REVIEW_ENGINE:
+        already_finished = not await asyncio.to_thread(
+            round_is_finishing,
+            request.worktree,
+            state_dir,
+            request.branch,
+            request.graphs[REVIEW_COMPLETE_PHASE.flow],
+            push_answered=push_answered,
+        )
     if entry is None:
-        await _note_rounds_end(request, state_dir)
+        await _note_checks_owed(request, state_dir)
     outcome = _hand_off(drive, consumed, entry)
-    return replace(outcome, already_finished=entry is None and not request.row_ran)
+    return replace(outcome, already_finished=already_finished)
 
 
-async def _note_rounds_end(request: EngineRequest, state_dir: str) -> None:
+async def _note_checks_owed(request: EngineRequest, state_dir: str) -> None:
     if request.engine != USER_REVIEW_ENGINE:
         return
     with contextlib.suppress(OSError, RecordError):
-        await asyncio.to_thread(note_round_ended, request.worktree, state_dir, request.branch)
+        await asyncio.to_thread(note_checks_owed, request.worktree, state_dir, request.branch)
 
 
 def _hand_off(
@@ -1635,6 +1663,8 @@ async def _run_review_complete_row(
     number = None
     if request.terminal is not None:
         number = _fix_round(request.worktree, state_dir, request.branch, typed=True)
+    # A drive killed right after the row's commit of `R5` leaves the record.
+    await _note_checks_owed(request, state_dir)
     outcome = await run_review_complete_row(
         _single_row_request(request, phase, state_dir),
         worked_in_this_drive=request.row_ran,

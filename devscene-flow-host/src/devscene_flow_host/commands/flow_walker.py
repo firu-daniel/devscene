@@ -20,7 +20,7 @@ configuration's `stateDir`; the graph file, its loading and its `flow`; the save
 and `current`; then the verb. `run` and `returned` leave this order after the root and drive the
 engine, a user-review round to its end. They hand that round over once, at `R4` when it is open, for
 the interactive tests, after which the session ticks it and types the command again; its last two
-rows start no agent, no end-of-run check follows it, and `summary:` is of the ledger's round. The
+rows start no agent, the end-of-run checks follow them, and `summary:` is of the ledger's round. The
 four other verbs reach the walk only through the host's entry points — `open_walker` with
 `start_walk`, `record_outcome` and `current_step` — never through `Walker`'s own methods, which
 would skip the round-file check, the refusal count and the `refused:` lines.

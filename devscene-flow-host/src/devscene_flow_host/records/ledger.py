@@ -28,6 +28,11 @@ hex>`, whatever section holds it, in file order, a repeated line once: the form
 `prompt-injection-screen.sh plan` reads back, so a line with a trailing CR is not one.
 `read_committed_ledger_entries` is `read_ledger_entries` over the ledger `HEAD` holds, whatever is
 on disk, and `()` when `HEAD` holds none; it has no bash reader.
+`read_ledger_at_commit` is the header and the entries, as `parse_ledger_header` and
+`read_ledger_entries` read them, of the ledger a given commit holds, whatever `HEAD` and the disk
+hold. It is `None` when that commit holds no ledger, and has `entries` `()` when the ledger there
+has none; one that is not UTF-8 is a `RecordError`. It has no bash reader. A commit the repository
+lacks is git's failure, so the caller asks `records/git_tracked.py` → `holds_commit` first.
 `require_ledger` is the existence check a caller makes before acting on the ledger. It and every
 on-disk reader that needs the ledger report a missing ledger with the one `_missing` message.
 
@@ -43,7 +48,7 @@ from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.git_tracked import committed_file, committed_text
 
 LEDGER_DIRECTORY: Final = "flow_progress"
 RUN_MODE_HEADING: Final = "## Run mode"
@@ -169,6 +174,14 @@ class LedgerEntry:
 
 
 @dataclass(frozen=True)
+class CommittedLedger:
+    """`header` is `None` when the first line names no engine `parse_ledger_header` reads."""
+
+    header: LedgerHeader | None
+    entries: tuple[LedgerEntry, ...]
+
+
+@dataclass(frozen=True)
 class RecordedRunMode:
     """`phases` is read-only, in the line's order."""
 
@@ -275,6 +288,20 @@ def read_committed_ledger_entries(
     rel = ledger_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
     text = committed_text(repo_root, rel)
     return () if text is None else _entries(text)
+
+
+def read_ledger_at_commit(
+    repo_root: Path, state_dir: str, branch: str, commit: str
+) -> CommittedLedger | None:
+    path = ledger_path(repo_root, state_dir, branch)
+    held = committed_file(repo_root, path.relative_to(repo_root).as_posix(), commit=commit)
+    if held is None:
+        return None
+    try:
+        text = held.data.decode("utf-8")
+    except UnicodeDecodeError:
+        raise RecordError(f"{path} at {commit}: not UTF-8 text") from None
+    return CommittedLedger(header=parse_ledger_header(text), entries=_entries(text))
 
 
 def _entries(text: str) -> tuple[LedgerEntry, ...]:

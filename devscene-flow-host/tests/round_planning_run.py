@@ -103,6 +103,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   its plan. `task_planning_run.py`'s `writes_fix_plan` and `checks_fix_plan` are their answers,
   given the `gate_key` of the round. A test fix's implementer answers by `implements`, and its
   `layer-reviewer` by `reviews_test_fix`.
+- `checks` are end-of-run checks, configured and scripted in the main checkout alone, so with
+  `main_checkout` in the one checkout there is, committed with the rest. A headless drive runs them
+  at the round's end, so one with `until="R5"` does.
 - `await_push_of_a_workflow` commits a workflow file that `origin/feat_x` lacks, without which the
   flow host asks for no push by hand.
 - An artifact's commit leaves a file staged before the call out, as the real wrapper's does.
@@ -112,6 +115,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 - `statistics-update` is taken with the tick of `R5s`, and `observations` with that of `R5o` or with
   none. `clarification-digest` is taken with the tick of `R5c` alone, and `run-summary` with that of
   `R5` alone. None of the four takes a `--path`, and a task run's `statistics` is refused.
+- `end-of-run-fixes` takes at least one `--path` and no tick, and commits those paths alone, a
+  deleted file as deleted.
 - The main checkout's `run-summary.sh` takes `write-round feat_x` alone and runs this checkout's
   `devscene_run_report.commands.run_summary` in a process of its own, so the section is the one a
   round gets. Any other call exits `1` and fails its case. While `fail_summary_script` holds, it
@@ -171,7 +176,6 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
 
 Deliberately not covered:
 - What each route prints or logs on the way.
-- End-of-run checks: none is configured, so a headless drive's end has none to run.
 - A ref lock, after which a closing step calls the wrapper once more with no tick: the planted
   wrapper never answers one, and refuses that call for the digest and the summary.
 - A gate round's process, which a halt would end: a round that runs on is files alone.
@@ -231,6 +235,7 @@ from fix_plan_drive_run import (
     Cut,
     FixPlanRun,
 )
+from observed_run import PlantedCheck
 from review_docs_drive_run import PlantedSection, as_a_terminal_session_writes
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from task_planning_run import (
@@ -555,14 +560,15 @@ _COMMITS_ITS_PATHS: Final = (
     "landed; own_push\n"
 )
 # Where that wrapper has the paths of a call and has ticked nothing, and what the kinds of the
-# documentation phase and of the closing steps need there. The real wrapper refuses a document that
-# is no regular file too, so that refusal is not logged as a call the run should not have made.
+# documentation phase, of the closing steps and of the end-of-run fixes need there. The real wrapper
+# refuses a document that is no regular file too, so that refusal is not logged as a call the run
+# should not have made.
 _PATHS_TAKEN: Final = 'paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"} ${given[@]+"${given[@]}"})\n'
 _LATER_CALLS: Final = (
     'case "$kind ${#given[@]} $flip" in\n'
     '  "statistics-update 0 R5s" | "observations 0 R5o" | "observations 0 ") ;;\n'
-    '  "clarification-digest 0 R5c" | "run-summary 0 R5") ;;\n'
-    "  statistics* | observations* | clarification-digest* | run-summary*)\n"
+    '  "clarification-digest 0 R5c" | "run-summary 0 R5" | "end-of-run-fixes "[1-9]*" ") ;;\n'
+    "  statistics* | observations* | clarification-digest* | run-summary* | end-of-run-fixes*)\n"
     '    refuse "unexpected call $called" ;;\n'
     "esac\n"
     "records=()\n"
@@ -672,6 +678,7 @@ class RoundPlanningRun(FixPlanRun):
         docs: bool = False,
         index: bool = False,
         changed: Sequence[str] = PRODUCT,
+        checks: Sequence[PlantedCheck] = (),
     ) -> None:
         root = tmp_path.resolve()
         super().__init__(root, monkeypatch, parity=parity)
@@ -709,6 +716,8 @@ class RoundPlanningRun(FixPlanRun):
                 config["docs"] = {"root": "docs"}
             if layers:
                 config["layers"] = _LAYERS
+            if checks and (main_checkout or checkout == self._main):
+                config["endOfRunChecks"] = [check.entry() for check in checks]
             path.write_text(json.dumps(config), encoding="utf-8")
         wrapper = self._main / _SCRIPTS_DIR / "commit-on-branch.sh"
         planted = wrapper.read_text(encoding="utf-8")
@@ -759,6 +768,13 @@ class RoundPlanningRun(FixPlanRun):
         summarizer = self._main / _SCRIPTS_DIR / SUMMARY_SCRIPT
         summarizer.write_text(_SHEBANG + summarizes + _SUMMARY_SCRIPT, encoding="utf-8")
         summarizer.chmod(0o755)
+        for check in checks:
+            entry = check.entry()
+            for script, body in ((entry["check"], check.check), (entry["fix"], check.fix)):
+                if body is not None:
+                    planted_script = self._main / script
+                    planted_script.write_text(_SHEBANG + body, encoding="utf-8")
+                    planted_script.chmod(0o755)
         committed = [".gitignore", _CONFIG]
         self._gates = root / "gates"
         # The launcher is tracked with `main_checkout`, so it is there before the commit. Its text

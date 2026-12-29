@@ -2,13 +2,14 @@
 names is still at work. `round_under_way` holds while `HEAD`'s ledger has `R3`, `RU`, `RG` and `R5d`
 resolved and any of `R5s`, `R5o`, `R5c` and `R5` open, whatever the disk says, and not once all are
 resolved. `round_is_finishing` holds with `R5` resolved in `HEAD` and the completion row's walk
-saved as a call or at a function node's park, or with a held push's answer used; not with that walk
-at its end, unreadable or missing, and never while `R5` is open. The answer no longer counts once
-`note_round_ended` recorded the end over the ledger `HEAD` still holds; it counts with a record of
-another ledger or one that cannot be decoded, and the walk counts whatever is recorded. A task run's
-ledger and no ledger answer `False` in both. `waiting_round` is the newest review file's round when
-it is later than the ledger's; it is `None` with no review file, with none later, and beside a task
-run's ledger or no ledger.
+saved as a call or at a function node's park, with the round's checks recorded as owed, or with a
+held push's answer used; not by that walk at its end, unreadable or missing, and never while `R5` is
+open. `note_checks_owed` holds across a commit that changes the ledger below its first line, and not
+for another round's ledger. After `note_checks_passed` the answer no longer counts, and the walk
+still does. A malformed record counts as none. Neither function writes a file for a task run's
+ledger or with no ledger, and those answer `False` in both. `waiting_round` is the newest review
+file's round when it is later than the ledger's; it is `None` with no review file, with none later,
+and beside a task run's ledger or no ledger.
 
 Every repository is planted under `tmp_path`; the graph is
 `cli/templates/scripts/flows/user_review_run_complete.graph.json`, read-only. Every expected value
@@ -29,7 +30,8 @@ import pytest
 from graphscene import FlowGraph, load_graph_file
 
 from devscene_flow_host.host.round_at_work import (
-    note_round_ended,
+    note_checks_owed,
+    note_checks_passed,
     round_is_finishing,
     round_under_way,
     waiting_round,
@@ -41,7 +43,8 @@ _FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scr
 _FLOW: Final = "user_review_run_complete"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _WALK: Final = f"state/.flow_walker_state/{_FLOW}/feat_x.json"
-_ENDED: Final = "state/.flow_walker_state/ended_rounds/feat_x.json"
+_CHECKS: Final = "state/.flow_walker_state/round_checks/feat_x.json"
+_ROUND_LINE: Final = "# Flow progress — feat_x   (engine: user_review, round 2)"
 _ENTRIES: Final = ("R1", "R2", "R3", "RU", "R4", "RG", "R5d", "R5s", "R5o", "R5c", "R5")
 _TASK_LEDGER: Final = "# Flow progress — feat_x   (engine: task)\n\n- [x] D. Done\n"
 
@@ -146,11 +149,40 @@ def test_a_resolved_round_is_finishing_by_its_walk_or_by_an_answered_push(
     assert _finishing(root, push_answered=True)
 
 
-def test_an_answered_push_counts_only_until_the_end_of_that_ledgers_round_is_recorded(
+@pytest.mark.parametrize(
+    "save", [_no_walk, _at_the_end, _unreadable], ids=["no-walk", "end", "unreadable"]
+)
+def test_owed_checks_keep_a_resolved_round_finishing_whatever_its_walk(
+    tmp_path: Path, save: Callable[[Path], None]
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    save(root)
+    note_checks_owed(root, "state", "feat_x")
+    assert _finishing(root, push_answered=False)
+
+
+def test_owed_checks_hold_across_a_ledger_commit_until_the_ledger_is_another_rounds(
     tmp_path: Path,
 ) -> None:
     root = _repo(tmp_path, _ledger())
-    note_round_ended(root, "state", "feat_x")
+    note_checks_owed(root, "state", "feat_x")
+    screened = _ledger() + f"  - screened: state/answer_1.md sha256={'0' * 64}\n"
+    (root / _LEDGER).write_text(screened, encoding="utf-8")
+    commit(root, [root / _LEDGER], "two")
+    assert _finishing(root, push_answered=False)
+
+    (root / _LEDGER).write_text(screened.replace("round 2", "round 3"), encoding="utf-8")
+    # The ledger on disk decides nothing until a commit holds it.
+    assert _finishing(root, push_answered=False)
+    commit(root, [root / _LEDGER], "three")
+    assert not _finishing(root, push_answered=False)
+
+
+def test_passed_checks_end_the_wait_until_the_ledger_is_another_rounds(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _ledger())
+    note_checks_owed(root, "state", "feat_x")
+    note_checks_passed(root, "state", "feat_x")
+    assert not _finishing(root, push_answered=False)
     assert not _finishing(root, push_answered=True)
 
     (root / _LEDGER).write_text(_ledger().replace("round 2", "round 3"), encoding="utf-8")
@@ -160,24 +192,77 @@ def test_an_answered_push_counts_only_until_the_end_of_that_ledgers_round_is_rec
     assert _finishing(root, push_answered=True)
 
 
-@pytest.mark.parametrize("record", ["{", "[]", "{}", '{"ledger": null}', b"\xff"])
-def test_a_record_of_the_end_that_names_no_ledger_counts_as_none(
-    tmp_path: Path, record: str | bytes
-) -> None:
-    root = _repo(tmp_path, _ledger())
-    note_round_ended(root, "state", "feat_x")
-    (root / _ENDED).write_bytes(record.encode("utf-8") if isinstance(record, str) else record)
-    assert _finishing(root, push_answered=True)
-
-
 @pytest.mark.parametrize("push_answered", [False, True], ids=["no-answer", "push-answered"])
-def test_a_walk_saved_at_a_call_counts_after_the_end_is_recorded(
+def test_a_walk_saved_at_a_call_counts_after_the_checks_passed(
     tmp_path: Path, push_answered: bool
 ) -> None:
     root = _repo(tmp_path, _ledger())
     _at_a_call(root)
-    note_round_ended(root, "state", "feat_x")
+    note_checks_passed(root, "state", "feat_x")
     assert _finishing(root, push_answered=push_answered)
+
+
+def test_owed_checks_decide_nothing_while_r5_is_open(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _ledger("R5"))
+    note_checks_owed(root, "state", "feat_x")
+    assert (root / _CHECKS).is_file()
+    assert not _finishing(root, push_answered=False)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        b"{",
+        b"\xff",
+        b"[]",
+        b"{}",
+        json.dumps({"round": _ROUND_LINE}).encode(),
+        json.dumps({"round": _ROUND_LINE, "checks": "other"}).encode(),
+        json.dumps({"round": _ROUND_LINE, "checks": ["owed"]}).encode(),
+        json.dumps({"checks": "owed"}).encode(),
+        json.dumps({"round": None, "checks": "passed"}).encode(),
+    ],
+    ids=[
+        "not-json",
+        "not-utf-8",
+        "not-an-object",
+        "empty",
+        "no-state",
+        "another-state",
+        "state-not-a-string",
+        "owed-for-no-round",
+        "passed-for-a-null-round",
+    ],
+)
+def test_a_malformed_record_counts_as_none(tmp_path: Path, record: bytes) -> None:
+    root = _repo(tmp_path, _ledger())
+    (root / _CHECKS).parent.mkdir(parents=True)
+    (root / _CHECKS).write_bytes(record)
+    assert not _finishing(root, push_answered=False)
+    assert _finishing(root, push_answered=True)
+
+
+@pytest.mark.parametrize(
+    ("note", "checks"),
+    [(note_checks_owed, "owed"), (note_checks_passed, "passed")],
+    ids=["owed", "passed"],
+)
+def test_the_record_holds_the_ledgers_first_line_and_the_state(
+    tmp_path: Path, note: Callable[[Path, str, str], None], checks: str
+) -> None:
+    root = _repo(tmp_path, _ledger())
+    note(root, "state", "feat_x")
+    assert json.loads((root / _CHECKS).read_bytes()) == {"round": _ROUND_LINE, "checks": checks}
+
+
+@pytest.mark.parametrize("note", [note_checks_owed, note_checks_passed], ids=["owed", "passed"])
+@pytest.mark.parametrize("ledger", [_TASK_LEDGER, None], ids=["task-run", "no-ledger"])
+def test_without_a_rounds_ledger_no_state_is_recorded(
+    tmp_path: Path, ledger: str | None, note: Callable[[Path, str, str], None]
+) -> None:
+    root = _repo(tmp_path, ledger)
+    note(root, "state", "feat_x")
+    assert not (root / _CHECKS).exists()
 
 
 @pytest.mark.parametrize("ledger", [_TASK_LEDGER, None], ids=["task-run", "no-ledger"])

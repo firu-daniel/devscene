@@ -1,0 +1,23 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Errors`, the rule opening \"A rendered line a caller parses keeps\": it says `run` and `returned` drive the user_review engine \"over its whole table too, with no end-of-run checks\". This branch makes them go on to the end-of-run checks through `end_drive`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit that restates the sentence."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Errors says that `run` and `returned` drive the user_review engine over its whole table \"with no end-of-run checks\"; a round typed in a terminal now goes on to the end-of-run checks through `end_drive` with `ends_round`. Follow-up: restate the rule with a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Errors`, the bullet on a rendered line a caller parses. It says that `run` and `returned` drive the user_review engine over its whole table \"with no end-of-run checks\". After this branch a user-review round typed in a terminal goes on through `end_drive` to the end-of-run checks, as a docs catalog run and a task run do, and hands over only at an open `R4`. Restate it by a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, the rule on rendered lines a caller parses, says that `run` and `returned` drive the user_review engine over its whole table \"with no end-of-run checks, handing over only at an open `R4`\". This branch falsifies it. The restatement would say that a typed round goes on from its last closing step to the end-of-run checks through `end_drive`, as a task run does, and still hands over only at an open `R4`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}

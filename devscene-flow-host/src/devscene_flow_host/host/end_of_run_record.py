@@ -1,6 +1,7 @@
-"""What was uncommitted before the end-of-run step's first fix: the host's own per-branch file; and
+"""What was uncommitted before the end-of-run step's first fix: the host's own per-branch file;
 `unfinished_end_of_run` and `unfinished_docs_end_of_run`, whether a finished user-review round or a
-finished docs catalog run still owes that step a commit.
+finished docs catalog run still owes that step a commit; and `left_by_an_older_run`, whether the
+file is not the round's that `HEAD`'s ledger names.
 
 Branch `b`'s file is
 `<repo_root>/<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`. It holds
@@ -22,9 +23,16 @@ The rule:
 - `unfinished_docs_end_of_run` is true while the checklist `HEAD` holds, never the one on disk, has
   an entry and no open one, and the branch's record exists, an undecodable one included. The ledger
   is never read. No checklist at `HEAD` is false; one that is not UTF-8 is a `RecordError`.
+- `left_by_an_older_run` is asked at the end of a round. It compares the ledger the record's commit
+  holds with `HEAD`'s, and is true when that commit holds none, when the two headers differ, or when
+  `ROUND_COMPLETE_ENTRY` is not resolved there: a round's own record is always written after its
+  `R5` is committed. It is false with no record. A `RecordError` of git or of a ledger propagates.
 
-**What cannot be told apart:** while the record exists, any other uncommitted edit cannot be told
-from the step's own, so it does not park the launch either; that cost is accepted.
+**What cannot be told apart:**
+- While the record exists, any other uncommitted edit cannot be told from the step's own, so it does
+  not park the launch either; that cost is accepted.
+- Nothing shows whose a record is when it cannot be decoded, or when the repository no longer holds
+  its commit. `left_by_an_older_run` is false for both, so such a record is kept.
 
 Deliberately not covered:
 - When the record is written or cleared, and which changes are a fix's: the end-of-run step's.
@@ -43,11 +51,12 @@ from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
 from devscene_flow_host.records.docs_checklist import checklist_entries
-from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.git_tracked import committed_text, holds_commit
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     ROUND_COMPLETE_ENTRY,
     read_committed_ledger_entries,
+    read_ledger_at_commit,
 )
 
 END_OF_RUN_DIRECTORY: Final = "end_of_run_checks"
@@ -118,6 +127,18 @@ def unfinished_docs_end_of_run(repo_root: Path, state_dir: str, branch: str) -> 
         and all(entry.ticked for entry in entries)
         and EndOfRunRecord(repo_root, state_dir, branch).read() is not None
     )
+
+
+def left_by_an_older_run(repo_root: Path, state_dir: str, branch: str) -> bool:
+    record = EndOfRunRecord(repo_root, state_dir, branch).read()
+    if record is None or record.head is None or not holds_commit(repo_root, record.head):
+        return False
+    then = read_ledger_at_commit(repo_root, state_dir, branch, record.head)
+    now = read_ledger_at_commit(repo_root, state_dir, branch, "HEAD")
+    if then is None or now is None or then.header != now.header:
+        return True
+    marks = {entry.id: entry.mark for entry in then.entries}
+    return marks.get(ROUND_COMPLETE_ENTRY) not in RESOLVED_VALUES
 
 
 def _decode(raw: bytes) -> RecordedTree:

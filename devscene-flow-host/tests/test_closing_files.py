@@ -131,6 +131,7 @@ class _Run:
             home=str(self.home),
             observations=self.observations,
             graphs={self.graph.flow: self.graph},
+            review_round=self.review_round,
         )
 
     def told(self) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -572,6 +573,27 @@ def test_an_edited_summary_is_the_users_in_a_round(
     run.commit(_SUMMARY, committed)
     run.write(_SUMMARY, text)
     assert run.users() == (_SUMMARY,)
+
+
+def _left_uncommitted(tmp_path: Path) -> _Round:
+    run = _Round(tmp_path)
+    run.commit(_SUMMARY, _HEAD_SUMMARY)
+    run.killed_after_its_write()
+    run.write(_SUMMARY, f"{_HEAD_SUMMARY}\n{_ROUND_2_SECTION}")
+    run.write(_STATISTICS, "# Statistics\n")
+    run.record.note(_STATISTICS)
+    return run
+
+
+def test_every_file_a_round_left_uncommitted_is_named_as_the_runs(tmp_path: Path) -> None:
+    run = _left_uncommitted(tmp_path)
+    assert run.runs() == (_STATISTICS, _OBSERVATIONS, _SUMMARY)
+
+
+def test_a_line_added_to_a_rounds_summary_takes_only_that_file_out(tmp_path: Path) -> None:
+    run = _left_uncommitted(tmp_path)
+    run.write(_SUMMARY, f"{_HEAD_SUMMARY}\nmine\n\n{_ROUND_2_SECTION}")
+    assert run.runs() == (_STATISTICS, _OBSERVATIONS)
 
 
 # --- the run reports record ---------------------------------------------------------------------

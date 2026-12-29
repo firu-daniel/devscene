@@ -19,8 +19,8 @@ The rule:
     `HEAD`'s text and the question files whose blocks it holds. Only this rule knows a digest a
     headless drive left;
   - the summary, when it is `HEAD`'s text, or a title line, and then one `TASK_RUN_HEADING` section,
-    and `HEAD` holds no such section. With `review_round`, which only `users_closing_changes` takes,
-    one or more sections may follow, none of them in `HEAD` and each at most once: the
+    and `HEAD` holds no such section. With `review_round`, which both functions take, one or
+    more sections may follow, none of them in `HEAD` and each at most once: the
     `TASK_RUN_HEADING` one, the `DOCS_CATALOG_HEADING` one, and those of rounds 1 to `review_round`,
     since a section whose commit was refused stays on disk and the next run adds its own below it;
   - the observations, when `Observations.users_edit` is false. With `review_round` it is asked with
@@ -42,6 +42,8 @@ What cannot be told apart, and counts as the run's:
 
 What cannot be told apart, and counts as the user's:
 - A digest a headless drive left, once a question file it quotes was edited, answered or archived.
+- Statistics whose commit a headless drive was refused, once the row's walk is past its commit: only
+  a drive typed in a terminal notes their digest.
 
 Deliberately not covered:
 - A version that is only staged, with `HEAD`'s bytes on disk.
@@ -176,6 +178,7 @@ def runs_closing_changes(
     home: str | None,
     observations: Observations,
     graphs: Mapping[str, FlowGraph],
+    review_round: int | None = None,
 ) -> tuple[str, ...]:
     _, runs = _told_apart(
         repo_root,
@@ -185,6 +188,7 @@ def runs_closing_changes(
         home=home,
         observations=observations,
         graphs=graphs,
+        review_round=review_round,
     )
     return runs
 
