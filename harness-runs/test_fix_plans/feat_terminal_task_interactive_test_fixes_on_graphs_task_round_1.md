@@ -13,7 +13,7 @@ The 486 failing cases belong to 124 test functions. Each function has its own fi
 This list is the **single source of truth** for the fix loop; `[ ]` markers elsewhere are informational only. Findings 1 and 2 are independent one-line edits. Finding 3 is the suspected root cause of Findings 4 to 124.
 
 1. [x] **Finding 1** — Expect the interactive-test fix flow in the `already_passing` route table. _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Expect the interactive-test fix flow in the `park_point_landed` route table. _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Expect the interactive-test fix flow in the `park_point_landed` route table. _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Refuse a missing index at `pick` only when the last commit holds it. _(layer: devscene-flow-host)_
 4. [ ] **Finding 4** — Let the task gates go on after an answered finding is fixed. _(layer: devscene-flow-host)_
 5. [ ] **Finding 5** — Round planning: a failed round passes on both routes. _(layer: devscene-flow-host)_
