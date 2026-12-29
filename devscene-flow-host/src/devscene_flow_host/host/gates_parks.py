@@ -122,18 +122,18 @@ def _render(template: str, values: Mapping[str, str]) -> str:
     return pattern.sub(lambda match: values[match.group(1)], template)
 
 
-def _safe(text: str, stand_in: str) -> str:
+def without_marker(text: str, stand_in: str) -> str:
     return stand_in if UNTRUSTED_END_MARKER in text else text
 
 
-def _quote(text: str) -> str:
+def quote_block(text: str) -> str:
     return "\n".join(f"> {line}" if line else ">" for line in text.splitlines())
 
 
 def _question_sections(questions: Sequence[str]) -> str:
     sections: list[str] = []
     for k, item in enumerate(questions, start=1):
-        first, _, rest = _safe(item, RESERVED_MARKER_TEXT).partition("\n")
+        first, _, rest = without_marker(item, RESERVED_MARKER_TEXT).partition("\n")
         section = QUESTION_HEADING.format(k=k, first=first)
         rest = rest.lstrip("\n").rstrip("\n")
         sections.append(f"{section}\n\n{rest}" if rest else section)
@@ -165,11 +165,11 @@ def _detail(
         if blocker is None:
             raise ValueError("a blocker park needs the blocker text")
         stand_in = RESERVED_MARKER_TEXT if writer else GATE_RESERVED_MARKER_TEXT
-        text = _quote(_safe(blocker, stand_in))
+        text = quote_block(without_marker(blocker, stand_in))
         return _render(gates_template(BLOCKER_DETAIL_TEMPLATE), {"blocker": text})
     if reason == ERROR_REASON:
         stand_in = RESERVED_MARKER_TEXT if writer else GATE_RESERVED_MARKER_TEXT
-        quoted = _quote(_safe(failure or NOT_CAPTURED, stand_in))
+        quoted = quote_block(without_marker(failure or NOT_CAPTURED, stand_in))
         cause = (WRITER_FAILED if writer else GATE_FAILED).format(reason=quoted)
         return _render(gates_template(ERROR_DETAIL_TEMPLATE), {"cause": cause})
     if findings_file is None:

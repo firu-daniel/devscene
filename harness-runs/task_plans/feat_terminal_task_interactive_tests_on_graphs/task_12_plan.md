@@ -24,3 +24,10 @@
 
 - `records/round_parks.py` → `read_round_pairs` finds an answered round-cap question by its `Test round:` line, and does not find that of another round.
 - No text tells the user to delete or edit a file the run writes, except the ledger mark named above.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/src/devscene_flow_host/host/gates_parks.py` is changed too, though it is no target: its two private quoting helpers are now the public `quote_block` and `without_marker`, so that this module quotes with them and not with a copy. Their behaviour is the same.
+- **Assumption:** `not_started_park` names the configured command by its key, `commands.devServer` in `devscene.config.json`, not by its value, since the planned signature has no command. Reversible: one sentence of `not_started_park.md`.
+- **Assumption:** `error_park` takes `attempts` as one text per attempt, the log lines `NodeSessions.exhausted_attempts` returns. Reversible: one parameter that only Task 13 uses.
+- The quoted texts are not cleaned of machine paths here. Task 13 passes the blocker, the log and the attempts through its cleaner first, as `TestRoundFunctions` does with a cause.
