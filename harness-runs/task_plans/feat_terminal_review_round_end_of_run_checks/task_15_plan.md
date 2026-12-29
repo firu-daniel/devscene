@@ -30,3 +30,9 @@
 - Each statement about a stop agrees with the case in `test_terminal_review_checks_interruptions.py` that shows it.
 - Every command an adopter is told to run stands in a fenced block of its own, one command a line.
 - The parts on a task run and a docs catalog run keep their text.
+
+**Deviations from plan:**
+
+- The plan has a headless run that takes over at the checks start a fix over uncommitted changes as in a task run. In a round it first asks about a changed file git tracks, unless a record of a fix stands (`test_user_review_end_of_run_drive.py` → `test_with_no_record_a_modified_file_of_a_finished_round_parks_the_launch`; `host/engine_run.py` → `_left_by_an_earlier_drive`). The text says so.
+- `docs/cli.md` §5, the paragraph **Two families land in `scriptsDir`**, said that the flow host drives a round *"through its improvement observations"*. Corrected to the whole round but its interactive tests, although no Work item names it.
+- The text adds that the newer round's own checks do not run while a question of the older round's checks is open. This rests on reading `host/end_of_run_step.py` → `run_end_of_run_step`; no test shows it across two rounds.
