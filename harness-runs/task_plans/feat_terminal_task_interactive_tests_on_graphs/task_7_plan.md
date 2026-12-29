@@ -24,3 +24,9 @@
 
 - `records/readiness.py` → `read_readiness` reads every entry of the result, and no two entries have the same id.
 - The order differs from today's only in being fixed: the session is told to choose "recommended ship order". The docstring states it, and Task 19 lists it as a difference.
+
+
+**Deviations from plan:**
+
+- **Assumption:** a pointer is resolved against the parent of the round's folder, the form `plugin/agents/qa-tester.md` gives, and then against the folder itself, because a link relative to the index is as plain. Reversible: it is one entry of a loop.
+- `read_test_findings` also refuses, as a `RecordError`, a number used by two entries or by two headings, and a finding with no pointer line: none of them can be paired with one finding. Each finding also carries `file`, the repo-relative path its pointer names, which Task 8 needs for `TestResult.files`. `merged_index_text` takes `today` and `clean`; Task 11 passes the machine-path cleaner, since a blocked test's cause is agent text that gets committed.
