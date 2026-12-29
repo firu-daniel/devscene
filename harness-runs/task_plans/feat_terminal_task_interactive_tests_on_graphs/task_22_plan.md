@@ -25,3 +25,7 @@
 
 - For the first case the bytes and the staged state of each file are compared before and after every call.
 - Every copy the docstring speaks of exists under the state directory's `scratch/` with the user's bytes.
+
+**Deviations from plan:**
+
+- **Assumption:** In the first case the test commits the session's fix itself, with the page and the merged index alone, instead of through the session's wrapper. The wrapper takes every changed file, so the five changes would be gone before round 2. Reversible: it is one block of the new test file.
