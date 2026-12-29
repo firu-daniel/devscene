@@ -21,16 +21,18 @@ already-ticked entry;
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
 `--leave-out` only when given, then `--extra` only when given, then `--flip` only when given, never
 `--push` or `--id`, and maps exits
-`0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
+`0`, `3`, `4` and `5` as `commit_unit` does; `commit_test_pass` runs the wrapper's
+`--unit ui_test_pass` form with `--plan`, `--id` and `--extra` and never `--push`, and maps its
+exits the same way; `flip_ledger_entry` flips only an open entry's first
 line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C`, the
-docs entry `Dd`, the branch-statistics entry `Ds`, the improvement-observations entry `Do`, the
-clarification-digest entry `Dc`, the run-complete entry `D`, the fix-implementation entry `R3`, the
-UI-test plan entry `RU`, the user-review Run gates entry `RG`, the round's docs entry `R5d` —
-leaving `R5s` and `R5` open — the round's statistics entry `R5s` — leaving `R5` open — the round's
-improvement-observations entry `R5o` — leaving `R5c` and `R5` open — the round's
-clarification-digest entry `R5c` — leaving `R5` open — and the round-complete entry `R5` — leaving
-`R5c` untouched — as well as a planning entry,
-leaves a resolved one byte-identical, and refuses an unknown entry, the QA entry `E` included, a
+interactive tests' entry `E`, the docs entry `Dd`, the branch-statistics entry `Ds`, the
+improvement-observations entry `Do`, the clarification-digest entry `Dc`, the run-complete entry
+`D`, the fix-implementation entry `R3`, the UI-test plan entry `RU`, the user-review Run gates
+entry `RG`, the round's docs entry `R5d` — leaving `R5s` and `R5` open — the round's statistics
+entry `R5s` — leaving `R5` open — the round's improvement-observations entry `R5o` — leaving `R5c`
+and `R5` open — the round's clarification-digest entry `R5c` — leaving `R5` open — and the
+round-complete entry `R5` — leaving `R5c` untouched — as well as a planning entry, leaves a
+resolved one byte-identical, and refuses an unknown entry, the round's QA entry `R4` included, a
 missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
@@ -60,6 +62,7 @@ from devscene_flow_host.host.commit_points import (
     commit_artifact_retrying,
     commit_artifact_twice,
     commit_review_file,
+    commit_test_pass,
     commit_unit,
     commit_wrapper_path,
     flip_ledger_entry,
@@ -769,6 +772,18 @@ def test_a_ticked_unit_has_no_reason(plan_flipped: str) -> None:
     assert unit_landed_wrong_reason(result, word="Task", unit_id="3") is None
 
 
+@pytest.mark.parametrize(
+    "plan_flipped",
+    [
+        "3. [x] **Test 3** — Log in",
+        "already-[x]: 3. [x] **Test 3** — Log in — not flipped by this call",
+    ],
+)
+def test_a_ticked_test_has_no_reason(plan_flipped: str) -> None:
+    result = _unit_result(plan_flipped=plan_flipped)
+    assert unit_landed_wrong_reason(result, word="Test", unit_id="3") is None
+
+
 def test_a_unit_exit_3_result_has_no_reason() -> None:
     result = _unit_result(committed=False, commit_sha=None, plan_flipped=None)
     assert unit_landed_wrong_reason(result, word="Task", unit_id="3") is None
@@ -889,7 +904,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'P4'"
+        " C, E, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'P4'"
     )
 
 
@@ -899,7 +914,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'B'"
+        " C, E, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'B'"
     )
 
 
@@ -1132,14 +1147,24 @@ def test_a_resolved_review_run_gates_entry_is_left_byte_identical(
     assert ledger.read_bytes() == text.encode("utf-8")
 
 
-def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
-    text = "- [ ] E. QA resolved\n- [ ] D. Run complete\n"
+def test_the_interactive_tests_entry_is_flipped_and_its_neighbours_left_open(
+    tmp_path: Path,
+) -> None:
+    ledger = _plant_ledger(tmp_path, "- [ ] C2f. f\n- [ ] E. QA resolved\n- [ ] G. g\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "E") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [ ] C2f. f\n- [x] E. QA resolved\n- [ ] G. g\n"
+    )
+
+
+def test_the_rounds_qa_entry_is_still_refused(tmp_path: Path) -> None:
+    text = "- [ ] R4. QA resolved\n- [ ] R5. Round complete\n"
     ledger = _plant_ledger(tmp_path, text)
     with pytest.raises(ValueError) as caught:
-        flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "E")
+        flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "R4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'E'"
+        " C, E, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5d, R5s, R5o, R5c or R5, not 'R4'"
     )
     assert ledger.read_bytes() == text.encode("utf-8")
 
@@ -1267,3 +1292,76 @@ def test_a_review_file_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:
     with pytest.raises(CommitNoWorkError) as caught:
         _review(wrapper, _worktree(tmp_path))
     assert str(caught.value) == "commit-on-branch.sh --unit review_plan_file exited 5: no work"
+
+
+_UI_TEST_INDEX = "devscene/ui_test_plans/feat_x_ui_test_plan.md"
+_TEST_FINDINGS = "devscene/qa_reviews/feat_x/round_0/test_3.md"
+
+
+def _test_pass(wrapper: Path, worktree: Path) -> CommitResult:
+    return asyncio.run(
+        commit_test_pass(
+            wrapper, worktree, plan=_UI_TEST_INDEX, test=3, findings_file=_TEST_FINDINGS
+        )
+    )
+
+
+def test_a_test_pass_call_passes_plan_id_and_extra_and_no_push(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _test_pass(wrapper, worktree)
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\tui_test_pass"
+        "\t--plan\tdevscene/ui_test_plans/feat_x_ui_test_plan.md\t--id\t3"
+        "\t--extra\tdevscene/qa_reviews/feat_x/round_0/test_3.md"
+    ]
+    assert (wrapper.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+def test_a_test_pass_exit_0_is_committed(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(
+        tmp_path,
+        stdout=(
+            "commit_sha: 0123abc\n"
+            "subject: chore: Mark UI test 3 passing for feat_x\n"
+            "files_committed: 2\n"
+            "plan_flipped: 3. [x] **Test 3** — Log in\n"
+            "ledger_flipped: none\n"
+            "pushed: no\n"
+        ),
+        status=0,
+    )
+    assert _test_pass(wrapper, _worktree(tmp_path)) == CommitResult(
+        committed=True,
+        commit_sha="0123abc",
+        subject="chore: Mark UI test 3 passing for feat_x",
+        files_committed=2,
+        plan_flipped="3. [x] **Test 3** — Log in",
+        ledger_flipped="none",
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+def test_a_test_pass_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: nothing to commit\npushed: no\n", status=3)
+    assert _test_pass(wrapper, _worktree(tmp_path)) == CommitResult(
+        committed=False,
+        commit_sha=None,
+        subject=None,
+        files_committed=None,
+        plan_flipped=None,
+        ledger_flipped=None,
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+def test_a_test_pass_refusal_names_the_unit_and_the_cause(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: refused\n", status=1)
+    with pytest.raises(CommitPointError) as caught:
+        _test_pass(wrapper, _worktree(tmp_path))
+    assert type(caught.value) is CommitPointError
+    assert str(caught.value) == "commit-on-branch.sh --unit ui_test_pass exited 1: refused"
