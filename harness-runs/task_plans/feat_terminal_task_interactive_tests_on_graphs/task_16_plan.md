@@ -16,7 +16,7 @@
 - [ ] A `run --engine task` calls `stop_dev_server` before anything else it does, so also when STOP is present, when it answers `ask` with nothing driven, and when `E` is resolved. Its line, if any, is a `note:`. A `returned` never does: its tester's server is still in use.
 - [ ] `action: wait` for a server that is still starting: `waiting_for:` carries `DevServerStarting`'s line.
 - [ ] Both docstrings: what the calls drive between the reviews and the gates, the one hand-over and its new line, and which starts stop a server. `flow_walker.py`'s text on the hand-over at a task run's open `E` says what is handed over.
-- [ ] `test_terminal_task_run.py`: a tester's block, with its heartbeat and prompt; the call that commits a pass and hands out the next tester; the hand-over's three lines; the `run` after the last fix, which starts round 2; the wait; each of the four questions of the tests; and the pass of the last test, whose call goes on to the gates. The cases that ended in a bare `next: E` are changed to these.
+- [ ] `test_terminal_task_run.py`: a tester's block, with its heartbeat and prompt; the call that commits a pass and hands out the next tester; the hand-over's three lines; the `run` after the last fix, which starts round 2; the wait; each of the four questions of the tests; and the pass of the last test, whose call goes on to the gates. The cases that ended in a bare `next: E` are changed to these. `_HASHED_FLOWS` gains `task_interactive_tests` between `task_skeptic_review` and `task_run_gates`, since the new row is part of the engine's digest.
 
 **Verification:**
 

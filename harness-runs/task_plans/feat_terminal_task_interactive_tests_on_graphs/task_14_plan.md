@@ -4,7 +4,7 @@
 
 **Depends on:** Task 1's heading, Task 2's graph, Task 11's functions, exported as `TEST_ROUND_FUNCTIONS`, the table from each function's name to its step-mode outcome.
 
-**Where this task stops.** Task 15 gives the new row its runner. Until it has one, a task drive that reaches the row is a `ValueError`, so the two tasks land one after the other.
+**Where this task stops.** Task 15 gives the new row its runner. Until it has one, a task drive that reaches the row is a `ValueError`, so the two tasks land one after the other. The three `test_run_driver_*.py` suites below therefore pass only once Task 15 has landed. Two more files list the task engine's flows by hand and are brought in line by the tasks that own them: `tests/test_terminal_task_run.py` (`_HASHED_FLOWS`) by Task 16 and `tests/task_planning_run.py` (`_RUN_FLOWS`) by Task 18.
 
 ### Targets
 
@@ -12,6 +12,10 @@
 - `devscene-flow-host/tests/core_agreement.py`
 - `devscene-flow-host/tests/test_core_agreement.py`
 - `devscene-flow-host/tests/test_phases.py`
+- `devscene-flow-host/tests/test_run_driver_command.py`
+- `devscene-flow-host/tests/test_run_driver_walk.py`
+- `devscene-flow-host/tests/test_run_driver_control.py`
+- `devscene-flow-host/tests/test_terminal_round_starts.py`
 
 **Work:**
 
@@ -19,8 +23,10 @@
 - [ ] `core_agreement.py`: the flow's `CORE_FOR_FLOW` row, naming the orchestration core, and its `_FUNCTION_TABLES` entry. Check 14 owes `commit_test_pass`, `commit_test_findings` and `tick_interactive_tests` a `landed_wrong` park, `commit_test_pass` at both of its nodes, `commit_pass` and `commit_open_pass`.
 - [ ] A new check, `tests-round-cap`, for this flow only: the number of failed rounds from which the user is asked equals the value of `MAX_QA_ROUNDS` in the core's `### E.4 Re-test`, and `resolve`'s `round_cap` edge is a stop with that reason. A core that states no value is a finding.
 - [ ] `test_core_agreement.py`: the graph's load, and one planted violation for each part of the new check. `test_phases.py`: the new row, and that the task engine has no id without a row but the screen's.
+- [ ] The suites that state the engine's flows as literals: `task_interactive_tests` goes between `task_skeptic_review` and `task_run_gates` in `_RUN_FLOWS` of the three `test_run_driver_*.py` suites and in `_TASK_WALKS` of `test_terminal_round_starts.py`. The line `[run-drive] phase task_interactive_tests: resolved` goes between the lines of the same two flows in each whole-log expectation, two in `test_run_driver_command.py` and one in `test_run_driver_walk.py`. Change these expectations and add no case.
 
 **Verification:**
 
 - `core_agreement_violations` answers nothing for the shipped graph.
 - The engine's digest covers the new graph, because `table_graph_files` lists every row. A headless and a typed drive of one branch compute the same digest.
+- `grep -rnA1 '"task_skeptic_review",$' devscene-flow-host/tests` shows `"task_interactive_tests",` as the next line everywhere but in the two files left to Tasks 16 and 18.

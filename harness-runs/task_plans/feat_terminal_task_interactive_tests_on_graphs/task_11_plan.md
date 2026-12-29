@@ -2,7 +2,7 @@
 
 **Goal:** `TestRoundFunctions` is the graph's function host: it decides where the run stands, picks the next test, has the server ready, commits a pass, ends a round, commits its findings and ticks `E`. Each function checks before it acts and is safe to run again.
 
-**Depends on:** Task 3 `read_test_round`, `fixes_started` and the path functions, which give every file name of a round used here. Task 4 `RoundResultsStore`, `standing_results`. Task 5 `stop_dev_server`. Task 6 `ensure_dev_server`, answering `Ready`, `NotStarted` or `Halted`, or raising `DevServerStarting`. Task 7 `merged_index_text`. Task 9 `commit_test_pass`. Task 10 `note_blocked(observations, repo_root, state_dir, branch, *, test, cause)`, `note_unchecked_server(observations)` and `note_rounds(observations, failed)`. Task 2 names the functions and outcomes used below.
+**Depends on:** Task 3 `read_test_round`, `fixes_started` and the path functions, which give every file name of a round used here. Task 4 `RoundResultsStore`, `standing_results`. Task 5 `stop_dev_server`. Task 6 `ensure_dev_server`, answering `Ready`, `NotStarted` or `Halted`, or raising `DevServerStarting`. Task 7 `merged_index_text`. Task 9 `commit_test_pass`. Task 10 `note_blocked(observations, repo_root, state_dir, branch, *, test, cause)`, `note_unchecked_server(observations, repo_root, state_dir, branch)` and `note_rounds(observations, failed)`. Task 2 names the functions and outcomes used below.
 
 ### Targets
 
