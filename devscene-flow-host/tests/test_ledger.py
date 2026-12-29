@@ -21,7 +21,10 @@ line's trimmed text;
 `parse_ledger_header` reads the same from a ledger's text; and
 `read_screened_lines` returns the lines of exactly the screening record's form, wherever they sit,
 in file order, a repeated line once; and `read_committed_ledger_entries` reads the entries of the
-ledger `HEAD` holds, whatever the disk holds, `()` when it holds none.
+ledger `HEAD` holds, whatever the disk holds, `()` when it holds none; and `read_ledger_at_commit`
+reads the header and the entries of the ledger a given commit holds, whatever `HEAD` and the disk
+hold, `None` when that commit holds none, `entries` `()` when the ledger there has no entry, and a
+`RecordError` with one exact message when it is not UTF-8.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -55,6 +58,7 @@ from devscene_flow_host.records.ledger import (
     UI_TEST_PLAN_ENTRY,
     USER_REVIEW_ENGINE,
     USER_REVIEW_RUN_GATES_ENTRY,
+    CommittedLedger,
     LedgerEntry,
     LedgerHeader,
     PlanningMarks,
@@ -62,6 +66,7 @@ from devscene_flow_host.records.ledger import (
     ledger_path,
     parse_ledger_header,
     read_committed_ledger_entries,
+    read_ledger_at_commit,
     read_ledger_entries,
     read_ledger_entry_texts,
     read_ledger_header,
@@ -629,6 +634,58 @@ def test_a_committed_ledger_that_is_not_utf8_raises(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as raised:
         read_committed_ledger_entries(tmp_path, "state", "feat_x")
     assert str(raised.value) == f"{tmp_path}/state/flow_progress/feat_x_progress.md: not UTF-8 text"
+
+
+def test_the_ledger_at_a_commit_is_that_commits_whatever_head_and_the_disk_hold(
+    tmp_path: Path,
+) -> None:
+    init_repo(tmp_path)
+    path = _plant(
+        tmp_path,
+        b"# Flow progress (engine: user_review, round 1)\n- [x] R3. Fixes\n- [ ] R5. End\n",
+    )
+    commit(tmp_path, [path], "one")
+    older = git(tmp_path, "rev-parse", "HEAD").strip()
+    path.write_bytes(b"# Flow progress (engine: user_review, round 2)\n- [-] R5. End\n")
+    commit(tmp_path, [path], "two")
+    path.write_bytes(b"# Flow progress (engine: task)\n- [x] D. End\n")
+
+    assert read_ledger_at_commit(tmp_path, "state", "feat_x", older) == CommittedLedger(
+        header=LedgerHeader(engine="user_review", round_number=1),
+        entries=(LedgerEntry(id="R3", mark="x"), LedgerEntry(id="R5", mark=" ")),
+    )
+    assert read_ledger_at_commit(tmp_path, "state", "feat_x", "HEAD") == CommittedLedger(
+        header=LedgerHeader(engine="user_review", round_number=2),
+        entries=(LedgerEntry(id="R5", mark="-"),),
+    )
+
+
+def test_a_commit_with_no_ledger_is_none_and_one_with_no_entry_is_not(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "one")
+    without = git(tmp_path, "rev-parse", "HEAD").strip()
+    path = _plant(tmp_path, b"# Flow progress\n")
+    commit(tmp_path, [path], "two")
+    empty = git(tmp_path, "rev-parse", "HEAD").strip()
+
+    assert read_ledger_at_commit(tmp_path, "state", "feat_x", without) is None
+    assert read_ledger_at_commit(tmp_path, "state", "feat_x", empty) == CommittedLedger(
+        header=None, entries=()
+    )
+
+
+def test_a_ledger_at_a_commit_that_is_not_utf8_raises(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    path = _plant(tmp_path, b"- [x] R3. \xff\n")
+    commit(tmp_path, [path], "one")
+    older = git(tmp_path, "rev-parse", "HEAD").strip()
+    path.write_bytes(b"- [x] R3. Fixes\n")
+    commit(tmp_path, [path], "two")
+    with pytest.raises(RecordError) as raised:
+        read_ledger_at_commit(tmp_path, "state", "feat_x", older)
+    assert str(raised.value) == (
+        f"{tmp_path}/state/flow_progress/feat_x_progress.md at {older}: not UTF-8 text"
+    )
 
 
 def test_each_entry_maps_to_its_last_lines_trimmed_text(tmp_path: Path) -> None:

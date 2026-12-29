@@ -10,6 +10,10 @@ one included; an `R5` tick on disk alone and a `HEAD` with no ledger make it fal
 one, whatever the one on disk holds, and the branch has a record, an undecodable one included; a
 `HEAD` with no checklist makes it false, a finished ledger there included, and a checklist there
 that is not UTF-8 is a `RecordError`.
+`left_by_an_older_run` is true when the commit the record names holds no ledger, a ledger with
+another header than `HEAD`'s, or one with `R5` open or absent; it is false for the round's own
+record, with no record, with one that cannot be decoded and with one whose commit the repository
+lacks, and a ledger that is not UTF-8 is a `RecordError`.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
 
@@ -28,11 +32,12 @@ from devscene_flow_host.host.end_of_run_record import (
     EndOfRunRecord,
     RecordedTree,
     end_of_run_record_path,
+    left_by_an_older_run,
     unfinished_docs_end_of_run,
     unfinished_end_of_run,
 )
 from devscene_flow_host.records.errors import RecordError
-from round_fixtures import commit, init_repo
+from round_fixtures import commit, git, init_repo
 
 _DIRECTORY = ("state", ".flow_walker_state", "end_of_run_checks")
 _HEAD: Final = "0a1b" * 10
@@ -250,3 +255,76 @@ def test_a_checklist_that_is_not_utf_8_is_a_record_error(tmp_path: Path) -> None
     with pytest.raises(RecordError) as raised:
         unfinished_docs_end_of_run(root, "state", "feat_x")
     assert str(raised.value) == f"{path}: not UTF-8 text"
+
+
+_ROUND_2: Final = "# Flow progress — feat_x   (engine: user_review, round 2)\n\n"
+
+
+def _repo_after_a_record(tmp_path: Path, then: str | None) -> Path:
+    """A repository whose record names a commit holding the ledger `then`, and whose `HEAD`, a later
+    commit, holds round 2's with `R5` done."""
+    root = _repo(tmp_path, "a.md", "a\n")
+    if then is not None:
+        commit(root, [_write(root, _LEDGER, then)], "two")
+    head = git(root, "rev-parse", "HEAD").strip()
+    _record(root, "feat_x").write(RecordedTree(head, {}))
+    ended = _write(root, _LEDGER, f"{_ROUND_2}- [x] R5. Round complete\n")
+    commit(root, [ended, _write(root, "a.md", "b\n")], "three")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("then", "expected"),
+    [
+        (f"{_ROUND_2}- [x] R5. Round complete\n", False),
+        (f"{_ROUND_2}- [-] R5. Round complete\n", False),
+        ("# Flow progress — feat_x   (engine: task)\n\n- [x] D. Run complete\n", True),
+        (
+            "# Flow progress — feat_x   (engine: user_review, round 1)\n\n"
+            "- [x] R5. Round complete\n",
+            True,
+        ),
+        (f"{_ROUND_2}- [ ] R5. Round complete\n", True),
+        (f"{_ROUND_2}- [x] R3. Fixes implemented\n", True),
+        (None, True),
+    ],
+    ids=[
+        "this-round",
+        "this-round-r5-skipped",
+        "task-run",
+        "earlier-round",
+        "r5-open",
+        "no-r5",
+        "no-ledger",
+    ],
+)
+def test_a_record_is_an_older_runs_unless_its_commit_holds_this_rounds_end(
+    tmp_path: Path, then: str | None, expected: bool
+) -> None:
+    root = _repo_after_a_record(tmp_path, then)
+    assert left_by_an_older_run(root, "state", "feat_x") is expected
+
+
+def test_a_record_nothing_can_be_shown_about_is_not_called_an_older_runs(tmp_path: Path) -> None:
+    root = _repo_after_a_record(tmp_path, None)
+    _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert left_by_an_older_run(root, "state", "feat_x") is False
+    _write(root, "state/.flow_walker_state/end_of_run_checks/feat_x.json", "not json")
+    assert left_by_an_older_run(root, "state", "feat_x") is False
+    _record(root, "feat_x").clear()
+    assert left_by_an_older_run(root, "state", "feat_x") is False
+
+
+def test_a_ledger_at_the_records_commit_that_is_not_utf_8_is_a_record_error(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path, "a.md", "a\n")
+    path = _write(root, _LEDGER, "")
+    path.write_bytes(b"- [x] R5. caf\xe9\n")
+    commit(root, [path], "two")
+    head = git(root, "rev-parse", "HEAD").strip()
+    _record(root, "feat_x").write(RecordedTree(head, {}))
+    commit(root, [_write(root, _LEDGER, f"{_ROUND_2}- [x] R5. Round complete\n")], "three")
+    with pytest.raises(RecordError) as raised:
+        left_by_an_older_run(root, "state", "feat_x")
+    assert str(raised.value) == f"{path} at {head}: not UTF-8 text"
