@@ -175,7 +175,8 @@ A `task` drive with a `terminal` differs in this:
   narrated `hand-off: next E`. With no such index step 8's fault stands.
 - A mark at `E` the user set, `[-]` or `[x]`, resolves the interactive-tests row whatever walk is
   saved, since that row marks `E` only at `tick`. A walk saved at `tick` or `tick_push`, as a `Call`
-  or as its park, is finished first.
+  or as its park, is finished first. When the row is passed over, the dev server is stopped, and a
+  tester still out is forgotten.
 - An entry step 7 finds is no fault: the row is not run, and the drive hands off with `next_entry`
   naming the entry, narrated `hand-off: next <entry>`.
 - A tick set by hand at `Ds`, `Do`, `Dc` or `D` counts as that step being done: with no walk of the
@@ -339,6 +340,7 @@ from devscene_flow_host.host.catalog_ticks import reopen_uncommitted_ticks
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.closing_files import ClosingFilesRecord
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.dev_server_record import stop_dev_server
 from devscene_flow_host.host.docs_phase_off import raised_at_switched_off
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.docs_survey_step import (
@@ -1120,6 +1122,8 @@ async def _run_table(
         typed = request.terminal is not None
         if _resolved(phase, walker, worktree, state_dir, branch, typed=typed):
             drive(RESOLVED_NARRATION.format(flow=phase.flow))
+            if phase.flow == INTERACTIVE_TESTS_PHASE.flow:
+                await _end_marked_tests(request, state_dir, drive)
             index += 1
             continue
         entries = read_ledger_entries(worktree, state_dir, branch)
@@ -1367,6 +1371,21 @@ def _tests_are_not_run(
     if phase.flow not in ended:
         return False
     return read_test_round(request.worktree, state_dir, request.branch).fixing is not None
+
+
+async def _end_marked_tests(
+    request: EngineRequest, state_dir: str, drive: Callable[[str], None]
+) -> None:
+    """Ends what a tester that is still out leaves once `E` is marked: the dev server, which only
+    the row or the next `run` stops otherwise, and the return the drive still waits for."""
+    if request.terminal is None:
+        return
+    left = await stop_dev_server(request.worktree, state_dir, request.branch)
+    if left is not None:
+        drive(left)
+    if request.terminal.resumes(INTERACTIVE_TESTS_PHASE.flow):
+        request.terminal.abandon()
+        request.observations.abandon_sessions()
 
 
 async def _gate(

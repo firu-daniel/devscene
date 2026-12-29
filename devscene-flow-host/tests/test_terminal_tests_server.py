@@ -159,6 +159,13 @@ def _cut_with_a_tester_out(run: TaskPlanningRun, servers: DevServers) -> None:
     _only_start_alive(servers, 1)
 
 
+def _skip_the_tests(run: TaskPlanningRun) -> None:
+    ledger = run.read(LEDGER)
+    assert ledger.count("- [ ] E. ") == 1
+    run.write(LEDGER, ledger.replace("- [ ] E. ", "- [-] E. "))
+    commit(run.copy, [run.copy / LEDGER], "skipped")
+
+
 def test_the_next_run_stops_a_cut_sessions_server_before_it_starts_another(
     run: TaskPlanningRun,
 ) -> None:
@@ -182,10 +189,7 @@ def test_a_run_that_sends_no_tester_stops_a_cut_sessions_server(
         elif found == "STOP":
             run.write("state/STOP", "")
         else:
-            ledger = run.read(LEDGER)
-            assert ledger.count("- [ ] E. ") == 1
-            run.write(LEDGER, ledger.replace("- [ ] E. ", "- [-] E. "))
-            commit(run.copy, [run.copy / LEDGER], "skipped")
+            _skip_the_tests(run)
 
         action = _drive(run)
         assert servers.alive() == ()
@@ -193,6 +197,18 @@ def test_a_run_that_sends_no_tester_stops_a_cut_sessions_server(
 
     assert action.kind == {"question": "ask", "STOP": "stopped", "skipped": "done"}[found]
     assert len(_tested(run)) == 1
+
+
+# --- the tests marked as skipped while a tester is out --------------------------------------------
+
+
+def test_a_mark_set_while_a_tester_is_out_stops_the_server(run: TaskPlanningRun) -> None:
+    with _tests(run, 2) as servers:
+        action = _drive(run, _tester(1), while_out={1: partial(_skip_the_tests, run)})
+        assert servers.alive() == ()
+        assert len(servers.starts()) == 1
+    _is_whole(action)
+    assert [test for test, _ in _tested(run)] == [1]
 
 
 # --- a listener that is not the run's -------------------------------------------------------------

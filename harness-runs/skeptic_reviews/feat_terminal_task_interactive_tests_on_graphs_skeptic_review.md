@@ -6,7 +6,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Stop the dev server when a mark of `E` ends the tests while a tester is out _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Stop the dev server when a mark of `E` ends the tests while a tester is out _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Show the server's own output in the question about a failed start _(layer: devscene-flow-host)_
 
 ## Must Fix
