@@ -843,7 +843,6 @@ class _NeverRun:
 def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run: _Run) -> None:
     walker = open_walker(run.root, "feat_x", load_graph_file(_GRAPH))
     elsewhere = run.root.parent / "no-repository"
-    # An index that is gone from disk is refused before git is asked.
     (elsewhere / _INDEX).parent.mkdir(parents=True)
     (elsewhere / _INDEX).write_text(_index_text(), encoding="utf-8")
     functions = GuardedLoopFunctions(

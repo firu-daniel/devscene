@@ -46,9 +46,10 @@ The rule:
 - `GuardedLoopFunctions` makes its checks and repairs, saves `TaskFiles`, then calls the function.
   Whatever its checks refuse or raise is `Failed("agent", …)`, which the graph asks about.
   - At `pick_entry` a tick no commit holds is taken back, and any other change of the row's index
-    refuses, its absence included. With a unit open, what it left is put back and copied aside, and
-    it is closed. Where the pick follows a commit of this call that found no work, nothing is put
-    back and the unit stays open, as in a headless drive.
+    refuses, as does an index the last commit holds and the disk does not. One that neither holds
+    is left to the function. With a unit open, what it left is put back and copied aside, and it is
+    closed. Where the pick follows a commit of this call that found no work, nothing is put back
+    and the unit stays open, as in a headless drive.
   - At `pick_entry` on a row with a `findings_folder`, the open fix's own reviews stay, as
     `undo_unit` leaves them.
   - At `commit_entry` the user's files are left out. Where the user committed a file they were asked
@@ -112,7 +113,7 @@ from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.clarifications import AnsweredPair
-from devscene_flow_host.records.git_tracked import filtered_paths, is_as_committed
+from devscene_flow_host.records.git_tracked import committed_bytes, filtered_paths, is_as_committed
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 from devscene_flow_host.records.text import encodable_line
 
@@ -479,7 +480,7 @@ class GuardedLoopFunctions:
     def _before_pick(self) -> str | None:
         root, files = self._repo_root, self._files
         redoes, self._redoes = self._redoes, False
-        if not (root / self._index).exists():
+        if not (root / self._index).exists() and committed_bytes(root, self._index) is not None:
             return INDEX_GONE_CAUSE.format(index=self._index)
         reopen_index_ticks(root, self._index)
         if not is_as_committed(root, self._index):
