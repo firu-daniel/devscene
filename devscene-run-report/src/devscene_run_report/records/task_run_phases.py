@@ -48,6 +48,7 @@ from devscene_flow_host.records.branch_artifacts import (
     OBSERVATIONS_DIRECTORY,
     PARITY_INDEX,
     QA_REVIEW_FOLDER,
+    QA_REVIEW_INDEX_FILENAME,
     REVIEW_PLAN_REVIEWS,
     SKEPTIC_INDEX,
     STATISTICS_DIRECTORY,
@@ -105,7 +106,6 @@ PARITY_PHASE: Final = "parity"
 DOCS_PHASE: Final = "docs"
 OBSERVATION_HEADING: Final = "## "
 QUESTION_HEADING: Final = "## question_"
-QA_REVIEW_INDEX_FILENAME: Final = "qa_review_0.md"
 TEST_WORD: Final = "Test"
 _FENCE: Final = "```"
 

@@ -54,6 +54,7 @@ from devscene_flow_host.records.branch_artifacts import (
     CLARIFICATION_DIGEST_DIRECTORY,
     OBSERVATIONS_DIRECTORY,
     QA_REVIEW_FOLDER,
+    QA_REVIEW_INDEX_FILENAME,
     REVIEW_FIX_PLAN,
     STATISTICS_DIRECTORY,
     STATISTICS_FILENAME,
@@ -100,7 +101,6 @@ from devscene_run_report.records.review_round_scope import (
 )
 from devscene_run_report.records.task_run_phases import (
     DOCS_PHASE,
-    QA_REVIEW_INDEX_FILENAME,
     TEST_WORD,
     DocsFact,
     FindingsFixed,
