@@ -26,3 +26,10 @@
 - `test_terminal_review_checks_users_changes.py` passes. Each case compares the bytes and git's status of what the user changed with what they were when the user had changed it.
 - The docstring lists what cannot be told apart at this point and names the case that proves each, in this suite or in `test_terminal_closing_users_changes.py`.
 - The last case fails when Task 2's drop of the older record is taken out. Establish that by reading the step's path, without editing the source for it.
+
+**Deviations from plan:**
+
+- No agent of a round reports to the run reports record, so the second case plants that record as one an earlier task run left, with its digest noted, instead of having the round write it.
+- A call that ends by itself drops the round's observations block whose commit was refused (`host/observations.py` → `finish`). The block is therefore asserted in the cases whose call is killed after the round's last tick, and the case that runs through in one call asserts the summary's section alone.
+- Two cases were added for the docstring's list of what cannot be told apart, since no existing case proves them at this point: an edit inside the round's uncommitted summary section, and a change beside an older run's record that cannot be decoded.
+- An observation entry in the round's own words is also not told apart. `test_terminal_review_closing_users_changes.py` proves it, so the docstring names that suite under *"Deliberately not covered"*.
