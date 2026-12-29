@@ -1,5 +1,13 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/plugin.md` → `## Cores, forks and the single-owner rule` says that in a user-review round typed in a terminal the session makes the commits of the interactive tests, the tick of `R4` included. The flow host now makes them; the session commits only each fix of a failed test round and the dispatch-additions record. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: `.claude/context/devscene-flow-host.md` limits two exceptions to a typed task run: the dev server as the one child process started through a shell (`## Shared code and constants`), and `ensure_dev_server` running the run copy's `commands.devServer` (`## Errors`). Both now hold for a user-review round typed in a terminal too. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/conventions.md` → `## Commit-message policy` names `chore: Flow progress R4 for <branch>` as the worked example in `plugin/instructions/autonomous_pause_and_ledger.md`. That example now reads `RG`, and Finding 1 removes it. Follow-up: a supervised `/devscene:analyze conventions` or a hand edit."
+      ],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. The work falsifies four statements: that a drive hands over to the session only at a user-review round's open `R4` for the interactive tests (`## Errors`, the bullet on rendered lines), that the dev server exception under `## Shared code and constants` and the `commands.devServer` exception under `## Errors` hold for a typed task run alone, and that the listed rows handed the ledger's round leave the interactive tests out. Restated: the flow host runs a typed round's interactive tests too, over `user_review_interactive_tests`, starts the dev server in both typed flows, flips `R4`, and hands over at `R4` only for the fixes of a failed test round, with a `findings:` line. Route: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` or a hand edit.",
