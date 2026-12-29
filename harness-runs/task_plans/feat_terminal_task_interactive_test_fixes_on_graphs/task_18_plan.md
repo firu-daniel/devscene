@@ -29,3 +29,7 @@
 - `git diff --no-index` prints nothing for each of the three files under `scripts/` against its template.
 - `git grep -n "plan_orchestration_instructions_autonomous" -- plugin docs/instruction-files.md devscene.config.json` prints nothing.
 - For `main_repo_resolution.md` and for `review_files.md`, the files `git grep -l` finds citing it under `plugin/` are the plugin files its list in `docs/instruction-files.md` names.
+
+**Deviations from plan:**
+
+- `git diff --no-index` prints two mode lines, and no content, for `scripts/flow-walker.sh` against its template: this repository tracks its copy as `100755` and every template script as `100644`, as for `scripts/run-summary.sh`. The mode was left as it is.
