@@ -1,0 +1,26 @@
+### Task 5 — Take the agent-free steps for a round too
+
+**Goal:** `TestRoundFunctions` runs the steps of a test round for the scope it is given, with the same effects as in a task run and no change to those.
+
+**Depends on:**
+
+- Task 3: `QaScope` with `flow`, `entry`, `review_round` and `test_round(repo_root, state_dir, branch) -> TestRound`; `TASK_QA`; `round_qa(number)`; `RoundResultsStore(repo_root, state_dir, branch, review_round=None)` and `test_results_path` with the same argument.
+- Task 2: `TestRound.last_failed`, the number of the last failed round, where `failed` is only how many there are.
+- Task 4: `note_blocked` and `note_unchecked_server` with `review_round=`; `RoundTestReportStore(repo_root, state_dir, branch, review_round)` with `set_blocked(causes)` and `set_unchecked_server()`.
+
+### Targets
+
+- `devscene-flow-host/src/devscene_flow_host/host/test_round_functions.py`
+- `devscene-flow-host/tests/test_test_round_functions.py`
+
+**Work:**
+
+- [ ] `TestRoundFunctions(…, scope: QaScope = TASK_QA)`. The round comes from `scope.test_round`, the results from the scope's store, and `tick_interactive_tests` flips and commits `scope.entry`, `R4` for a round, whose subject the commit wrapper builds. Every narrated line opens with `scope.entry` where it opens with `E` today.
+- [ ] `cap_answered` takes the flow the question was raised in. A merged index path is unique on the branch, so the `Test round:` line keeps the answer to its own list. The cap counts `failed` of the scope's round alone.
+- [ ] With a `review_round`: `conclude_test_round` calls `set_blocked` with the causes of the round that ended, an empty mapping included, before it answers; `start_dev_server` calls `set_unchecked_server` where it notes the server. Causes have passed `clean`. `tick_interactive_tests` does not call `note_rounds`, because Task 11 derives that entry at the round's end, whoever resolved `R4`.
+- [ ] The cases, over one repository with committed test rounds of a task run: a failed test of round 1 writes its merged index in the first folder after those; three failed rounds of the task run and one of the round's own is `fix`, and three of its own is `round_cap`; the tick commits `R4` alone and clears the round's results; the report after a blocked test, and after that test passed.
+
+**Verification:**
+
+- The existing cases pass with no expected value changed.
+- `grep -n '"E: ' devscene-flow-host/src/devscene_flow_host/host/test_round_functions.py` has no hit.
