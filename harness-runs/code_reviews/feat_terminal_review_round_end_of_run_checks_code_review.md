@@ -16,7 +16,7 @@ No defect was found in the changed code. The changed flow host suites, `test_lay
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Correct who runs `run-summary.sh` for a typed user-review round in `docs/cli.md` _(layer: general)_
-2. [ ] **Finding 2** — Remove the repeated asked-again case from the checks interruptions suite _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Remove the repeated asked-again case from the checks interruptions suite _(layer: devscene-flow-host)_
 
 ---
 

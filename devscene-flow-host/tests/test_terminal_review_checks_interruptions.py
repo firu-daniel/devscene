@@ -8,8 +8,7 @@ makes the last two closing commits itself:
   a headless drive taken up by a session;
 - a session killed right after the commit of `R5`, before the first check;
 - the question about a check that still fails: left open by a headless drive and asked by a session,
-  left open by a session, answered, and gone on from by a headless drive, and asked again by the
-  next command with nothing run in between;
+  and left open by a session, answered, and gone on from by a headless drive;
 - STOP, the kill switch and PAUSE, each placed beside the answer to that question: the next command
   stops before the answer's screen goes out;
 - a finished round typed again whose check fails by then.
@@ -37,6 +36,11 @@ Deliberately not covered, with what proves each:
   `test_terminal_closing_interruptions.py` →
   `test_a_question_left_open_is_asked_until_it_is_answered`. Answered on the route that asked:
   `test_terminal_review_checks_agreement.py`.
+- A question a session left open and asked again by the next command, with nothing run in between:
+  `test_terminal_review_round.py` →
+  `test_a_check_that_still_fails_is_asked_about_and_the_round_ends_after_its_answer`, and with
+  every file compared `test_terminal_review_end_interruptions.py` →
+  `test_a_question_left_open_is_asked_until_it_is_answered`.
 - A stop gone on from by a headless drive: it finds the answered question that
   `test_a_question_a_session_left_open_and_answered_is_gone_on_from_headless` has here.
 - A change of the user's own: `test_terminal_review_checks_users_changes.py`.
@@ -132,19 +136,6 @@ def _ran(run: RoundPlanningRun, script: str = "check") -> int:
     """How often the planted `check` or `fix` has run, on either route."""
     ran = run.main_repo / f"bin/planted-{script}.sh.ran"
     return len(ran.read_text(encoding="utf-8").splitlines()) if ran.exists() else 0
-
-
-def _files(run: RoundPlanningRun) -> dict[str, bytes]:
-    """`HEAD` and every file of the run copy and of the main checkout outside `.git`."""
-    # `run` clears the terminal record, an aid no answer depends on.
-    record = run.copy / "state/.flow_walker_state/terminal_runs/feat_x.json"
-    files = {
-        path.relative_to(root.parent).as_posix(): path.read_bytes()
-        for root in (run.copy, run.main_repo)
-        for path in root.rglob("*")
-        if path.is_file() and path != record and ".git" not in path.relative_to(root).parts
-    }
-    return {**files, "HEAD": git(run.copy, "rev-parse", "HEAD").encode()}
 
 
 def _assert_ended(
@@ -270,20 +261,6 @@ def test_a_question_a_session_left_open_and_answered_is_gone_on_from_headless(
     assert run.drive_headless(until="R5") == (0, "consumed: 1\nnext: done\n", ""), run.log()
 
     _assert_ended(run, [_FIXED, _CORRECTED, _SCREENED, _AT_THE_END], asked=1)
-
-
-def test_a_question_a_session_left_open_is_asked_again_with_nothing_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = _plant(tmp_path, monkeypatch, _HALF_FIXED)
-    _assert_asks(run)
-    # The scripts' own counts are among them.
-    files = _files(run)
-
-    _assert_asks(run)
-
-    assert _files(run) == files
-    assert run.started == []
 
 
 # --- the stops ------------------------------------------------------------------------------------
