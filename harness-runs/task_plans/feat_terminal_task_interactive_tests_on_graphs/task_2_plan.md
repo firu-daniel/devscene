@@ -45,3 +45,8 @@
 - The graph is valid against the flow-graph schema the other graphs are validated with, and has no node that cannot be reached.
 - The graph has no `graphscene.static_violations`, which the schema check does not show. `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/task_interactive_tests.graph.json` reports none.
 - A second `init` changes nothing the first one wrote, by the suite's existing assertion over every row.
+
+**Deviations from plan:**
+
+- The plan spells the `test` node's heartbeat `[E · qa · test · iter 0] → qa-tester`. The schema requires `{iteration}` in every dispatch node's heartbeat (`flow-graph.schema.json` → `dispatchNode` → `heartbeat`). Implemented as `[E · qa · test · iter {iteration}] → qa-tester`, with no `iteration` counter declared, as `user_review_ui_test_plan.graph.json` does.
+- Evidence downgrade: "The graph has no `graphscene.static_violations`" was not executed. `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/task_interactive_tests.graph.json` was refused by the permission mode (*"Permission to use Bash has been denied because Claude Code is running in don't ask mode"*). The claim, reachability included, rests on reading the graph against `graphscene/src/graphscene/engine/static_check.py`: every node is reached from `resolve` and reaches a terminal or a stop, no outcome declares the verdict `fail`, the graph has no round, and `commit_pass`, the one flagged node, has `test` as its only predecessor. The flow-graph schema check was executed and passes.
