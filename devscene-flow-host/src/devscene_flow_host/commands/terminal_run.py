@@ -5,9 +5,10 @@ runs or a dev server starts, or until the drive ends, and returns the one action
 
 The rule:
 - `run` and `returned` hold the record's `lock()` for the whole call.
-- On `task`, a `run` calls `stop_dev_server` before anything else, with STOP present, a question
-  open or `E` resolved too, since a session that was cut may have left its server. Its line is a
-  `note:`. A `returned` never does: its tester, or its wait, still uses the server.
+- On `task` and `user_review`, a `run` calls `stop_dev_server` before anything else, with STOP
+  present, a question open or `E` or `R4` resolved too, since a session that was cut may have left
+  its server. Its line is a `note:`. A `returned` never does: its tester, or its wait, still uses
+  the server.
 - `run` clears the record. Unless the kill switch or STOP is present, it then retires the unsafe
   parks and, with a question still open, answers `ask` with nothing driven.
 - `returned` asks `host/terminal_record.py` → `refusal_of`, whose cause is a `TerminalRefusal` with
@@ -24,19 +25,20 @@ The rule:
     observations, the clarification digest and the run-complete row. A tick set by hand at `Ds` to
     `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
-    update, its gates, its documentation phase, its statistics, its observations, its clarification
-    digest and its completion. Its one hand-over is at `R4`, when that entry is open after the
-    update, since the interactive tests are the session's, which ticks `R4` and types the command
-    again. With `R4` resolved it goes on to the gates, the call that sees them pass goes on to the
-    docs row, and the call that ends that row goes on to the four closing rows: the statistics,
-    whose writer is their one agent, the observations, which that row writes into the branch's file
-    and commits with `R5o`'s tick, and the digest and the completion, which start no agent. All four
-    are of the ledger's round, also beside a newer review file, whose round starts with the first
-    `run` after the ledger's round has ended. A mark of `R5s`, `R5o`, `R5c` or `R5` the user
-    committed counts as that step being done, unless a walk of the row is saved at a function node.
-    The call that ends the completion goes on to the end-of-run checks, and the round is at work
-    until they have passed: a `run` after a question of theirs, or after a call that was killed,
-    goes on with that round, also beside a newer review file.
+    update, its interactive tests, one tester at a time, its gates, its documentation phase, its
+    statistics, its observations, its clarification digest and its completion. Its one hand-over is
+    at `R4`, once a failed test round's findings are committed: the session has them fixed and types
+    the command again, which starts the next test round. While a fix is open that command hands over
+    again, with no server, tester or commit. The call that ticks `R4` goes on to the gates, the call
+    that sees them pass goes on to the docs row, and the call that ends that row goes on to the four
+    closing rows: the statistics, whose writer is their one agent, the observations, which that row
+    writes into the branch's file and commits with `R5o`'s tick, and the digest and the completion,
+    which start no agent. All four are of the ledger's round, also beside a newer review file, whose
+    round starts with the first `run` after the ledger's round has ended. A mark of `R5s`, `R5o`,
+    `R5c` or `R5` the user committed counts as that step being done, unless a walk of the row is
+    saved at a function node. The call that ends the completion goes on to the end-of-run checks,
+    and the round is at work until they have passed: a `run` after a question of theirs, or after a
+    call that was killed, goes on with that round, also beside a newer review file.
 - A `task` or a `user_review` drive's observations are bound with `users_checkout`. Their record is
   the one a headless run of the branch uses, `RECORD_FILENAME` in the `planning_directory` of the
   log `autonomous-watcher.sh` writes in the main checkout, so either route finds what the other
@@ -80,10 +82,15 @@ The rule:
     once, and the round's review file for a park that names none. An answer `stop` to changed graphs
     is `graph-change` on `task` and `user_review`, its last `note:` the outcome's detail; on `docs`
     it is a fault.
-  - `action: done`; on `user_review`, `next:` with the entry handed over; with none handed over, on
-    every engine, `summary:` when `HEAD` holds the section of the run, or of the round the ledger's
-    first line names, never of a newer review file's.
+  - `action: done`; on `user_review`, `next:` with the entry handed over, then `findings:` with the
+    merged list of the last failed test round of the ledger's round, a fault when none of its
+    entries is open; with no entry handed over, on every engine, `summary:` when `HEAD` holds the
+    section of the run, or of the round the ledger's first line names, never of a newer review
+    file's.
   Every path is absolute, except the one in `REVIEW_WAITS`.
+- A round whose checks have passed, one that was already finished included, narrates
+  `host/round_test_report.py` → `report_lines` of the ledger's round. An error reading them is the
+  one line `REPORT_UNREADABLE`.
 - A round whose checks have passed while a review file of a later round is there narrates
   `REVIEW_WAITS`, naming the newest one.
 - A `run` whose outcome has `already_finished` has `ALREADY_FINISHED` as its last `note:`.
@@ -142,6 +149,7 @@ from devscene_flow_host.host.phases import (
     table_graph_files,
 )
 from devscene_flow_host.host.round_at_work import ledgers_round, waiting_round
+from devscene_flow_host.host.round_test_report import report_lines
 from devscene_flow_host.host.run_control import (
     KILL_SWITCH_FILE,
     PAUSE_FILE,
@@ -180,6 +188,7 @@ from devscene_flow_host.records.clarifications import (
     read_screened_files,
 )
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
@@ -198,6 +207,7 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 from devscene_flow_host.records.text import encodable_line
+from devscene_flow_host.records.ui_test_rounds import read_review_test_round
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
 # The directory under the main checkout's state directory where
@@ -212,6 +222,9 @@ GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
 ALREADY_FINISHED: Final = "the run was already finished"
 REVIEW_WAITS: Final = "the review file {path} waits: type {command} to start its round"
+FINDINGS_LINE: Final = "findings: {path}"
+NO_OPEN_FINDING: Final = "the round was handed over at {entry} and no finding of its tests is open"
+REPORT_UNREADABLE: Final = "what the interactive tests left to report cannot be read: {cause}"
 # The one file an engine's screen reads. A user-review round's reads several: its parks name them.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
     DOCS_ENGINE: DOCS_CHECKLIST,
@@ -264,7 +277,7 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
             if cause is not None:
                 raise TerminalRefusal(cause)
         else:
-            if call.engine == TASK_ENGINE:
+            if call.engine != DOCS_ENGINE:
                 left = asyncio.run(stop_dev_server(repo_root, call.state_dir, call.branch))
                 if left is not None:
                     said.append(left)
@@ -325,6 +338,7 @@ class _Call:
             if ended.kind == "graph_stop" and ended.detail is not None:
                 narrated.append(ended.detail)
             if ended.kind == "handed_off" and ended.next_entry is None:
+                narrated.extend(self._tests_report())
                 narrated.extend(self._waiting_review())
             if ended.already_finished and self.verb == RUN_COMMAND:
                 narrated.append(ALREADY_FINISHED)
@@ -563,6 +577,16 @@ class _Call:
     def _active_round(self) -> int | None:
         return active_review_round(self.repo_root, self.state_dir, self.branch)
 
+    def _tests_report(self) -> Sequence[str]:
+        if self.engine != USER_REVIEW_ENGINE:
+            return ()
+        run = (self.repo_root, self.state_dir, self.branch)
+        try:
+            number = ledgers_round(*run)
+            return () if number is None else report_lines(*run, number)
+        except (OSError, ValueError, RecordError) as error:
+            return (REPORT_UNREADABLE.format(cause=error),)
+
     def _waiting_review(self) -> list[str]:
         if self.engine != USER_REVIEW_ENGINE:
             return []
@@ -578,7 +602,12 @@ class _Call:
 
     def _done(self, next_entry: str | None) -> list[str]:
         if next_entry is not None:
-            return ["action: done", NEXT_LINE.format(entry=next_entry)]
+            findings = self.repo_root / self._open_findings(next_entry)
+            return [
+                "action: done",
+                NEXT_LINE.format(entry=next_entry),
+                FINDINGS_LINE.format(path=findings),
+            ]
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]
@@ -588,6 +617,15 @@ class _Call:
         if text is None or not holds_section(text, heading):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]
+
+    def _open_findings(self, entry: str) -> str:
+        """The repo-relative list the session has to have fixed."""
+        run = (self.repo_root, self.state_dir, self.branch)
+        number = ledgers_round(*run)
+        fixing = None if number is None else read_review_test_round(*run, number).fixing
+        if fixing is None:
+            raise ValueError(NO_OPEN_FINDING.format(entry=entry))
+        return fixing
 
     def _command(self, verb: str, *more: str) -> str:
         return shlex.join(

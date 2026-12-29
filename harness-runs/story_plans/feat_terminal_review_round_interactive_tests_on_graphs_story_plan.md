@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 7. [x] **Task 7** — Walk a round's interactive tests _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Give the round's tests their place in the table _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Run the round's tests between its update and its gates _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Print a round's tests, its fixes' list and its report _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Print a round's tests, its fixes' list and its report _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Derive three or more failed test rounds at the round's end _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Carry the planted round through its tests _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Bring the suites up to the update in line _(layer: devscene-flow-host)_ _(points: 20)_
