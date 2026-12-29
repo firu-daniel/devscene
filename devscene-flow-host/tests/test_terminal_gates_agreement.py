@@ -25,8 +25,8 @@ These differences are allowed, and each is asserted:
 - the launcher that refuses is a headless run's alone, since a typed run asks no launcher. The
   gate script's refusal is its counterpart, and the question names the script that refused;
 - with the QA phase on, the ledger's `E` is ticked, by a commit of its own, and its
-  `remote-skipped:` is `none` in the terminal, where a headless run has `[-]` and `qa`: the session
-  runs the interactive tests, which a headless run cannot.
+  `remote-skipped:` is `none` in the terminal, where a headless run has `[-]` and `qa`: a typed run
+  takes the interactive tests, none here, which a headless run cannot.
 
 The terminal's side is `terminal_docs_run.py`'s stand-in. Every expected value is a literal written
 from the graph, the core's dispatch blocks, the park and prompt templates and the commit-message
@@ -59,7 +59,6 @@ from task_planning_run import (
     PLAN_WRITER,
     REVIEW_CHECKER,
     SKEPTIC_REVIEWER,
-    UI_REVIEWER,
     UI_WRITER,
     AgentAnswer,
     Finding,
@@ -73,6 +72,7 @@ from task_planning_run import (
     blocks,
     checks,
     checks_fix_plan,
+    finds_no_ui,
     fix_plan,
     fix_plan_finding,
     fix_plan_review,
@@ -85,7 +85,6 @@ from task_planning_run import (
     with_qa_skipped,
     writes_fix_plan,
     writes_plan,
-    writes_ui_tests,
 )
 from terminal_docs_run import Action, drive_session
 
@@ -270,7 +269,6 @@ class _Case:
                     answers,
                     replies=replies,
                     while_waiting=self._waits(run, waited),
-                    tests=run.tests_pass if self.qa else None,
                 )
 
         within: list[str] = []
@@ -820,7 +818,7 @@ def test_a_script_that_refuses(
 
 
 def _without_the_tests_tick(outcome: Outcome) -> Outcome:
-    """`outcome` less the one commit in which the session ticks `E`."""
+    """`outcome` less the one commit in which the run ticks `E`."""
     ticks = [each for each in _landed(outcome) if "E" in each.ticked]
     assert ticks == [_Landed("chore: Flow progress E for feat_x", (LEDGER,), ("E",))]
     kept = tuple(each for each in outcome.commits if each.subject != ticks[0].subject)
@@ -847,7 +845,7 @@ def test_one_session_goes_from_the_task_prompt_to_the_passed_gates(
         FIX_PLAN_WRITER: [writes_fix_plan([_FIX])],
     }
     if qa:
-        script |= {UI_WRITER: [writes_ui_tests()], UI_REVIEWER: [passes(UI_REVIEWER)]}
+        script |= {UI_WRITER: [finds_no_ui()]}
     # With no replies, a question would end the session.
     both = _driven(tmp_path, monkeypatch, _Case(script, qa=qa, planned=True))
 
@@ -864,7 +862,7 @@ def test_one_session_goes_from_the_task_prompt_to_the_passed_gates(
         [SCREEN_REVIEWER],
         [PLAN_WRITER],
         [ARCHITECTURE_REVIEWER, PLAN_REVIEWER],
-        *([[UI_WRITER], [UI_REVIEWER]] if qa else []),
+        *([[UI_WRITER]] if qa else []),
         [IMPLEMENTER],
         [ARCHITECTURE_REVIEWER],
         [BRANCH_REVIEWER],

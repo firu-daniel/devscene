@@ -54,6 +54,7 @@ from typing import Final, TypeAlias
 import pytest
 
 from docs_catalog_drive_run import SCREEN_REVIEWER, ScriptedAnswer, Session
+from fake_launcher import runs_on
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
@@ -88,6 +89,7 @@ from task_planning_run import (
 from terminal_docs_run import (
     Action,
     SessionCut,
+    WaitCut,
     drive_session,
     drive_session_until_killed,
     hand_back,
@@ -1153,9 +1155,10 @@ def test_a_finished_run_started_again_leaves_a_later_steps_files_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = TaskPlanningRun(tmp_path, monkeypatch, closes=True)
-    # The later step is the interactive tests, at which a typed run hands over.
+    # The later step is a gate round, which still runs. With no UI-test plan the run ticks `E`.
     run.commit_implementation({"base.txt": "base\n"}, tests_open=True)
-    drive_session(run, "task", answers_in_a_terminal(_script(_STEPS)))
+    run.gates(runs_on())
+    drive_session(run, "task", answers_in_a_terminal(_script(_STEPS)), cut=WaitCut(1))
     later = {
         "code.txt": "a gate's fix, half done\n",
         "gate.txt": "a new file of it\n",
@@ -1166,9 +1169,14 @@ def test_a_finished_run_started_again_leaves_a_later_steps_files_alone(
         run.write(relative, text)
     files, started = _files(run), len(run.started)
 
-    action = drive_session(run, "task", {})
+    action = drive_session(run, "task", {}, cut=WaitCut(1))
 
-    assert (action.kind, action.next_entry) == ("done", "E")
-    assert _files(run) == files
+    assert action.waiting_for == "task_round_1 is still running", action
+    # The run's own record of whose each change is, which now names the later files too.
+    record = "state/.flow_walker_state/task_files/feat_x.json"
+    before, now = json.loads(files[record])["users"], json.loads(run.read(record))["users"]
+    assert set(now) - set(before) == set(later)
+    assert {**_files(run), record: files[record]} == files
     assert len(run.started) == started
-    assert _landed(run) == list(_commits())
+    assert _landed(run) == [*_commits(), _flip("E")]
+    assert run.starts() == ["task_round_1"]

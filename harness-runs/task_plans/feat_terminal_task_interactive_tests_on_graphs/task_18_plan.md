@@ -23,3 +23,13 @@
 
 - `grep -rn "next: E\|next_entry=\"E\"" devscene-flow-host/tests` shows only cases with a `findings:` path or a stand-in for the row.
 - This task changes no user-review suite. The one literal a user-review suite needs, the new flow in `_TASK_WALKS` of `test_terminal_round_starts.py`, is Task 14's.
+
+**Deviations from plan:**
+
+- `tests_pass` is gone from `TaskPlanningRun`: every use of it stood in for the session's tests. `RoundPlanningRun` has its own, which stays.
+- **Assumption:** the two runs that go from the task prompt past the gates with the QA phase on (`test_terminal_gates_agreement.py`, `test_terminal_closing_agreement.py`) now have a UI-test plan writer that finds no UI. The plan they had lists no tests in the readiness form, which the new row cannot read, and its text is asserted by user-review suites. The UI-test plan's reviewer therefore no longer goes out in these two cases; `test_terminal_task_agreement.py` and `test_terminal_reviews_agreement.py` still cover it. Reversible: one answer per suite.
+- **Assumption:** in `test_terminal_observations_agreement.py` the session writes its notes while a gate round runs, since a run with no plan is no longer handed over at `E`. Notes written during the fixes are Task 23's. Reversible: one case.
+- An edit of the task prompt made while the last fix's implementer is out is now screened before the statistics writer goes out, after the ticks of `E` and `G`, and no longer at the hand-over at `E`. `test_terminal_reviews_users_changes.py` expects that. No agent goes out in between.
+- **Assumption:** a kill at the session's own fix of a finding is refused by `kill_at_commit`, because the stand-in commits it in the process of the case. A cut between two fixes is made by giving `drive_session` fewer `fixes` than findings. Reversible: one assertion.
+- `kill_at_commit` and `refuse_commits` for a pass, a round's list and the tick of `E` have no case here, since the plan asks for one run. A probe through `scripts/python-service.sh --package devscene-flow-host probe` showed each kill leave the tick and the commits its point has, a kill named for round 2 leave round 1 alone, and each refusal asked about. Task 20 proves them in a suite.
+- Evidence downgrade: this session's sandbox refuses `ps`, so `stop_dev_server` could not tell the run's server and the second round of the new case used the first one's server again. That each round starts its own server and none is left was not shown here, and the case does not assert it: Task 21 owns it.

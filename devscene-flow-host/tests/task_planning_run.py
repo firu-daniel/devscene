@@ -32,8 +32,14 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - With `closes` those entries are open, and the branch is cut from a `main`, since the closing
   observations read the commits since it.
 - With `tests_open`, `commit_implementation` and `commit_reviews` plant the ledger's `E` open, as a
-  run with the QA phase on has it. A typed run hands over there; a headless one skips it.
-  `tests_pass` ticks it and commits the ledger.
+  run with the QA phase on has it. A typed run with no UI-test plan ticks it and goes on to the
+  gates; a headless one skips it.
+- `with_ui_tests` commits `fake_interactive_tests.py`'s plan, one open test per title, and the
+  configuration with that module's dev server in it, as `ui tests`. The server is gone when its
+  block ends. Inside the block a typed call waits up to `_SERVER_CALL_SECONDS` for a server or a
+  gate round, so no `wait` comes of a server that is slow to start. `UI_TESTER` is the agent that
+  plays the tests, and `answers_in_a_terminal` takes its answers as `tests`.
+- `finds_no_ui` is the UI-test plan writer's answer that the branch needs no plan.
 - `gates` gives the run copy's gate script the rounds it plays from here on, `ends`, `runs_on` or
   `refuse` of `fake_launcher.py`, and the main checkout's launcher the steps it plays before it
   answers `in-session`. Both are there from the start with nothing scripted, and a round nobody
@@ -73,7 +79,10 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
     nothing ticked.
   - For `--unit review_plan_file` it commits what changed of the index, its findings folder and the
     `--extra` folder, less what `--leave-out` lists, and the ledger once `--flip` names an entry.
-  - The last two take a review's index or a test fix plan's.
+  - The last two take a review's index, a test fix plan's or a round's of the interactive tests,
+    whose finding the session itself fixes and commits.
+  - For `--unit ui_test_pass` it ticks the test and commits the UI-test index and the `--extra`
+    file, which must be there, and nothing else.
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
   the real `restore-run-copy.sh`'s effect: every file outside the state directory is put back to
   `HEAD`, and the untracked ones are removed.
@@ -85,8 +94,9 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
   before anything is ticked or staged, with `ticked` once a task's, a finding's, a review's or a
   closing step's tick is made and nothing staged, or right after the commit landed. A test fix
-  plan's commit and its fixes' are named by their gate round too, a document's by its path, and the
-  target list's own by its number: `1` until the branch has one.
+  plan's commit and its fixes' are named by their gate round too, the list of a failed round of the
+  interactive tests by its round, a passed test's by the test's number, a document's by its path,
+  and the target list's own by its number: `1` until the branch has one.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
   `hold_pushes` makes the push fake hold every push the same way. A commit of the documentation
   phase, of a closing step or of the end-of-run fixes asked for with its push then answers
@@ -127,12 +137,14 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
 - `assert_same_outcome` compares two outcomes field by field, a prompt by its whole text and a
   commit by its whole tree, the target list in it by its text. `with_qa_skipped` is a terminal run's
   outcome with the ledger a headless run has when the QA phase is on: `E` at `[-]` and
-  `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once the tests passed, and
+  `remote-skipped:` at `qa`, where the terminal has `E` open, or ticked once no test was left, and
   says `none`. It fails when either line is not there once. A user-review round's `entry` is `R4`.
 - `set_aside_copies` is what a session kept of the interrupted tasks or fixes it put back.
 - `forbid_agent_cli` puts an agent CLI first on `PATH` that notes each call in the file returned.
 
 Deliberately not covered:
+- A process table: `with_ui_tests` plants none, so where `ps` is refused a dev server outlives its
+  round, the next round uses it again, and the run notes that it could not be checked.
 - The push after the commit of `until`: a headless drive meets the `STOP` file before it.
 - What each route prints or logs on the way.
 - What the real commit and restore scripts refuse: the `cli` suite's.
@@ -159,6 +171,7 @@ from typing import Final, Protocol, TypeAlias
 import pytest
 
 import fake_claude
+import fake_interactive_tests
 import fake_launcher
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
@@ -199,6 +212,7 @@ REVIEW_CHECKER: Final = "devscene:review-plan-reviewer"
 # Its plan is reviewed by the architecture reviewer.
 FIX_PLAN_WRITER: Final = "devscene:test-fix-plan-writer"
 STATISTICS_WRITER: Final = "devscene:statistics-plan-writer"
+UI_TESTER: Final = "devscene:qa-tester"
 
 PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -240,6 +254,9 @@ _CHECK_FOLDERS: Final[Mapping[str, str]] = {
 # What `unit-commit-lib.sh` → `ucl_index_kind` calls their indexes, and a test fix plan's.
 _REVIEW_KINDS: Final = ("parity_review", "arch_review", "code_review", "skeptic_review")
 _FIX_PLAN_KIND: Final = "test_fix"
+_TEST_ROUND_KIND: Final = "qa_review"
+_TEST_PASS_UNIT: Final = "ui_test_pass"
+_SERVER_CALL_SECONDS: Final = 60
 # A gate round's label, its test fix plan without `.md`, and the folder of that plan's reviews.
 ROUND: Final = "{gate_key}_round_{j}"
 _TASK_GATES: Final = "task"
@@ -259,6 +276,7 @@ _RUN_FLOWS: Final = (
     "task_architecture_review",
     "task_branch_review",
     "task_skeptic_review",
+    "task_interactive_tests",
     "task_run_gates",
     "task_docs_survey",
     "task_branch_statistics",
@@ -294,7 +312,8 @@ _KILL_AFTER: Final = "after"
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push [--hold-workflows]]`, or as
 # `--repo <copy> --unit <unit> --plan <index> [--leave-out <list>]` with, for `task` and
 # `review_item`, `--id <k> [--require-work]` and, for `review_plan_file`, `[--extra <folder>]
-# [--flip <entry>]`.
+# [--flip <entry>]`, or as `--repo <copy> --unit ui_test_pass --plan <index> --id <k>
+# --extra <file>`.
 _WRAPPER: Final = (
     '. "$lib"\n'
     'repo="$2"; form="$3"; kind="$4"; asked="${*:3}"; shift 4\n'
@@ -323,11 +342,17 @@ _WRAPPER: Final = (
     'gate_round=""\n'
     f'if [ "$index" = {_FIX_PLAN_KIND} ]; then\n'
     '  gate_round="${plan##*_round_}"; gate_round=" ${gate_round%.md}"\n'
+    f'elif [ "$index" = {_TEST_ROUND_KIND} ]; then\n'
+    f'  gate_round="${{plan%/*}}"; gate_round="${{gate_round##*_{_TEST_ROUND_KIND}}}"\n'
+    '  gate_round="${gate_round#_}"; gate_round=" ${gate_round:-1}"\n'
     "fi\n"
     'case "$form $kind${index:+ $index}" in\n'
     '  "--unit task story") word=Task; folder=""\n'
     f'    if [ "$plan$flip$extra" != {STORY} ]; then kind=""; fi ;;\n'
-    '  *" qa_review" | *" user_review") kind="" ;;\n'
+    '  *" user_review") kind="" ;;\n'
+    f'  "--unit {_TEST_PASS_UNIT} ui_test")\n'
+    '    if [ -z "$number" ] || [ -z "$extra" ] || [ -n "$flip$leave_out" ] \\\n'
+    '      || [ "$require_work" = yes ]; then kind=""; fi ;;\n'
     f'  "--unit review_item "*_review | "--unit review_item {_FIX_PLAN_KIND}")\n'
     '    named="$index$gate_round"\n'
     '    if [ -z "$number" ] || [ -n "$flip$extra" ]; then kind=""; fi ;;\n'
@@ -420,11 +445,27 @@ _WRAPPER: Final = (
     '    g ls-files -z --others --exclude-standard "${of[@]}")\n'
     f'  if [ -n "$flip" ]; then flip_entry; paths+=({LEDGER}); fi\n'
     "}\n"
+    # The entry `ucl_entry_find` found last, a `$1`.
+    "tick_entry() {\n"
+    '  if [ "$UCL_ENTRY_STATE" = done ]; then\n'
+    '    ticked="already-[x]: $UCL_ENTRY_LINE — not flipped by this call"\n'
+    "  else\n"
+    '    ucl_tick "$plan" "$UCL_ENTRY_LINENO" && ucl_entry_find "$plan" "$1" "$number" || exit 1\n'
+    '    ticked="$UCL_ENTRY_LINE"\n'
+    "  fi\n"
+    "}\n"
+    "test_pass() {\n"
+    '  [ -f "$extra" ] || { echo "error: no $extra"; exit 1; }\n'
+    '  ucl_entry_find "$plan" Test "$number" || { echo "error: no Test $number"; exit 1; }\n'
+    f'  ucl_ui_pass_subject "$number" {_BRANCH} || exit 1\n'
+    '  messages=(-m "$UCL_SUBJECT"); paths=("$plan" "$extra")\n'
+    "  tick_entry Test\n"
+    "}\n"
     # A task's or a finding's.
     "item() {\n"
-    '  local work line lineno state detail cause already=""\n'
+    '  local work line state detail cause already=""\n'
     '  ucl_entry_find "$plan" $word "$number" || { echo "error: no $word $number"; exit 1; }\n'
-    '  line="$UCL_ENTRY_LINE"; lineno="$UCL_ENTRY_LINENO"; state="$UCL_ENTRY_STATE"\n'
+    '  line="$UCL_ENTRY_LINE"; state="$UCL_ENTRY_STATE"\n'
     f'  ucl_detail_file "$index" state {_BRANCH} "$number" "$plan" || exit 1\n'
     '  detail="$UCL_OUT"\n'
     # With no template, macOS's `mktemp` ignores `TMPDIR`.
@@ -453,15 +494,11 @@ _WRAPPER: Final = (
     "  fi\n"
     '  if ucl_body_record "$UCL_TOKEN" "$cause" "$already" "$UCL_WORK_COUNT" \\\n'
     '    "$UCL_INDEX_ONLY_SET"; then messages+=(-m "$UCL_OUT"); fi\n'
-    '  if [ "$state" = done ]; then\n'
-    '    ticked="already-[x]: $line — not flipped by this call"\n'
-    "  else\n"
-    '    ucl_tick "$plan" "$lineno" && ucl_entry_find "$plan" $word "$number" || exit 1\n'
-    '    ticked="$UCL_ENTRY_LINE"\n'
-    "  fi\n"
+    "  tick_entry $word\n"
     "}\n"
     'case "$form $kind" in\n'
     '  "--unit review_plan_file") review ;;\n'
+    f'  "--unit {_TEST_PASS_UNIT}") test_pass ;;\n'
     '  "--unit "*) item ;;\n'
     "  *) artifact ;;\n"
     "esac\n"
@@ -690,6 +727,10 @@ def writes_ui_tests(n: int = 0) -> AgentAnswer:
     )
 
 
+def finds_no_ui() -> AgentAnswer:
+    return AgentAnswer({"outcome": "no_ui", "reason": "no UI change"})
+
+
 def review_file(agent: str, n: int = 0) -> str:
     return f"{_REVIEW_FOLDERS[agent]}/review_{n}.md"
 
@@ -869,8 +910,11 @@ def _docs_answer(entry: Mapping[str, object]) -> AgentAnswer:
     return AgentAnswer(document, written)
 
 
-def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
-    """`script` as `terminal_docs_run.py` → `drive_session` takes it, the screen's answer added."""
+def answers_in_a_terminal(
+    script: Script, *, tests: Sequence[ScriptedAnswer] = ()
+) -> dict[str, list[ScriptedAnswer]]:
+    """`script` as `terminal_docs_run.py` → `drive_session` takes it, the screen's answer added.
+    `tests` is what `UI_TESTER` answers, which no headless run starts."""
     planned = {
         agent: [
             ScriptedAnswer(each.writes, return_block(each.document), each.deletes, each.executables)
@@ -878,6 +922,8 @@ def answers_in_a_terminal(script: Script) -> dict[str, list[ScriptedAnswer]]:
         ]
         for agent, answers in script.items()
     }
+    if tests:
+        planned[UI_TESTER] = list(tests)
     return {SCREEN_REVIEWER: scripted_answers(SAFE)[SCREEN_REVIEWER], **planned}
 
 
@@ -946,6 +992,7 @@ class TaskPlanningRun:
         monkeypatch.setenv("PD_TERMINAL_CALL_SECS", "0")
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
         monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
+        self._monkeypatch = monkeypatch
         root = tmp_path.resolve()
         self.copy = root / "copy"
         self.main_repo = self.copy if main_checkout else root / "main"
@@ -1099,12 +1146,23 @@ class TaskPlanningRun:
             planted |= reviews(PARITY_REVIEWER).writes
         return ticked, planted
 
-    def tests_pass(self) -> None:
-        """What the session does once the interactive tests passed."""
-        ledger = self.read(LEDGER)
-        assert ledger.count("- [ ] E. ") == 1, ledger
-        self.write(LEDGER, ledger.replace("- [ ] E. ", "- [x] E. "))
-        commit(self.copy, [self.copy / LEDGER], f"chore: Flow progress E for {_BRANCH}")
+    @contextlib.contextmanager
+    def with_ui_tests(
+        self, titles: Sequence[str], how: fake_interactive_tests.How = "wrapper"
+    ) -> Iterator[fake_interactive_tests.DevServers]:
+        """`how` is the dev server's kind."""
+        with (
+            self._monkeypatch.context() as patched,
+            fake_interactive_tests.plant_dev_server(self.copy, how) as servers,
+        ):
+            patched.setenv("PD_TERMINAL_CALL_SECS", str(_SERVER_CALL_SECONDS))
+            document = json.loads(self.read(_CONFIG))
+            document["commands"] = {"devServer": servers.command}
+            document["qa"] = {"portSeed": fake_interactive_tests.free_port()}
+            self.write(_CONFIG, json.dumps(document))
+            planted = fake_interactive_tests.plant_ui_test_plan(self.copy, titles)
+            commit(self.copy, [self.copy / _CONFIG, *planted], "ui tests")
+            yield servers
 
     def _commit_at(
         self,
@@ -1230,17 +1288,23 @@ class TaskPlanningRun:
         j: int | None = None,
     ) -> None:
         """`kind` is an artifact's, `task`, a review: `parity_review`, `arch_review`, `code_review`
-        or `skeptic_review`, or `test_fix`, a test fix plan's, `j` its gate round. `number` is a
-        plan round's, a task's or a finding's, with the kind `ledger-flip` the entry's id, with
-        `docs-document` the document's path, or with `docs-targets` the place of the commit among
-        the branch's of that kind, from 1. A review or a test fix plan with no number is its own
-        commit, whose tick is the ledger's for a review; a test fix plan's has none. `ticked` is for
-        a commit that ticks, a closing step's own among them, but not a ledger's own, whose tick the
-        host makes before it asks for the commit."""
+        or `skeptic_review`, `test_fix`, a test fix plan's, `j` its gate round, `ui_test_pass`, a
+        passed interactive test's, `number` the test, or `qa_review`, the list of a failed round of
+        those tests, `j` the round. A fix of such a list takes no kill: the session commits it, in
+        the process of the case. `number` is a plan round's, a task's or a finding's, with the kind
+        `ledger-flip` the entry's id, with `docs-document` the document's path, or with
+        `docs-targets` the place of the commit among the branch's of that kind, from 1. A review or
+        a test fix plan with no number is its own commit, whose tick is the ledger's for a review; a
+        test fix plan's and a `qa_review` have none. `ticked` is for a commit that ticks, a closing
+        step's own among them, but not a ledger's own, whose tick the host makes before it asks for
+        the commit."""
         fix_plans = kind == _FIX_PLAN_KIND
-        assert fix_plans == (j is not None), "a gate round is a test fix's alone"
-        assert kind not in _DOCS_KINDS or number is not None, f"which commit of {kind}?"
-        ticking = ("task", *_REVIEW_KINDS, *_CLOSING_KINDS)
+        test_rounds = kind == _TEST_ROUND_KIND
+        assert (fix_plans or test_rounds) == (j is not None), f"which round of {kind}?"
+        assert not test_rounds or number is None, "the session's own commit ends the case"
+        numbered = (*_DOCS_KINDS, _TEST_PASS_UNIT)
+        assert kind not in numbered or number is not None, f"which commit of {kind}?"
+        ticking = ("task", _TEST_PASS_UNIT, *_REVIEW_KINDS, *_CLOSING_KINDS)
         ticks = number is not None if fix_plans else kind in ticking
         assert not ticked or (ticks and not landed)
         named = " ".join(str(each) for each in (kind, j, number) if each is not None)

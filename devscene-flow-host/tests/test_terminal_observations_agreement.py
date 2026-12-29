@@ -21,11 +21,12 @@ These differences are allowed, and each is asserted:
 - the number of a session: a typed drive counts its own sessions from 1, where a headless one counts
   on from the branch's stream files. It is not the heartbeat's dispatch number, which starts again
   within a drive;
-- a run handed over at `E` has one section more, since the session types the command again;
+- a run whose session ended while a gate round ran has one section more, since the command is typed
+  again;
 - the files an interrupted agent changed: a `note:` of the call names them, where a headless run's
   entry about redone work has the line of its restore. After a stop with an agent's work
   uncommitted, that entry is the headless run's alone;
-- the notes of the interactive tests, which a headless run skips;
+- the notes a session wrote itself, which a headless run has none of;
 - a reviewer's return that asks questions: its row has no number in a headless run, since
   `host/node_sessions.py` → `NodeSessions._pair` finds no usage for a result the loop re-routed;
 - after a held push the answer is screened a second time in the terminal, at its archived path,
@@ -39,6 +40,7 @@ code under test.
 
 Deliberately not covered:
 - The commits, prompts and other files of the two routes: `test_terminal_closing_agreement.py`.
+- What the interactive tests add: the runs here have no UI-test plan.
 - A run taken over by the other route, and a change of the user's own in the file.
 - The forms a session's note may have: `test_session_notes.py`.
 """
@@ -365,7 +367,6 @@ def _typed(
     answers: Mapping[str, list[ScriptedAnswer]],
     *,
     cut: SessionCut | WaitCut | None = None,
-    tests: Callable[[], None] | None = None,
     while_waiting: Mapping[int, Callable[[], None]] | None = None,
 ) -> list[Action]:
     """The action of each call of one session."""
@@ -381,7 +382,7 @@ def _typed(
     with monkeypatch.context() as patched:
         called = forbid_agent_cli(path, patched)
         patched.setattr(terminal_docs_run, "read_action", looked_at)
-        drive_session(run, "task", answers, cut=cut, tests=tests, while_waiting=while_waiting)
+        drive_session(run, "task", answers, cut=cut, while_waiting=while_waiting)
     assert not called.exists(), "a call started an agent"
     return actions
 
@@ -959,27 +960,32 @@ _NOTED: Final = (
 def test_the_interactive_tests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, noted: bool, ends_first: bool
 ) -> None:
+    """With no UI-test plan the run goes on to its gates, and the session notes what it noted while
+    their round runs."""
     run = _planted(tmp_path / "terminal", monkeypatch, _with_the_tests_open)
+    run.gates(runs_on())
     answers = _answers(_CLEAN_REVIEWS)
 
-    def tested() -> None:
-        if noted and not ends_first:
+    def round_ends() -> None:
+        if noted:
             _note(run)
-        run.tests_pass()
+        run.finish_round("pass")
 
     if ends_first:
-        handed_over = _typed(run, monkeypatch, answers)[-1]
-        assert (handed_over.kind, handed_over.next_entry) == ("done", "E"), handed_over
-        _note(run)
-    _assert_done(_typed(run, monkeypatch, answers, tests=tested)[-1])
+        waiting = _typed(run, monkeypatch, answers, cut=WaitCut(1))[-1]
+        assert waiting.kind == "wait", waiting
+        round_ends()
+        _assert_done(_typed(run, monkeypatch, answers)[-1])
+    else:
+        _assert_done(_typed(run, monkeypatch, answers, while_waiting={1: round_ends})[-1])
 
     headless = _Case(_CLEAN_REVIEWS, _with_the_tests_open).headless(
         tmp_path / "headless", monkeypatch
     )
     notes = _NOTED if noted else ()
-    assert _versions(run) == [
-        ((_sessions(*_REVIEWED),), (_sessions(_STATED), _REVIEWED_CLEAN, *notes))
-    ]
+    in_one: _Sections = ((_sessions(*_REVIEWED, _STATED), _REVIEWED_CLEAN, *notes),)
+    in_two: _Sections = ((_sessions(*_REVIEWED),), (_sessions(_STATED), _REVIEWED_CLEAN, *notes))
+    assert _versions(run) == [in_two if ends_first else in_one]
     assert not run.exists(_NOTES)
     assert [_as_typed(each) for each in _versions(headless)] == [
         ((_sessions(*_REVIEWED, _STATED), _REVIEWED_CLEAN),)

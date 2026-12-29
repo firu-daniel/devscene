@@ -4,12 +4,13 @@ The task prompt is the one exception: an edit of it is left out of the reviews' 
 screened and committed alone.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. It starts at a
-committed implementation, with the ledger's `E` open, where the run hands over before its gates. The
-architecture review is clean, the code review has two findings and the
-skeptic review one, and both of these pass their first check. The user has:
+committed implementation, with the ledger's `E` open and no UI-test plan, so the run ticks `E` after
+the reviews and goes straight on to its gates, which pass. Its closing steps are not run. The
+architecture review is clean, the code review has two findings and the skeptic review one, and both
+of these pass their first check. The user has:
 - changes the reviews have no business with, all at once: a changed, a staged, a deleted, an
   untracked and a mode-changed file, a task file, another branch's review, and a file in the
-  meta-review folder. The run reaches the tick of `C2f` and asks nothing. When the session is cut
+  meta-review folder. The run reaches the tick of `G` and asks nothing. When the session is cut
   while a reviewer or an implementer is out, only what the run's agents left is put back;
 - a change in a review's own files: an index written before the first review, a committed finding
   edited while the reviewer's question is open, a new file in the findings folder. Each is asked
@@ -20,6 +21,8 @@ skeptic review one, and both of these pass their first check. The user has:
   committed as it is; a review's index edited between two fixes, asked about before the next one;
 - an edited task prompt while a reviewer, a meta-reviewer and the last fix's implementer are out,
   found safe, and found unsafe, which ends the run. The code review it was edited in is done again.
+  The screen comes before the next agent goes out, which after the last fix is the statistics
+  writer, once the gates passed.
 
 What cannot be told apart, with the case that shows it:
 - An edit made while an implementer or a reviewer is out counts as the run's, and goes into its
@@ -56,6 +59,7 @@ from typing import Final, TypeAlias
 import pytest
 
 from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
+from fake_launcher import ends
 from round_fixtures import PASS_BODY, commit, git
 from task_planning_run import (
     ARCHITECTURE_REVIEWER,
@@ -68,6 +72,7 @@ from task_planning_run import (
     REPORTS,
     REVIEW_CHECKER,
     SKEPTIC_REVIEWER,
+    STATISTICS_WRITER,
     STORY,
     TASK,
     AgentAnswer,
@@ -276,6 +281,7 @@ def _planted(
     run = TaskPlanningRun(tmp_path, monkeypatch, main_checkout=main_checkout, closes=True)
     assert (run.main_repo == run.copy) == main_checkout
     run.commit_implementation(_WORK, tests_open=tests_open)
+    run.gates(ends("pass"))
     return run
 
 
@@ -293,13 +299,16 @@ def _drive(
     replies: Sequence[str] = (),
     while_out: Mapping[int, Callable[[], None]] | None = None,
     cut: SessionCut | None = None,
+    until: str = "G",
 ) -> Action:
+    """The run is stopped once the ledger entry `until` is ticked, before its closing steps."""
     script = answers_in_a_terminal(_script(steps))
-    return drive_session(run, "task", script, replies=replies, while_out=while_out, cut=cut)
+    with run.stops_after(until):
+        return drive_session(run, "task", script, replies=replies, while_out=while_out, cut=cut)
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", "E"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
 
 
 def _question(action: Action) -> str:
@@ -327,14 +336,16 @@ def _assert_left(
     commits: Sequence[_Commit],
     files: Mapping[str, str],
     status: Sequence[str] = (),
+    gated: bool = False,
 ) -> None:
-    """`commits` are those after the implementation's, oldest first, `files` every file on disk but
-    the planted configuration and scripts and the run's own records, and `status` what `git status`
-    says of the working tree and the index."""
+    """`commits` are those after the implementation's, oldest first, `gated` whether the ticks of
+    `E` and `G` follow them, `files` every file on disk but the planted configuration and scripts
+    and the run's own records, and `status` what `git status` says of the working tree and the
+    index."""
     outcome = outcome_of(run)
     found = [(each.subject, each.body, each.files) for each in outcome.commits]
     assert [subject for subject, _, _ in found[:2]] == ["fixture", "implementation"]
-    assert found[2:] == list(commits)
+    assert found[2:] == [*commits, *([_flip("E"), _flip("G")] if gated else [])]
     assert outcome.uncommitted == tuple(status)
     listed = git(run.copy, "ls-files", "--cached", "--others", "--exclude-standard").splitlines()
     ours = {".gitignore", "devscene.config.json", LEDGER, REPORTS, OBSERVATIONS}
@@ -403,7 +414,9 @@ def test_changes_the_reviews_have_no_business_with_stay_as_the_user_has_them(
 
     _assert_done(_drive(run, _ALL_STEPS))
 
-    _assert_left(run, commits=_ALL_COMMITS, files=_with_my_changes(_DONE), status=_MY_STATUS)
+    _assert_left(
+        run, commits=_ALL_COMMITS, files=_with_my_changes(_DONE), status=_MY_STATUS, gated=True
+    )
     _assert_mine_in_the_index_and_the_mode(run)
     assert _agents(run) == _of(_ALL_STEPS)
     assert _asked(run) == []
@@ -503,6 +516,7 @@ def test_only_what_came_after_the_hand_out_is_put_back_after_a_cut(
         commits=[*at.commits, *at.rest],
         files=_with_my_changes(_DONE),
         status=_MY_STATUS,
+        gated=True,
     )
     _assert_mine_in_the_index_and_the_mode(run)
     assert set_aside_copies(run) == {**at.leaves, **edited}
@@ -526,9 +540,7 @@ def test_an_edit_made_before_a_session_takes_over_is_put_back(
     assert at.note(run, edited=True) in again.notes
     assert set_aside_copies(run) == {**at.leaves, _ASIDE: "MINE\n"}
 
-    with run.stops_after("C2f"):
-        action = _drive(run, at.left)
-    assert (action.kind, action.reason) == ("stopped", "stop"), action
+    _assert_done(_drive(run, at.left, until="C2f"))
 
     # A killed drive never commits its observations, and a session leaves them alone.
     _assert_left(
@@ -673,6 +685,7 @@ def test_a_change_in_a_reviews_own_files_is_asked_about_while_it_stands(
         commits=[*commits, _SCREENED, *own.rest],
         files=files,
         status=[] if acts is _commits_it else [f"?? {_AWAY}"],
+        gated=True,
     )
     assert _agents(run) == [*agents, SCREEN_REVIEWER, *_of(own.left)]
     assert _asked(run) == [f"question_{n}.md" for n in range(1, first + 2)]
@@ -744,6 +757,7 @@ def test_a_file_the_implementer_changed_too_is_asked_about_once(
             *_REST_REPORTED,
         ],
         files={**done, _BASE: _BOTH_PARTS},
+        gated=True,
     )
     _assert_blob(run, f"{_mine(run)}:{_BASE}", committed)
     _assert_blob(run, f"HEAD:{_BASE}", _BOTH_PARTS)
@@ -781,6 +795,7 @@ def test_a_finding_edited_at_a_refused_commit_is_asked_about_once_then_committed
         run,
         commits=[*before, _SCREENED, *_CODE_COMMITS, _COMMIT_ONE, *_REST_REPORTED],
         files={**_DONE, _CODE_ONE: mine},
+        gated=True,
     )
     screens = [SCREEN_REVIEWER] * 2
     assert _agents(run) == [*_of(steps), *screens, *_of(_FROM_FIXES)]
@@ -828,6 +843,7 @@ def test_a_review_index_edited_between_two_fixes_is_asked_about_before_the_next(
         run,
         commits=[*_BETWEEN_FIXES, (_MY_COMMIT, "", (_CODE,)), _SCREENED, *_REST_REPORTED],
         files={**_DONE, _CODE: mine.replace("[ ]", "[x]")},
+        gated=True,
     )
     screens = [SCREEN_REVIEWER] * 2
     assert _agents(run) == [*_of(_ALL_STEPS[:_FIRST_FIX_OUT]), *screens, *_of(left)]
@@ -850,7 +866,7 @@ def test_a_tick_set_by_hand_is_taken_back(
 
     _assert_done(_drive(run, [_FIXES_TWO, *_FROM_SKEPTIC]))
 
-    _assert_left(run, commits=[*_BETWEEN_FIXES, *_REST_REPORTED], files=_DONE)
+    _assert_left(run, commits=[*_BETWEEN_FIXES, *_REST_REPORTED], files=_DONE, gated=True)
     assert _asked(run) == ["question_1.md"]
 
 
@@ -878,6 +894,7 @@ def test_an_edit_made_while_an_agent_is_out_goes_into_the_commit_that_takes_the_
             run,
             commits=[*_ARCH_COMMITS, *_CODE_COMMITS, one, *_REST],
             files={**_DONE, _ASIDE: "MINE\n"},
+            gated=True,
         )
     else:
         # A review's commit takes the review's own files alone.
@@ -886,6 +903,7 @@ def test_an_edit_made_while_an_agent_is_out_goes_into_the_commit_that_takes_the_
             commits=_ALL_COMMITS,
             files={**_DONE, _ASIDE: "MINE\n", _CODE_ONE: finding},
             status=[f" M {_ASIDE}"],
+            gated=True,
         )
     assert _asked(run) == []
 
@@ -947,7 +965,8 @@ _PROMPT_EDITS: Final = (
     _PromptEdit(
         out=_LAST_FIX_OUT,
         before=_ALL_STEPS,
-        commits=_ALL_COMMITS,
+        # No agent goes out for the tests or the gates, so the next one is the statistics writer.
+        commits=(*_ALL_COMMITS, _flip("E"), _flip("G")),
         files=_DONE,
         status=(),
         owed=False,
@@ -968,19 +987,18 @@ def test_an_edit_of_the_task_prompt_is_screened_and_committed_alone(
 ) -> None:
     run = _planted(tmp_path, monkeypatch, main_checkout)
 
-    _assert_done(
-        _drive(
-            run,
-            [*edit.before, *edit.left],
-            while_out={edit.out: lambda: run.write(PROMPT, _MY_PROMPT)},
-        )
-    )
+    script = answers_in_a_terminal(_script([*edit.before, *edit.left]))
+    edits = {edit.out: lambda: run.write(PROMPT, _MY_PROMPT)}
+    # The gates pass, so this node is the statistics writer's.
+    action = drive_session(run, "task", script, while_out=edits, until="write")
+    assert [each.agent for each in action.agents] == [STATISTICS_WRITER], action
 
     assert _agents(run) == [*_of(edit.before), SCREEN_REVIEWER, *_of(edit.left)]
     _assert_left(
         run,
         commits=[*edit.commits, _SCREENED, _RESCREENED, *edit.reported(), *edit.rest],
         files={**_DONE, PROMPT: _MY_PROMPT},
+        gated=edit.left != (),
     )
     _assert_blob(run, f"HEAD:{PROMPT}", _MY_PROMPT)
     assert set_aside_copies(run) == dict(edit.copies)
