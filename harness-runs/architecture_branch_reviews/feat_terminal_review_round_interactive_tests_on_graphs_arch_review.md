@@ -5,7 +5,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Repair the new graph's entry in the schema validation _(layer: general)_
-2. [ ] **Finding 2** — Read the open UI tests in one place _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Read the open UI tests in one place _(layer: devscene-flow-host)_
 
 ## Must Fix
 

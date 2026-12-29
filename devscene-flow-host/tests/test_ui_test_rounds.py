@@ -3,11 +3,12 @@ plan index on disk and the rounds from `HEAD`, where a round has failed when its
 committed, the rounds run from 1 without a gap, and the last one is being fixed while `HEAD`'s copy
 of its index has an open entry; `fixes_started` is whether `HEAD`'s copy has a ticked entry; the
 path functions name a round's files, round 1's folder without a number; `is_test_file` compares a
-test's number whole; and an index with no readiness section, or a test whose id is no number, is a
-`RecordError` with one exact message. `read_review_test_round` and `failed_review_test_rounds` count
-only the folders numbered above every folder in the tree of the commit that began the user-review
-round's ledger, gaps allowed, and go on in the highest one while it has no merged index; with
-another ledger in `HEAD` the first is a `RecordError` with one exact message and the second is 0.
+test's number whole; and an index with no readiness section, a test whose id is no number, or a
+missing plan index given to `read_open_tests`, is a `RecordError` with one exact message.
+`read_review_test_round` and `failed_review_test_rounds` count only the folders numbered above every
+folder in the tree of the commit that began the user-review round's ledger, gaps allowed, and go on
+in the highest one while it has no merged index; with another ledger in `HEAD` the first is a
+`RecordError` with one exact message and the second is 0.
 
 Every repository is planted under `tmp_path`; every expected value is a literal written from the
 rule, never taken from the output of the code under test.
@@ -274,6 +275,13 @@ def test_a_plan_index_with_no_readiness_section_is_a_record_error(root: Path) ->
     with pytest.raises(RecordError) as caught:
         _read(root)
     assert str(caught.value) == f"{path}: no '## Phase 2 Readiness — Ordered Fix List' section"
+
+
+def test_the_open_tests_of_a_missing_plan_index_are_a_record_error(tmp_path: Path) -> None:
+    path = tmp_path / "plan.md"
+    with pytest.raises(RecordError) as caught:
+        ui_test_rounds.read_open_tests(path)
+    assert str(caught.value) == f"the readiness index '{path}' does not exist"
 
 
 def test_a_merged_index_with_no_readiness_section_is_a_record_error(root: Path) -> None:

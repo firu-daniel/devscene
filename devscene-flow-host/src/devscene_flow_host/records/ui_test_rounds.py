@@ -6,10 +6,11 @@ the failed rounds are counted from 1 up to the first number without one. The las
 still being fixed while `HEAD`'s copy of its merged index has an open entry. No bash reader of these
 files exists; both indexes are read as `records/readiness.py` reads a readiness section, and an
 unreadable one is that module's `RecordError`. A `Test` entry of the plan index, open or ticked,
-whose id is no number is a `RecordError` too. `is_test_file` compares the test's number whole, so
-test 1 does not own test 12's files. The names of a test's own files are the ones
-`plugin/agents/qa-tester.md` gives them, and this module is their one owner. It returns values and
-decides nothing with them.
+whose id is no number is a `RecordError` too. `read_open_tests` reads the plan index alone, and a
+missing one is a `RecordError` there, while a round read has no open tests then. `is_test_file`
+compares the test's number whole, so test 1 does not own test 12's files. The names of a test's own
+files are the ones `plugin/agents/qa-tester.md` gives them, and this module is their one owner. It
+returns values and decides nothing with them.
 
 `read_test_round` counts the rounds of the whole branch. `read_review_test_round` counts one
 user-review round's own: the folders `HEAD` holds a file in whose number is above the base,
@@ -143,6 +144,18 @@ def failed_review_test_rounds(
     return 0 if own is None else len(own.failed)
 
 
+def read_open_tests(plan: Path) -> tuple[int, ...]:
+    tests: list[int] = []
+    for entry in read_readiness(plan):
+        if entry.word != TEST_WORD:
+            continue
+        if not entry.id.isdigit():
+            raise RecordError(f"{plan}: the id of 'Test {entry.id}' is not a number")
+        if entry.open:
+            tests.append(int(entry.id))
+    return tuple(tests)
+
+
 def fixes_started(repo_root: Path, index: str) -> bool:
     return any(not entry.open for entry in read_committed_readiness(repo_root, index))
 
@@ -185,14 +198,4 @@ def _fixing(repo_root: Path, state_dir: str, branch: str, last_failed: int) -> s
 
 def _open_tests(repo_root: Path, state_dir: str, branch: str) -> tuple[int, ...]:
     plan = repo_root / UI_TEST_INDEX.format(state_dir=state_dir, branch=branch)
-    if not plan.is_file():
-        return ()
-    tests: list[int] = []
-    for entry in read_readiness(plan):
-        if entry.word != TEST_WORD:
-            continue
-        if not entry.id.isdigit():
-            raise RecordError(f"{plan}: the id of 'Test {entry.id}' is not a number")
-        if entry.open:
-            tests.append(int(entry.id))
-    return tuple(tests)
+    return read_open_tests(plan) if plan.is_file() else ()

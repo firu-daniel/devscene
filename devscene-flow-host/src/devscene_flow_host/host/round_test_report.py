@@ -40,9 +40,8 @@ from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import UI_TEST_INDEX
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import round_start_commit
-from devscene_flow_host.records.readiness import read_readiness
 from devscene_flow_host.records.text import encodable_line
-from devscene_flow_host.records.ui_test_rounds import TEST_WORD
+from devscene_flow_host.records.ui_test_rounds import read_open_tests
 
 TEST_REPORTS_DIRECTORY: Final = "test_reports"
 BLOCKED_LINE: Final = "interactive test {test} is still blocked: {cause}"
@@ -126,20 +125,19 @@ def report_lines(
     lines = [
         BLOCKED_LINE.format(test=test, cause=encodable_line(cause))
         for test, cause in sorted(report.blocked.items())
-        if still_open is None or str(test) in still_open
+        if still_open is None or test in still_open
     ]
     if report.unchecked_server:
         lines.append(UNCHECKED_SERVER_LINE)
     return tuple(lines)
 
 
-def _open_tests(index: Path) -> frozenset[str] | None:
-    """The ids of the index's open tests, `None` when it cannot be read."""
+def _open_tests(index: Path) -> tuple[int, ...] | None:
+    """The index's open tests, `None` when it cannot be read."""
     try:
-        entries = read_readiness(index)
+        return read_open_tests(index)
     except (RecordError, OSError):
         return None
-    return frozenset(entry.id for entry in entries if entry.word == TEST_WORD and entry.open)
 
 
 def _decode(raw: bytes, start: str | None) -> RoundTestReport | None:
