@@ -22,7 +22,7 @@
 
 **Ship order.** The graph ships first, because the flow host reads it. The flow host follows. The shipped texts, the plugin's instructions and the documentation describe the finished command, so they come after it, with the catch-all layer last.
 
-**Top risks:** The new order of the rows could skip the question after a third failed round or repeat a round without end; Task 7 decides the order and tests it. A finding of one round could be taken for the same number of another, or a leftover of an interrupted agent could reach a commit, which Tasks 3 and 4 prevent and Task 11 proves. Deleting the instruction file could take something another flow reads, which Tasks 14 and 16 guard with their searches.
+**Top risks:** The new order of the rows could skip the question after a third failed round or repeat a round without end; Task 7 decides the order and tests it. A finding of one round could be taken for the same number of another, or a leftover of an interrupted agent could reach a commit, which Tasks 3 and 4 prevent and Task 11 proves. Deleting the instruction file could take something another flow reads, which Tasks 14, 16 and 18 guard with their searches.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -45,9 +45,9 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 13. [ ] **Task 13** — Prove takeovers and observations, and document the fixes _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Bring the shipped texts and the corpus suites in line _(layer: cli)_ _(points: 15)_
 15. [ ] **Task 15** — Take the fixes out of the session's instructions _(layer: plugin)_ _(points: 10)_
-16. [ ] **Task 16** — Remove the orchestration fork of a typed task run _(layer: plugin)_ _(points: 15)_
+16. [ ] **Task 16** — Take the fixes out of the plugin's shared modules and flow documents _(layer: plugin)_ _(points: 15)_
 17. [ ] **Task 17** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
-18. [ ] **Task 18** — Update this repository's own copies and its maintainer notes _(layer: general)_ _(points: 20)_
+18. [ ] **Task 18** — Delete the orchestration fork, and update this repository's own copies and maintainer notes _(layer: general)_ _(points: 20)_
 19. [ ] **Task 19** — Record the decision and correct the operator documents _(layer: general)_ _(points: 15)_
 
 ## Scope register
@@ -73,7 +73,7 @@ git grep -lE "interactive tests?|E\.3|session_observations|QA (fix|finding)" -- 
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
 | 1 | `plugin/commands/branch-start-plan-autonomous.md`, `plugin/instructions/task_plan_writing_instructions_autonomous.md`, `plugin/instructions/terminal_walk.md` | — | A, B; the last is the module A's pattern names | `change` | Task 15 |
-| 2 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | A, B | `change` | Task 16, deleted |
+| 2 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | A, B | `change` | Task 18, deleted with its entries in the lists of `docs/instruction-files.md` |
 | 3 | `plugin/instructions/dispatch_discipline_instructions.md`, `plugin/instructions/improvement_observations_instructions.md`, `plugin/docs/AUTONOMOUS_FLOW.md`, `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` | — | A, B | `change` | Task 16 |
 | 4 | `plugin/instructions/plan_orchestration_instructions_core.md`, `plugin/instructions/unit_loop_core.md`, `plugin/instructions/mode_contract.md`, `plugin/instructions/review_files.md` | — | B | `no-change` | the semi-autonomous and the user-review flows run Phase E and row `E.3` from them |
 | 5 | `plugin/instructions/autonomous_pause_and_ledger.md` | — | A | `no-change` | says who writes the ledger's run mode, which does not change; the user-review session still follows its pause protocol |

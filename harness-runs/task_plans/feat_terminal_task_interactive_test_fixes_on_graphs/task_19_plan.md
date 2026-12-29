@@ -2,7 +2,7 @@
 
 **Goal:** Record how and why a typed task run's fixes moved onto a graph, and correct the remaining operator documents that give them to the session.
 
-**Depends on:** Tasks 3 to 7, which hold the design recorded here; Task 16, which deleted `plugin/instructions/plan_orchestration_instructions_autonomous.md`.
+**Depends on:** Tasks 3 to 7, which hold the design recorded here; Task 18, which deleted `plugin/instructions/plan_orchestration_instructions_autonomous.md`.
 
 ### Targets
 

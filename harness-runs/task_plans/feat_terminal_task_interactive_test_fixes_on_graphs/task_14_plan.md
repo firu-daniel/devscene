@@ -1,6 +1,6 @@
 ### Task 14 — Bring the shipped texts and the corpus suites in line
 
-**Goal:** Correct the texts `init` ships that say that the session of a task run fixes a failed round's findings, and free five suites from the instruction file that Task 16 deletes.
+**Goal:** Correct the texts `init` ships that say that the session of a task run fixes a failed round's findings, and free five suites from the instruction file that Task 18 deletes.
 
 **Depends on:** Task 1, which added the new graph's name to `cli/templates/scripts/README.md`; Tasks 7 and 9: a task run typed in a terminal is driven to its end with no hand-over, its calls print no `findings:` line and no `next:` line, and a user-review round is still handed over at `R4`.
 

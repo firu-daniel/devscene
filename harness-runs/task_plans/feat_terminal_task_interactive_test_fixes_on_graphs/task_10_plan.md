@@ -10,7 +10,7 @@
 
 **Work:**
 
-- [ ] State in the header that the fixes are now held here too, and where the literals come from: `plugin/instructions/unit_loop_core.md` → `## The unit loop` with row `E.3`, and, as the file's history holds it from when the session made the fixes, `plugin/instructions/plan_orchestration_instructions_autonomous.md`. Task 16 deletes that file, so cite it as history.
+- [ ] State in the header that the fixes are now held here too, and where the literals come from: `plugin/instructions/unit_loop_core.md` → `## The unit loop` with row `E.3`, and, as the file's history holds it from when the session made the fixes, `plugin/instructions/plan_orchestration_instructions_autonomous.md`. Task 18 deletes that file, so cite it as history.
 - [ ] Bring the three-round case and the case of the question after the third failed round in line: the same commits in the same order as before, each finding its own commit in the list's order, and no dev server alive at any moment an implementer is out.
 - [ ] Add a case with a finding over two layers, which is one commit, and a finding closed without a fix, whose commit body reads `record disposition of Finding <K> — <cause>`, the cause taken from the file the list points at.
 - [ ] Assert each difference and list it in the header:
