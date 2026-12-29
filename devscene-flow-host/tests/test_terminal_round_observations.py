@@ -48,8 +48,8 @@ These differences between the routes are allowed, and each is asserted:
   twice, so its session table has one row more;
 - the notes of the interactive tests, which a headless run skips. It has none of its own and takes
   over those a session left;
-- a round handed over at its interactive tests, which is typed again after them and so has one
-  section more;
+- the testers, and a round handed over for the fixes of a failed test round, which is typed again
+  after them and so has one section more;
 - a headless drive that ends before the step, which commits what it has as it ends. One that noticed
   nothing and made the file leaves its heading alone.
 
@@ -82,6 +82,7 @@ from typing import ClassVar, Final, TypeAlias
 
 import pytest
 
+import fake_interactive_tests
 import terminal_docs_run
 from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, ScriptedAnswer
 from docs_drive_run import GUIDE_TARGET, SETUP_TARGET
@@ -116,6 +117,7 @@ from task_planning_run import (
     STATISTICS_WRITER,
     UI_INDEX,
     UI_TEST,
+    UI_TESTER,
     UI_WRITER,
     AgentAnswer,
     Finding,
@@ -422,7 +424,7 @@ def _session(
     replies: Sequence[str] = (),
     before_reply: Mapping[int, Callable[[], None]] | None = None,
     while_out: Mapping[int, Callable[[], None]] | None = None,
-    tests: Callable[[], None] | None = None,
+    fixes: Sequence[Mapping[str, str]] = (),
 ) -> Action:
     """One session. No call of it commits or changes the file before the step."""
     held = (_on_disk(run), _commits(run))
@@ -442,7 +444,7 @@ def _session(
             replies=replies,
             before_reply=before_reply,
             while_out=while_out,
-            tests=tests or run.tests_pass,
+            fixes=fixes,
         )
 
 
@@ -455,21 +457,14 @@ def _typed(
     script: Script,
     *,
     while_out: Mapping[int, Callable[[], None]] | None = None,
-    tests: Callable[[], None] | None = None,
 ) -> None:
-    """One session, up to the round's end. It ticks `R4` itself."""
-    _assert_over(_session(run, _answers(_to_the_end(script)), while_out=while_out, tests=tests))
+    """One session, up to the round's end."""
+    _assert_over(_session(run, _answers(_to_the_end(script)), while_out=while_out))
 
 
-def _cut_at(
-    run: RoundPlanningRun,
-    script: Script,
-    agent: int,
-    *,
-    tests: Callable[[], None] | None = None,
-) -> None:
+def _cut_at(run: RoundPlanningRun, script: Script, agent: int) -> None:
     """One session that ends once its `agent`-th agent was handed out."""
-    _session(run, _answers(script), cut=SessionCut(agent, wrote=False), tests=tests)
+    _session(run, _answers(script), cut=SessionCut(agent, wrote=False))
 
 
 def _headless(run: RoundPlanningRun, script: Script, *, until: str | None = "R5") -> None:
@@ -516,8 +511,6 @@ class _Kind:
     derived: _Section = _CLEAN_PLAN
 
     closes: ClassVar[bool] = False
-    # Whether a session types the round again after the interactive tests.
-    is_tested: ClassVar[bool] = False
 
     def plant(
         self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool
@@ -538,7 +531,7 @@ class _Kind:
         sections = list(self.sections)
         if typed and self.typed_last is not None:
             sections[-1] = self.typed_last
-        if self.ends_quietly or (typed and self.is_tested):
+        if self.ends_quietly:
             sections.append((_table(_STATED),))
         elif not self.closes:
             sections[-1] = _stated(sections[-1])
@@ -912,10 +905,21 @@ _FIX_KINDS: Final = {
 
 # --- each kind of entry the update makes ----------------------------------------------------------
 
-_UI_PLAN: Final = {UI_INDEX: "# UI tests\n\nOne test.\n", UI_TEST: "### One\n"}
-_UPDATES: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nThe button, centred.\n"})
-_DRAFT: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nDraft.\n"})
-_NEXT_DRAFT: Final = updates_ui_tests({UI_INDEX: "# UI tests\n\nAnother draft.\n"})
+
+def _ui_index(text: str, mark: str = "x") -> str:
+    """With no test open a typed round ticks `R4` and starts no dev server."""
+    return (
+        f"# UI tests\n\n{text}\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{mark}] **Test 1** — One _(layer: app)_\n"
+    )
+
+
+_UI_PLAN: Final = {UI_INDEX: _ui_index("One test."), UI_TEST: "### One\n"}
+_UPDATES: Final = updates_ui_tests({UI_INDEX: _ui_index("The button, centred.")})
+_DRAFT: Final = updates_ui_tests({UI_INDEX: _ui_index("Draft.")})
+_NEXT_DRAFT: Final = updates_ui_tests({UI_INDEX: _ui_index("Another draft.")})
+# The one update that leaves a test open.
+_OPENS_A_TEST: Final = updates_ui_tests({**_UI_PLAN, UI_INDEX: _ui_index("One test.", " ")})
 _UPDATER_ROW: Final = "ui_tests_writer ui-tests-plan-writer {} - -"
 _UPDATER_OUT: Final = "ui_tests_writer ui-tests-plan-writer running"
 _UPDATED: Final = _UPDATER_ROW.format("1/3 returned")
@@ -968,8 +972,6 @@ def _update_tried_again(number: int, attempt: int) -> _Entry:
 @dataclass(frozen=True)
 class _UpdateKind(_Kind):
     """A round whose fixes are committed."""
-
-    is_tested: ClassVar[bool] = True
 
     def planted(
         self, root: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool
@@ -1996,6 +1998,7 @@ _UPDATED_AGAIN_ROWS: Final = (
     _UPDATER_ROW.format("2/3 returned"),
 )
 _UPDATED_AGAIN: Final[Script] = {UI_WRITER: [_BAD, _UPDATES]}
+_TEST_ROW: Final = "test qa-tester 1/3 {} - -"
 # What a start leaves that takes up an update whose writer was out.
 _AFTER_A_CUT_UPDATE: Final[_Section] = (
     _redone("ui_tests_writer (ui-tests-plan-writer)"),
@@ -2014,38 +2017,62 @@ def _planted_with_every_part(root: Path, monkeypatch: pytest.MonkeyPatch) -> Rou
     return run
 
 
+def _notes_a_failed_test_and_goes_on(
+    run: RoundPlanningRun, script: Script, root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One session, whose note is there before it fixes the finding and types the round again."""
+    # A dev server that cannot be checked would have an entry of its own.
+    fake_interactive_tests.plant_process_table(root, monkeypatch)
+    blank = fake_interactive_tests.UiFinding("The page is blank")
+    answers = _answers(script)
+    answers[UI_TESTER] = [
+        fake_interactive_tests.tester_answers(1, findings=[blank]),
+        fake_interactive_tests.tester_answers(1, round_number=2),
+    ]
+    # The update writes the plan the test is of.
+    with run.with_ui_tests([]):
+        action = _session(run, answers)
+        assert (action.kind, action.next_entry) == ("done", "R4"), action
+        run.notes_tests()
+        _assert_over(_session(run, answers, fixes=[{"src/page.txt": "ready\n"}]))
+
+
 @pytest.mark.parametrize("sessions", [1, 5])
 def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sessions: int
 ) -> None:
-    """Of five sessions, the first four end while an agent of the fixes, of the update, of the gates
-    and of the documentation phase is out."""
+    """The one session makes its note while it has the finding of a failed interactive test to fix.
+    Of five sessions, the first four end while an agent of the fixes, of the update, of the gates
+    and of the documentation phase is out, and the third one leaves the note."""
     run = _planted_with_every_part(tmp_path / "terminal", monkeypatch)
-
-    def tested() -> None:
-        run.notes_tests()
-        run.tests_pass()
-
     planned = _script([_BAD, writes_round_plan(fixes=[_FIX])])
-    up_to_the_tests = _one_after_another(planned, _FIXED_AGAIN, _UPDATED_AGAIN)
-    after_the_tests = _one_after_another(_GATED_AGAIN, _DOCUMENTED_AGAIN, _WRITES_NO_STATISTICS)
-    whole = _one_after_another(up_to_the_tests, after_the_tests)
+    whole = _one_after_another(
+        *(planned, _FIXED_AGAIN, {UI_WRITER: [_BAD, _OPENS_A_TEST]}),
+        *(_GATED_AGAIN, _DOCUMENTED_AGAIN, _WRITES_NO_STATISTICS),
+    )
     if sessions == 1:
-        _typed(run, whole, tests=tested)
+        _notes_a_failed_test_and_goes_on(run, whole, tmp_path, monkeypatch)
         expected = _drives(
             (
-                _table(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS, *_UPDATED_AGAIN_ROWS),
+                _table(
+                    *(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS, *_UPDATED_AGAIN_ROWS),
+                    _TEST_ROW.format("FAIL"),
+                ),
                 *(_tried_again(1), _fix_tried_again(5, 1), _update_tried_again(8, 1)),
             ),
             (
-                _table(*_GATED_AGAIN_ROWS, _SURVEYED, *_WRITTEN_AGAIN_ROWS, _NOT_STATED),
-                *(_plan_tried_again(1), _docs_tried_again(7, 1), _NO_STATISTICS, _noted()),
+                _table(
+                    *(_TEST_ROW.format("PASS"), *_GATED_AGAIN_ROWS),
+                    *(_SURVEYED, *_WRITTEN_AGAIN_ROWS, _NOT_STATED),
+                ),
+                *(_plan_tried_again(2), _docs_tried_again(8, 1), _NO_STATISTICS, _noted()),
             ),
         )
     else:
         _cut_at(run, planned, 5)
         _cut_at(run, _FIXED_AGAIN, 4)
-        _cut_at(run, _UPDATED_AGAIN, 3, tests=tested)
+        _cut_at(run, _UPDATED_AGAIN, 3)
+        run.notes_tests()
         _cut_at(run, {**_GATED_AGAIN, DOCS_WRITER: [_SURVEYS_GUIDE]}, 7)
         _typed(run, {**_docs_script([_BAD, _WRITES_GUIDE]), **_WRITES_NO_STATISTICS})
         expected = _drives(
@@ -2057,10 +2084,9 @@ def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
             ),
             (
                 _redone("ui_tests_writer (ui-tests-plan-writer)"),
-                _table(*_UPDATED_AGAIN_ROWS),
+                _table(*_UPDATED_AGAIN_ROWS, _PLANNER_OUT),
                 _update_tried_again(1, 1),
             ),
-            (_table(_PLANNER_OUT),),
             (
                 _redone("write (test-fix-plan-writer)"),
                 _table(*_GATED_AGAIN_ROWS, _SURVEYED, _DOCUMENT_OUT),
@@ -2305,23 +2331,22 @@ def test_a_headless_run_takes_over_the_notes_of_a_session_that_stopped_before_th
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _planted_at_the_update(tmp_path, monkeypatch, typed=True)
-
-    def tested() -> None:
-        run.notes_tests()
-        run.tests_pass()
-
+    _cut_at(run, {}, 1)
+    run.notes_tests()
     # The second agent is the statistics writer.
-    _cut_at(run, {UI_WRITER: [_UPDATES]}, 2, tests=tested)
+    _cut_at(run, {UI_WRITER: [_UPDATES]}, 2)
     assert run.exists(_NOTES)
 
     _headless(run, _to_the_end({}))
 
-    redone = _redone("write (statistics-plan-writer)")
     assert _unmeasured(_committed(run), typed=(0, 1)) == [
         *_drives(
-            (_table(_UPDATED),),
-            (_table(_STATISTICS_OUT),),
-            (redone, _table(_STATED), _noted()),
+            (_table(_UPDATER_OUT),),
+            (
+                _redone("ui_tests_writer (ui-tests-plan-writer)"),
+                _table(_UPDATED, _STATISTICS_OUT),
+            ),
+            (_redone("write (statistics-plan-writer)"), _table(_STATED), _noted()),
         ),
         (_label(), _CLEAN_PLAN),
     ]
@@ -2479,26 +2504,27 @@ def test_a_held_push_of_the_last_commit_beside_a_newer_review_file_is_in_the_fil
 def test_two_rounds_that_noted_one_heading_both_keep_their_note(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Each round's first session leaves the note and ends with its fifth agent, the statistics
+    writer, out."""
     run = _planted(tmp_path, monkeypatch, qa=True)
-
-    def tested(number: int, evidence: str) -> Callable[[], None]:
-        def notes() -> None:
-            run.notes_tests(number=number, evidence=evidence)
-            run.tests_pass()
-
-        return notes
-
-    _typed(run, {**_script(), UI_WRITER: [_UPDATES]}, tests=tested(1, "two starts"))
+    _cut_at(run, {**_script(), UI_WRITER: [_UPDATES]}, 5)
+    run.notes_tests(number=1, evidence="two starts")
+    _typed(run, {})
     _drops_the_next_review(run)
     run.gates(ends("pass"))
     # The second round has nothing to add to the UI-test plan.
     second = {**_second_round(), UI_WRITER: [updates_ui_tests()]}
-    _typed(run, second, tests=tested(2, "three starts"))
+    _cut_at(run, second, 5)
+    run.notes_tests(number=2, evidence="three starts")
+    _typed(run, second)
 
-    planned: _Section = (_table(_SCREENED, _WRITTEN, _PASSED, _UPDATED),)
+    first: _Section = (_table(_SCREENED, _WRITTEN, _PASSED, _UPDATED, _STATISTICS_OUT),)
+    last = (_redone("write (statistics-plan-writer)"), _table(_STATED))
     assert _committed(run) == [
-        *_drives(planned, (_table(_STATED), _noted("two starts"))),
+        *_drives(first, (*last, _noted("two starts"))),
         (_label(), _CLEAN_PLAN),
-        *_drives(planned, (_table(_STATED), _noted("three starts"))),
+        *_drives(first, (*last, _noted("three starts"))),
         (_label(number=2), _CLEAN_PLAN),
     ]
+    assert not run.exists(_NOTES)
+    assert not run.exists(_NOTES.replace("user_review_1", "user_review_2"))

@@ -9,9 +9,10 @@ its test fix plan has two findings and passes its first review, each fix is revi
 2 passes. The user has:
 - changes the gates have no business with, all at once: a changed, a new, a deleted, a staged, a
   renamed and an ignored file, outside the state directory and in the folder of the plans, and a
-  mode-changed one. They are made before the gates, during the interactive tests, between two calls
-  while round 1 runs, or at a question between the two fixes. The round reaches the tick of `RG`,
-  asks nothing about them and starts each gate round once;
+  mode-changed one. They are made before the gates, between two calls while round 1 runs, at a
+  question between the two fixes, or, in a round whose interactive tests are still open, while the
+  first of two testers is out. The round reaches the tick of `RG`, asks nothing about them and
+  starts each gate round once;
 - a change in the plan's own files: an index or a finding written before gate round 1, a file put
   into the review folder while it runs, a committed index edited while the plan's question is open.
   Each is asked about before the writer goes out, and again while it stands. The round goes on once
@@ -74,7 +75,8 @@ from typing import Final, TypeAlias
 
 import pytest
 
-from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
+import fake_interactive_tests
+from docs_catalog_drive_run import SCREEN_REVIEWER, ScriptedAnswer, answers, scripted_answers
 from fake_launcher import LauncherStep, ends, runs_on
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW, Cut
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, git
@@ -97,6 +99,9 @@ from task_planning_run import (
     OBSERVATIONS,
     PROMPT,
     REPORTS,
+    UI_INDEX,
+    UI_TEST,
+    UI_TESTER,
     AgentAnswer,
     Finding,
     answers_in_a_terminal,
@@ -127,6 +132,8 @@ _CHECK: Final = "state/test_fix_plan_reviews/feat_x_review_2_round_1/review_0.md
 _CHECK_NOTES: Final = "state/test_fix_plan_reviews/feat_x_review_2_round_1/notes.md"
 _FIX_REVIEWS: Final = "state/test_fix_point_reviews/feat_x_review_2_round_1/item_{k}"
 _FIX_NOTES: Final = f"{_FIX_REVIEWS.format(k=1)}/notes.md"
+_UI_TEST_2: Final = "state/ui_test_plans/feat_x/ui_test_2.md"
+_UI_REVIEW: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0_t{test}.md"
 
 # A committed file an implementer changes, and one no agent does.
 _BASE: Final = "src/base.py"
@@ -275,6 +282,11 @@ _TESTED: Final[_Commit] = ("chore: Flow progress R4 for feat_x", "", (LEDGER,))
 _SCREENED: Final[_Commit] = ("chore: Flow progress R0 for feat_x", "", (LEDGER,))
 
 
+def _ui_test_passed(test: int) -> _Commit:
+    subject = f"chore: Mark UI test {test} passing for feat_x"
+    return subject, "", (_UI_REVIEW.format(test=test), UI_INDEX)
+
+
 def _rescreened(path: str) -> _Commit:
     return "chore: Commit re-screened input edit for feat_x", "", (path,)
 
@@ -397,13 +409,14 @@ def _drive(
     while_out: _Acts | None = None,
     while_waiting: _Acts | None = None,
     cut: SessionCut | None = None,
-    tests: Callable[[], None] | None = None,
+    tests: Sequence[ScriptedAnswer] = (),
     unsafe: bool = False,
     past_the_gates: bool = False,
 ) -> Action:
     """To the tick of `RG`, or to what ends the round before it. With `past_the_gates` the tick does
-    not end it. With `unsafe` the screen's reviewer finds every file unsafe."""
-    script = answers_in_a_terminal(_script(steps))
+    not end it. `tests` are the testers' answers. With `unsafe` the screen's reviewer finds every
+    file unsafe."""
+    script = answers_in_a_terminal(_script(steps), tests=tests)
     if unsafe:
         script[SCREEN_REVIEWER] = scripted_answers(_UNSAFE)[SCREEN_REVIEWER]
     with contextlib.nullcontext() if past_the_gates else run.stops_after("RG"):
@@ -415,7 +428,6 @@ def _drive(
             while_out=while_out,
             while_waiting=while_waiting,
             cut=cut,
-            tests=tests,
         )
 
 
@@ -529,16 +541,22 @@ def test_changes_made_during_the_interactive_tests_stay_as_the_user_has_them(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
 ) -> None:
     run = _Round(tmp_path, monkeypatch, main_checkout, tests_open=True)
+    passes = [fake_interactive_tests.tester_answers(test) for test in (1, 2)]
 
-    def tests() -> None:
-        # The planted session's commit takes whatever is staged, so it comes first.
-        run.tests_pass()
-        _makes_my_changes(run)
+    with run.with_ui_tests(["It opens", "It lists"]):
+        run.planted = len(outcome_of(run).commits)
+        plan = {path: run.read(path) for path in (UI_INDEX, UI_TEST, _UI_TEST_2)}
+        out = {1: lambda: _makes_my_changes(run)}
+        _assert_ended(_drive(run, _ALL_STEPS, tests=passes, while_out=out))
 
-    _assert_ended(_drive(run, _ALL_STEPS, tests=tests))
-
-    _assert_mine_stand(run, commits=[_TESTED, *_ALL_COMMITS], files=_DONE)
-    assert run.agents() == _of(_ALL_STEPS)
+    plan[UI_INDEX] = plan[UI_INDEX].replace(". [ ] **Test ", ". [x] **Test ")
+    reviews = {path: text for each in passes for path, text in each.writes.items()}
+    _assert_mine_stand(
+        run,
+        commits=[_ui_test_passed(1), _ui_test_passed(2), _TESTED, *_ALL_COMMITS],
+        files={**_DONE, **plan, **reviews},
+    )
+    assert run.agents() == [UI_TESTER, UI_TESTER, *_of(_ALL_STEPS)]
     assert run.asked() == []
 
 

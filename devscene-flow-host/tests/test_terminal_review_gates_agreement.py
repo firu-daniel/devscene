@@ -25,9 +25,9 @@ These differences are allowed, and each is asserted:
   uncommitted files without reading `.commit`;
 - the launcher that refuses is a headless run's alone, since a typed run asks no launcher. The gate
   script's refusal is its counterpart, and the question names the script that refused;
-- with the interactive tests on, the ledger's `R4` is ticked, by a commit of the session's own, and
-  its `remote-skipped:` is `none` in the terminal, where a headless run has `[-]` and `qa`: the
-  session runs those tests, which a headless run cannot;
+- with the interactive tests on, the terminal run finds none open and ticks the ledger's `R4` in a
+  commit of its own, with `remote-skipped:` `none`, where a headless run, which cannot make those
+  tests, has `[-]` and `qa`;
 - after a blocker about a fix is answered, what the blocked attempt left uncommitted is in the fix's
   commit in a headless run, which does the fix again over the files as they are. The terminal takes
   it back first, as it does with every attempt it has done again: its checkout holds files of the
@@ -68,6 +68,7 @@ from round_planning_run import (
     outcome_of,
     reviews_fix,
     reviews_test_fix,
+    updates_ui_tests,
     writes_round_plan,
 )
 from task_planning_run import (
@@ -91,7 +92,6 @@ from task_planning_run import (
     marked,
     with_qa_skipped,
     writes_fix_plan,
-    writes_ui_tests,
 )
 from terminal_docs_run import Action, drive_session
 
@@ -115,6 +115,13 @@ _BOTH_LAYERS: Final = Finding(1, "both", ("app", "general"))
 _FIXED: Final = implements({"fix.txt": "fix\n"})
 _NEXT_FIXED: Final = implements({"src/next.txt": "next\n"})
 _FAILS_ONCE: Final = (ends("fail"), ends("pass"))
+# With no test open the terminal run ticks `R4` and starts no dev server.
+_UI_PLAN: Final[Mapping[str, str]] = {
+    UI_INDEX: (
+        "# UI tests\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Test 1** — The button\n"
+    ),
+    UI_TEST: "### Test 1\n",
+}
 
 
 # --- what a run leaves, as literals ---------------------------------------------------------------
@@ -381,7 +388,6 @@ class _Case:
                 replies=[each.text for each in self.replies],
                 before_reply={n: prepares(each) for n, each in enumerate(self.replies, start=1)},
                 while_waiting=self._waits(run, waited),
-                tests=run.tests_pass if self.qa else None,
             )
 
         assert waited == ([] if self.outlasts is None else [1, 2])
@@ -1196,7 +1202,7 @@ def test_a_held_push(
 
 
 def _without_the_tests_tick(outcome: Outcome) -> Outcome:
-    """`outcome` less the one commit in which the session ticks `R4`."""
+    """`outcome` less the one commit in which the run ticks `R4`."""
     assert [each for each in _landed(outcome) if "R4" in each.ticked] == [_TESTED]
     kept = tuple(each for each in outcome.commits if each.subject != _TESTED.subject)
     assert len(kept) == len(outcome.commits) - 1
@@ -1220,7 +1226,7 @@ def test_one_session_goes_from_the_review_file_to_the_passed_gates(
         FIX_PLAN_WRITER: [writes_fix_plan([_FIX], gate_key=key)],
     }
     if qa:
-        script[UI_WRITER] = [writes_ui_tests()]
+        script[UI_WRITER] = [updates_ui_tests(_UI_PLAN)]
     case = _Case(script, qa=qa, from_review=number)
     # With no replies, a question would end the session.
     starts = [f"review_{number}_round_1", f"review_{number}_round_2"]

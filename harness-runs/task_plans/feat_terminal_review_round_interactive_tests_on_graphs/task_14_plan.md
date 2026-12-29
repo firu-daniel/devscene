@@ -22,3 +22,7 @@
 
 - `grep -rnE "\.tests_pass\b|def tests_pass\b" devscene-flow-host/tests --include="*.py"` has no hit.
 - No docstring of the four files says that the session ticks `R4`.
+
+**Deviations from plan:**
+
+- `test_terminal_round_observations.py`, `test_a_round_has_the_entries_of_every_part_and_the_sessions_note` with one session: its two sections still come of a hand-over, not of a cut. This is the case whose note is written while the session has a failed test round's fix to make, and the run hands over there. Every other case on two starts has a cut, and its note is planted as an older session's.
