@@ -241,10 +241,10 @@ reports commit, and differs from a headless one in this:
   this drive used the answer to a held push: a review file dropped during the interactive tests or
   any later step changes nothing until `R5` is resolved in `HEAD` and nothing of its step is
   outstanding. A headless drive asks neither.
-  A `user_review` drive, headless or not, that hands off with no entry open records the round's end
-  (`note_round_ended`), after which an answered push no longer keeps that round at work. A round
-  whose last commit's push is held stops before it. An `OSError` or `RecordError` there is ignored:
-  without the record, an answered push shows the finished round's end once more.
+  A `user_review` drive, headless or not, that hands off with no entry open records the round's
+  checks as passed (`note_checks_passed`), after which an answered push no longer keeps that round
+  at work. A round whose last commit's push is held stops before it. An `OSError` or `RecordError`
+  there is ignored: without the record, an answered push shows the finished round's end once more.
   No walk is discarded, `restart` is unset and the setup row is handed that round as `fixing_round`.
   A newer review file is screened with the others, and its round starts with the next drive that
   resumes no row and finds neither holding.
@@ -411,7 +411,7 @@ from devscene_flow_host.host.review_statistics_run import (
     unfinished_statistics_paths,
 )
 from devscene_flow_host.host.round_at_work import (
-    note_round_ended,
+    note_checks_passed,
     round_is_finishing,
     round_under_way,
 )
@@ -1273,7 +1273,7 @@ async def _note_rounds_end(request: EngineRequest, state_dir: str) -> None:
     if request.engine != USER_REVIEW_ENGINE:
         return
     with contextlib.suppress(OSError, RecordError):
-        await asyncio.to_thread(note_round_ended, request.worktree, state_dir, request.branch)
+        await asyncio.to_thread(note_checks_passed, request.worktree, state_dir, request.branch)
 
 
 def _hand_off(
