@@ -2,7 +2,8 @@
 planning graph, the three setup graphs, the docs catalog documents graph, the fix-planning graph,
 the user-review fixes graph, the user-review UI-test plan graph, the unit-loop graph, the two
 review graphs, the branch review
-graph, the skeptic review graph, the interactive-tests graph, the Run gates graph, the user-review
+graph, the skeptic review graph, the interactive-tests graph, the interactive-test fixes graph, the
+Run gates graph, the user-review
 round's Run gates graph, the docs-survey graph, the user-review round's docs-survey graph, the
 branch-statistics graph, the user-review round's branch-statistics graph,
 the improvement-observations graph, the user-review round's improvement-observations graph, the
@@ -342,6 +343,7 @@ from devscene_flow_host.host.setup_functions import (
     SETUP_FUNCTIONS,
 )
 from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
+from devscene_flow_host.host.test_round_fixes import TEST_ROUND_FIXES_FLOW
 from devscene_flow_host.host.test_round_functions import (
     COMMIT_TEST_FINDINGS,
     COMMIT_TEST_PASS,
@@ -413,6 +415,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         INTERACTIVE_TESTS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        TEST_ROUND_FIXES_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         # The user-review core runs this core's Phase G verbatim.
         REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
@@ -438,6 +441,7 @@ LOOP_FLOWS: Final = frozenset(
         ARCHITECTURE_REVIEW_FLOW,
         BRANCH_REVIEW_FLOW,
         SKEPTIC_REVIEW_FLOW,
+        TEST_ROUND_FIXES_FLOW,
     }
 )
 # The core whose `## Setup` step 2 table a review row's generator tokens restate.
@@ -472,6 +476,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
+        TEST_ROUND_FIXES_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,

@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 3. [x] **Task 3** — Describe a failed round's list as a row of the loop _(layer: devscene-flow-host)_ _(points: 10)_
 4. [x] **Task 4** — Let the loop run a round's list in a typed run _(layer: devscene-flow-host)_ _(points: 15)_
 5. [x] **Task 5** — Note a finding that was closed without a fix _(layer: devscene-flow-host)_ _(points: 15)_
-6. [ ] **Task 6** — Hold the fixes' graph to its documents _(layer: devscene-flow-host)_ _(points: 5)_
+6. [x] **Task 6** — Hold the fixes' graph to its documents _(layer: devscene-flow-host)_ _(points: 5)_
 7. [ ] **Task 7** — Run the fixes between two rounds of tests _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Play the fixes' implementers in the planted runs _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Drop the hand-over from what a call prints _(layer: devscene-flow-host)_ _(points: 20)_

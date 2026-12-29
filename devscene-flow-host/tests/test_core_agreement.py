@@ -12,7 +12,8 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
 `cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
 `cli/templates/scripts/flows/task_skeptic_review.graph.json`, its interactive-tests graph,
-`cli/templates/scripts/flows/task_interactive_tests.graph.json`, its Run gates graph,
+`cli/templates/scripts/flows/task_interactive_tests.graph.json`, its interactive-test fixes graph,
+`cli/templates/scripts/flows/task_interactive_test_fixes.graph.json`, its Run gates graph,
 `cli/templates/scripts/flows/task_run_gates.graph.json`, its docs-survey graph,
 `cli/templates/scripts/flows/task_docs_survey.graph.json`, its user-review round's docs-survey
 graph, `cli/templates/scripts/flows/user_review_docs_survey.graph.json`, its branch-statistics
@@ -62,6 +63,8 @@ for the interactive-tests graph check 14 requiring the `landed_wrong` of both no
 passed test, of `commit_findings` and of `tick`, and check 24 `tests-round-cap`, holding the failed
 rounds from which the user is asked to its core's `### E.4 Re-test` and requiring `resolve`'s
 `round_cap` to stop with the reason `round_cap`;
+the interactive-test fixes graph routes no ledger id and declares no `flip_row_entry`, because the
+interactive-tests graph ticks `E`;
 for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
 `fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
@@ -144,6 +147,7 @@ _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
 _BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
 _SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"
 _TESTS_GRAPH = _FLOWS / "task_interactive_tests.graph.json"
+_TEST_FIXES_GRAPH = _FLOWS / "task_interactive_test_fixes.graph.json"
 _GATES_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _DOCS_SURVEY_GRAPH = _FLOWS / "task_docs_survey.graph.json"
 _REVIEW_DOCS_GRAPH = _FLOWS / "user_review_docs_survey.graph.json"
@@ -341,6 +345,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_branch_review": load_graph_file(_BRANCH_GRAPH),
         "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
         "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
+        "task_interactive_test_fixes": load_graph_file(_TEST_FIXES_GRAPH),
         "task_run_gates": load_graph_file(_GATES_GRAPH),
         "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
         "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
@@ -1657,6 +1662,23 @@ def test_an_interactive_tests_graph_with_no_resolve_node_is_found() -> None:
             "tests-round-cap: flow 'task_interactive_tests' has no 'resolve' function node",
         )
     ]
+
+
+def test_the_real_interactive_test_fixes_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_TEST_FIXES_GRAPH), _REPO_ROOT) == []
+
+
+def test_the_interactive_test_fixes_graph_ticks_no_ledger_entry() -> None:
+    graph: dict[str, Any] = json.loads(_TEST_FIXES_GRAPH.read_text(encoding="utf-8"))
+    ticking = [
+        f"nodes.{node_id}.outcomes.{outcome}"
+        for node_id, node in graph["nodes"].items()
+        for outcome, edge in node.get("outcomes", {}).items()
+        if "ledger" in edge
+    ]
+
+    assert ticking == []
+    assert "flip_row_entry" not in graph["vocabulary"]["functions"]
 
 
 def test_the_real_run_gates_graph_agrees_with_the_real_documents() -> None:
@@ -3018,6 +3040,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
+            "task_interactive_test_fixes": load_graph_file(_TEST_FIXES_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
             "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
             "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
@@ -3056,6 +3079,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
+            "task_interactive_test_fixes": load_graph_file(_TEST_FIXES_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
             "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
             "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
