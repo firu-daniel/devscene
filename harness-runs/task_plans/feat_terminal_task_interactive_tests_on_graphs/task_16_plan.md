@@ -23,3 +23,9 @@
 - `run` typed again while fixes are open prints the same three lines, starts nothing and commits nothing.
 - With a question open, `run` stops a server a cut session left and then prints the question.
 - `docs` and `user_review` calls print what they did.
+
+**Deviations from plan:**
+
+- **Assumption:** a hand-over at `E` with no open finding is a fault with one line, not a `next: E` without `findings:`. The engine never ends so. Reversible: one condition in `_done`.
+- Evidence downgrade: "`docs` and `user_review` calls print what they did" rests on reading: the stop is made only on the `task` engine and `findings:` is printed only for `E`. Their suites were not run, since this task does not edit them: deferred to the Run gates phase.
+- Evidence downgrade: that a `run` stops a server is proven with the suite's fake of `stop_dev_server`. Task 21 proves it with a real one.

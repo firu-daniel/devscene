@@ -1,10 +1,13 @@
 """`terminal_call`: `devscene-flow-walker`'s `run` and `returned`, the two calls by which a session
 in a terminal drives a docs catalog run, a task run or a user-review round to its end.
 Each runs the engine until it needs an agent or an answer, until its time is up while a gate round
-runs, or until the drive ends, and returns the one action to print.
+runs or a dev server starts, or until the drive ends, and returns the one action to print.
 
 The rule:
 - `run` and `returned` hold the record's `lock()` for the whole call.
+- On `task`, a `run` calls `stop_dev_server` before anything else, with STOP present, a question
+  open or `E` resolved too, since a session that was cut may have left its server. Its line is a
+  `note:`. A `returned` never does: its tester, or its wait, still uses the server.
 - `run` clears the record. Unless the kill switch or STOP is present, it then retires the unsafe
   parks and, with a question still open, answers `ask` with nothing driven.
 - `returned` asks `host/terminal_record.py` → `refusal_of`, whose cause is a `TerminalRefusal` with
@@ -12,12 +15,14 @@ The rule:
 - The drive is `run_engine` with a new `TerminalDrive`, over the engine's whole table. It is given
   no job deadline, which only a GitHub job has.
   - On `docs` it binds no observations, and `end_drive` with `users_checkout` set follows it.
-  - On `task` it hands off at `E` when that entry is open after the reviews, since the interactive
-    tests are the session's, which ticks `E` and types the command again. With `E` skipped, one call
-    goes from the last review to the gates, and the call that sees them pass goes on to the docs
-    row. The call that ends that row goes on to the four closing rows: the statistics, whose writer
-    is their one agent, the observations, the clarification digest and the run-complete row. A tick
-    set by hand at `Ds` to `D` counts as that step being done.
+  - On `task`, with `E` open after the reviews, it runs the interactive tests, one tester at a time,
+    and the call that ticks `E` goes on to the gates. Its one hand-over is at `E` after a failed
+    round: the session fixes that round's findings and types the command again, which starts the
+    next round, or hands over again while a finding is open. With `E` resolved, one call goes from
+    the last review to the gates. The call that sees them pass goes on to the docs row. The call
+    that ends that row goes on to the four closing rows: the statistics, whose writer is their one
+    agent, the observations, the clarification digest and the run-complete row. A tick set by hand
+    at `Ds` to `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
     update, its gates, its documentation phase, its statistics, its observations, its clarification
     digest and its completion. Its one hand-over is at `R4`, when that entry is open after the
@@ -45,10 +50,10 @@ The rule:
   - only after a hand-off with no entry open, `end_drive` with `users_checkout` and `own_changes`,
     whose consumed pairs are archived too. On `user_review` it is also given `ends_round`, and
     `own_changes` the ledger's round.
-- A gate round still running `CALL_SECONDS` after the call began ends the call, not the round. The
-  time counts from the call's start, since a call may commit and push before its round.
-  `call_seconds` reads `CALL_SECONDS_ENV` through `host/run_control.py` → `capped_seconds`, capped
-  at `CALL_SECONDS`.
+- A gate round still running, or a dev server still starting, `CALL_SECONDS` after the call began
+  ends the call, not the round or the server. The time counts from the call's start, since a call
+  may commit and push before its round. `call_seconds` reads `CALL_SECONDS_ENV` through
+  `host/run_control.py` → `capped_seconds`, capped at `CALL_SECONDS`.
 - A drive archives its answers whatever it ended in, agents needed and a wait included. A fault
   archives nothing.
   - On `docs`, the pairs that were answered when the drive began.
@@ -64,8 +69,9 @@ The rule:
     prompt can end its own block. One newline is added after each prompt. The heartbeat is
     `PendingAgent.heartbeat` where the row set one; else, on `task` and `user_review`, the graph
     node's with `PendingAgent.iteration`.
-  - `action: wait`; `waiting_for:` with `WaitNeeded`'s line; then `then:`, the `returned` command
-    with the new step's token. No agent is out.
+  - `action: wait`; `waiting_for:` with `WaitNeeded`'s line, which for a dev server is
+    `DevServerStarting`'s; then `then:`, the `returned` command with the new step's token. No agent
+    is out.
   - `action: ask`; per open question `question:` and `answer_file:`; then `then:`, the `run`
     command.
   - `action: stopped`; `reason:`; `go_on:`, one sentence naming the file to delete or edit, if any,
@@ -74,9 +80,10 @@ The rule:
     once, and the round's review file for a park that names none. An answer `stop` to changed graphs
     is `graph-change` on `task` and `user_review`, its last `note:` the outcome's detail; on `docs`
     it is a fault.
-  - `action: done`; on `task` and `user_review`, `next:` with the entry handed over; with none
-    handed over, on every engine, `summary:` when `HEAD` holds the section of the run, or of the
-    round the ledger's first line names, never of a newer review file's.
+  - `action: done`; on `task` and `user_review`, `next:` with the entry handed over, and for `E`
+    alone `findings:`, the merged index of the failed round; with none handed over, on every engine,
+    `summary:` when `HEAD` holds the section of the run, or of the round the ledger's first line
+    names, never of a newer review file's.
   Every path is absolute, except the one in `REVIEW_WAITS`.
 - A round whose checks have passed while a review file of a later round is there narrates
   `REVIEW_WAITS`, naming the newest one.
@@ -116,6 +123,7 @@ from devscene_flow_host.commands.run_driver import (
 )
 from devscene_flow_host.host.closing_files import runs_closing_changes
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.dev_server_record import stop_dev_server
 from devscene_flow_host.host.docs_documents_dispatch import agent_heartbeat
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.drive_end import end_drive
@@ -176,6 +184,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
+    QA_ENTRY,
     TASK_ENGINE,
     USER_REVIEW_ENGINE,
     LedgerHeader,
@@ -191,6 +200,7 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 from devscene_flow_host.records.text import encodable_line
+from devscene_flow_host.records.ui_test_rounds import read_test_round
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
 # The directory under the main checkout's state directory where
@@ -203,6 +213,7 @@ GO_ON: Final = "Type {command} to go on."
 GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
+NO_FINDINGS: Final = "the run is handed over at {entry} and no finding of a failed round is open"
 ALREADY_FINISHED: Final = "the run was already finished"
 REVIEW_WAITS: Final = "the review file {path} waits: type {command} to start its round"
 # The one file an engine's screen reads. A user-review round's reads several: its parks name them.
@@ -243,6 +254,7 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
         ends_at=ends_at,
     )
     store = TerminalRecordStore(repo_root, call.state_dir, call.branch)
+    said: list[str] = []
     with store.lock():
         if invocation.command == RETURNED_COMMAND:
             cause = refusal_of(
@@ -256,12 +268,16 @@ def terminal_call(invocation: Invocation, repo_root: Path) -> str:
             if cause is not None:
                 raise TerminalRefusal(cause)
         else:
+            if call.engine == TASK_ENGINE:
+                left = asyncio.run(stop_dev_server(repo_root, call.state_dir, call.branch))
+                if left is not None:
+                    said.append(left)
             store.clear()
             if not call.halted():
                 retire_unsafe_parks(repo_root, call.state_dir, call.branch)
                 if questions_to_ask(repo_root, call.state_dir, call.branch):
-                    return _text(call.ask())
-        return call.drive()
+                    return _text([*_notes(said), *call.ask()])
+        return call.drive(said)
 
 
 @dataclass(frozen=True)
@@ -287,12 +303,13 @@ class _Call:
         signals = FileRunSignals(self.repo_root, self.state_dir)
         return kill_switch_present(self.main_repo) or signals.stop_requested()
 
-    def drive(self) -> str:
+    def drive(self, said: Sequence[str]) -> str:
+        """`said` are the lines to note before the drive's own."""
         rows = SETUP_TABLES[self.engine] + PHASE_TABLES[self.engine]
         graphs = {phase.flow: phase_graph(self.flows, phase) for phase in rows}
         run = (self.repo_root, self.state_dir, self.branch)
         answered = [pair.index for pair in read_answered_pairs(*run)]
-        narrated: list[str] = []
+        narrated = list(said)
         terminal = TerminalDrive(*run, narrate=narrated.append)
         scratch = Path(tempfile.mkdtemp(prefix="devscene-terminal-run."))
         ended: EngineOutcome | AgentsNeeded | WaitNeeded
@@ -315,10 +332,7 @@ class _Call:
                 narrated.extend(self._waiting_review())
             if ended.already_finished and self.verb == RUN_COMMAND:
                 narrated.append(ALREADY_FINISHED)
-        notes = [
-            NOTE_LINE.format(line=encodable_line(" ".join(line.splitlines()))) for line in narrated
-        ]
-        return _text([*notes, *action])
+        return _text([*_notes(narrated), *action])
 
     async def _driven(
         self, terminal: TerminalDrive, graphs: Mapping[str, FlowGraph], scratch: Path
@@ -568,7 +582,13 @@ class _Call:
 
     def _done(self, next_entry: str | None) -> list[str]:
         if next_entry is not None:
-            return ["action: done", NEXT_LINE.format(entry=next_entry)]
+            lines = ["action: done", NEXT_LINE.format(entry=next_entry)]
+            if next_entry == QA_ENTRY:
+                fixing = read_test_round(self.repo_root, self.state_dir, self.branch).fixing
+                if fixing is None:
+                    raise ValueError(NO_FINDINGS.format(entry=next_entry))
+                lines.append(f"findings: {self.repo_root / fixing}")
+            return lines
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]
@@ -591,6 +611,10 @@ class _Call:
                 *more,
             ]
         )
+
+
+def _notes(lines: Sequence[str]) -> list[str]:
+    return [NOTE_LINE.format(line=encodable_line(" ".join(line.splitlines()))) for line in lines]
 
 
 def _text(lines: Sequence[str]) -> str:
