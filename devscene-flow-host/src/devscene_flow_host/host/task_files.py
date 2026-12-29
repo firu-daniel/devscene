@@ -91,7 +91,6 @@ Deliberately not covered:
 """
 
 import json
-import os
 from collections.abc import Callable, Collection, Mapping
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, fields
@@ -103,6 +102,7 @@ from urllib.parse import quote
 
 from graphscene import Walker
 
+from devscene_flow_host.host.commit_points import LEAVE_OUT_SUFFIX, write_leave_out
 from devscene_flow_host.host.entry_loop import (
     GENERATOR_NODES,
     LIMIT_NODE,
@@ -142,7 +142,6 @@ TASK_FILES_DIRECTORY: Final = "task_files"
 # unit's that the user had changed when `restarted` kept it. No change has it.
 IGNORED: Final = "ignored"
 _RECORD_SUFFIX: Final = ".json"
-_LEAVE_OUT_SUFFIX: Final = ".leave-out"
 _VERSION: Final = 2
 _VERSION_KEY: Final = "version"
 # The two commit nodes carry their function's name.
@@ -441,10 +440,9 @@ class TaskFiles:
         none."""
         if not self._left_out:
             return None
-        path = _file(self._repo_root, self._state_dir, self._branch, _LEAVE_OUT_SUFFIX)
+        path = _file(self._repo_root, self._state_dir, self._branch, LEAVE_OUT_SUFFIX)
         with self._lock():
-            replace_file(path, b"".join(os.fsencode(rel) + b"\0" for rel in self._left_out))
-        return path.relative_to(self._repo_root).as_posix()
+            return write_leave_out(self._repo_root, path, self._left_out)
 
     def _lock(self) -> AbstractContextManager[None]:
         return RefusalStore(self._repo_root, self._state_dir, self._branch).lock()

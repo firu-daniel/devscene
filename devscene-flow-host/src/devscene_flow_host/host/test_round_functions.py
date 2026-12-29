@@ -48,7 +48,6 @@ Deliberately not covered:
 """
 
 import asyncio
-import os
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import date
@@ -59,6 +58,7 @@ from typing import Final
 from graphscene import Call, Completed, Failed, NodeResult
 
 from devscene_flow_host.host.commit_points import (
+    LEAVE_OUT_SUFFIX,
     CommitPointError,
     commit_artifact,
     commit_review_file,
@@ -67,6 +67,7 @@ from devscene_flow_host.host.commit_points import (
     flip_ledger_entry,
     landed_wrong_reason,
     unit_landed_wrong_reason,
+    write_leave_out,
 )
 from devscene_flow_host.host.dev_server import (
     DevServerRequest,
@@ -190,7 +191,6 @@ NO_FAILURES_CAUSE: Final = "no failed test of round {number} is recorded, so the
 
 _REFUSED: Final = "{function} at '{node}': {cause}"
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
-_LEAVE_OUT_SUFFIX: Final = ".leave-out"
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -514,10 +514,9 @@ class TestRoundFunctions:
         if not left:
             return None
         record = test_results_path(self._repo_root, self._state_dir, self._branch)
-        path = record.with_name(record.name.removesuffix(".json") + _LEAVE_OUT_SUFFIX)
+        path = record.with_name(record.name.removesuffix(".json") + LEAVE_OUT_SUFFIX)
         with RefusalStore(self._repo_root, self._state_dir, self._branch).lock():
-            replace_file(path, b"".join(os.fsencode(rel) + b"\0" for rel in left))
-        return path.relative_to(self._repo_root).as_posix()
+            return write_leave_out(self._repo_root, path, left)
 
     # --- the ledger -------------------------------------------------------------------------------
 

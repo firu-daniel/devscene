@@ -16,6 +16,7 @@ only when given, then `--prefix` only when given, then `--leave-out` only when g
 and a `review_item` alike, `--require-work` last and only when asked, and never `--push`, maps
 its exits as `commit_artifact` does and exit `5` to a `CommitNoWorkError`,
 reads `staged:` and `index_sync:`, and refuses an unknown unit before any child runs;
+`write_leave_out` writes each path NUL-terminated and returns the list's repo-relative path;
 `unit_landed_wrong_reason` names a missing `commit_sha:` and an untick, and nothing for a ticked or
 already-ticked entry;
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
@@ -68,6 +69,7 @@ from devscene_flow_host.host.commit_points import (
     flip_ledger_entry,
     landed_wrong_reason,
     unit_landed_wrong_reason,
+    write_leave_out,
 )
 from devscene_flow_host.records.errors import RecordError
 from round_fixtures import commit, git
@@ -659,6 +661,14 @@ def test_a_review_item_passes_a_leave_out_list_only_when_given(
         f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
         f"\t--findings\tr/item_2\t--prefix\tchore{flag}\t--require-work"
     ]
+
+
+def test_a_leave_out_list_is_written_nul_terminated(tmp_path: Path) -> None:
+    path = tmp_path / "devscene" / "lists" / "feat_x.leave-out"
+    assert write_leave_out(tmp_path, path, ["a b.txt", "docs/é.md"]) == (
+        "devscene/lists/feat_x.leave-out"
+    )
+    assert path.read_bytes() == b"a b.txt\0docs/\xc3\xa9.md\0"
 
 
 def test_a_unit_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:

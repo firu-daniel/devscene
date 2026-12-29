@@ -64,6 +64,10 @@ The rule:
   and exit mapping, the messages naming `--unit ui_test_pass`.
 - `leave_out`, of `commit_unit` and `commit_review_file` alike, is the repo-relative path, under
   the state directory, of a NUL-separated list of repo-relative paths the commit leaves out.
+- `write_leave_out` is the one writer of that list. It writes `rels` to `path` whole, each path
+  NUL-terminated, and returns `path` repo-relative. It takes no lock: the caller holds
+  `RefusalStore`'s. The file's name ends in `LEAVE_OUT_SUFFIX`; which paths are on the list is the
+  caller's.
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
   riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
   loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
@@ -108,6 +112,7 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds, in_job
+from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import unpushed_workflow_paths
@@ -144,6 +149,7 @@ from devscene_flow_host.records.text import one_line
 COMMIT_WRAPPER: Final = "commit-on-branch.sh"
 # `push-branch.sh` takes the same flag.
 HOLD_FLAG: Final = "--hold-workflows"
+LEAVE_OUT_SUFFIX: Final = ".leave-out"
 COMMITTED_EXIT: Final = 0
 NOTHING_TO_COMMIT_EXIT: Final = 3
 REF_LOCK_EXIT: Final = 4
@@ -311,6 +317,11 @@ async def commit_artifact_twice(
         retried = True
         if isinstance(refusal, CommitRefLockError):
             await asyncio.sleep(backoff_seconds())
+
+
+def write_leave_out(repo_root: Path, path: Path, rels: Sequence[str]) -> str:
+    replace_file(path, b"".join(os.fsencode(rel) + b"\0" for rel in rels))
+    return path.relative_to(repo_root).as_posix()
 
 
 async def commit_unit(
