@@ -52,7 +52,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 17. [x] **Task 17** — Plant a dev server and a tester for the suites _(layer: devscene-flow-host)_ _(points: 15)_
 18. [x] **Task 18** — Carry the planted task run through its tests _(layer: devscene-flow-host)_ _(points: 20)_
 19. [x] **Task 19** — Hold the tests to what the session's steps leave _(layer: devscene-flow-host)_ _(points: 20)_
-20. [ ] **Task 20** — Prove that interrupted tests go on _(layer: devscene-flow-host)_ _(points: 20)_
+20. [x] **Task 20** — Prove that interrupted tests go on _(layer: devscene-flow-host)_ _(points: 20)_
 21. [ ] **Task 21** — Prove that no server is left and no other one stopped _(layer: devscene-flow-host)_ _(points: 20)_
 22. [ ] **Task 22** — Prove that the user's changes survive the tests _(layer: devscene-flow-host)_ _(points: 15)_
 23. [ ] **Task 23** — Prove takeovers and the observations of the tests _(layer: devscene-flow-host)_ _(points: 15)_

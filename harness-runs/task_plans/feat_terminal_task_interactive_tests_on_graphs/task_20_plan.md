@@ -22,3 +22,10 @@
 
 - Across all cases no `chore: Mark UI test <N> passing for feat_x` appears twice for one test.
 - Every case ends with the ticks, files and ledger marks of the uninterrupted run, but for the copies under the state directory's `scratch/`.
+
+**Deviations from plan:**
+
+- A kill between the tick of `E` and its commit does not end with the uninterrupted run's `chore: Flow progress E for feat_x`. The next start commits the ledger as it is on disk, as `chore: Add flow-progress ledger for feat_x`, with `E` ticked once. This is the documented rule of `host/engine_run.py` for every entry but a loop row's, which `test_terminal_gates_interruptions.py` asserts for `G`; the new suite asserts it for `E` as an allowed difference. No source was changed.
+- `devscene-flow-host/tests/task_planning_run.py` is changed too: its commit wrapper's stand-in now takes `--artifact graph-hash`, which the cases with changed graphs commit.
+- **Assumption:** the kill at `E` runs over a plan of one passing test, because `drive_session_until_killed` makes no fixes. Reversible: one case's plan.
+- An answered question adds the commits of its screened answer (`chore: Flow progress P0 for feat_x`) and, for the changed graphs, of the graph hash. Both are asserted.

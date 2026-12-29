@@ -361,7 +361,7 @@ _WRAPPER: Final = (
     '    if [ -n "$number" ] || [ "$require_work" = yes ]; then kind=""; fi ;;\n'
     '  "--artifact ledger" | "--artifact ledger-flip" | "--artifact plan-round") ;;\n'
     '  "--artifact ui-test-plan" | "--artifact task-plan" | "--artifact rescreened-input") ;;\n'
-    '  "--artifact plan-round-partial" | "--artifact run-reports") ;;\n'
+    '  "--artifact plan-round-partial" | "--artifact run-reports" | "--artifact graph-hash") ;;\n'
     '  "--artifact observations") ;;\n'
     '  "--artifact statistics" | "--artifact clarification-digest" | "--artifact run-summary")\n'
     '    if [ "${#given[@]}" -gt 0 ]; then kind=""; fi ;;\n'
