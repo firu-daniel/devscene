@@ -262,7 +262,10 @@ class ReviewGenerator:
 class LoopRow:
     """`index`, `detail_file` and `findings_folder` are `loop_path` templates; `findings_folder`
     is `None` when per-unit review is off. `heading_in_index` `False` reads the detail file's
-    first `### ` line, `True` the index's `### <k>. ` line. `ledger_entry` is the flow-progress
+    first `### ` line, `True` the index's `### <k>. ` line. `detail_in_index` is `True` when the
+    unit's detail file is the one its index points at, as `records/finding_files.py` reads it;
+    `detail_file` is then `""`, and `severity_prefix`, which reads that template, is `False`.
+    `ledger_entry` is the flow-progress
     ledger entry the row owns, `None` when it owns none. `generator` is the reviewer writing the
     index, `None` when the index exists before the loop. `park_label` is the template, over `{k}`
     and `{n}`, of the unit's name in a park and in its answer's delivery, `""` meaning
@@ -285,6 +288,7 @@ class LoopRow:
     park_label: str = ""
     severity_prefix: bool = False
     park_note: str = ""
+    detail_in_index: bool = False
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:

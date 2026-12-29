@@ -31,7 +31,7 @@
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interactive_test_fixes_on_graphs/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Ship the graph of the fixes _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — Find a finding's file through its list _(layer: devscene-flow-host)_ _(points: 20)_
+2. [x] **Task 2** — Find a finding's file through its list _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Describe a failed round's list as a row of the loop _(layer: devscene-flow-host)_ _(points: 10)_
 4. [ ] **Task 4** — Let the loop run a round's list in a typed run _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Note a finding that was closed without a fix _(layer: devscene-flow-host)_ _(points: 15)_

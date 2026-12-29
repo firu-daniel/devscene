@@ -9,15 +9,17 @@ test's index exists.
 - The entries are read by `records/readiness.py` and a finding's group by `records/fix_severity.py`.
   Entries and `### K. Title` headings pair one to one by number. A finding's pointer is the first
   line under its heading that is not blank.
-- A pointer's target is resolved against the parent of the round's folder, as the tester's contract
-  writes it, then against the folder itself. It must be a file inside that folder.
+- A pointer's target is resolved by `records/finding_files.py`, to a file inside the round's folder.
 - An entry with no heading in a group, a heading with no entry, a number used twice, a missing
-  pointer, a pointer to anything else, and an index with no finding are each a `RecordError` naming
+  pointer, a pointer to anything else, a file the commit wrapper could not read back from the
+  merged index (`is_readable_path`), and an index with no finding are each a `RecordError` naming
   the index.
 - The merged findings are numbered from 1, ordered by group, Must Fix first, then by test number,
   then as the tester listed them. This differs from the core, whose session chooses a "recommended
   ship order": here the order is fixed.
-- An entry's text, with its layer tag, and its pointer line are carried over byte for byte.
+- An entry's text, with its layer tag, is carried over byte for byte. Its pointer line is written
+  from the resolved file, `→ [<file name>](<folder name>/<path below the folder>)`, whatever form
+  the tester used, so that `ucl_detail_file` finds each one.
 - Only the indices of the round's `FAIL` results are read, never what else the folder holds.
 - A blocked test's cause is agent text, so it is flattened to one encodable line and passed through
   `clean`, the caller's machine-path cleaner.
@@ -40,6 +42,11 @@ from typing import Final
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, render_loop_template
 from devscene_flow_host.host.test_results import BLOCKED_OUTCOME, RoundResults
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.finding_files import (
+    is_readable_path,
+    pointed_file,
+    pointer_target,
+)
 from devscene_flow_host.records.fix_severity import FixSeverity, read_fix_severity
 from devscene_flow_host.records.readiness import READINESS_HEADING, read_readiness
 from devscene_flow_host.records.text import encodable_line
@@ -55,18 +62,16 @@ _GROUPS: Final[tuple[tuple[FixSeverity, str], ...]] = (
     ("nice", "## Nice to Have"),
 )
 _HEADING: Final = re.compile(r"### (?P<number>[0-9]+)\. (?P<title>.+)")
-_POINTER: Final = re.compile(r"→ \[[^\]]*\]\((?P<target>.+)\)\s*")
 
 
 @dataclass(frozen=True)
 class TestFinding:
-    """`entry` is the readiness entry's text after its dash, the layer tag included; `pointer` is
-    the whole line; `file` is the repo-relative path of the finding file it points to."""
+    """`entry` is the readiness entry's text after its dash, the layer tag included; `file` is the
+    repo-relative path of the finding file its pointer names."""
 
     title: str
     entry: str
     group: FixSeverity
-    pointer: str
     file: str
 
 
@@ -97,8 +102,7 @@ def read_test_findings(repo_root: Path, index: str) -> tuple[TestFinding, ...]:
                 title=title,
                 entry=_entry_text(section, number),
                 group=group,
-                pointer=pointer,
-                file=_pointed_file(repo_root, index, number, pointer),
+                file=_finding_file(repo_root, index, number, pointer),
             )
         )
     return tuple(findings)
@@ -123,6 +127,8 @@ def merged_index_text(
             repo_root, test_index_path(state_dir, branch, held.round, test)
         )
     ]
+    # The parent of the round's folder, which every pointer is written from.
+    rounds = Path(test_index_path(state_dir, branch, held.round, failed[0])).parent.parent
     entries: list[str] = []
     groups: list[str] = []
     for group, heading in _GROUPS:
@@ -132,7 +138,9 @@ def merged_index_text(
                 continue
             number = len(entries) + 1
             entries.append(f"{number}. [ ] **{_FINDING_WORD} {number}** — {finding.entry}")
-            blocks.append(f"### {number}. {finding.title}\n{finding.pointer}")
+            file = Path(finding.file)
+            target = file.relative_to(rounds).as_posix()
+            blocks.append(f"### {number}. {finding.title}\n→ [{file.name}]({target})")
         if blocks:
             groups.append("\n\n".join([heading, *blocks]))
     blocked = [
@@ -182,16 +190,20 @@ def _entry_text(section: list[str], number: str) -> str:
     return next(match[1] for line in section if (match := entry.fullmatch(line)) is not None)
 
 
-def _pointed_file(repo_root: Path, index: str, number: str, pointer: str) -> str:
+def _finding_file(repo_root: Path, index: str, number: str, pointer: str) -> str:
     path = repo_root / index
-    match = _POINTER.fullmatch(pointer)
-    if match is None:
+    target = pointer_target(pointer)
+    if target is None:
         raise RecordError(f"{path}: Finding {number} has no pointer line under its heading")
-    folder = path.parent.resolve()
-    for base in (folder.parent, folder):
-        target = (base / match["target"]).resolve()
-        if target.is_relative_to(folder) and target.is_file():
-            return (Path(index).parent / target.relative_to(folder)).as_posix()
-    raise RecordError(
-        f"{path}: Finding {number} points to '{match['target']}', no file in the round's folder"
-    )
+    file = pointed_file(repo_root, index, target)
+    if file is None:
+        raise RecordError(
+            f"{path}: Finding {number} points to '{target}', no file in the round's folder"
+        )
+    below = Path(file).relative_to(Path(index).parent).as_posix()
+    if not is_readable_path(below):
+        raise RecordError(
+            f"{path}: Finding {number} points to '{below}', a file name the commit wrapper cannot "
+            "read back"
+        )
+    return file

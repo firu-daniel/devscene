@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `read_test_findings` pairs a test index's readiness entries
-with its `### K. Title` headings one to one, carries each entry's text and pointer line unchanged,
-and refuses an index it cannot pair, or whose pointer names no file in the round's folder, with one
-exact message; and `merged_index_text` lists every finding of the round's failed tests once,
-numbered from 1 by group, then test number, then the tester's order, under a Context that counts the
+with its `### K. Title` headings one to one, carries each entry's text unchanged, and refuses an
+index it cannot pair, or whose pointer names no file in the round's folder or one the commit wrapper
+cannot read back, with one exact message; and `merged_index_text` lists every finding of the round's
+failed tests once, numbered from 1 by group, then test number, then the tester's order, each pointer
+line written from the folder's name whatever form the tester used, under a Context that counts the
 whole round.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from
@@ -25,6 +26,7 @@ import pytest
 from devscene_flow_host.host import test_findings as merged
 from devscene_flow_host.host import test_results as kept
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.finding_files import read_finding_file
 from devscene_flow_host.records.readiness import read_readiness
 
 _ROUNDS = "runs/qa_reviews"
@@ -96,7 +98,7 @@ _MERGED = """## Context
 ## Must Fix
 
 ### 1. The list shows nothing
-→ [finding_t2_2.md](finding_t2_2.md)
+→ [finding_t2_2.md](feat_x_qa_review_2/finding_t2_2.md)
 
 ### 2. The filter is lost
 → [finding_t2_1.md](feat_x_qa_review_2/finding_t2_1.md)
@@ -147,21 +149,18 @@ def test_a_tests_findings_are_read_in_the_order_of_its_entries(tmp_path: Path) -
             title="The list shows nothing",
             entry="Show the empty state. _(layer: ui)_",
             group="must",
-            pointer="→ [finding_t2_2.md](finding_t2_2.md)",
             file="runs/qa_reviews/feat_x_qa_review_2/finding_t2_2.md",
         ),
         merged.TestFinding(
             title="The filter is lost",
             entry="Keep the `<date>` filter. _(layer: data,ui)_",
             group="must",
-            pointer="→ [finding_t2_1.md](feat_x_qa_review_2/finding_t2_1.md)",
             file="runs/qa_reviews/feat_x_qa_review_2/finding_t2_1.md",
         ),
         merged.TestFinding(
             title="The label is long",
             entry="Trim the label. _(layer: ui)_",
             group="nice",
-            pointer="→ [finding_t2_3.md](feat_x_qa_review_2/finding_t2_3.md)",
             file="runs/qa_reviews/feat_x_qa_review_2/finding_t2_3.md",
         ),
     )
@@ -186,6 +185,16 @@ def test_the_merged_index_lists_each_failed_tests_findings_once(tmp_path: Path) 
     entries = read_readiness(tmp_path / f"{_FOLDER}/qa_review_0.md")
     assert [entry.id for entry in entries] == ["1", "2", "3", "4", "5"]
     assert entries[1].layers == ("data", "ui")
+    pointed = [
+        read_finding_file(tmp_path, f"{_FOLDER}/qa_review_0.md", entry.id) for entry in entries
+    ]
+    assert pointed == [
+        "runs/qa_reviews/feat_x_qa_review_2/finding_t2_2.md",
+        "runs/qa_reviews/feat_x_qa_review_2/finding_t2_1.md",
+        "runs/qa_reviews/feat_x_qa_review_2/finding_t10_2.md",
+        "runs/qa_reviews/feat_x_qa_review_2/finding_t10_1.md",
+        "runs/qa_reviews/feat_x_qa_review_2/finding_t2_3.md",
+    ]
 
 
 def test_a_group_with_no_finding_and_a_round_with_no_blocked_test_leave_nothing_behind(
@@ -252,3 +261,17 @@ def test_an_index_that_cannot_be_used_is_refused(tmp_path: Path, text: str, caus
     with pytest.raises(RecordError) as error:
         merged.read_test_findings(tmp_path, _INDEX)
     assert str(error.value) == f"{tmp_path / _INDEX}: {cause}"
+
+
+@pytest.mark.parametrize("name", ["finding t2_1.md", "finding_t2..1.md", "finding_t2_1.txt"])
+def test_a_finding_file_the_commit_wrapper_cannot_read_back_is_refused(
+    tmp_path: Path, name: str
+) -> None:
+    _plant(tmp_path, _INDEX, _ONE.replace(_POINTER, f"({name})"))
+    _plant(tmp_path, f"{_FOLDER}/{name}")
+    with pytest.raises(RecordError) as error:
+        merged.read_test_findings(tmp_path, _INDEX)
+    assert str(error.value) == (
+        f"{tmp_path / _INDEX}: Finding 1 points to '{name}', a file name the commit wrapper cannot "
+        "read back"
+    )
