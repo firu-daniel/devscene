@@ -49,7 +49,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 14. [x] **Task 14** — Hold the new graph to its documents _(layer: devscene-flow-host)_ _(points: 15)_
 15. [x] **Task 15** — Run the tests between the reviews and the gates _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Hand a failed round's fixes to the session _(layer: devscene-flow-host)_ _(points: 15)_
-17. [ ] **Task 17** — Plant a dev server and a tester for the suites _(layer: devscene-flow-host)_ _(points: 15)_
+17. [x] **Task 17** — Plant a dev server and a tester for the suites _(layer: devscene-flow-host)_ _(points: 15)_
 18. [ ] **Task 18** — Carry the planted task run through its tests _(layer: devscene-flow-host)_ _(points: 20)_
 19. [ ] **Task 19** — Hold the tests to what the session's steps leave _(layer: devscene-flow-host)_ _(points: 20)_
 20. [ ] **Task 20** — Prove that interrupted tests go on _(layer: devscene-flow-host)_ _(points: 20)_
