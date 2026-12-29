@@ -22,3 +22,10 @@
 - A passed test's commit holds the UI-test index and that test's index, and nothing else. A failed round's commit holds the merged index, the failed tests' indices and the finding files they point to, and nothing else.
 - A round whose open tests are all blocked is `passed`, and those tests stay `[ ]`.
 - `conclude_test_round` writes no index for a round without a `FAIL`.
+
+**Deviations from plan:**
+
+- **Assumption:** `commit_test_pass` and `commit_test_findings` also refuse, as `Failed("agent", …)`, while a file of the results they commit differs from what its tester left and no commit holds it. The plan names only the UI-test index. Without this, an edit made while a question is open would be committed as the tester's. Reversible: one check, `_check_files`.
+- **Assumption:** `conclude_test_round` refuses, as `Failed("agent", …)`, when no test failed and an open test has neither a result that counts nor a `blocked` one. The plan's "`passed` with no `FAIL` among the results" would tick `E` over a test whose result was dropped because its file changed. Reversible: one check in `_judge`.
+- **Assumption:** `conclude_test_round` leaves a merged index alone that already holds the text to write, so a second run makes no copy of the run's own file. Reversible: one comparison.
+- `NotStarted.log` has no place in the outcome's detail, so `TestRoundFunctions.start_log()` gives it to the row, for Task 12's `not_started_park(cause, log)`.
