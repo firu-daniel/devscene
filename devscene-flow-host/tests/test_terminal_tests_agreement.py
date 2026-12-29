@@ -4,9 +4,9 @@ ledger entries that a session leaves which follows the instructions by itself.
 
 - No other route runs these steps in code, so every expected value is a literal written from
   `plugin/instructions/plan_orchestration_instructions_core.md` → `## Phase E — QA testing`, from
-  `## Override G` of `plugin/instructions/plan_orchestration_instructions_autonomous.md` as it reads
-  while the session itself ticks `E`, and from the commit-message policy. None is taken from the
-  output of the code under test.
+  `## Override G` of `plugin/instructions/plan_orchestration_instructions_autonomous.md` as that
+  file's history holds it from when the session itself ticked `E`, and from the commit-message
+  policy. None is taken from the output of the code under test.
 - Each case starts at a branch whose reviews are done, with `E` open. A run that is asked nothing
   goes on to its gates in the same session.
 - These differences from the session's steps are allowed, and each is asserted:

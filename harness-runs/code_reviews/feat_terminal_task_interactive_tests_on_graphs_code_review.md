@@ -11,7 +11,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 4** — Remove the `has_plan` field no code reads _(layer: devscene-flow-host)_
-2. [ ] **Finding 3** — Name where the agreement suite's source text is found _(layer: devscene-flow-host)_
+2. [x] **Finding 3** — Name where the agreement suite's source text is found _(layer: devscene-flow-host)_
 3. [ ] **Finding 2** — Keep the dispatch count when a failed round's fixes start _(layer: plugin)_
 4. [ ] **Finding 1** — Clear the round's results once `E` is ticked _(layer: devscene-flow-host)_
 
