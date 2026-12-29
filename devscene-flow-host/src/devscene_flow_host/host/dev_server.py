@@ -25,8 +25,8 @@ The rule:
 
 Deliberately not covered:
 - What `own_processes` cannot tell, which `host/dev_server_record.py` lists.
-- A server whose own output goes elsewhere, as the shipped wrapper's does: the log then holds the
-  line that names the other file.
+- A server whose own output goes to a file that no line of the shipped wrapper's form names: the
+  question then shows the command's output alone.
 - Clearing the flow host's own variables from `environ`, which is the caller's.
 """
 
@@ -82,6 +82,8 @@ STARTING_LINE: Final = "the dev server on port {port} is still starting"
 _LOG_BYTES: Final = 8192
 _ATTEMPT: Final = re.compile(r"-(\d+)\.log")
 _STATUS: Final = re.compile(r"(\d+)\n")
+# The two lines by which `cli/templates/scripts/start-dev-server.sh` names the server's own log.
+_NAMED_LOG: Final = re.compile(r"(?:LOG: |.* — see )(/.+)")
 _LOOK_SECONDS: Final = 2.0
 # `$1` is the command with its port and `$2` the file for its exit status. A `read` that meets the
 # end of its input fails.
@@ -115,7 +117,8 @@ class Ready:
 
 @dataclass(frozen=True)
 class NotStarted:
-    """`log` is the end of the last attempt's output, empty when no command ran."""
+    """`log` is the end of the last attempt's output, then the end of the file the wrapper named in
+    it. It is empty when no command ran."""
 
     cause: str
     log: str = ""
@@ -402,14 +405,24 @@ class _Start:
         return None
 
     def _log_end(self, record: DevServerRecord) -> str:
-        try:
-            with (self._request.worktree / record.log).open("rb") as log:
-                size = log.seek(0, os.SEEK_END)
-                log.seek(max(0, size - _LOG_BYTES))
-                text = log.read().decode("utf-8", errors="replace")
-        except OSError:
-            return ""
-        return "\n".join(text.splitlines()[-LOG_LINES:])
+        text = _file_end(self._request.worktree / record.log)
+        named = [match[1] for line in text.splitlines() if (match := _NAMED_LOG.fullmatch(line))]
+        # `os.path.isfile` is false, not an error, for a path the system refuses.
+        if not named or not os.path.isfile(named[-1]):
+            return text
+        server_end = _file_end(Path(named[-1]))
+        return f"{text}\n{server_end}" if server_end else text
+
+
+def _file_end(path: Path) -> str:
+    try:
+        with path.open("rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            file.seek(max(0, size - _LOG_BYTES))
+            text = file.read().decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+    return "\n".join(text.splitlines()[-LOG_LINES:])
 
 
 def _attempt(record: DevServerRecord) -> int:

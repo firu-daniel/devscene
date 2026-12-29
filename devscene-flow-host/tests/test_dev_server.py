@@ -81,6 +81,10 @@ if mode == "wrapper":
 elif mode == "failing":
     subprocess.Popen(["sleep", "300"], **quiet)
     sys.exit("boom")
+elif mode == "naming":
+    (root / "server.log").write_text("no such module\\n")
+    print((root / "line").read_text())
+    sys.exit(1)
 elif mode == "dying":
     print("bye")
 elif mode == "silent":
@@ -261,6 +265,17 @@ def test_a_failing_command_is_tried_three_times(run: _Run) -> None:
     assert run.ensure() == NotStarted("the command exited with status 1", "boom")
     assert len(run.starts()) == 3
     assert run.nothing_is_left()
+
+
+@pytest.mark.parametrize(
+    "form", ["LOG: {path}", "dev-server: the development server exited immediately — see {path}"]
+)
+def test_the_end_of_the_log_the_command_names_is_given(run: _Run, form: str) -> None:
+    run.plant("naming")
+    line = form.format(path=run.root / "server.log")
+    (run.root / "line").write_text(line, encoding="utf-8")
+    result = run.ensure()
+    assert result == NotStarted("the command exited with status 1", f"{line}\nno such module")
 
 
 def test_a_server_that_dies_is_tried_three_times(run: _Run) -> None:
