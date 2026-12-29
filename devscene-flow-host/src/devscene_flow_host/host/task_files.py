@@ -40,8 +40,9 @@ The rule:
     `HEAD`'s ledger has its generating entry resolved;
   - `limit`, `implement`, `review`, `advance`, `commit`: the first entry open in `HEAD`'s copy of
     the row's index;
-  - `pick`, on a row with a review generator: the unit of a record of this flow, while it is still
-    the first one open there. A call was killed right after it started the walk again;
+  - `pick`, on a row with a review generator or with no ledger entry, the fixes of a round of
+    interactive tests: the unit of a record of this flow, while it is still the first one open
+    there. A call was killed right after it started the walk again;
   - `pick`, on a row with a findings folder: the first one open there, when `was_started` holds for
     it: a record of this flow or `OpenFixStore` names it, or that store cannot be decoded. A
     headless run that has started no fix leaves none open.
@@ -84,9 +85,9 @@ Deliberately not covered:
 - A file git ignores under the state directory, which is the run's own.
 - An unchanged file with a `filter` attribute, such as a Git LFS one, whose stored form differs from
   the disk's: `uncommitted_changes` always names it, so it is judged as a change.
-- A task, on a row with neither a review generator nor a findings folder, whose call was killed
-  right after the walk started again at `pick`: none is open, and what its agent changed counts as
-  the user's.
+- A task, on a row with a ledger entry and neither a review generator nor a findings folder, whose
+  call was killed right after the walk started again at `pick`: none is open, and what its agent
+  changed counts as the user's.
 - A `RecordError` of the committed index, of the committed ledger or of git: it propagates.
 """
 
@@ -269,7 +270,11 @@ def loop_units(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> Op
             return open_review()
         if node in _OPEN_ENTRY_NODES:
             return first_open_entry()
-        if node == PICK_NODE and row.generator is not None and recorded is not None:
+        if (
+            node == PICK_NODE
+            and recorded is not None
+            and (row.generator is not None or row.ledger_entry is None)
+        ):
             return recorded if first_open_entry() == recorded else None
         if node == PICK_NODE and row.findings_folder is not None:
             return open_fix(recorded)

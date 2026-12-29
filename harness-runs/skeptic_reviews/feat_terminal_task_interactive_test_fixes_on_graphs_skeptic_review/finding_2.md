@@ -58,3 +58,5 @@ A second probe ran the body of the test in step 3: it fails on the code as it is
    ```
 
    The file already imports `open_walker` and `load_graph_file`. In its docstring, under "Over the fixes of a round of interactive tests", add the item: "a finding whose agent was cut is put back also after a call killed at `pick`;".
+
+**Deviations from plan:** `test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path`, in the same test file, failed for a reason outside this finding: since commit `3cc2ca71` (Finding 1), `GuardedLoopFunctions._before_pick` refuses an index that is gone from disk before it asks git, and the test's planted folder had no index. The test now plants one, so it reaches the git error it asserts. Its assertions are unchanged.

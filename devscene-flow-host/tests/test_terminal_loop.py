@@ -31,6 +31,7 @@ For a fix of a user-review round, `TerminalLoop` and `GuardedLoopFunctions` alon
 Over the fixes of a round of interactive tests:
 - a finding an older round left open is not this round's: what the user changed in a file of it is
   neither asked about, put back nor committed;
+- a finding whose agent was cut is put back also after a call killed at `pick`;
 - the count of started agents goes on from the number on disk, and from 0 with none there.
 
 The graphs are the real `task_implementation`, `task_architecture_review`, `task_branch_review`,
@@ -842,7 +843,9 @@ class _NeverRun:
 def test_a_check_that_raises_is_the_calls_failure_and_names_no_machine_path(run: _Run) -> None:
     walker = open_walker(run.root, "feat_x", load_graph_file(_GRAPH))
     elsewhere = run.root.parent / "no-repository"
-    elsewhere.mkdir()
+    # An index that is gone from disk is refused before git is asked.
+    (elsewhere / _INDEX).parent.mkdir(parents=True)
+    (elsewhere / _INDEX).write_text(_index_text(), encoding="utf-8")
     functions = GuardedLoopFunctions(
         _NeverRun(),
         TaskFiles(
@@ -1997,6 +2000,19 @@ def test_an_older_rounds_open_finding_is_not_this_rounds(qa: _RoundFixes) -> Non
     assert isinstance(qa.ends().exit, End)
     assert qa.last_commit() == ["b.txt", f"{_ROUND_2}qa_review_0.md"]
     assert qa.status() == [" M a.txt"]
+
+
+def test_a_call_killed_at_pick_keeps_the_interrupted_finding(qa: _RoundFixes) -> None:
+    qa.hands_out()
+    qa.write("a.txt", "half made\n")
+    # The next call saved its walk at `pick` and was killed.
+    open_walker(qa.root, "feat_x", load_graph_file(qa.graph)).start("pick")
+
+    qa.forget()
+    qa.hands_out()
+    assert qa.unit() == "Finding 1 of round 1 of the interactive tests"
+    assert qa.copies() == {"a.txt": "half made\n"}
+    assert qa.status() == []
 
 
 @pytest.mark.parametrize(("on_disk", "after"), [("7\n", "8\n"), (None, "1\n")])
