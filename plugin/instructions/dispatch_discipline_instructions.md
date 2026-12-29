@@ -101,7 +101,6 @@ Write one block per dispatch that carried an addition, and one per dispatch whos
 ## Write point — once per phase, never per dispatch
 
 - **Write once at the end of each phase that owes a block**, before the flow leaves that phase and before any durable phase-completion marker its fork records for it.
-- **The fixes of a task run typed in a terminal write once per failed round of interactive tests**: after the round's last fix, before the session issues the flow host's command. Add each round's blocks to the same record.
 - **A flow with no phases writes once, at its terminal point**: a planning loop at its `## Convergence`, before the hand-off.
 - **A phase that owes no block writes nothing** — no empty block, no empty commit, no note.
 - **Resume safety.** Read the existing file before appending and skip any block whose `## <dispatch key>` is already present. Never rewrite, re-label or reorder a block that is already there.

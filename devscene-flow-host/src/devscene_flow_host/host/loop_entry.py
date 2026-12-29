@@ -31,7 +31,10 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
 - no open entry (`entry_loop.open_unit`) is `LoopDone` when `row.ledger_entry` is `None` or its
   `read_ledger_entries` mark is one of `RESOLVED_VALUES`; a ledger with no line for the entry
   counts as open. A clean review's index has no open entry; an absent index is the readiness
-  `RecordError`, whatever the ledger marks;
+  `RecordError`, whatever the ledger marks, but for the next case;
+- an index that `read_readiness` cannot read, an absent one included, on a row with no `generator`
+  and with `row.ledger_entry` `None`, is `StartLoop(PICK_NODE)`: `pick` fails on it and the graph
+  asks. On any other row it is the readiness `RecordError`;
 - otherwise `StartLoop(PICK_NODE)`, whatever the saved walk holds — with no open entry, `pick`
   answers `done` and the graph routes to `flip_row_entry`; a saved walk the store cannot read
   counts as none.
@@ -154,9 +157,13 @@ def decide_loop_entry(
             and _ledger_mark(repo_root, state_dir, branch, meta_entry) not in RESOLVED_VALUES
         ):
             return StartLoop(META_FLIP_NODE)
-    if open_unit(
-        row, repo_root=repo_root, state_dir=state_dir, branch=branch
-    ) is None and _ledger_entry_resolved(repo_root, state_dir, branch, row):
+    try:
+        entry = open_unit(row, repo_root=repo_root, state_dir=state_dir, branch=branch)
+    except RecordError:
+        if generator is None and row.ledger_entry is None:
+            return StartLoop(PICK_NODE)
+        raise
+    if entry is None and _ledger_entry_resolved(repo_root, state_dir, branch, row):
         return LoopDone()
     return StartLoop(PICK_NODE)
 

@@ -399,7 +399,7 @@ def test_a_failed_round_is_collected_whole_then_fixed_and_tested_again(run: _Run
     ]
     assert "- [ ] E. QA testing passed\n" in run.read(_LEDGER)
 
-    # The session fixes both findings.
+    # Another row fixes both findings.
     run.plants({_MERGED: run.read(_MERGED).replace("[ ]", "[x]")})
     second = f"{_FOLDER}_2"
     assert f"findings_folder: {second}/\n" in run.sends(2, _TO_TESTER).prompt
@@ -602,7 +602,7 @@ def test_each_question_of_the_tests_own_is_asked_once(
     _asks_once_and_goes_on(run, node, outcome, title, quoted)
 
 
-def test_an_answered_round_cap_hands_the_fixes_over(run: _Run) -> None:
+def test_an_answered_round_cap_leads_to_the_fixes(run: _Run) -> None:
     _three_failed_rounds(run)
     assert run.ends("park", ["resolve round_cap"]) == ()
     run.answers()

@@ -37,7 +37,7 @@ const REVISION_HEADING = '## Revision mode';
 const LAYER_IMPLEMENTER = 'plugin/agents/layer-implementer.md';
 const TASK_PLAN_WRITER = 'plugin/agents/task-plan-writer.md';
 const TASK_PLAN_REVIEWER = 'plugin/agents/task-plan-reviewer.md';
-const AUTONOMOUS_INSTRUCTIONS = 'plugin/instructions/plan_orchestration_instructions_autonomous.md';
+const AUTONOMOUS_INSTRUCTIONS = 'plugin/instructions/task_plan_writing_instructions_autonomous.md';
 const CONVENTIONS_WRITER = 'plugin/agents/conventions-writer.md';
 const CONVENTIONS_REVIEWER = 'plugin/agents/conventions-reviewer.md';
 const PUSH_TEMPLATE = 'cli/templates/scripts/push-branch.sh';
@@ -88,8 +88,8 @@ test('the blocker prefix is carried by the implementer and the autonomous instru
   assertInEvery([LAYER_IMPLEMENTER, AUTONOMOUS_INSTRUCTIONS], BLOCKER_PREFIX);
 });
 
-test("the implementer paragraph's label is carried by its definition and its citers", () => {
-  assertInEvery([LAYER_IMPLEMENTER, TASK_PLAN_WRITER, AUTONOMOUS_INSTRUCTIONS], IMPLEMENTER_LABEL);
+test("the implementer paragraph's label is carried by its definition and its citer", () => {
+  assertInEvery([LAYER_IMPLEMENTER, TASK_PLAN_WRITER], IMPLEMENTER_LABEL);
 });
 
 test("the task plan reviewer's bullet cites the writer's checklist item on its own line", () => {

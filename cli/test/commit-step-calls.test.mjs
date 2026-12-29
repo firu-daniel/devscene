@@ -7,9 +7,9 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 /**
  * The rule this suite enforces: every commit step is one literal call of the main checkout's
- * `commit-on-branch.sh`, issued once, alone, with no `$` in it, and the four forks' `<commit_call>`
- * values differ only by `--push` — the two autonomous forks carry it, the two semi-autonomous forks
- * do not.
+ * `commit-on-branch.sh`, issued once, alone, with no `$` in it, and the three forks' `<commit_call>`
+ * values differ only by `--push` — the autonomous user-review fork carries it, the two
+ * semi-autonomous forks do not.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits: the rule is orchestrator prose, and no behavioural test starts an orchestrator session.
@@ -23,9 +23,9 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * read from a plugin file, so an edit made to every prose copy at once still fails. Case (e) reads
  * every file under `plugin/` as text.
  *
- * Red once, 2026-11-16: with `--push` deleted from
- * `plan_orchestration_instructions_autonomous.md`'s `<commit_call>` row, case (c) failed with
- * "plugin/instructions/plan_orchestration_instructions_autonomous.md → ## Mode contract — bindings:
+ * Red once, 2026-12-29: with `--push` deleted from
+ * `user_review_fixes_instructions_autonomous.md`'s `<commit_call>` row, case (c) failed with
+ * "plugin/instructions/user_review_fixes_instructions_autonomous.md → ## Mode contract — bindings:
  * <commit_call> row does not carry the value
  * `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --push`". The file was then
  * restored byte-identical.
@@ -35,10 +35,7 @@ const read = (rel) => ({ rel, text: readFileSync(join(WORKSPACE_ROOT, rel), 'utf
 
 const UNIT_LOOP = read('plugin/instructions/unit_loop_core.md');
 const LEDGER = read('plugin/instructions/autonomous_pause_and_ledger.md');
-const AUTONOMOUS_FORKS = [
-  read('plugin/instructions/plan_orchestration_instructions_autonomous.md'),
-  read('plugin/instructions/user_review_fixes_instructions_autonomous.md'),
-];
+const AUTONOMOUS_FORK = read('plugin/instructions/user_review_fixes_instructions_autonomous.md');
 const SEMI_AUTONOMOUS_FORKS = [
   read('plugin/instructions/plan_orchestration_instructions_semi_autonomous.md'),
   read('plugin/instructions/user_review_fixes_instructions_semi_autonomous.md'),
@@ -85,11 +82,9 @@ test('(b) the ledger §1.6 states the once, alone rule for its ledger-flip call'
   assert.ok(s16.text.includes('--artifact ledger-flip --entry'), `${s16.where}: does not name "--artifact ledger-flip --entry"`);
 });
 
-test('(c) each autonomous fork binds <commit_call> to the main checkout\'s wrapper with --push', () => {
-  for (const fork of AUTONOMOUS_FORKS) {
-    const { where, row } = commitCallRow(fork);
-    assert.ok(row.includes(`\`${PUSHED}\``), `${where}: <commit_call> row does not carry the value \`${PUSHED}\``);
-  }
+test('(c) the autonomous user-review fork binds <commit_call> to the main checkout\'s wrapper with --push', () => {
+  const { where, row } = commitCallRow(AUTONOMOUS_FORK);
+  assert.ok(row.includes(`\`${PUSHED}\``), `${where}: <commit_call> row does not carry the value \`${PUSHED}\``);
 });
 
 test('(d) each semi-autonomous fork binds <commit_call> to the same wrapper without --push', () => {

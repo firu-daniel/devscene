@@ -285,6 +285,7 @@ _TASK_WALKS: Final = {
     "task_branch_review",
     "task_skeptic_review",
     "task_interactive_tests",
+    "task_interactive_test_fixes",
     "task_run_gates",
     "task_docs_survey",
     "task_branch_statistics",

@@ -20,7 +20,8 @@ The rule:
 - The dev server outlives the call only after `AgentsNeeded` and after `DevServerStarting`, each
   once its `hold` or `hold_wait` is written; the latter becomes `WaitNeeded`. Every other end, a
   cancellation included, stops it.
-- An `End` is `handed_off`, whether `E` is ticked or a round's fixes wait: the ledger tells which.
+- An `End` is `handed_off`, whether `E` is ticked or a round's findings wait for the row that fixes
+  them: the ledger tells which.
 - Every question is written by `park_once`, raised by `task_interactive_tests <node>`. The texts are
   `host/test_round_parks.py`'s for `round_cap`, for the tester's two stops and for a server that is
   `not_started`; a `Stop` or an `Interrupt` at any other function node has

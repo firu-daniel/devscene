@@ -27,10 +27,9 @@ to do.
   types.
 - With `tests`, the session plays the interactive tests where a user-review round hands over at
   `R4`: it calls `tests` once and types `run` again. Without it, the drive ends there.
-- With `fixes`, the session makes the fixes where a task run hands over at `E`: it goes through the
-  open entries of the list `findings:` names, writes the next of `fixes` for each and commits it
-  with the main checkout's wrapper, one commit per finding, then types `run` again. A finding it has
-  no fix left for ends the drive at that hand-over, the fixes before it committed.
+- An implementer whose prompt names a file of a round of the interactive tests writes the next of
+  `fixes` and returns `implemented`. With none left it takes its next answer of `answers`, as every
+  other implementer does.
 - `drive_session` with `until` ends the session where that node is handed out and returns its
   `dispatch`: no agent of that action starts, so none is in the run's `started`.
 - `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
@@ -45,7 +44,6 @@ Deliberately not covered:
 """
 
 import io
-import json
 import os
 import re
 import shlex
@@ -72,6 +70,8 @@ from docs_catalog_drive_run import (
     scripted_answers,
 )
 from round_fixtures import git
+from session_events import return_block
+from task_planning_run import IMPLEMENTER
 
 _PLUGIN_DIR: Final = Path(__file__).resolve().parents[2] / "plugin"
 _WALKER: Final = FLOWS.parent / "flow-walker.sh"
@@ -81,9 +81,8 @@ _MOST_WAITS: Final = 20
 _DOCS: Final = "docs"
 # The ledger entries at which the session plays the interactive tests itself.
 _TESTS_ENTRIES: Final = ("R4",)
-# The one at which it fixes what a failed round of them found.
-_FIXES_ENTRY: Final = "E"
-_OPEN_FINDING: Final = re.compile(r"^\d+\. \[ \] \*\*Finding (\d+)\*\* — ", re.MULTILINE)
+# What the path of each finding of those tests opens with.
+_TEST_ROUNDS: Final = "state/qa_reviews/"
 _OVERLOADED: Final = "API Error: 529 Overloaded"
 _FRAME: Final = "[Subagent hand-back] The text below is the final report of a subagent. It follows:"
 _TRAILER: Final = (
@@ -128,7 +127,6 @@ class Action:
     summary: Path | None = None
     next_entry: str | None = None
     waiting_for: str | None = None
-    findings: Path | None = None
 
 
 # The action a call with these arguments prints, `None` when the call was killed.
@@ -187,7 +185,8 @@ def drive_session(
 ) -> Action:
     """The action the run ended in, the one the session was cut at, or the one that hands the node
     `until` out. `answers` holds each agent's by its `agent:` value; an answer given is taken out of
-    it. `fixes` is the files that fix one finding each, in the order the findings are met."""
+    it. Each of `fixes` is the files one implementer of an interactive test's finding writes, in the
+    order the findings are met; a finding over two layers takes two."""
     session = _Session(
         run,
         engine,
@@ -299,27 +298,9 @@ class _Session:
                 self.tests = None
                 argv = typed
                 continue
-            elif action.next_entry == _FIXES_ENTRY and self.fixes:
-                if not self._fixes_all(action):
-                    return action
-                argv = typed
-                continue
             else:
                 return action
             argv = _argv_of(action)
-
-    def _fixes_all(self, action: Action) -> bool:
-        """Whether there was a fix for each open finding of the list `action` names."""
-        assert action.findings is not None
-        found = _OPEN_FINDING.findall(action.findings.read_text(encoding="utf-8"))
-        assert found, f"no finding is open in {action.findings}"
-        for number in found:
-            if not self.fixes:
-                return False
-            for relative, text in self.fixes.pop(0).items():
-                self.run.write(relative, text)
-            _commit_fix(self.run, action.findings, number)
-        return True
 
     def _plays(self, agents: Sequence[HandedOut]) -> None:
         """Starts every agent, then lets each return, up to the session's cut."""
@@ -334,11 +315,16 @@ class _Session:
             if self.was_cut:
                 return
 
-    def _returns(self, handed: HandedOut, number: int) -> None:
+    def _next_answer(self, handed: HandedOut) -> ScriptedAnswer:
+        if handed.agent == IMPLEMENTER and _TEST_ROUNDS in handed.prompt and self.fixes:
+            return ScriptedAnswer(self.fixes.pop(0), return_block({"outcome": "implemented"}))
         scripted = self.answers.get(handed.agent)
         assert scripted, f"no answer is scripted for {handed.agent} at {handed.node}"
         stays = handed.agent == SCREEN_REVIEWER and len(scripted) == 1
-        answer = scripted[0] if stays else scripted.pop(0)
+        return scripted[0] if stays else scripted.pop(0)
+
+    def _returns(self, handed: HandedOut, number: int) -> None:
+        answer = self._next_answer(handed)
         for relative, text in answer.writes.items():
             self.run.write(relative, text)
         for relative in answer.deletes:
@@ -349,22 +335,6 @@ class _Session:
             self.while_out[number]()
         handed.return_file.parent.mkdir(parents=True, exist_ok=True)
         handed.return_file.write_bytes(agent_result(answer.reply).encode("utf-8"))
-
-
-def _commit_fix(run: PlantedRun, findings: Path, number: str) -> None:
-    config = json.loads((run.main_repo / "devscene.config.json").read_text(encoding="utf-8"))
-    wrapper = run.main_repo / config["scriptsDir"] / "commit-on-branch.sh"
-    plan = findings.relative_to(run.copy).as_posix()
-    unit = ["--unit", "review_item", "--plan", plan, "--id", number]
-    ended = subprocess.run(
-        ["bash", str(wrapper), "--repo", str(run.copy), *unit],
-        cwd=run.copy,
-        capture_output=True,
-        text=True,
-        timeout=_CALL_SECONDS,
-        check=False,
-    )
-    assert ended.returncode == 0, ended.stdout + ended.stderr
 
 
 def _answers(
@@ -465,9 +435,7 @@ def read_action(text: str) -> Action:
         assert kind == "done", f"an unknown action: {kind}"
         summary = Path(lines.one("summary")) if lines.next_is("summary") else None
         next_entry = lines.one("next") if lines.next_is("next") else None
-        # Printed for this entry alone, and always for it.
-        findings = Path(lines.one("findings")) if next_entry == _FIXES_ENTRY else None
-        action = Action(kind, notes, summary=summary, next_entry=next_entry, findings=findings)
+        action = Action(kind, notes, summary=summary, next_entry=next_entry)
     lines.end()
     return action
 

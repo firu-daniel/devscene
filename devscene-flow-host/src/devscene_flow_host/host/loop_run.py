@@ -6,6 +6,7 @@ The rule: in `run_planning`'s order —
 1. the kill switch present in the main checkout is `kind="kill_switch"`, and the worktree's
    `<stateDir>/STOP` present is `kind="stop_file"`, each before anything is written;
 2. then the dispatch counter is reset and the walker opened (`host/walking.py` → `open_walker`);
+   with `keeps_dispatch_count` the counter goes on from its file, created at 0 when absent;
 3. then the drive start, `host/drive_start.py` → `prepare_drive`, over the main checkout's
    `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`; with
    `fix_items` set, one of the three starts below instead;
@@ -70,7 +71,8 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
 
 With `LoopRequest.terminal` set, in a run typed in a terminal whose session starts the agents, these
 differ, for a row with a `generator`, for one without and for a round's fixes.
-- One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk.
+- One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk. It
+  takes `own_unit`, which no call without `terminal` reads.
 - Where step 5 runs `clear_stale_review`, which would discard the user's edits,
   `TerminalLoop.prepare_review` runs instead. What it refuses is `kind="users_files"` with the text
   as `refusal`: no walk moved, no agent is out and no answer is used.
@@ -80,6 +82,8 @@ differ, for a row with a `generator`, for one without and for a round's fixes.
 - A drive that `resumes` the flow takes `resumed_loop_entry`, with no kill switch, STOP, counter
   reset or publish before it. Any other runs `publish_landed` alone, never `prepare_drive`, whose
   restore would remove the user's files, and then `decide_loop_entry`.
+- On a row with no `generator` and no `ledger_entry`, `LoopDone` over an index that is not as `HEAD`
+  holds it is `StartLoop(PICK_NODE)` instead, so that `pick` asks about the user's change.
 - `TerminalSessions` and `TerminalExecutor` take the places of `NodeSessions` and `ClaudeExecutor`,
   and `terminal.wrap` goes outside `EntryLoopExecutor`. Limits, signals and counter pass through the
   drive. `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
@@ -175,6 +179,7 @@ from devscene_flow_host.host.planning_entry import answered_function_park, answe
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
 from devscene_flow_host.host.run_control import (
+    DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
@@ -195,6 +200,7 @@ from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.git_tracked import is_as_committed
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
@@ -222,7 +228,9 @@ class FixItems:
 class LoopRequest:
     """`PlanningRequest`'s fields plus the row: `command` is the agent CLI's argv prefix; `venv`
     is the flow host's environment directory, or `None`. `terminal` is set only in a run typed in a
-    terminal, whose session starts the agents."""
+    terminal, whose session starts the agents. `own_unit` answers whether a unit an earlier call
+    recorded is one of this row's, `None` for `TerminalLoop`'s own test. `keeps_dispatch_count` is
+    whether the count of started agents goes on from the rows before."""
 
     branch: str
     worktree: Path
@@ -243,6 +251,8 @@ class LoopRequest:
     run_reports: RunReportsTarget | None = None
     fix_items: FixItems | None = None
     terminal: TerminalDrive | None = None
+    own_unit: Callable[[str], bool] | None = None
+    keeps_dispatch_count: bool = False
 
     def __post_init__(self) -> None:
         fix_items = self.fix_items
@@ -279,6 +289,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         state_dir=read_config(worktree).state_dir,
         branch=request.branch,
         fix_round=None if request.fix_items is None else request.fix_items.round_number,
+        own_unit=request.own_unit,
     )
     try:
         outcome = await _run_walk(request, call)
@@ -313,7 +324,10 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         return LoopOutcome("stop_file")
 
     file_counter = FileDispatchCounter(worktree, state_dir)
-    if not resuming:
+    if request.keeps_dispatch_count:
+        if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
+            file_counter.reset()
+    elif not resuming:
         file_counter.reset()
     graph = request.graph
     walker = open_walker(worktree, branch, graph) if call is None else call.walker
@@ -341,6 +355,19 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         else decide_loop_entry(walker, worktree, state_dir, branch, row)
     )
     if rerun_whole and isinstance(entry, ContinueLoop):
+        entry = StartLoop(PICK_NODE)
+    if (
+        call is not None
+        and isinstance(entry, LoopDone)
+        and row.generator is None
+        and row.ledger_entry is None
+        and not await asyncio.to_thread(
+            is_as_committed,
+            worktree,
+            loop_path(row.index, state_dir=state_dir, branch=branch),
+        )
+    ):
+        # `pick` asks about the user's change in the index.
         entry = StartLoop(PICK_NODE)
     if isinstance(entry, LoopDone):
         return LoopOutcome("done")

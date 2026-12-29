@@ -38,9 +38,8 @@
 #   nothing else: the main checkout's copy of this script, from the root of the
 #   checkout the run is in.
 #   A task run is driven through its last ledger entry, `D`, its interactive
-#   tests and the tick of `E` included. It is handed to the session at `E` after
-#   each failed round of those tests: the session fixes the findings of the
-#   index `findings:` names and issues `run` again, which tests again.
+#   tests, the fixes of their findings and the tick of `E` included, and is
+#   never handed to the session.
 #   A user-review round is driven through its last ledger entry, `R5`,
 #   and handed to the session once at most: at `R4`, when that entry is open
 #   after the UI-test plan update, for the interactive tests, after which the
@@ -172,9 +171,8 @@
 #             sentence: the file to delete or edit, if any, and the command to
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
-#   done      action: done / next: <entry> when the run is handed over: for
-#             `task`, E, then findings: <the failed round's merged index>; for
-#             `user_review`, R4. Otherwise no entry is open, and
+#   done      action: done / next: R4 when a round is handed over, on
+#             `user_review` alone. Otherwise no entry is open, and
 #             summary: <path> follows when `HEAD` holds the section of the run
 #             or the round
 #

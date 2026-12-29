@@ -219,7 +219,7 @@
     },
     {
       "test": "test/workflow-park-point-corpus.test.mjs",
-      "covers": "plugin/instructions/plan_orchestration_instructions_autonomous.md"
+      "covers": "plugin/instructions/task_plan_writing_instructions_autonomous.md"
     },
     {
       "test": "test/workflow-park-point-corpus.test.mjs",

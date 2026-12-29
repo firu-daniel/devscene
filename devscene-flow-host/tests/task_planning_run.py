@@ -80,7 +80,7 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   - For `--unit review_plan_file` it commits what changed of the index, its findings folder and the
     `--extra` folder, less what `--leave-out` lists, and the ledger once `--flip` names an entry.
   - The last two take a review's index, a test fix plan's or a round's of the interactive tests,
-    whose finding the session itself fixes and commits.
+    whose findings' files the list points at.
   - For `--unit ui_test_pass` it ticks the test and commits the UI-test index and the `--extra`
     file, which must be there, and nothing else.
 - The restore script answers `restored: none` and changes nothing. After `restore_at_start` it has
@@ -94,9 +94,9 @@ no ledger yet. The configuration's layers are `app`, at `app`, and the catch-all
   finding's number or its ledger entry, end the process that asked for it with `SIGKILL`, once:
   before anything is ticked or staged, with `ticked` once a task's, a finding's, a review's or a
   closing step's tick is made and nothing staged, or right after the commit landed. A test fix
-  plan's commit and its fixes' are named by their gate round too, the list of a failed round of the
-  interactive tests by its round, a passed test's by the test's number, a document's by its path,
-  and the target list's own by its number: `1` until the branch has one.
+  plan's commit and its fixes' are named by their gate round too, those of the list of a failed
+  round of the interactive tests by that round, a passed test's by the test's number, a document's
+  by its path, and the target list's own by its number: `1` until the branch has one.
 - `refuse_commits` makes the wrapper refuse every commit until it is called with `False`, and
   `hold_pushes` makes the push fake hold every push the same way. A commit of the documentation
   phase, of a closing step or of the end-of-run fixes asked for with its push then answers
@@ -277,6 +277,7 @@ _RUN_FLOWS: Final = (
     "task_branch_review",
     "task_skeptic_review",
     "task_interactive_tests",
+    "task_interactive_test_fixes",
     "task_run_gates",
     "task_docs_survey",
     "task_branch_statistics",
@@ -1290,22 +1291,19 @@ class TaskPlanningRun:
         """`kind` is an artifact's, `task`, a review: `parity_review`, `arch_review`, `code_review`
         or `skeptic_review`, `test_fix`, a test fix plan's, `j` its gate round, `ui_test_pass`, a
         passed interactive test's, `number` the test, or `qa_review`, the list of a failed round of
-        those tests, `j` the round. A fix of such a list takes no kill: the session commits it, in
-        the process of the case. `number` is a plan round's, a task's or a finding's, with the kind
-        `ledger-flip` the entry's id, with `docs-document` the document's path, or with
-        `docs-targets` the place of the commit among the branch's of that kind, from 1. A review or
-        a test fix plan with no number is its own commit, whose tick is the ledger's for a review; a
-        test fix plan's and a `qa_review` have none. `ticked` is for a commit that ticks, a closing
+        those tests, `j` the round. `number` is a plan round's, a task's or a finding's, with the
+        kind `ledger-flip` the entry's id, with `docs-document` the document's path, or with
+        `docs-targets` the place of the commit among the branch's of that kind, from 1. A review, a
+        test fix plan or a `qa_review` with no number is its own commit, whose tick is the ledger's
+        for a review; the two others' have none. `ticked` is for a commit that ticks, a closing
         step's own among them, but not a ledger's own, whose tick the host makes before it asks for
         the commit."""
-        fix_plans = kind == _FIX_PLAN_KIND
-        test_rounds = kind == _TEST_ROUND_KIND
-        assert (fix_plans or test_rounds) == (j is not None), f"which round of {kind}?"
-        assert not test_rounds or number is None, "the session's own commit ends the case"
+        of_a_round = kind in (_FIX_PLAN_KIND, _TEST_ROUND_KIND)
+        assert of_a_round == (j is not None), f"which round of {kind}?"
         numbered = (*_DOCS_KINDS, _TEST_PASS_UNIT)
         assert kind not in numbered or number is not None, f"which commit of {kind}?"
         ticking = ("task", _TEST_PASS_UNIT, *_REVIEW_KINDS, *_CLOSING_KINDS)
-        ticks = number is not None if fix_plans else kind in ticking
+        ticks = number is not None if of_a_round else kind in ticking
         assert not ticked or (ticks and not landed)
         named = " ".join(str(each) for each in (kind, j, number) if each is not None)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE

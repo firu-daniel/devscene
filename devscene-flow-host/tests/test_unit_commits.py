@@ -8,8 +8,9 @@ rest exactly. Both ranges unknown to git, and output that is not UTF-8, raise `R
 one-line message. `commits_from` keeps the commits from the oldest one changing a path, that one
 included, and a path no commit changes is a `RecordError`. `round_unit_commits` keeps the
 `User review finding`, `QA finding` and `Test fix` unit commits, each with its record, and
-`read_unit_commits` never keeps a `User review finding` or a `QA finding`. A `checked_git` call that
-exits non-zero is a one-line `RecordError` naming the command, the repository and the exit status.
+`read_unit_commits` never keeps a `User review finding` or a `QA finding`. `qa_fix_commits` keeps
+the `QA finding` ones alone, each with its record. A `checked_git` call that exits non-zero is a
+one-line `RecordError` naming the command, the repository and the exit status.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules and
@@ -33,6 +34,7 @@ from devscene_flow_host.records.unit_commits import (
     UnitCommit,
     checked_git,
     commits_from,
+    qa_fix_commits,
     read_branch_commits,
     read_unit_commits,
     round_unit_commits,
@@ -368,6 +370,24 @@ def test_a_qa_finding_is_a_rounds_unit_commit_and_not_a_task_runs(tmp_path: Path
         UnitCommit(sha, "QA finding 1", "the guard refused the write", None, ("a.md",)),
     )
     assert read_unit_commits(tmp_path, "dev") == ()
+
+
+def test_the_qa_fixes_are_the_qa_findings_alone_each_with_its_record(tmp_path: Path) -> None:
+    _round_history(tmp_path)
+    refused = _commit(
+        tmp_path,
+        "d.md",
+        "fix: QA finding 1 — Fix it\n\nrecord disposition of Finding 1 — the write is refused",
+    )
+    passing = _commit(
+        tmp_path,
+        "e.md",
+        "fix: QA finding 2 — Fix the title\n\nmark Finding 2 already passing — fixed by finding 1",
+    )
+    assert qa_fix_commits(read_branch_commits(tmp_path, "dev").commits) == (
+        UnitCommit(refused, "QA finding 1", "the write is refused", None, ("d.md",)),
+        UnitCommit(passing, "QA finding 2", "fixed by finding 1", None, ("e.md",), True),
+    )
 
 
 def test_a_message_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> None:

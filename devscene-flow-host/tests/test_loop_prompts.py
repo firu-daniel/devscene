@@ -5,7 +5,8 @@ prompt carries that layer's recorded findings file, the review prompt's `iterati
 the highest `review_<n>.md` — and every `<…>` the templates do not name stays literal;
 `EntryLoopExecutor` narrates `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>`,
 records a reviewer `FAIL`'s absolute `detail` repo-relative, fails a `FAIL` with no `detail` as
-`infra`, fails a unit whose heading cannot be read as `agent` with nothing dispatched, and adds the
+`infra`, fails a unit whose heading, or with `detail_in_index` whose pointer, cannot be read as
+`agent` with nothing dispatched, and adds the
 implementer's flags and only one cause clause per unit to `UnitNotes`, `dispositioned` before
 `already passing`. A `park_point_landed` return adds `park point landed: <cause>` beside that
 clause, never replacing it, only the first park-point layer of a unit adds it, and never calls
@@ -197,6 +198,26 @@ def test_a_two_layer_finding_at_layer_counter_one_names_the_second_layer(tmp_pat
         "layer: plugin\n"
         "layers[].path: plugin\n"
         "layers[].conventions: p.md"
+    )
+
+
+_POINTING_ROW = dataclasses.replace(_FINDING_ROW, detail_file="", detail_in_index=True)
+_POINTING_INDEX = _FINDING_INDEX + "→ [finding_t1_1.md](story_plans/finding_t1_1.md)\n"
+
+
+def test_with_detail_in_index_the_prompt_names_the_file_the_index_points_at(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, _POINTING_INDEX)
+    _plant_file(root, "state/story_plans/finding_t1_1.md", "x\n")
+
+    prompt = _builder(_POINTING_ROW, root, FindingsMemory())(_dispatch("layer-implementer"))
+
+    assert prompt == (
+        "Implement 3. Fix the <thing> from state/story_plans/finding_t1_1.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
     )
 
 
@@ -560,6 +581,23 @@ def test_a_detail_file_with_no_heading_fails_without_a_dispatch(tmp_path: Path) 
 
     assert result == Failed("agent", f"{detail}: no line opening '### '")
     assert inner.dispatched == []
+
+
+def test_a_pointer_to_a_missing_file_fails_without_a_dispatch(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _POINTING_INDEX)
+    inner = _Inner()
+    narrated: list[str] = []
+    executor = _executor(inner, root, row=_POINTING_ROW, narrated=narrated)
+
+    result = asyncio.run(executor.run(_dispatch("layer-implementer")))
+
+    assert result == Failed(
+        "agent",
+        f"{root / _INDEX_REL}: Finding 3 points to 'story_plans/finding_t1_1.md', no file in the "
+        "index's folder",
+    )
+    assert inner.dispatched == []
+    assert narrated == []
 
 
 def test_flags_and_the_first_disposition_land_and_a_second_cause_does_not(

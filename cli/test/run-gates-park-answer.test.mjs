@@ -20,10 +20,10 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * fork-stated lookup, which stay this guard's. No other suite quotes G.0 or G.2. A drift between
  * producer and consumer here is silent until a parked run resumes and its answer is never read.
  *
- * Neither autonomous fork owes the origin or the lookup: the flow host runs the gates of a task run and
- * of a user-review round typed in a terminal and hands `test-fix-plan-writer` its answers, so no session
- * looks one up from a fork. Each fork's `<park_answer_lookup>` row still holds the lookup or `none`,
- * because the core declares the binding and an unbound one halts the flow.
+ * No session of a task run reads a fork, so the user-review fork is the one fork checked here. It owes
+ * neither the origin nor the lookup: the flow host runs the gates of a user-review round typed in a
+ * terminal and hands `test-fix-plan-writer` its answers. Its `<park_answer_lookup>` row still holds the
+ * lookup or `none`, because the core declares the binding and an unbound one halts the flow.
  *
  * The initial-write prompt is read from `### G.2`, the revision prompt from `### G.2.2`.
  *
@@ -40,9 +40,7 @@ const read = (rel) => ({ rel, text: readFileSync(join(WORKSPACE_ROOT, rel), 'utf
 
 const CORE = read('plugin/instructions/plan_orchestration_instructions_core.md');
 const AGENT = read('plugin/agents/test-fix-plan-writer.md');
-const TASK_FORK = read('plugin/instructions/plan_orchestration_instructions_autonomous.md');
 const REVIEW_FORK = read('plugin/instructions/user_review_fixes_instructions_autonomous.md');
-const PLANNING_FORK = read('plugin/instructions/task_plan_writing_instructions_autonomous.md');
 const ARCH_REVIEWER = read('plugin/agents/architecture-reviewer.md');
 
 const CLAUSE = 'Park answer: <question_file> + <answer_file>.';
@@ -77,35 +75,6 @@ function assertBindsLookup(fork) {
   assert.ok(
     value.startsWith(`\`${LOOKUP}\``) || value.startsWith('`none`'),
     `${bindings.where}: <park_answer_lookup> is not "${LOOKUP}" or "none"`,
-  );
-}
-
-const PLANNING_CARRIER ='## Override 2 — resumability';
-const IMPLEMENTATION_CARRIER = '### `<escalate>` — the clarification reroute';
-
-/**
- * Whether the task flow states a sentence matching `pattern` in one of its two carriers: the planning
- * file's `PLANNING_CARRIER` section, which that file may lack, or the implementation fork's
- * `IMPLEMENTATION_CARRIER` section, which must exist.
- */
-function taskFlowCarries(planning, implementation, pattern) {
-  const carriers = [section(implementation, IMPLEMENTATION_CARRIER)];
-  if (planning.text.split('\n').includes(PLANNING_CARRIER)) carriers.push(section(planning, PLANNING_CARRIER));
-  return carriers.some((sec) => pattern.test(sec.text));
-}
-
-/**
- * The task fork's no-read sentence. What stands between its opening and `reads a question and answer
- * pair` is free, so the fork may name an exception, but no sentence or line may end there.
- */
-const TASK_NO_READ =
-  /No step of this fork\b(?:(?![.!?][*`"')]*\s)[^\n])* reads a question and answer pair under `<state_dir>\/clarifications\/<branch>\/`, whatever origin its question names\./;
-
-/** Fails unless the task flow states `TASK_NO_READ` in one of its two carriers. */
-function assertTaskFlowForbidsReading(planning, implementation) {
-  assert.ok(
-    taskFlowCarries(planning, implementation, TASK_NO_READ),
-    `the no-read passage is in neither ${planning.rel} → ${PLANNING_CARRIER} nor ${implementation.rel} → ${IMPLEMENTATION_CARRIER}`,
   );
 }
 
@@ -157,9 +126,8 @@ test('(c) the test-fix-plan-writer origin is named by the core G.2', () => {
   assert.ok(g2.text.includes(ORIGIN), `${g2.where}: "${ORIGIN}" not found`);
 });
 
-test('(d) the user-review fork and the task fork bind the lookup or none, and the core names no clarification path', () => {
+test('(d) the user-review fork binds the lookup or none, and the core names no clarification path', () => {
   assertBindsLookup(REVIEW_FORK);
-  assertBindsLookup(TASK_FORK);
   assert.ok(!CORE.text.includes('clarifications/'), `${CORE.rel}: the mode-free core names "clarifications/"`);
 });
 
@@ -186,8 +154,7 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
   );
 });
 
-test('(g) the task flow and the user-review fork forbid opening a Phase G answer', () => {
-  assertTaskFlowForbidsReading(PLANNING_FORK, TASK_FORK);
+test('(g) the user-review fork forbids opening a Phase G answer', () => {
   assertReviewForkForbidsReading(REVIEW_FORK);
 });
 
@@ -215,32 +182,6 @@ for (const [what, row, passes] of [
   });
 }
 
-const SENTENCE = 'Never open the answer.';
-const SENTENCE_PATTERN = /Never open the answer\./;
-const WITH_HEADING = '## Override 2 — resumability\n\n';
-const WITHOUT_HEADING = "## The session's part\n\n";
-const planningSample = (body) => ({ rel: 'planning.md', text: `# Planning\n\n${body}\n` });
-const implementationSample = (body) => ({
-  rel: 'implementation.md',
-  text: `# Implementation\n\n### \`<escalate>\` — the clarification reroute\n\n${body}\n\n## Next\n`,
-});
-
-for (const [where, planning, implementation, expected] of [
-  ['the planning section alone', `${WITH_HEADING}${SENTENCE}`, 'Other.', true],
-  ['the implementation section alone', `${WITH_HEADING}Other.`, SENTENCE, true],
-  ['the implementation section, with no planning heading', `${WITHOUT_HEADING}Other.`, SENTENCE, true],
-  ['neither section', `${WITH_HEADING}Other.`, 'Other.', false],
-  ['no section, with no planning heading', `${WITHOUT_HEADING}Other.`, 'Other.', false],
-  ['the planning file outside its section', `${WITH_HEADING}Other.\n\n## Override 3\n\n${SENTENCE}`, 'Other.', false],
-]) {
-  test(`taskFlowCarries is ${expected} for a sentence in ${where}`, () => {
-    assert.equal(
-      taskFlowCarries(planningSample(planning), implementationSample(implementation), SENTENCE_PATTERN),
-      expected,
-    );
-  });
-}
-
 const fixesSample = (heading, body) => ({ rel: 'fixes.md', text: `# Fixes\n\n${heading}\n\n${body}\n\n## Next\n` });
 
 for (const [what, fixes, refusal] of [
@@ -262,26 +203,3 @@ test('a user-review fork that binds none and names no origin passes every check 
   assertBindsLookup(fork);
   assertReviewForkForbidsReading(fork);
 });
-
-const PAIR = 'reads a question and answer pair under `<state_dir>/clarifications/<branch>/`';
-const ENDING = 'whatever origin its question names.';
-
-for (const [what, sentence, passes] of [
-  ['no exception', `No step of this fork ${PAIR}, ${ENDING}`, true],
-  ['an exception', `No step of this fork but \`## Override J\`'s digest ${PAIR}, ${ENDING}`, true],
-  ['no opening', `The session ${PAIR}, ${ENDING}`, false],
-  ['its opening in an earlier sentence', `No step of this fork stops. The session ${PAIR}, ${ENDING}`, false],
-  [
-    'another directory',
-    `No step of this fork reads a question and answer pair under \`<state_dir>/task_plans/<branch>/\`, ${ENDING}`,
-    false,
-  ],
-  ['its ending cut', `No step of this fork ${PAIR}.`, false],
-]) {
-  test(`a task fork whose no-read sentence has ${what} is ${passes ? 'accepted' : 'refused'}`, () => {
-    const check = () =>
-      assertTaskFlowForbidsReading(planningSample(`${WITH_HEADING}Other.`), implementationSample(sentence));
-    if (passes) assert.doesNotThrow(check);
-    else assert.throws(check, { name: 'AssertionError', message: /neither planning\.md → .* nor implementation\.md → / });
-  });
-}

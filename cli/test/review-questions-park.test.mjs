@@ -13,8 +13,8 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * are checked in the two reviewers alone: the flow host sends the clause, and the core's section
  * names neither.
  *
- * The autonomous fork is a site for its `<ask>` row alone: on an autonomous task run, typed or
- * headless, the flow host parks and answers a review question, and its own suites
+ * On an autonomous task run, typed or headless, the flow host parks and answers a review question, so
+ * no session reads a fork for it, and the flow host's own suites
  * (`devscene-flow-host/tests/test_review_literals.py`, `test_review_park.py`) hold the origins and the
  * `Review park:` line. The semi-autonomous fork runs the core's route.
  *
@@ -40,7 +40,6 @@ const FILES = {
   CORE: read('plugin/instructions/plan_orchestration_instructions_core.md'),
   BRANCH: read('plugin/agents/branch-reviewer.md'),
   SKEPTIC: read('plugin/agents/skeptic-reviewer.md'),
-  TASK_FORK: read('plugin/instructions/plan_orchestration_instructions_autonomous.md'),
   SEMI_FORK: read('plugin/instructions/plan_orchestration_instructions_semi_autonomous.md'),
 };
 
@@ -119,7 +118,6 @@ function checkOrigins(f) {
 function checkParkLineAndAsk(f) {
   includes(section(f.CORE, CORE_PARKS), REVIEW_PARK);
   lineStarting(section(f.CORE, '## Mode contract — bindings this file uses'), ASK_ROW);
-  lineStarting(section(f.TASK_FORK, FORK_BINDINGS), ASK_ROW);
   lineStarting(section(f.SEMI_FORK, FORK_BINDINGS), ASK_ROW);
 }
 
@@ -152,7 +150,7 @@ const CASES = [
     bad: (f) => flipped(f, 'CORE', ORIGINS[1], 'Phase C2 reviewer questions'),
   },
   {
-    name: '(d) the Review park line is named by the core, and the core and both forks carry an <ask> row',
+    name: '(d) the Review park line is named by the core, and the core and the semi-autonomous fork carry an <ask> row',
     check: checkParkLineAndAsk,
     bad: (f) => flipped(f, 'SEMI_FORK', ASK_ROW, '| `<asked>` |'),
   },

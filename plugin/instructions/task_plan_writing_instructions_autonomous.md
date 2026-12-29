@@ -19,7 +19,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the run, the interactive tests, the closing steps and the end-of-run checks included, except the fixes of a failed round of interactive tests.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the run, the interactive tests and their fixes, the closing steps and the end-of-run checks included.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -28,8 +28,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
    ```
 
 2. **Act on what it prints** as `${CLAUDE_PLUGIN_ROOT}/instructions/terminal_walk.md` states, until `action: done`, or until another action or a failed call ends the run.
-3. **On `action: done` with `next: E`**, a round of interactive tests failed. Go to the calling command's step for its fixes with the path of the `findings:` line, straight on in this session. There is no approval gate: do not pause or ask.
-4. **On `action: done` with no `next:` line**, the run is over. Tell the user, in this order, and end:
+3. **On `action: done`**, the run is over. Tell the user, in this order, and end:
    1. That the run was already finished, when the first call of this session is the one that ended here and a `note:` line says so. After any other call, leave that note out: this session finished the run.
    2. The `## Task run` section of the file the `summary:` line names, word for word. With no `summary:` line, show the `note:` lines that say why there is none, those of this session's earlier calls included. When none says why, say that the branch holds no committed run summary.
    3. **Optional next step.** If you have observations after your hands-on review, drop them with `/devscene:branch-user-review <branch>: <your observations>` — see `${CLAUDE_PLUGIN_ROOT}/samples/sample_user_review.md` for the shape of a usable list.
@@ -40,13 +39,13 @@ These bind every step above:
 
 - An agent's return is the flow host's to read. Never check it, act on it or start its agent again on your own.
 - Add nothing to a prompt, a `context_notes:` line included.
-- When a question quotes a blocker that opens `workflow park point: `, also show the user the `### Workflow change (applied by hand)` section of the file the blocker names, copied verbatim. Tell the user to commit that change on `<branch>`, on top of its tip in this checkout, and push it by hand, and to answer only then: an answer alone changes nothing.
+- When a question quotes a blocker that opens `workflow park point: `, also show the user the `### Workflow change (applied by hand)` section of the file the blocker names, a finding of the interactive tests included, copied verbatim. Tell the user to commit that change on `<branch>`, on top of its tip in this checkout, and push it by hand, and to answer only then: an answer alone changes nothing.
 
 ---
 
 ## Clarification channel — file format (canonical, single source of truth)
 
-This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in the part of a run typed in a terminal that it drives, which is all but the fixes of a failed round of interactive tests in a task run, and all but the interactive tests in a user-review round; and the prompt-injection screen's script. A session writes no question of its own.
+This section is the **one** authoritative definition of the file-based clarification channel. Two writers write its question files: the flow host, in every run the watcher (`<scripts_dir>/autonomous-watcher.sh`) launched and in every run typed in a terminal, except in the interactive tests of a user-review round; and the prompt-injection screen's script. A session writes no question of its own.
 
 - **Directory:** `<state_dir>/clarifications/<branch>/`, inside the run copy, so each run copy has its own. The question, answer and archived files are **machine-local**: none is ever committed. The record that survives the run copy is the flow host's digest of each resolved pair, the committed `<state_dir>/clarification_digests/<branch>.md`.
 - **Question file:** `question_<n>.md`, **one file per park**, holding every question that park raises, where `<n>` is a 1-based index unique across the **whole branch directory, its `answered/` archive included**, and never reused: take the next index above the highest `question_<n>.md` present in **either** location, never merely the next free name at the top level, and never overwrite an existing `question_<n>.md`. The prompt-injection screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) is a further writing site, and its park may span **one screen park plus one re-ask per original question file whose answer was flagged**, each its own `question_<n>.md` at its own index and each keeping its own origin; a launch with nothing but flagged answers writes only the re-asks. Each file is **self-contained**: it must carry enough context for the user to answer cold, with no access to the live session. It opens with which agent/phase raised the park (e.g. `task-plan-writer`, or `Phase A1.5 business-parity-reviewer`) and the latest findings path where one applies, then carries one `## Q<k> — <decision needed>` section per question, `<k>` counting from 1, each self-contained and stating at minimum:

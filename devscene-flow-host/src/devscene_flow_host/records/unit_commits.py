@@ -18,12 +18,13 @@ with them. `commits_from` keeps the commits from the oldest one that changes a g
 one included, and raises a `RecordError` when none does. `round_unit_commits` keeps, among the
 commits it is given, the ones whose label is a `User review finding`, a `QA finding` or a
 `Test fix`, as a user-review round commits its units, each record read as `read_unit_commits` reads
-it. `checked_git` returns a git call's stdout, and a non-zero exit is a `RecordError` naming the
-command, the exit status and git's first stderr line.
+it. `qa_fix_commits` keeps only the `QA finding` ones, read the same way. `checked_git` returns a
+git call's stdout, and a non-zero exit is a `RecordError` naming the command, the exit status and
+git's first stderr line.
 
 Deliberately not covered:
-- A `User review finding` and a `QA finding` in `read_unit_commits`: only `round_unit_commits` keeps
-  them.
+- A `User review finding` and a `QA finding` in `read_unit_commits`: `round_unit_commits` keeps
+  both, `qa_fix_commits` the second.
 - Whether a label's id is in one of this run's indices: that is the caller's.
 - The paths of a merge commit, which `git log --name-only` does not list.
 """
@@ -56,13 +57,14 @@ _TOKEN_WORDS: Final = {
     SKEPTIC_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
-# The labels a user-review round commits its units with; only the session of a flow typed in a
-# terminal commits the QA fixes.
+# The labels a user-review round commits its units with. A round's QA fixes are committed by its
+# session, and only in a round typed in a terminal.
 _ROUND_TOKEN_WORDS: Final = {
     USER_REVIEW_FINDING_LABEL: "Finding",
     QA_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
+_QA_TOKEN_WORDS: Final = {QA_FINDING_LABEL: "Finding"}
 REMOTE: Final = "origin"
 _LOG_FORMAT: Final = "--format=%x00%h%x00%s%x00%b"
 
@@ -134,6 +136,10 @@ def commits_from(commits: BranchCommits, rel: str) -> tuple[BranchCommit, ...]:
 
 def round_unit_commits(commits: Sequence[BranchCommit]) -> tuple[UnitCommit, ...]:
     return _units(commits, _ROUND_TOKEN_WORDS)
+
+
+def qa_fix_commits(commits: Sequence[BranchCommit]) -> tuple[UnitCommit, ...]:
+    return _units(commits, _QA_TOKEN_WORDS)
 
 
 def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:

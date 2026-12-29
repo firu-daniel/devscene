@@ -5,7 +5,9 @@ finding, a fix of a user-review round or a review, as `host/task_files.py` defin
 
 The rule:
 - `TerminalLoop` is built before anything moves the walk, because `TaskFiles` judges by the saved
-  one. The row's state between two calls is `{"picked": …, "notes": …, "clauses": …, "review": …}`:
+  one. It hands `TaskFiles` its `own_unit`: a recorded unit that `own_unit` does not accept is not
+  open, so nothing of it is undone or asked about.
+- The row's state between two calls is `{"picked": …, "notes": …, "clauses": …, "review": …}`:
   the entry picked last, `UnitNotes.state`, `EntryLoopExecutor.state`, and on a row with a review
   generator `{"memory": ReviewMemory.state, "answers": ReviewAnswers.state}`, `null` on any other.
   One that does not decode is a `ValueError` worded `BAD_ROW_STATE`.
@@ -44,9 +46,10 @@ The rule:
 - `GuardedLoopFunctions` makes its checks and repairs, saves `TaskFiles`, then calls the function.
   Whatever its checks refuse or raise is `Failed("agent", …)`, which the graph asks about.
   - At `pick_entry` a tick no commit holds is taken back, and any other change of the row's index
-    refuses. With a unit open, what it left is put back and copied aside, and it is closed. Where
-    the pick follows a commit of this call that found no work, nothing is put back and the unit
-    stays open, as in a headless drive.
+    refuses, as does an index the last commit holds and the disk does not. One that neither holds
+    is left to the function. With a unit open, what it left is put back and copied aside, and it is
+    closed. Where the pick follows a commit of this call that found no work, nothing is put back
+    and the unit stays open, as in a headless drive.
   - At `pick_entry` on a row with a `findings_folder`, the open fix's own reviews stay, as
     `undo_unit` leaves them.
   - At `commit_entry` the user's files are left out. Where the user committed a file they were asked
@@ -110,11 +113,14 @@ from devscene_flow_host.host.task_files import TaskFiles, loop_units
 from devscene_flow_host.host.terminal_drive import TerminalDrive
 from devscene_flow_host.host.terminal_record import BAD_ROW_STATE
 from devscene_flow_host.records.clarifications import AnsweredPair
-from devscene_flow_host.records.git_tracked import filtered_paths, is_as_committed
+from devscene_flow_host.records.git_tracked import committed_bytes, filtered_paths, is_as_committed
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 from devscene_flow_host.records.text import encodable_line
 
 INDEX_CHANGED_CAUSE: Final = "{index} has changes that no commit holds. Commit it, then answer."
+INDEX_GONE_CAUSE: Final = (
+    "{index} is gone from disk. Put it back as the last commit holds it, then answer."
+)
 UNDO_SHARED_CAUSE: Final = (
     "{unit} is done again from the start, and its part cannot be taken out of these files, which "
     "hold changes of yours too or go through a git filter: {paths}. Take that part out, then "
@@ -149,7 +155,7 @@ class TerminalLoop:
     """One call. `notes`, `picked`, `review` and `review_answers` are what the call that handed the
     agent out remembered, or fresh ones. The last two are `None` on a row without a review
     generator. `fix_round` is the user-review round whose fixes the row makes, `None` for any other
-    row."""
+    row. `own_unit` is `TaskFiles`'."""
 
     def __init__(
         self,
@@ -161,6 +167,7 @@ class TerminalLoop:
         state_dir: str,
         branch: str,
         fix_round: int | None = None,
+        own_unit: Callable[[str], bool] | None = None,
     ) -> None:
         self.drive = drive
         self.walker = walker
@@ -195,6 +202,7 @@ class TerminalLoop:
             loop_units(repo_root, state_dir, branch, row),
             resumes=self.resumes,
             fix_round=fix_round,
+            own_unit=own_unit,
         )
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
@@ -472,6 +480,8 @@ class GuardedLoopFunctions:
     def _before_pick(self) -> str | None:
         root, files = self._repo_root, self._files
         redoes, self._redoes = self._redoes, False
+        if not (root / self._index).exists() and committed_bytes(root, self._index) is not None:
+            return INDEX_GONE_CAUSE.format(index=self._index)
         reopen_index_ticks(root, self._index)
         if not is_as_committed(root, self._index):
             return INDEX_CHANGED_CAUSE.format(index=self._index)

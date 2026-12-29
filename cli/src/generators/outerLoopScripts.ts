@@ -283,6 +283,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // The interactive-tests graph. Only a task run typed in a terminal walks it, through
   // `flow-walker.sh run`: a headless run skips the interactive tests.
   Object.freeze({ file: 'task_interactive_tests.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
+  // The graph of the fixes for a failed round of interactive tests. Only a task run typed in a
+  // terminal walks it: a headless run skips the interactive tests.
+  Object.freeze({ file: 'task_interactive_test_fixes.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // The Run gates graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'task_run_gates.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),

@@ -19,7 +19,10 @@ The rule:
   agent are each a `ValueError`; a `RecordError` propagates.
 - `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
   detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
-  without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
+  without its `### `. An absent or unreadable heading is a `RecordError`. `<detail_file>` is
+  `loop_unit`'s too: the row's `detail_file` through `loop_path`, or with `detail_in_index` the
+  file `records/finding_files.py` → `read_finding_file` finds in the index, whose `RecordError`
+  propagates. `<extras>` is `""`, or a
   newline and the row's `implementer_extras` rendered through `loop_path`; with `reviews` given
   and a `latest` review for the layer, a newline and `earlier_review.md` follow, since an
   iteration-0 dispatch over a failed review means its edits were undone. `<context_notes>`, on
@@ -98,7 +101,8 @@ The rule:
   when it sits under `repo_root`. `ReviewMemory` records a `FAIL`'s `<path>` alone, so the
   revision prompt names it as every other dispatch prompt names a path. A `None` memory records
   nothing.
-- Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
+- Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve, one
+  whose heading or whose pointer in the index cannot be read included, is
   `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
   `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
   `layer-reviewer` `Completed("FAIL")` records its `detail` for the layer, repo-relative when it
@@ -175,6 +179,7 @@ from devscene_flow_host.host.entry_loop import (
 from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.records.config import LayerConfig, read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.finding_files import read_finding_file
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 from devscene_flow_host.records.review_park import ReviewParkPair
@@ -282,6 +287,7 @@ class LoopUnit:
     entry: ReadinessEntry
     layer: LayerConfig
     heading: str
+    detail_file: str
 
 
 def loop_unit(
@@ -299,14 +305,16 @@ def loop_unit(
     layer = next((each for each in read_config(repo_root).layers if each.name == name), None)
     if layer is None:
         raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
-    k, n = entry.id, str(entry.position)
-    if row.heading_in_index:
-        source = loop_path(row.index, state_dir=state_dir, branch=branch, k=k, n=n)
-        prefix = f"{HEADING_PREFIX}{entry.id}. "
+    if row.detail_in_index:
+        detail = read_finding_file(repo_root, index, entry.id)
     else:
-        source = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
-        prefix = HEADING_PREFIX
-    return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix))
+        k, n = entry.id, str(entry.position)
+        detail = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+    if row.heading_in_index:
+        source, prefix = index, f"{HEADING_PREFIX}{entry.id}. "
+    else:
+        source, prefix = detail, HEADING_PREFIX
+    return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix), detail)
 
 
 def render_loop_template(template: str, values: Mapping[str, str]) -> str:
@@ -360,10 +368,9 @@ class LoopPromptBuilder:
         )
         entry, layer = unit.entry, unit.layer
         k, n = entry.id, str(entry.position)
-        detail = self._path(row.detail_file, k, n)
         values = {
             "heading": unit.heading,
-            "detail_file": detail,
+            "detail_file": unit.detail_file,
             "layer": layer.name,
             "layer_path": layer.path,
             "layer_conventions": layer.conventions,

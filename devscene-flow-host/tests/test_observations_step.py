@@ -9,7 +9,8 @@ call with neither `--flip` nor `--push`; an untracked file keeps its text.
 refusal a `Failed`. A push that did not land is logged and changes no outcome.
 `OBSERVATIONS_FUNCTIONS` binds exactly the shipped graph's functions.
 The session's notes follow the closing entries of a task run, each heading once, and their file is
-removed once they are taken over; unreadable notes cost no closing entry.
+removed once they are taken over; unreadable notes cost no closing entry. The findings of the
+interactive tests closed without a fix come last, once each, and a session's own note of one stands.
 For a user-review round, `write_closing_observations` puts the round's label and its derived
 entries after the drive's section, once, whatever an earlier block of another label holds, and the
 commit and the tick flip `R5o` in place of `Do`. The notes of that round's own file join the drive's
@@ -272,6 +273,26 @@ class _Run:
         index.write_text("# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n", encoding="utf-8")
         commit(self.worktree, [*reviews, index], "chore: Plant")
 
+    def plant_unfixed_findings(self) -> tuple[str, str]:
+        """A failed test round whose Findings 1 and 2 were closed without a fix; the two commits'
+        short shas."""
+        index = self.worktree / "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
+        index.parent.mkdir(parents=True)
+        shas = []
+        for ticks, message in (
+            ("  ", "chore: Plant"),
+            ("x ", "fix: QA finding 1 — Fix a\n\nrecord disposition of Finding 1 — refused"),
+            ("xx", "fix: QA finding 2 — Fix b\n\nrecord disposition of Finding 2 — refused"),
+        ):
+            index.write_text(
+                "# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+                f"1. [{ticks[0]}] **Finding 1** — Fix a\n2. [{ticks[1]}] **Finding 2** — Fix b\n",
+                encoding="utf-8",
+            )
+            commit(self.worktree, [index], message)
+            shas.append(git(self.worktree, "rev-parse", "--short", "HEAD").strip())
+        return shas[1], shas[2]
+
     def plant_notes(self, data: bytes) -> None:
         self.notes.parent.mkdir(parents=True, exist_ok=True)
         self.notes.write_bytes(data)
@@ -434,6 +455,37 @@ def test_unreadable_notes_are_logged_and_the_closing_entries_stay(tmp_path: Path
     assert run.text == _HEADING + _CLOSING + _LABEL
     assert run.lines == [f"D: closing observations not written: {run.notes}: not UTF-8 text"]
     assert run.notes.read_bytes() == b"## p\n- **evidence:** \xff\n"
+
+
+def _unfixed(number: int, sha: str) -> str:
+    return (
+        f"## QA finding {number} was closed without a fix ({sha})\n"
+        "- **category:** agent-contract\n"
+        f"- **evidence:** {sha}: QA finding {number}; the cause recorded on the commit: refused\n"
+        "- **cost this run:** one finding closed without a fix\n\n"
+    )
+
+
+def test_a_sessions_note_of_an_unfixed_finding_stands_and_the_other_is_added_once(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path)
+    first, second = run.plant_unfixed_findings()
+    noted = _note(f"QA finding 1 was closed without a fix ({first})", category="tooling-gap")
+    run.plant_notes(noted.encode())
+    for _ in range(2):
+        assert run.write() == Completed("written")
+        assert run.text == _HEADING + noted + _unfixed(2, second) + _LABEL
+    assert run.lines == []
+
+
+def test_unreadable_notes_do_not_keep_the_unfixed_findings_out(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    first, second = run.plant_unfixed_findings()
+    run.plant_notes(b"\xff\n")
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _unfixed(1, first) + _unfixed(2, second) + _LABEL
+    assert run.lines == [f"D: closing observations not written: {run.notes}: not UTF-8 text"]
 
 
 def test_a_notes_file_that_cannot_be_removed_is_one_line(

@@ -168,7 +168,9 @@ TEST_ROUND_LINE: Final = "Test round: {index}"
 
 RUN_LINE: Final = "E: round {number} runs the open interactive tests"
 NOTHING_OPEN_LINE: Final = "E: no interactive test is left to run"
-FIX_LINE: Final = "E: round {number} has open findings; the session fixes them"
+FIX_LINE: Final = (
+    "E: round {number} has open findings; they are fixed one by one, then the open tests run again"
+)
 ROUND_CAP_LINE: Final = "E: {failed} rounds failed; the run asks before the next fixes"
 PASS_LINE: Final = "E: UI test {test} marked passing: {sha} {subject}"
 FINDINGS_LINE: Final = "E: round {number}'s findings committed: {sha} {subject}"
