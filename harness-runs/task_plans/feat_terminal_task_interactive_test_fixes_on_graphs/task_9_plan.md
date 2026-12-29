@@ -28,3 +28,10 @@
 
 - The three test files pass.
 - `git grep -nE "NO_FINDINGS|session fixes" -- devscene-flow-host/src` prints nothing.
+
+**Deviations from plan:**
+
+- `test_round_functions.py`'s docstring never said who makes the fixes, so only `FIX_LINE` changed there. In `interactive_tests_run.py` the line on an `End` now names the row that fixes the findings.
+- `test_test_round_functions.py` holds no changed text and is not edited. The new `FIX_LINE` is asserted in `test_terminal_task_run.py`.
+- `test_the_end_at_e_commits_refused_reports_and_holds_the_observations_and_the_checks` now ends in a tester's question, since no call hands over at `E`.
+- The `tests` variant of `test_a_later_steps_uncommitted_files_stay_as_they_are` is removed: it held that the run leaves the fixes of `E` to a later step, and the run now makes them. The open point Task 7 recorded stays: a list of findings the user ticked whole on disk and also changed in another way, with no commit, ends the call with exit 2, `phase 'task_interactive_test_fixes' ended its walk with a finding of '<list>' still open`, where a question would be expected. No case asserts that fault. A question needs a change in `host/loop_entry.py`, which is no target here; Task 12 covers the user's changes during the fixes.

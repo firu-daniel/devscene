@@ -15,14 +15,14 @@ The rule:
 - The drive is `run_engine` with a new `TerminalDrive`, over the engine's whole table. It is given
   no job deadline, which only a GitHub job has.
   - On `docs` it binds no observations, and `end_drive` with `users_checkout` set follows it.
-  - On `task`, with `E` open after the reviews, it runs the interactive tests, one tester at a time,
-    and the call that ticks `E` goes on to the gates. Its one hand-over is at `E` after a failed
-    round: the session fixes that round's findings and types the command again, which starts the
-    next round, or hands over again while a finding is open. With `E` resolved, one call goes from
-    the last review to the gates. The call that sees them pass goes on to the docs row. The call
-    that ends that row goes on to the four closing rows: the statistics, whose writer is their one
-    agent, the observations, the clarification digest and the run-complete row. A tick set by hand
-    at `Ds` to `D` counts as that step being done.
+  - On `task`, with `E` open after the reviews, it runs the interactive tests, one tester at a time.
+    The findings of a failed round are fixed in the same drive, one implementer at a time: one call
+    goes from the failed round to the first fix, and one from the last fix to the next round. The
+    call that ticks `E` goes on to the gates. With `E` resolved, one call goes from the last review
+    to the gates. The call that sees them pass goes on to the docs row. The call that ends that row
+    goes on to the four closing rows: the statistics, whose writer is their one agent, the
+    observations, the clarification digest and the run-complete row. A tick set by hand at `Ds` to
+    `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
     update, its gates, its documentation phase, its statistics, its observations, its clarification
     digest and its completion. Its one hand-over is at `R4`, when that entry is open after the
@@ -80,10 +80,9 @@ The rule:
     once, and the round's review file for a park that names none. An answer `stop` to changed graphs
     is `graph-change` on `task` and `user_review`, its last `note:` the outcome's detail; on `docs`
     it is a fault.
-  - `action: done`; on `task` and `user_review`, `next:` with the entry handed over, and for `E`
-    alone `findings:`, the merged index of the failed round; with none handed over, on every engine,
-    `summary:` when `HEAD` holds the section of the run, or of the round the ledger's first line
-    names, never of a newer review file's.
+  - `action: done`; on `user_review`, `next:` with the entry handed over; with none handed over, on
+    every engine, `summary:` when `HEAD` holds the section of the run, or of the round the ledger's
+    first line names, never of a newer review file's.
   Every path is absolute, except the one in `REVIEW_WAITS`.
 - A round whose checks have passed while a review file of a later round is there narrates
   `REVIEW_WAITS`, naming the newest one.
@@ -184,7 +183,6 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import (
     DOCS_ENGINE,
-    QA_ENTRY,
     TASK_ENGINE,
     USER_REVIEW_ENGINE,
     LedgerHeader,
@@ -200,7 +198,6 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 from devscene_flow_host.records.text import encodable_line
-from devscene_flow_host.records.ui_test_rounds import read_test_round
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
 # The directory under the main checkout's state directory where
@@ -213,7 +210,6 @@ GO_ON: Final = "Type {command} to go on."
 GO_ON_AFTER_DELETING: Final = "Delete {path}, then type {command} to go on."
 GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
-NO_FINDINGS: Final = "the run is handed over at {entry} and no finding of a failed round is open"
 ALREADY_FINISHED: Final = "the run was already finished"
 REVIEW_WAITS: Final = "the review file {path} waits: type {command} to start its round"
 # The one file an engine's screen reads. A user-review round's reads several: its parks name them.
@@ -582,13 +578,7 @@ class _Call:
 
     def _done(self, next_entry: str | None) -> list[str]:
         if next_entry is not None:
-            lines = ["action: done", NEXT_LINE.format(entry=next_entry)]
-            if next_entry == QA_ENTRY:
-                fixing = read_test_round(self.repo_root, self.state_dir, self.branch).fixing
-                if fixing is None:
-                    raise ValueError(NO_FINDINGS.format(entry=next_entry))
-                lines.append(f"findings: {self.repo_root / fixing}")
-            return lines
+            return ["action: done", NEXT_LINE.format(entry=next_entry)]
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]

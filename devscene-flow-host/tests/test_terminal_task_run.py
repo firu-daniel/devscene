@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: `devscene-flow-walker run --engine task` and `returned
---engine task` drive a task run to its end, but for the fixes of its interactive tests, and print
-the actions a docs catalog run gets, and `wait`.
+--engine task` drive a task run to its end and print the actions a docs catalog run gets, and
+`wait`.
 
 - The screen's reviewer goes out first, then the writer, then the three gates in one action. Each
   heartbeat carries its round's number, and the agents are numbered in order.
@@ -12,9 +12,10 @@ the actions a docs catalog run gets, and `wait`.
   implementer go out one by one, each heartbeat naming its review, and a call that ends one review
   hands the next one's reviewer out.
 - With `E` skipped, the call that lands the last review's fix starts the first gate round. With `E`
-  open it hands the first interactive test's tester out, and the testers go out one by one. A failed
-  round ends in `next: E` and the path of its findings, however often `run` is typed, and the `run`
-  after the last fix starts round 2. The call that brings the last test's pass starts the gates.
+  open it hands the first interactive test's tester out, and the testers go out one by one. The call
+  that brings a round's last failure hands out the implementer of its first finding, each with a
+  prompt that names that finding's own file, and the call that brings the last fix starts round 2.
+  The call that brings the last test's pass starts the gates.
 - Every `run` first stops a dev server that a cut session left, also with STOP present, with a
   question open and with `E` resolved. A `returned` leaves the server alone.
 - A call whose time is up while a gate round runs or a dev server starts ends in `action: wait`,
@@ -32,14 +33,14 @@ the actions a docs catalog run gets, and `wait`.
   the user's, and an end-of-run check about one that cannot be run or still fails, a fix that was
   not committed and the user's uncommitted changes. An answer goes on in the same session.
 - The observations are held in the record of the branch's headless runs until their own step, also
-  after a call that failed or handed off at `E`.
+  after a call that failed or asked at `E`.
 - A finished run typed again makes no commit, hands no agent out and says that it was finished.
 - An implementer's blocker is asked about, a workflow park point's among them, and the answer
-  reaches that task's next prompt. So is a reviewer's question or blocker, a fifth failed
-  meta-review, a review's refused commit or held push, the four questions of the interactive tests'
-  own, and everything the gates can ask. The documentation phase asks when it is found off, when its
-  ledger commit is refused, when a push is held and before it puts back or commits the user's own
-  change.
+  reaches the next prompt of that task, or of that finding of the interactive tests and no other. So
+  is a reviewer's question or blocker, a fifth failed meta-review, a review's refused commit or held
+  push, the four questions of the interactive tests' own, and everything the gates can ask. The
+  documentation phase asks when it is found off, when its ledger commit is refused, when a push is
+  held and before it puts back or commits the user's own change.
 - No output names an agent, outside a prompt, that the call did not hand out.
 - Each `stopped` reason a task run can have, in its planning, its implementation, its reviews, its
   gates, its documentation phase and its closing steps, names the file to delete or edit, and the
@@ -288,6 +289,16 @@ _TESTER_PROMPT: Final = (
 _PASS_COMMIT: Final = (
     "--unit ui_test_pass --plan state/ui_test_plans/feat_x_ui_test_plan.md --id {test} "
     "--extra {folder}/qa_review_0_t{test}.md"
+)
+# The implementer of a finding of round 1, and that finding's commit.
+_FINDING_PROMPT: Final = (
+    "Implement {k}. fix from state/qa_reviews/feat_x_qa_review/finding_t{test}_{k}.md.\n"
+    "layer: general\n"
+    "layers[].path: .\n"
+    "layers[].conventions: g.md"
+)
+_FINDING_COMMIT: Final = (
+    "--unit review_item --plan state/qa_reviews/feat_x_qa_review/qa_review_0.md --id {k}"
 )
 _STARTING: Final = "the dev server on port 3007 is still starting"
 _LEFT: Final = "the run's dev server on port 3007 may still be running (process ids: 99): planted"
@@ -736,17 +747,20 @@ class _Session:
         self.write(index, "## Phase 2 Readiness — Ordered Fix List\n\nNo findings.\n")
         self.returns("test", agent_return({"outcome": "PASS", "findings_file": index}))
 
-    def test_fails(self, test: int) -> None:
-        """The tester of a test of round 1 leaves one finding."""
-        index, finding = f"{_QA}/qa_review_0_t{test}.md", f"finding_t{test}_1.md"
-        self.write(f"{_QA}/{finding}", "### 1. fix\n")
+    def test_fails(self, test: int, *, findings: int = 1) -> None:
+        """The tester of a test of round 1 leaves its findings."""
+        index = f"{_QA}/qa_review_0_t{test}.md"
+        entries, pointers = "", ""
+        for k in range(1, findings + 1):
+            finding = f"finding_t{test}_{k}.md"
+            self.write(f"{_QA}/{finding}", f"### {k}. fix\n")
+            entries += f"{k}. [ ] **Finding {k}** — fix _(layer: general)_\n"
+            pointers += f"\n### {k}. fix\n→ [{finding}](feat_x_qa_review/{finding})\n"
         self.write(
             index,
-            "## Phase 2 Readiness — Ordered Fix List\n\n"
-            "1. [ ] **Finding 1** — fix _(layer: general)_\n\n"
-            f"## Must Fix\n\n### 1. fix\n→ [{finding}](feat_x_qa_review/{finding})\n",
+            f"## Phase 2 Readiness — Ordered Fix List\n\n{entries}\n## Must Fix\n{pointers}",
         )
-        document = {"outcome": "FAIL", "findings_file": index, "must_fix_count": 1}
+        document = {"outcome": "FAIL", "findings_file": index, "must_fix_count": findings}
         self.returns("test", agent_return(document))
 
     def fix_plan_returns(self, node: str = "write", *, fixable: int = 1) -> None:
@@ -864,6 +878,15 @@ class _Session:
         assert _nodes(lines) == ["test"]
         return lines
 
+    def at_the_finding(self, *, findings: int = 1) -> list[str]:
+        """The lines that hand out the implementer of the first finding of the only interactive
+        test."""
+        lines = self.at_the_test()
+        self.test_fails(1, findings=findings)
+        lines = self.then(lines)
+        assert _dispatched(lines)[1] == {"implement": _FINDING_PROMPT.format(test=1, k=1)}
+        return lines
+
     def at_round_1(self) -> list[str]:
         """The lines of the call that leaves round 1 running."""
         self.reviewed_before("G")
@@ -964,10 +987,6 @@ class _Session:
 
     def waits(self, lines: list[str], what: str = "task_round_1 is still running") -> list[str]:
         return ["action: wait", f"waiting_for: {what}", self.returned_command(lines)]
-
-    def hands_the_fixes_over(self) -> list[str]:
-        """After round 1 of the interactive tests failed."""
-        return ["action: done", "next: E", f"findings: {self.copy}/{_QA}/qa_review_0.md"]
 
     def ends(self) -> list[str]:
         return ["action: done", f"summary: {self.copy / _SUMMARY}"]
@@ -1536,20 +1555,36 @@ def test_the_last_reviews_fix_leads_through_two_rounds_of_tests_to_the_gates(
     prompt = _block(session, lines, "test", "qa-tester", heartbeat)
     assert prompt == _TESTER_PROMPT.format(test=2, folder=_QA)
 
-    session.test_fails(2)
-    assert _action(session.then(lines)) == session.hands_the_fixes_over()
-    merged = f"{_QA}/qa_review_0.md"
-    assert "1. [ ] **Finding 1** — fix" in session.at_head(merged)
+    session.test_fails(2, findings=2)
+    lines = session.then(lines)
+    assert (
+        "note: E: round 1 has open findings; they are fixed one by one, then the open tests run "
+        "again"
+    ) in lines
+    heartbeat = "[E · Finding 1 · general · iter 0] → layer-implementer  (#6)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FINDING_PROMPT.format(test=2, k=1)
     assert session.status() == []
-    commits, servers = session.subjects(), session.server.starts
-    assert _action(session.run()) == session.hands_the_fixes_over()
-    assert (session.subjects(), session.server.starts) == (commits, servers)
+    assert not session.server.alive
 
-    session.write(merged, session.read(merged).replace("[ ]", "[x]"))
-    session.commit(merged)
-    lines = session.run()
+    commits = session.subjects()
+    session.implements("six.txt")
+    lines = session.then(lines)
+    heartbeat = "[E · Finding 2 · general · iter 0] → layer-implementer  (#7)"
+    prompt = _block(session, lines, "implement", "layer-implementer", heartbeat)
+    assert prompt == _FINDING_PROMPT.format(test=2, k=2)
+
+    session.implements("seven.txt")
+    lines = session.then(lines)
+    assert session.subjects() == [
+        *commits,
+        _FINDING_COMMIT.format(k=1) + " --require-work",
+        _FINDING_COMMIT.format(k=2) + " --require-work",
+    ]
     second = f"{_QA}_2"
-    assert _dispatched(lines)[1] == {"test": _TESTER_PROMPT.format(test=2, folder=second)}
+    heartbeat = "[E · qa · test 2 · iter 0] → qa-tester  (#8)"
+    prompt = _block(session, lines, "test", "qa-tester", heartbeat)
+    assert prompt == _TESTER_PROMPT.format(test=2, folder=second)
     assert session.starts() == []
 
     commits = session.subjects()
@@ -1563,6 +1598,51 @@ def test_the_last_reviews_fix_leads_through_two_rounds_of_tests_to_the_gates(
         _FLIP.format(entry="E"),
     ]
     assert not session.server.alive
+
+
+def test_a_blocker_of_a_fix_is_asked_about_and_its_answer_reaches_that_finding_alone(
+    session: _Session,
+) -> None:
+    lines = session.at_the_finding(findings=2)
+    session.implementer_returns("blocker", blocker="Which list?")
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    question = session.read(_QUESTION.format(n=1))
+    assert "\nRaised by: task_interactive_test_fixes implement " in question
+    assert "\nWhich list?\n" in question
+
+    lines = session.answered(lines, 1, "The short one.\n")
+    prompt = _dispatched(lines)[1]["implement"]
+    notes = (
+        "\ncontext_notes: answered escalation of Finding 1 of round 1 of the interactive tests — "
+    )
+    assert prompt.startswith(_FINDING_PROMPT.format(test=1, k=1) + notes)
+    assert "\nThe short one.\n" in prompt
+
+    session.implements("one.txt")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"implement": _FINDING_PROMPT.format(test=1, k=2)}
+
+
+def test_a_workflow_change_a_test_finding_asks_for_is_asked_about_and_closes_once_it_landed(
+    session: _Session,
+) -> None:
+    blocker = (
+        f"workflow park point: {_QA}/finding_t1_1.md → ### Workflow change (applied by hand) is "
+        "not on the branch tip"
+    )
+    lines = session.at_the_finding()
+    session.implementer_returns("blocker", blocker=blocker)
+    lines = session.then(lines)
+    assert _action(lines) == session.asks(1)
+    assert f"\n{blocker}\n" in session.read(_QUESTION.format(n=1))
+
+    lines = session.answered(lines, 1, "It is committed.\n")
+    assert _nodes(lines) == ["implement"]
+    session.implementer_returns("park_point_landed", cause="0a1b2c3 ci: Add the job")
+    lines = session.then(lines)
+    assert _dispatched(lines)[1] == {"test": _TESTER_PROMPT.format(test=1, folder=f"{_QA}_2")}
+    assert session.subjects()[-1] == _FINDING_COMMIT.format(k=1)
 
 
 def test_a_dev_server_still_starting_is_waited_for_and_no_returned_stops_it(
@@ -2705,18 +2785,17 @@ def test_a_call_that_fails_in_a_row_keeps_its_entries_for_the_next_call(
     assert session.at_head(_OBSERVATIONS).count("## Planted\n") == 1
 
 
-def test_the_end_at_e_commits_refused_reports_and_holds_the_observations_and_the_checks(
+def test_a_question_at_e_commits_refused_reports_and_holds_the_observations_and_the_checks(
     no_parity: _Session,
 ) -> None:
     session = no_parity
     refusal = session.refuses("run-reports")
     session.checks('touch "$(dirname "$0")/ran"\n')
-    session.reviewed_before("G")
-    session.opens_tests("one")
-    session.failed_round()
+    lines = session.at_the_test()
+    session.returns("test", agent_return({"outcome": "blocker", "blocker": "No browser."}))
     assert _REPORTS_COMMIT not in session.subjects()
     refusal.unlink()
-    assert _action(session.run()) == session.hands_the_fixes_over()
+    assert _action(session.then(lines)) == session.asks(1)
     assert session.subjects()[-1] == _REPORTS_COMMIT
     assert "plan_writer task-plan-writer" in session.observed()
     assert not session.exists(_OBSERVATIONS)
@@ -2737,32 +2816,11 @@ def test_an_edited_prompt_is_screened_before_the_statistics_writer_goes_out(
     assert _dispatched(session.then(lines))[1] == _STATISTICS_OUT
 
 
-@pytest.mark.parametrize(
-    ("before", "opened", "committed", "new"),
-    [
-        (
-            "G",
-            "E",
-            "state/qa_reviews/feat_x_qa_review/qa_review_0.md",
-            "state/qa_reviews/feat_x_qa_review/finding_t1_1.md",
-        ),
-        (
-            "Ds",
-            "Dd",
-            "state/docs_catalog/feat_x_doc_targets.md",
-            "state/branch_statistics/feat_x_statistics.md",
-        ),
-    ],
-    ids=["tests", "docs"],
-)
-def test_a_later_steps_uncommitted_files_stay_as_they_are(
-    session: _Session, before: str, opened: str, committed: str, new: str
-) -> None:
-    session.reviewed_before(before)
-    if opened == "E":
-        session.opens_tests("one")
-    else:
-        session.opens(opened)
+def test_a_later_steps_uncommitted_files_stay_as_they_are(session: _Session) -> None:
+    committed = "state/docs_catalog/feat_x_doc_targets.md"
+    new = "state/branch_statistics/feat_x_statistics.md"
+    session.reviewed_before("Ds")
+    session.opens("Dd")
     session.write("one.txt", "work\n")
     session.write(committed, _FINDINGS)
     session.commit("one.txt", committed)
@@ -2778,8 +2836,7 @@ def test_a_later_steps_uncommitted_files_stay_as_they_are(
     assert status == [" M one.txt", f" M {committed}", f"?? {new}"]
 
     # `phases.docs` is off, so an open `Dd` is asked about.
-    ends = session.asks(1) if opened == "Dd" else session.hands_the_fixes_over()
-    assert _action(session.run()) == ends
+    assert _action(session.run()) == session.asks(1)
     assert {rel: session.read(rel) for rel in texts} == texts
     assert session.status() == status
     assert session.subjects() == commits
