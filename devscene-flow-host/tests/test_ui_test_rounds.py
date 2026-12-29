@@ -64,9 +64,7 @@ def _read(root: Path) -> ui_test_rounds.TestRound:
 
 
 def _round(failed: int, fixing: str | None, number: int) -> ui_test_rounds.TestRound:
-    return ui_test_rounds.TestRound(
-        has_plan=False, open_tests=(), failed=failed, fixing=fixing, number=number
-    )
+    return ui_test_rounds.TestRound(open_tests=(), failed=failed, fixing=fixing, number=number)
 
 
 def test_a_branch_with_no_plan_and_no_round_is_in_round_1(root: Path) -> None:
@@ -78,7 +76,7 @@ def test_the_open_tests_are_the_disks_in_index_order(root: Path) -> None:
     _commit(root, _PLAN, _HEADING + entries)
     _plant(root, _PLAN, _HEADING + entries.replace("3. [ ]", "3. [x]"))
     assert _read(root) == ui_test_rounds.TestRound(
-        has_plan=True, open_tests=(12, 1), failed=0, fixing=None, number=1
+        open_tests=(12, 1), failed=0, fixing=None, number=1
     )
 
 

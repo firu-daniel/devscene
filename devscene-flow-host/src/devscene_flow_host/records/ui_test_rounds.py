@@ -44,7 +44,6 @@ class TestRound:
     repo-relative merged index whose findings still wait, `None` when none do; `number` is the
     round the run is in."""
 
-    has_plan: bool
     open_tests: tuple[int, ...]
     failed: int
     fixing: str | None
@@ -73,7 +72,6 @@ def is_test_file(name: str, test: int) -> bool:
 
 def read_test_round(repo_root: Path, state_dir: str, branch: str) -> TestRound:
     plan = repo_root / UI_TEST_INDEX.format(state_dir=state_dir, branch=branch)
-    has_plan = plan.is_file()
     failed = 0
     while committed_bytes(repo_root, merged_index_path(state_dir, branch, failed + 1)) is not None:
         failed += 1
@@ -83,8 +81,7 @@ def read_test_round(repo_root: Path, state_dir: str, branch: str) -> TestRound:
         if any(entry.open for entry in read_committed_readiness(repo_root, last)):
             fixing = last
     return TestRound(
-        has_plan=has_plan,
-        open_tests=_open_tests(plan) if has_plan else (),
+        open_tests=_open_tests(plan) if plan.is_file() else (),
         failed=failed,
         fixing=fixing,
         number=failed if fixing is not None else failed + 1,

@@ -55,7 +55,7 @@ def _plant(root: Path) -> None:
 
 def _round(*open_tests: int, number: int = 1) -> ui_test_rounds.TestRound:
     return ui_test_rounds.TestRound(
-        has_plan=True, open_tests=open_tests, failed=number - 1, fixing=None, number=number
+        open_tests=open_tests, failed=number - 1, fixing=None, number=number
     )
 
 
