@@ -27,3 +27,12 @@
 - The prompt equals the core's block with its tokens filled, but for the comment line.
 - A `returned` call that takes an owed return moves no file away.
 - A tester's index that lies outside the round's folder, or is another test's, is never stored.
+
+**Deviations from plan:**
+
+- `clear_leftovers` also moves a file of the test that git ignores: it would pass for the next tester's as easily as an untracked one.
+- `TesterExecutor` does not narrate the heartbeat. Task 13 gives `tester_heartbeat` to `TerminalExecutor`, whose `heartbeat` callable prints it with the agent.
+- For Task 13: `current` is cleared before the walk moves on, so a call killed between the two leaves the saved step at `test` with no test due. The prompt builder and the executor then raise `ValueError`, as this plan asks. The row has to start such a walk at `resolve`, where the stored result is found.
+- **Assumption:** `TesterPromptBuilder` takes `base_url` as a callable, because the server starts after the builder is made and a retry in a later call must read the recorded port. It has no caller yet, so it is reversible.
+- **Assumption:** `TesterExecutor` takes `clean`, the machine-path cleaner, as `merged_index_text` does, because a refused return's cause can reach a committed question. It has no caller yet, so it is reversible.
+- **Assumption:** a blocker's text is read from `TesterExecutor.blocker()`. It has no caller yet, so it is reversible.
