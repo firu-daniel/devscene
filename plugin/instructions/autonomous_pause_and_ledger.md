@@ -148,18 +148,11 @@ by the ledger. Never re-seed it, and never edit a marker or the `phases:` line t
 host asks the user about it before the run or the round completes.
 
 ### 1.5 Who flips
-The **driving fork** flips only its own entries, at the flip points its own overrides name:
+Every entry of a task run is the flow host's, `P0` to `D`, `E` included: a task run's session flips none of them.
 
-| Fork | Entries |
-|---|---|
-| orchestrator | `E` |
-| fixes fork | `R4` |
-
-Every other entry of a task run is the flow host's, `P0` to `C2f` before `E` and `G` to `D` after it: a task
-run's session flips none of them.
-
-Every other entry of a user-review round is the flow host's too, `R0` to `RU` before `R4` and `RG` to `R5` after it:
-a round's session flips none of them.
+In a user-review round the **user-review fixes fork** flips `R4`, at the flip point its own override names. Every
+other entry of the round is the flow host's, `R0` to `RU` before `R4` and `RG` to `R5` after it: a round's session
+flips none of them.
 **Sub-agents never touch the ledger.**
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
@@ -224,8 +217,8 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
 5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
 
-**A task run's session resumes at `E` alone.** When the first `[ ]` entry is any other, or none is `[ ]`, it runs
-nothing and returns to its calling command, whose steps start the flow host.
+**A task run's session never resumes from the ledger by itself.** It takes none of the steps above: it resumes at the
+fixes the flow host hands it, and at nothing else.
 
 **A user-review round's session resumes at `R4` alone.** When the first `[ ]` entry is any other, or none is `[ ]`,
 it runs nothing and returns to its calling command, whose steps start the flow host.
