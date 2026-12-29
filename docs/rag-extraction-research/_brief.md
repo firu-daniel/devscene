@@ -31,9 +31,15 @@ Framing given by the maintainer, to be taken as settled:
 - **R3.3 AGPL.** Building our own `pgembed` wheels without `pg_search` (the 6 × 3 matrix) is most likely not done; the AGPL licence of the bundled `pg_search` is to be checked instead (§7 step 7).
 - **R3.4 Fallback.** If `pgembed` fails the one-day test, the fallback is Python against a local Postgres from RagScene's own Docker image, or TypeScript.
 - **R3.5 Hosted tier.** A hosted RagScene is **on the roadmap**; round 1's "hosted SaaS deferred" now means "not first".
-- **R3.6 Runtime not confirmed.** Python is the maintainer's lean, but not confirmed; the one-day `pgembed` test (§7 step 2) is filed as its own issue first, since it may surface unexpected points on Python.
-- **R3.7 Order.** Finish the sandbox series, then the DevScene rename (expected to take a couple of days), and only then RagScene: one big task at a time. No RagScene work, the private `ragscenedev` repository included, starts before the rename is done.
+- **R3.6 Runtime not confirmed.** *(Replaced by R4.2.)* Python is the maintainer's lean, but not confirmed; the one-day `pgembed` test (§7 step 2) is filed as its own issue first, since it may surface unexpected points on Python.
+- **R3.7 Order.** *(Replaced by R4.1.)* Finish the sandbox series, then the DevScene rename (expected to take a couple of days), and only then RagScene: one big task at a time. No RagScene work, the private `ragscenedev` repository included, starts before the rename is done.
 - **R3.8 History.** The private `ragscenedev` repository is a workspace for early extraction, fixes and issues; at a stable point everything moves to the public `firu-daniel/ragscene` as a single initial commit. Git history is not kept, from the harness or from `ragscenedev`.
+
+## Round 4 rulings (maintainer, December 2026)
+
+- **R4.1 Sandboxing (2026-12-15).** RagScene knows nothing about sandboxing and works for any caller; DevScene, as its client, adapts its own sandbox to it. The sandbox series (#170) no longer gates the extraction. Replaces R3.7's first clause; its rename clause is met (#151–#156 are closed).
+- **R4.2 Runtime (2026-12-16).** RagScene's runtime is Python, whatever the `pgembed` test (#205) finds. That test now only settles the embedded store: `pgembed`, or a local Postgres from RagScene's own Docker image. Replaces R3.6, and R3.4's TypeScript fallback.
+- **R4.3 Python-only copy (2026-12-29).** The extraction copies `docs-retrieval-service/` alone. The TypeScript backend and the parity tests against it stay behind as DevScene's own copy, and the evals are ported after the extraction. #206 holds the current steps.
 
 ## The forks
 

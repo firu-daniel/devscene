@@ -30,11 +30,19 @@ Recorded after the synthesis; the sections below were not rewritten for them, so
 - **R3.3 AGPL.** Building our own `pgembed` wheels without `pg_search` (the 6 × 3 matrix) is most likely not done; the AGPL licence of the bundled `pg_search` is to be checked instead (§7 step 7).
 - **R3.4 Fallback.** If `pgembed` fails the one-day test, the fallback is Python against a local Postgres from RagScene's own Docker image, or TypeScript.
 - **R3.5 Hosted tier.** A hosted RagScene is **on the roadmap**; round 1's "hosted SaaS deferred" now means "not first".
-- **R3.6 Runtime not confirmed.** Python is the maintainer's lean, but not confirmed; the one-day `pgembed` test (§7 step 2) is filed as its own issue first, since it may surface unexpected points on Python.
-- **R3.7 Order.** Finish the sandbox series, then the DevScene rename (expected to take a couple of days), and only then RagScene: one big task at a time. No RagScene work, the private `ragscenedev` repository included, starts before the rename is done.
+- **R3.6 Runtime not confirmed.** *(Replaced by R4.2.)* Python is the maintainer's lean, but not confirmed; the one-day `pgembed` test (§7 step 2) is filed as its own issue first, since it may surface unexpected points on Python.
+- **R3.7 Order.** *(Replaced by R4.1.)* Finish the sandbox series, then the DevScene rename (expected to take a couple of days), and only then RagScene: one big task at a time. No RagScene work, the private `ragscenedev` repository included, starts before the rename is done.
 - **R3.8 History.** The private `ragscenedev` repository is a workspace for early extraction, fixes and issues; at a stable point everything moves to the public `firu-daniel/ragscene` as a single initial commit. Git history is not kept, from the harness or from `ragscenedev`.
 
-- **Extraction order.** How RagScene is started (private `ragscenedev`, the cut, adoption, the move to the public repository) is [`07-extraction-plan.md`](07-extraction-plan.md) → `## 6`. Where it departs from `## 7` below (#201–#202 land in RagScene; the copy comes first), `07` wins.
+### Rulings of December 2026
+
+These win over everything above and below them.
+
+- **R4.1 Sandboxing (2026-12-15).** RagScene knows nothing about sandboxing and works for any caller; DevScene, as its client, adapts its own sandbox to it. The sandbox series (#170) no longer gates the extraction. Replaces R3.7's first clause; its rename clause is met (#151–#156 are closed).
+- **R4.2 Runtime (2026-12-16).** RagScene's runtime is Python, whatever the `pgembed` test (#205) finds. That test now only settles the embedded store: `pgembed`, or a local Postgres from RagScene's own Docker image. Replaces R3.6, and R3.4's TypeScript fallback.
+- **R4.3 Python-only copy (2026-12-29).** The extraction copies `docs-retrieval-service/` alone. The TypeScript backend and the parity tests against it stay behind as DevScene's own copy, and the evals are ported after the extraction. #206 holds the current steps.
+
+- **Extraction order.** How RagScene is started (private `ragscenedev`, the cut, adoption, the move to the public repository) is [`07-extraction-plan.md`](07-extraction-plan.md) → `## 6`, as amended by R4.1–R4.3 and #206. Where it departs from `## 7` below (#201–#202 land in RagScene; the copy comes first), `07` wins.
 
 ## 1. The answer in brief
 
@@ -115,6 +123,8 @@ egress: deny                          # any hosted provider requires egress: all
 ## 5. Cross-fork decisions
 
 ### 5.1 Runtime: the maintainer's choice between (c) and (b-pg)
+
+**Decided 2026-12-16: Python, (b-pg)** (R4.2). The comparison below is kept as the record. If `pgembed` fails its test, the embedded store is a local Postgres from RagScene's Docker image, not (c).
 
 **Round 1 is superseded.** Round 1 recommended one TypeScript engine under ruling 5, which R2.1 withdrew. Fork 04 scored five architectures evenly, each with the same delivery kit, and ranks (c) one TypeScript engine narrowly ahead of (b-pg) one Python engine on `pgembed`, then (a) an engine per store type, (b-other) and (d), at **low to moderate** confidence (`04 → ## 4`). The top two are close; the choice is the maintainer's.
 
@@ -236,11 +246,11 @@ Round 1's "calibrated abstention" applies only to the opt-in `fused-rerank` and 
 
 ## 7. What to do first
 
-**Round 1's step list is superseded.** Its steps 1–2 split into steps 1, 3, 4 and 5 below (lexical build, embedded-store probe, #199's evals, 10⁶ latency); its licence step is step 7; its remote-store and reconnect steps are step 8; its steps 6–8 (extraction, serving, packaging) survive as step 10; steps 2, 6 and 9 are new. All thresholds are proposals (Inference) for the maintainer to confirm before the run (§8 #22).
+**Round 1's step list is superseded.** Its steps 1–2 split into steps 1, 3, 4 and 5 below (lexical build, embedded-store probe, #199's evals, 10⁶ latency); its licence step is step 7; its remote-store and reconnect steps are step 8; its steps 6–8 (extraction, serving, packaging) survive as step 10; steps 2, 6 and 9 are new. All thresholds are proposals (Inference) for the maintainer to confirm before the run (§8 #22). **Since R4.2 and R4.3**, every step runs on the Python engine only, in RagScene; the TypeScript and PGlite halves of steps 1–3 are dropped.
 
 | # | Step | Exit criterion |
 |---|---|---|
-| 1 | **Lexical-engine build branch, in both runtimes**, before steps 2–3 and #199's eval branches (`05 → ### The confirming experiment`, step 0). `tsvector-bm25` with both statistics designs and the bound off, in the TS PGlite store and the Python Postgres store (which also reaches `pgembed`); the two columns and detection; the vectorless store, refresh and lazy-model session from §5.3 in each session. Both runtimes are needed because steps 2–3 measure both | Passes on `fixture-catalog` and `self-docs`; fork 05's parity criterion against `pg_textsearch` on the three committed corpora; a lexical-only index builds with no model present, in each runtime |
+| 1 | **Lexical-engine build branch, in Python only** (R4.2; written for both runtimes), before steps 2–3 and #199's eval branches (`05 → ### The confirming experiment`, step 0). `tsvector-bm25` with both statistics designs and the bound off, in the TS PGlite store and the Python Postgres store (which also reaches `pgembed`); the two columns and detection; the vectorless store, refresh and lazy-model session from §5.3 in each session. Both runtimes are needed because steps 2–3 measure both | Passes on `fixture-catalog` and `self-docs`; fork 05's parity criterion against `pg_textsearch` on the three committed corpora; a lexical-only index builds with no model present, in each runtime |
 | 2 | **One-day runtime test** (§5.1): model-free footprint of both backends; `pgembed` clean install and first run; two sessions refreshing at once on one `pgembed` directory **and** on one PGlite directory, the PGlite case run with the §5.4 lock or attach-to-`serve` design; fork 05's SQL on both embedded stores against the conformance corpus; the TS wheel from a PyPI-only mirror | Figures recorded; no error or corruption from two sessions on either store (for PGlite, under the lock or attach design) |
 | 3 | **Embedded-store scale probe** at 10⁵ chunks (lexical-only), on PGlite and on `pgembed` | Per store, a go if build ≤ 3 h, RSS ≤ 4 GB and `lexical` p50 ≤ 200 ms (round 1's thresholds). With step 2, the maintainer picks (c) or (b-pg) |
 | 4 | **#199's eval branches** (#199 designs them). Requested of them: fork 05's lexical arms, including an OR `ts_rank_cd` arm; the Granite pair beside today's models; the IDF-coverage signal on negatives; and, as a request touching #199's query-set question, queries tagged identifier or low-overlap | Parity holds on #199's corpora; a recommendation on when to turn on `fused` and `fused-rerank`; a go or no-go on lexical abstention |
