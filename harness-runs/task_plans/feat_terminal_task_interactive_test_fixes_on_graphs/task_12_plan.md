@@ -19,3 +19,9 @@
 **Verification:**
 
 - Both test files pass.
+
+**Deviations from plan:**
+
+- The plan says that an edit of the round's list made while the first implementer is out is asked about before that finding is committed. It is not: `devscene-flow-host/src/devscene_flow_host/host/task_files.py` → *"What cannot be told apart"* counts an edit made while an implementer is out as the run's, for every row of the loop, and a run of the planned case committed the edit with no question. The case `test_an_edit_in_the_rounds_list_while_an_implementer_is_out_goes_into_the_fixs_commit` holds that behaviour, and the file's header lists it among what cannot be told apart. The question before the commit is proved for an edit made at the question of that fix's refused commit, which is a point where the loop can tell the edit from the implementer's work.
+- **Assumption:** "the one place both checkouts are run" is read as a limit on the new cases, so the three about the round's list run in a run copy alone and the older cases of the file keep both checkouts. Reversible: it is one decorator per case.
+- Cases of both files that ended at the removed hand-over at `E` now end where the first implementer is handed out.

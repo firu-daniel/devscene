@@ -1,16 +1,21 @@
 """The rule this file exists to enforce: the interactive tests of a task run typed in a terminal
-neither discard nor commit a change the user made, but for the three the list below names.
+and the fixes between their rounds neither discard nor commit a change the user made, but for those
+the list below names.
 
-Every case runs twice: in a run copy, and with the main checkout as the worktree. It starts at a
-branch whose reviews are done, with `E` open. The user has:
-- changes the tests have no business with, all at once: a changed, a staged, a new and a deleted
-  source file, and a new file in the round's folder. Round 1 has a passed and a failed test, round 2
-  passes, and the run goes on to its end. The bytes and the staged state of each are compared before
-  and after every call;
+Every case starts at a branch whose reviews are done, with `E` open. But for those about
+the round's list, each runs twice: in a run copy, and with the main checkout as the worktree. The
+user has:
+- changes the tests and the fixes have no business with, all at once: a changed, a staged, a new and
+  a deleted source file, and a new file in the round's folder. Round 1 has a passed and a failed
+  test, whose finding is fixed, round 2 passes, and the run goes on to its end. The bytes and the
+  staged state of each are compared before and after every call;
 - an edit in the UI-test index while a test that passes is out: asked about, and again while it
   stands. Once the user committed it the pass is committed, and the test is not run again;
 - an edit in a finding of a failed test, made after its tester returned: the test runs again, the
-  edit is in no commit, and its copy is kept.
+  edit is in no commit, and its copy is kept;
+- an edit in the round's list. Made at the question of a fix's refused commit, it is asked about
+  before that commit is made again. Made between two findings, it is asked about before the second
+  implementer goes out.
 
 What cannot be told apart, with the case that shows it:
 - A file of the user's in the round's folder that has a name of the test going out is moved away,
@@ -20,6 +25,8 @@ What cannot be told apart, with the case that shows it:
 - An edit of a tester's file, made while that tester is still out, counts as the tester's and goes
   into the commit, with no copy:
   `test_an_edit_made_while_the_tester_is_out_goes_into_the_findings_commit`.
+- So does an edit of the round's list made while an implementer is out, into that fix's commit:
+  `test_an_edit_in_the_rounds_list_while_an_implementer_is_out_goes_into_the_fixs_commit`.
 Every copy is under `state/scratch/`.
 
 The runs are `task_planning_run.py`'s and the session is `terminal_docs_run.py`'s stand-in. Every
@@ -27,17 +34,19 @@ expected value is a literal written from the task plan's rules and the commit-me
 file as its tester wrote it, never taken from the output of the code under test.
 
 Deliberately not covered:
-- The session's fix commits, which take every changed file. The first case commits its fix without
-  the user's changes, so that they are there in round 2 too.
+- A file the user and an implementer both changed, a file under a git filter, an ignored file that
+  comes to light and an edit of the task prompt. How the fixes treat them is the loop's own
+  behaviour, proved by `test_terminal_implementation_users_changes.py`,
+  `test_terminal_reviews_users_changes.py` and `test_terminal_loop.py`.
 - An edit in a finding made after a cut session: `test_terminal_tests_interruptions.py`.
 - Whose a file is, name by name: `test_test_dispatch.py` and `test_test_round_functions.py`.
-- An edit of the ledger or of the task prompt: the suites of the other steps.
+- An edit of the ledger: the suites of the other steps.
 - The real commit wrapper: the `cli` suite's.
 """
 
 import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final, TextIO, TypeAlias
 
@@ -52,6 +61,7 @@ from fake_interactive_tests import UiFinding
 from fake_launcher import ends
 from round_fixtures import commit, git
 from task_planning_run import (
+    IMPLEMENTER,
     LEDGER,
     OBSERVATIONS,
     UI_INDEX,
@@ -60,16 +70,20 @@ from task_planning_run import (
     answers_in_a_terminal,
     outcome_of,
 )
-from terminal_docs_run import Action, drive_session
+from terminal_docs_run import Action, SessionCut, drive_session
 
 # A commit's subject and files.
 _Commit: TypeAlias = tuple[str, tuple[str, ...]]
 
 _PAGE: Final = "app/page.txt"
 _BLANK: Final = UiFinding("The page is blank")
+_EMPTY: Final = UiFinding("The list is empty")
+# The node that hands an implementer out.
+_IMPLEMENT: Final = "implement"
 _FOLDER: Final = "state/qa_reviews/feat_x_qa_review"
 _MERGED: Final = f"{_FOLDER}/qa_review_0.md"
 _FINDING: Final = f"{_FOLDER}/finding_t1_1.md"
+_FINDING_2: Final = f"{_FOLDER}/finding_t1_2.md"
 _TEST_INDEX: Final = f"{_FOLDER}/qa_review_0_t1.md"
 _SET_ASIDE: Final = "state/scratch/set-aside-feat_x"
 
@@ -113,6 +127,13 @@ def _flip(entry: str) -> _Commit:
 # An answer is screened before it is used, which adds a line to the ledger.
 _SCREENED: Final = _flip("P0")
 _FIXED: Final[_Commit] = ("fix: QA finding 1 — The page is blank", (_PAGE, _MERGED))
+# A round whose one test failed with two findings.
+_FAILS_TWICE: Final = fake_interactive_tests.tester_answers(1, findings=[_BLANK, _EMPTY])
+_FOUND_TWICE: Final[_Commit] = (
+    "chore: add code review for feat_x",
+    (_FINDING, _FINDING_2, _MERGED, _TEST_INDEX),
+)
+_FIRST_FIX: Final[Sequence[Mapping[str, str]]] = ({_PAGE: "fix 1\n"},)
 
 
 # --- the run --------------------------------------------------------------------------------------
@@ -151,6 +172,12 @@ def _appends_mine(run: TaskPlanningRun, relative: str) -> str:
     return text
 
 
+def _with_a_line(index: str, line: str) -> str:
+    """The round's list with `line` in its context."""
+    assert index.count("## Context\n") == 1
+    return index.replace("## Context\n", f"## Context\n\n{line}\n")
+
+
 def _commits(run: TaskPlanningRun) -> list[_Commit]:
     """Those after the UI-test plan's."""
     outcome = outcome_of(run)
@@ -164,6 +191,11 @@ def _sent(run: TaskPlanningRun) -> list[int]:
     """The test of each tester sent out."""
     prompts = [each.prompt for each in run.started if each.agent == UI_TESTER]
     return [int(n) for each in prompts for n in re.findall(r"^test_ids: (\d+)$", each, re.M)]
+
+
+def _implementers(run: TaskPlanningRun) -> int:
+    """How many went out."""
+    return sum(each.agent == IMPLEMENTER for each in run.started)
 
 
 def _copies(run: TaskPlanningRun) -> dict[str, bytes]:
@@ -188,8 +220,21 @@ def _assert_done(action: Action) -> None:
     assert (action.kind, action.next_entry) == ("done", None), action
 
 
-def _assert_hands_the_fixes_over(action: Action) -> None:
-    assert action.next_entry == "E", action
+def _to_the_fixes(
+    run: TaskPlanningRun,
+    *tests: ScriptedAnswer,
+    while_out: Mapping[int, Callable[[], None]] | None = None,
+) -> None:
+    """Drives up to the hand-out of the first finding's implementer, who does not start."""
+    action = drive_session(run, "task", _testers(*tests), while_out=while_out, until=_IMPLEMENT)
+    assert [each.agent for each in action.agents] == [IMPLEMENTER], action
+
+
+def _question(action: Action, name: str) -> str:
+    assert action.kind == "ask", action
+    [(question, _)] = action.questions
+    assert question.name == name
+    return question.read_text(encoding="utf-8")
 
 
 # --- changes the tests have no business with ------------------------------------------------------
@@ -245,23 +290,14 @@ def test_changes_the_tests_have_no_business_with_stay_as_the_user_has_them(
         _makes_my_changes(run)
         calls = _compares_around_every_call(run, monkeypatch)
 
-        action = drive_session(run, "task", _testers(_passes(1), _fails(2)))
-        _assert_hands_the_fixes_over(action)
+        tests = _testers(_passes(1), _fails(2), _passes(2, round_number=2))
+        _assert_done(drive_session(run, "task", tests, fixes=[{_PAGE: "fixed\n"}]))
 
-        round_1 = [_passed(1), _found(2)]
-        assert _commits(run) == round_1
-        assert calls == ["run", "returned", "returned"]
-
-        run.write(_PAGE, "fixed\n")
-        run.write(_MERGED, run.read(_MERGED).replace("[ ]", "[x]"))
-        git(run.copy, "add", "--", _PAGE, _MERGED)
-        git(run.copy, "commit", "-q", "-m", _FIXED[0], "--only", "--", _PAGE, _MERGED)
-
-        _assert_done(drive_session(run, "task", _testers(_passes(2, round_number=2))))
-
-    assert calls[3:5] == ["run", "returned"]
+    # Two testers, an implementer and the next round's tester.
+    assert calls == ["run", *["returned"] * 4]
     assert _commits(run) == [
-        *round_1,
+        _passed(1),
+        _found(2),
         _FIXED,
         _passed(2, f"{_FOLDER}_2"),
         _flip("E"),
@@ -295,14 +331,11 @@ def test_an_edit_in_the_index_is_asked_about_while_it_stands_and_the_test_is_not
             if n == 2:
                 action = drive_session(run, "task", _testers(), replies=["Done.\n"])
                 commits.append(_SCREENED)
-            assert action.kind == "ask", action
-            [(question, _)] = action.questions
-            assert question.name == f"question_{n}.md"
             assert (
                 f"the commit of UI test 1's pass takes {UI_INDEX} whole, and that file holds a "
                 "change besides the test's tick that no commit holds. Commit or take back that "
                 "change, then answer."
-            ) in question.read_text(encoding="utf-8")
+            ) in _question(action, f"question_{n}.md")
             assert _commits(run) == commits
             assert run.read(UI_INDEX) == mine
 
@@ -330,10 +363,8 @@ def test_an_edit_in_a_finding_is_kept_as_a_copy_and_the_test_runs_again(
     with run.with_ui_tests(["It opens", "It lists"]):
         # Test 1's tester returned before test 2's went out.
         edits = {2: lambda: mine.append(_appends_mine(run, _FINDING))}
-        answers = _testers(failed, _passes(2), failed)
-        action = drive_session(run, "task", answers, while_out=edits)
+        _to_the_fixes(run, failed, _passes(2), failed, while_out=edits)
 
-    _assert_hands_the_fixes_over(action)
     assert _sent(run) == [1, 2, 1]
     assert _commits(run) == [_passed(2), _found(1)]
     _assert_blob(run, f"HEAD:{_FINDING}", failed.writes[_FINDING])
@@ -344,7 +375,121 @@ def test_an_edit_in_a_finding_is_kept_as_a_copy_and_the_test_runs_again(
     assert outcome_of(run).uncommitted == ()
 
 
+# --- the round's list -----------------------------------------------------------------------------
+
+
+def test_an_edit_in_the_rounds_list_is_asked_about_before_the_commit_of_a_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout=False)
+    with run.with_ui_tests(["It opens"]):
+        # The commit of the first fix is refused, so the edit comes between that fix and its commit.
+        action = drive_session(
+            run,
+            "task",
+            _testers(_FAILS_TWICE),
+            while_out={2: run.refuse_commits},
+            fixes=_FIRST_FIX,
+        )
+        assert "this commit is refused" in _question(action, "question_1.md")
+        run.refuse_commits(False)
+        mine = _with_a_line(run.read(_MERGED), "MINE")
+        run.write(_MERGED, mine)
+
+        action = drive_session(run, "task", _testers(), replies=["Try again.\n"])
+        assert (
+            "the commit of Finding 1 of round 1 of the interactive tests takes these files whole, "
+            f"and they hold changes of yours too: {_MERGED}. Commit your own part or take it out, "
+            "then answer. What the files hold when you answer goes into that commit."
+        ) in _question(action, "question_2.md")
+        assert _commits(run) == [_FOUND_TWICE, _SCREENED]
+        assert run.read(_MERGED) == mine
+
+        # The screen of the answer goes out first, then the second finding's implementer.
+        cut = SessionCut(2, wrote=False)
+        drive_session(run, "task", _testers(), replies=["Take it.\n"], cut=cut)
+
+    assert _commits(run) == [_FOUND_TWICE, _SCREENED, _SCREENED, _FIXED]
+    _assert_blob(run, f"HEAD:{_MERGED}", mine.replace("1. [ ]", "1. [x]"))
+    assert _implementers(run) == 2
+    assert _copies(run) == {}
+
+
+def test_an_edit_in_the_rounds_list_is_asked_about_before_the_next_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout=False)
+    with run.with_ui_tests(["It opens"]):
+        # The push of the first fix is held, so the edit comes between the two findings.
+        action = drive_session(
+            run,
+            "task",
+            _testers(_FAILS_TWICE),
+            while_out={2: run.hold_pushes},
+            fixes=_FIRST_FIX,
+        )
+        assert ".github/workflows/ci.yml" in _question(action, "question_1.md")
+        run.hold_pushes(False)
+        mine = _with_a_line(run.read(_MERGED), "MINE")
+        run.write(_MERGED, mine)
+
+        action = drive_session(run, "task", _testers(), replies=["Pushed.\n"])
+        assert (
+            f"{_MERGED} has changes that no commit holds. Commit it, then answer."
+        ) in _question(action, "question_2.md")
+        commits = [_FOUND_TWICE, _FIXED, _SCREENED]
+        assert _commits(run) == commits
+        assert run.read(_MERGED) == mine
+        assert _implementers(run) == 1
+
+        commit(run.copy, [run.copy / _MERGED], _MY_COMMIT)
+        passes = _testers(_passes(1, round_number=2))
+        fixes = [{_PAGE: "fix 2\n"}]
+        _assert_done(drive_session(run, "task", passes, replies=["Done.\n"], fixes=fixes))
+
+    assert _commits(run) == [
+        *commits,
+        (_MY_COMMIT, (_MERGED,)),
+        _SCREENED,
+        ("fix: QA finding 2 — The list is empty", (_PAGE, _MERGED)),
+        _passed(1, f"{_FOLDER}_2"),
+        _flip("E"),
+        _flip("G"),
+    ]
+    _assert_blob(run, f"HEAD:{_MERGED}", mine.replace("2. [ ]", "2. [x]"))
+    assert _implementers(run) == 2
+    assert _copies(run) == {}
+    assert outcome_of(run).uncommitted == ()
+
+
 # --- what cannot be told apart --------------------------------------------------------------------
+
+
+def test_an_edit_in_the_rounds_list_while_an_implementer_is_out_goes_into_the_fixs_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine: list[str] = []
+
+    def edits() -> None:
+        mine.append(_with_a_line(run.read(_MERGED), "MINE"))
+        run.write(_MERGED, mine[0])
+
+    run = _planted(tmp_path, monkeypatch, main_checkout=False)
+    with run.with_ui_tests(["It opens"]):
+        drive_session(
+            run,
+            "task",
+            _testers(_FAILS_TWICE),
+            while_out={2: edits},
+            # The hand-out of the second finding's implementer.
+            cut=SessionCut(3, wrote=False),
+            fixes=_FIRST_FIX,
+        )
+
+    assert _commits(run) == [_FOUND_TWICE, _FIXED]
+    _assert_blob(run, f"HEAD:{_MERGED}", mine[0].replace("1. [ ]", "1. [x]"))
+    assert _copies(run) == {}
+    assert outcome_of(run).clarifications == {}
 
 
 @_in_every_checkout
@@ -374,9 +519,8 @@ def test_a_file_where_the_merged_index_goes_is_moved_away(
     run = _planted(tmp_path, monkeypatch, main_checkout)
     with run.with_ui_tests(["It opens"]):
         _write_mine(run, _MERGED)
-        action = drive_session(run, "task", _testers(_fails(1)))
+        _to_the_fixes(run, _fails(1))
 
-    _assert_hands_the_fixes_over(action)
     assert _commits(run) == [_found(1)]
     merged = git(run.copy, "show", f"HEAD:{_MERGED}")
     assert "1. [ ] **Finding 1** — The page is blank _(layer: app)_\n" in merged
@@ -393,9 +537,8 @@ def test_an_edit_made_while_the_tester_is_out_goes_into_the_findings_commit(
     run = _planted(tmp_path, monkeypatch, main_checkout)
     with run.with_ui_tests(["It opens"]):
         edits = {1: lambda: mine.append(_appends_mine(run, _FINDING))}
-        action = drive_session(run, "task", _testers(_fails(1)), while_out=edits)
+        _to_the_fixes(run, _fails(1), while_out=edits)
 
-    _assert_hands_the_fixes_over(action)
     assert _sent(run) == [1]
     assert _commits(run) == [_found(1)]
     _assert_blob(run, f"HEAD:{_FINDING}", mine[0])

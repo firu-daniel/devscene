@@ -2,7 +2,8 @@
 server of the interactive tests lives only while tests run, every stop and every question finds it
 gone, and a process the run did not start is never touched.
 
-- One server serves every test of a round, and the next round has a new one.
+- One server serves every test of a round, and the next round has a new one. None is alive while an
+  implementer of the fixes between them is out.
 - A server outlives its call only when the session is cut while a tester is out. The next `run`
   stops it, whatever that `run` then does.
 - A listener that is not the run's keeps its port and answers to the end.
@@ -42,6 +43,7 @@ from fake_interactive_tests import DevServers, How, UiFinding, plant_dev_server
 from fake_launcher import ends
 from round_fixtures import commit
 from task_planning_run import (
+    IMPLEMENTER,
     LEDGER,
     PAIRS,
     UI_TESTER,
@@ -120,34 +122,43 @@ def test_each_round_has_one_server_and_the_fixes_and_the_gates_find_none(
     at_the_gates: list[int] = []
     with _tests(run, 3) as servers:
 
+        def none_after(starts: int) -> None:
+            assert len(servers.starts()) == starts
+            assert servers.alive() == ()
+
         async def gates(*arguments: Any, **named: Any) -> Any:
             at_the_gates.append(len(servers.alive()))
             return await run_gate_round(*arguments, **named)
 
         monkeypatch.setattr("devscene_flow_host.host.run_gates.run_gate_round", gates)
-        first = partial(_only_start_alive, servers, 1)
+        first, second, third = (partial(_only_start_alive, servers, n) for n in (1, 2, 3))
+        fixing_1, fixing_2 = (partial(none_after, n) for n in (1, 2))
+        # Every agent of the run, round by round.
+        out = [first, first, first, fixing_1, fixing_1, second, second, fixing_2, third]
         action = _drive(
             run,
             _tester(1),
             _tester(2, findings=[_BLANK]),
             _tester(3, findings=[_BLANK]),
-            while_out={1: first, 2: first, 3: first},
-        )
-        assert (action.kind, action.next_entry) == ("done", "E"), action
-        assert servers.alive() == ()
-
-        second = partial(_only_start_alive, servers, 2)
-        action = _drive(
-            run,
             _tester(2, round_number=2),
-            _tester(3, round_number=2),
-            while_out={1: second, 2: second},
-            fixes=[{"app/page.txt": "fix 1\n"}, {"app/page.txt": "fix 2\n"}],
+            _tester(3, findings=[_BLANK], round_number=2),
+            _tester(3, round_number=3),
+            while_out=dict(enumerate(out, start=1)),
+            fixes=[{"app/page.txt": f"fix {n}\n"} for n in (1, 2, 3)],
         )
-        one, two = _ports(servers)
+        one, two, three = _ports(servers)
 
     _is_whole(action)
-    assert _tested(run) == [(1, one), (2, one), (3, one), (2, two), (3, two)]
+    testers = [(1, one), (2, one), (3, one), (2, two), (3, two), (3, three)]
+    assert _tested(run) == testers
+    # With the three implementers, so each check above met the agent it is for.
+    assert [each.agent for each in run.started] == [
+        *[UI_TESTER] * 3,
+        *[IMPLEMENTER] * 2,
+        *[UI_TESTER] * 2,
+        IMPLEMENTER,
+        UI_TESTER,
+    ]
     assert at_the_gates == [0]
 
 
@@ -350,13 +361,15 @@ def test_a_tester_that_fails_is_asked_about_and_the_results_so_far_are_kept(
             _tester(2),
             replies=["Go on.\n"],
             before_reply={1: none_is_alive},
+            # Ends where the first finding's implementer is handed out.
+            until="implement",
         )
         assert len(servers.starts()) == 2
     question = outcome_of(run).clarifications["question_1.md"]
     assert "\nRaised by: task_interactive_tests test " in question
     # Test 1 is not run again, and its finding is in the round's list.
     assert [test for test, _ in _tested(run)] == [1, *[2] * len(failures), 2]
-    assert action.next_entry == "E", action
+    assert [each.agent for each in action.agents] == [IMPLEMENTER], action
     assert "1. [ ] **Finding 1** — The page is blank" in run.read(_MERGED)
 
 
