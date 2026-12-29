@@ -20,8 +20,15 @@ outstanding.
   observations, digest and section as they are.
 - Beside a held push of the round's last commit, and after a kill right after that commit landed,
   the older round's end is shown once more before the newer round starts.
-- Once a typed or a headless run has ended the older round, a held push of a later commit, asked
-  about by the command that starts the newer round, starts that round when it is answered.
+- A newer review file dropped while the older round's end-of-run checks are owed starts no round
+  until they have passed: beside a question of theirs, left open by a session or by a headless run,
+  after a call cut off between a fix and its commit, and beside a held push of the fixes. It stays
+  uncommitted, but for the call cut off: there it cannot be told from the fix's own files and is
+  committed with them. A first fix that is due asks about it. Once the user committed it the fix
+  runs, and the older round still ends first.
+- Once a typed or a headless run has ended the older round and its checks have passed, a held push
+  of a later commit, asked about by the command that starts the newer round, starts that round when
+  it is answered.
 - A finished round typed again, after a typed and after a headless run, says that it was finished.
   It makes no commit, starts no agent and changes no file the user left uncommitted, the digest and
   the summary included.
@@ -88,6 +95,8 @@ Deliberately not covered:
 - A newer review file beside a kill at the lone tick of `R5`: the saved walk is at a call, as after
   the kill here.
 - An uncommitted tick of `R5`: it is taken back as that of `R5c` is.
+- What the checks do with no newer review file there: `test_terminal_review_checks_agreement.py`,
+  `test_terminal_review_checks_interruptions.py` and `test_terminal_review_checks_users_changes.py`.
 - Every line of the observations of two rounds: `test_terminal_round_observations.py`.
 """
 
@@ -115,6 +124,7 @@ from docs_drive_run import INDEX as INDEX_ENTRY
 from fake_launcher import ends, runs_on
 from fix_item_drive_run import Fix
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW
+from observed_run import PlantedCheck
 from review_docs_drive_run import PlantedSection, moved, since_commands, whole_branch_commands
 from round_fixtures import FAIL_BODY, git
 from round_planning_run import (
@@ -2060,16 +2070,25 @@ _DIGEST: Final = (
 
 
 def _observed_round(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, typed: bool = True
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    typed: bool = True,
+    checks: Sequence[PlantedCheck] = (),
 ) -> RoundPlanningRun:
     """Round 1 with every entry up to `R5o` resolved and one question answered."""
-    run = RoundPlanningRun(tmp_path, monkeypatch)
+    run = RoundPlanningRun(tmp_path, monkeypatch, checks=checks)
     run.plant_observed(typed=typed, clarifications=_ASKED)
     return run
 
 
 def _assert_round_1_over_beside_the_newer_file(
-    run: RoundPlanningRun, action: Action, before: str, commits: Sequence[str]
+    run: RoundPlanningRun,
+    action: Action,
+    before: str,
+    commits: Sequence[str],
+    *,
+    uncommitted: Sequence[str] = (f"?? {_REVIEW_2}",),
 ) -> None:
     """`commits` is the subjects since `before`, but those of the observations. No agent but the
     screen's reviewer went out."""
@@ -2084,7 +2103,7 @@ def _assert_round_1_over_beside_the_newer_file(
         files={INDEX, FINDING},
         listed=_ONE_LISTED,
         ticked=(*_FIXED, "RG", *_CLOSED),
-        uncommitted=[f"?? {_REVIEW_2}"],
+        uncommitted=uncommitted,
     )
 
 
@@ -2226,6 +2245,150 @@ def test_a_headless_run_beside_the_newer_file_starts_its_round_with_the_older_on
     assert files[DIGEST] == _DIGEST
     sections = [line for line in files[SUMMARY].splitlines() if line.startswith("## ")]
     assert sections == ["## User-review round 2"]
+
+
+# --- a newer review file beside the end-of-run checks ---------------------------------------------
+
+_CHECKED_FILE: Final = "fixed.txt"
+_CHECKS_FIXED_SUBJECT: Final = "chore: Apply end-of-run fixes for feat_x"
+_CHECK: Final = f"grep -qx fixed {_CHECKED_FILE} 2>/dev/null\n"
+# A fix made twice would show in the file.
+_FIXES: Final = f"echo fixed >>{_CHECKED_FILE}\n"
+_FIXED_ONCE: Final = PlantedCheck("planted", _CHECK, _FIXES)
+_CUT_AFTER_ITS_FIX: Final = PlantedCheck("planted", _CHECK, f'{_FIXES}kill -9 "$PPID"\n')
+# Its fix changes the file, and the check still fails.
+_HALF_FIXED: Final = PlantedCheck("planted", _CHECK, f"echo half >{_CHECKED_FILE}\n")
+
+
+def _assert_the_fix_is_at_head(run: RoundPlanningRun) -> None:
+    run.assert_no_refused_commit()
+    assert git(run.copy, "show", f"HEAD:{_CHECKED_FILE}") == "fixed\n"
+
+
+@pytest.mark.parametrize("left", ["in-the-session", "at-a-fresh-run", "by-a-headless-run"])
+def test_a_newer_review_file_dropped_beside_a_checks_question_waits_for_its_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str
+) -> None:
+    headless = left == "by-a-headless-run"
+    run = _observed_round(tmp_path, monkeypatch, typed=not headless, checks=[_HALF_FIXED])
+    before = _head(run)
+    if headless:
+        assert run.drive_headless(until="R5") == (3, "stopped: park\n", ""), run.log()
+        _drop(run)
+    elif left == "at-a-fresh-run":
+        assert _type(run).kind == "ask"
+        _drop(run)
+
+    def correct() -> None:
+        assert run.question(2).startswith("# End-of-run check planted still fails\n")
+        _assert_at_work(run, 1)
+        _drop(run)
+        run.write(_CHECKED_FILE, "fixed\n")
+        run.commit(_CHECKED_FILE)
+
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal({}),
+        replies=["Corrected.\n"],
+        before_reply={1: correct},
+    )
+
+    # The newer review file and the answer are screened.
+    commits = [
+        *(_DIGESTED_SUBJECT, _SUMMED_SUBJECT, _CHECKS_FIXED_SUBJECT),
+        *("fixture", _SCREENED_SUBJECT, _SCREENED_SUBJECT),
+    ]
+    _assert_round_1_over_beside_the_newer_file(run, action, before, commits)
+    _assert_the_fix_is_at_head(run)
+    _assert_the_run_after_the_end_starts_round_2(run)
+
+
+def test_a_newer_review_file_dropped_after_a_fix_was_cut_short_waits_for_the_rounds_end(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _observed_round(tmp_path, monkeypatch, checks=[_CUT_AFTER_ITS_FIX])
+    before = _head(run)
+    drive_session_until_killed(run, "user_review", answers_in_a_terminal({}))
+    # What the round had noticed is committed before its checks.
+    assert _since(run, before) == [_DIGESTED_SUBJECT, _SUMMED_SUBJECT, _OBSERVED_SUBJECT]
+    assert _uncommitted(run) == [f"?? {_CHECKED_FILE}"]
+    _drop(run)
+
+    action = _type(run, {})
+
+    commits = [_DIGESTED_SUBJECT, _SUMMED_SUBJECT, _SCREENED_SUBJECT, _CHECKS_FIXED_SUBJECT]
+    _assert_round_1_over_beside_the_newer_file(run, action, before, commits, uncommitted=())
+    _assert_the_fix_is_at_head(run)
+    # While a fix cut short is on record, every uncommitted change counts as that fix's.
+    fixes = git(run.copy, "log", "-1", "--format=%H", f"--grep=^{_CHECKS_FIXED_SUBJECT}$").strip()
+    committed = git(run.copy, "show", "--format=", "--name-only", fixes).splitlines()
+    assert committed == [_CHECKED_FILE, _REVIEW_2]
+    _assert_the_run_after_the_end_starts_round_2(run)
+
+
+def test_a_newer_review_file_there_when_a_first_fix_is_due_is_asked_about_before_the_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _observed_round(tmp_path, monkeypatch, checks=[_FIXED_ONCE])
+    before = _head(run)
+    _drop(run)
+
+    assert _type(run, {}).kind == "ask"
+
+    question = run.question(2)
+    title = "# End-of-run check planted needs a fix, and you have uncommitted changes\n"
+    assert question.startswith(title)
+    assert f"\nThe changed files:\n\n- `{_REVIEW_2}`\n\nCommit these changes" in question
+    assert not run.exists(_CHECKED_FILE)
+
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal({}),
+        replies=["Committed.\n"],
+        before_reply={1: lambda: run.commit(_REVIEW_2)},
+    )
+
+    commits = [
+        *(_SCREENED_SUBJECT, _DIGESTED_SUBJECT, _SUMMED_SUBJECT),
+        *("fixture", _SCREENED_SUBJECT, _CHECKS_FIXED_SUBJECT),
+    ]
+    _assert_round_1_over_beside_the_newer_file(run, action, before, commits, uncommitted=())
+    _assert_the_fix_is_at_head(run)
+    _assert_the_run_after_the_end_starts_round_2(run)
+
+
+def test_a_newer_review_file_dropped_beside_a_held_push_of_the_fixes_waits_for_the_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _observed_round(tmp_path, monkeypatch, checks=[_FIXED_ONCE])
+    run.await_push_of_a_workflow()
+    run.hold_push_after("end-of-run-fixes")
+    before = _head(run)
+
+    def push() -> None:
+        assert "\nRaised by: held-push " in run.question(2)
+        _assert_the_fix_is_at_head(run)
+        _drop(run)
+        run.take_pushes()
+
+    action = drive_session(
+        run,
+        "user_review",
+        answers_in_a_terminal({}),
+        replies=["Pushed.\n"],
+        before_reply={1: push},
+    )
+
+    # The newer review file and the answer are screened.
+    commits = [
+        *(_DIGESTED_SUBJECT, _SUMMED_SUBJECT, _CHECKS_FIXED_SUBJECT),
+        *[_SCREENED_SUBJECT] * 2,
+    ]
+    _assert_round_1_over_beside_the_newer_file(run, action, before, commits)
+    _assert_the_fix_is_at_head(run)
+    _assert_the_run_after_the_end_starts_round_2(run)
 
 
 # --- a finished round typed again -----------------------------------------------------------------
