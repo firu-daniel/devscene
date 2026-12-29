@@ -23,9 +23,11 @@
   - the new graph changes the digest of runs under way, which are asked once.
 - [ ] The same section says what it supersedes in `### A task run's interactive tests typed in a terminal` and in the older sections that give these fixes to the session, what stays, and under **Not yet run.** what only a real session can show, with the suites that hold the rest. Do not edit an older section.
 - [ ] `watcher.md`: the passage on the graph of the interactive tests names the new graph, and the passage on what a typed run hands over names a user-review round's `R4` alone.
-- [ ] `remote-execution.md`: the sentence on a plan's workflow change cites `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## The session's part` in place of the deleted file. The recorded `grep` command further up stays, as part of a dated record.
+- [ ] `remote-execution.md`: the sentence on a plan's workflow change cites `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## The session's part` in place of the deleted file.
+  - The passage **Push frequency — a finding, not a change.** loses its fenced `grep` command, which reads the deleted file, and with it the words "Re-derive the answer from the repository root" and "The paragraph it reaches states that". It states the rule itself, with sources that exist: a session's commits carry `--push` in the same wrapper call (`plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## Override E`), and the flow host pushes in a step apart from the commit, through `push-branch.sh` (`devscene-flow-host/src/devscene_flow_host/host/push_points.py`). Correct the clause that only the docs flows keep a separate `push-branch.sh` call. What the passage says about a killed job and the job's last push stays.
 
 **Verification:**
 
 - Every path and symbol the new section names exists.
 - `git grep -nE "hand over at .E.|session has them fixed" -- docs/watcher.md` prints nothing.
+- `git grep -n "plan_orchestration_instructions_autonomous" -- docs/remote-execution.md` prints nothing.
