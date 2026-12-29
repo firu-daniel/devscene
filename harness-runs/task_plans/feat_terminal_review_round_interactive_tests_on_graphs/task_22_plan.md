@@ -21,3 +21,9 @@
 - `grep -nE "dev server|qa-tester|E\.[0-2]|ui_test_pass|ledger-flip|--entry" ` over the file shows no step for the session, only the two mentions of the tester's findings in `## Override I`.
 - Every heading `docs/instruction-files.md` or `plugin/docs/AUTONOMOUS_FLOW.md` cites in this file still exists: `grep -rn "user_review_fixes_instructions_autonomous.md" docs plugin`.
 - Each binding the two cores declare has a value.
+
+**Deviations from plan:**
+
+- **Assumption:** The opening says that the `phases.qa` gate is met whenever a `findings:` line names a list. Row `E.3` of the unit loop tells its reader to skip the row unless the live configuration has `phases.qa` on. The core's rule to read that gate from the ledger instead sits in its Phase QA, which this fork no longer runs. A session that skipped would return with open entries and be handed the same list again. Reversible: one sentence.
+- **Assumption:** The opening keeps the `QA` heartbeat tag, which also came from the core's Phase QA. Reversible: one sentence.
+- **Assumption:** Under `## Override I`, a derived entry is also taken out when its condition no longer holds. The entries are now derived again after each failed test round, so "the layer review changed nothing" can become untrue later in the same user-review round. Reversible: one clause.
