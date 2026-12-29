@@ -1,5 +1,5 @@
 ---
-description: Run the current branch's task prompt end-to-end autonomously — planning, implementation, reviews, interactive tests, gates, documentation phase and closing steps in one session, ending at "branch ready for review".
+description: Run the current branch's task prompt end-to-end autonomously in one session, ending at "branch ready for review" — the flow host runs planning, implementation, reviews, interactive tests, gates, documentation phase and closing steps, and the session has the findings of a failed round of interactive tests fixed.
 ---
 
 # Scope: Run the current branch's task prompt end-to-end, autonomously (plan → implement → review → test → branch ready for review)
@@ -23,8 +23,8 @@ description: Run the current branch's task prompt end-to-end autonomously — pl
 
 This command runs the whole flow in one uninterrupted session, with **no** approval gate between its parts.
 
-- **Everything but the interactive tests** is the flow host's: planning, implementation, the reviews and the gates, each with its fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The interactive tests with their fixes**, between the reviews and the gates, are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+- **Everything but the fixes of a failed round of interactive tests** is the flow host's: planning, implementation, the reviews and the gates, each with its fixes, the interactive tests, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **The fixes of a failed round of interactive tests** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
@@ -40,7 +40,7 @@ This command runs the whole flow in one uninterrupted session, with **no** appro
 
 5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
 
-6. **Run the interactive tests**, when step 5 ended at `next: E`. Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it for Phase E alone, a branch with no UI-test plan included. Once `E` is resolved and its flip is committed, go back to step 5 at once and issue the first command again: ask the user nothing, and start no gate yourself. Where Phase E halts with `E` still open, end as that file states and do not go back.
+6. **Have a failed round's findings fixed**, each time step 5 ends at `next: E`. Keep the path its `findings:` line gives. Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` and follow it for the fixes of that list alone. After the last fix, go back to step 5 at once and issue the first command again: ask the user nothing, and start no test and no gate yourself. Where the fixes halt, end as that file states and do not go back.
 
 ## Hard boundary
 

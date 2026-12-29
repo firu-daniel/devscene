@@ -9,7 +9,7 @@ statistics, digest, ticks, ledger entries, questions, end-of-run fixes and commi
   beside the comparison, so two equal wrong runs do not pass.
 - Every case but three starts at a branch with every entry up to `Dd` resolved. The others go from
   the task prompt to `action: done` in one session that is asked nothing, so the user types one
-  command, and once more after the interactive tests where the run has them.
+  command.
 - What goes wrong without ending the run is named in a `note:` of the typed run, and both runs go on
   to the tick of `D`.
 - A headless run that parked is resumed by its next drive, and a typed one by the next session.
@@ -21,11 +21,11 @@ These differences are allowed, and each is asserted:
 - the commits of the observations file: a headless drive commits it when it ends, so once per launch
   at least, where a typed run holds its observations outside the branch until their own step, and
   from then on commits at the end of each call that has more;
-- the number of commits in the summary, which counts those of the observations and the session's
+- the number of commits in the summary, which counts those of the observations and the typed run's
   tick of `E`;
 - with the QA phase on, the summary's mark of the interactive tests, and the ledger's `E` and
-  `remote-skipped:`: the session runs those tests and ticks `E` in a commit of its own, where a
-  headless run cannot run them and skips the entry;
+  `remote-skipped:`: a typed run takes those tests, none here, and ticks `E` in a commit of its own,
+  where a headless run cannot run them and skips the entry;
 - after a held push, the answer is screened a second time in the terminal, at its archived path,
   and the digest names the pair there: a typed call archives what it used when it ends at the
   screen's agent, while a headless run's pair is archived after the drive.
@@ -73,7 +73,6 @@ from task_planning_run import (
     STATISTICS,
     STATISTICS_WRITER,
     SUMMARY,
-    UI_REVIEWER,
     UI_WRITER,
     AgentAnswer,
     Outcome,
@@ -83,6 +82,7 @@ from task_planning_run import (
     answers_in_a_terminal,
     assert_same_outcome,
     checks,
+    finds_no_ui,
     forbid_agent_cli,
     implements,
     marked,
@@ -96,7 +96,6 @@ from task_planning_run import (
     writes_no_statistics,
     writes_plan,
     writes_statistics,
-    writes_ui_tests,
 )
 from terminal_docs_run import Action, drive_session, read_action
 
@@ -282,7 +281,7 @@ class _Case:
             return action
 
         def session() -> Action:
-            return drive_session(run, "task", answers, tests=run.tests_pass if self.qa else None)
+            return drive_session(run, "task", answers)
 
         with monkeypatch.context() as patched:
             patched.setattr(terminal_docs_run, "read_action", noted)
@@ -928,8 +927,7 @@ _ONE_DOCUMENT: Final[Mapping[str, Sequence[AgentAnswer]]] = {
     DOCS_REVIEWER: [reviews_document("guide")],
 }
 _UI_TESTS: Final[Mapping[str, Sequence[AgentAnswer]]] = {
-    UI_WRITER: [writes_ui_tests()],
-    UI_REVIEWER: [passes(UI_REVIEWER)],
+    UI_WRITER: [finds_no_ui()],
 }
 _DOCUMENTED: Final = (
     _Landed("chore: Record docs targets for feat_x", (DOCS_LIST,)),
@@ -955,7 +953,7 @@ def _to_the_gates(*, docs: bool, qa: bool) -> list[str]:
         "chore: Add flow-progress ledger for feat_x",
         *ticks("P0", "P0"),
         "chore: Plan round 0 for feat_x",
-        *(["chore: Add UI-test plan for feat_x"] if qa else []),
+        *ticks(*(["P2"] if qa else [])),
         "chore: Add task plan for feat_x",
         reported,
         "feat: Task 1 — one",
@@ -973,8 +971,7 @@ def _to_the_gates(*, docs: bool, qa: bool) -> list[str]:
 
 
 def _with_the_tests_skipped(terminal: Outcome) -> Outcome:
-    """The typed run's outcome less the commit in which the session ticks `E`, its ledger a headless
-    run's."""
+    """The typed run's outcome less the commit that ticks `E`, its ledger a headless run's."""
     ticks = [n for n, each in enumerate(_landed(terminal)) if "E" in each.ticked]
     assert [_landed(terminal)[n] for n in ticks] == [_flip("E")]
     kept = tuple(each for n, each in enumerate(terminal.commits) if n not in ticks)
@@ -997,7 +994,7 @@ def test_one_session_goes_from_the_task_prompt_to_the_end(
     }
     before = _to_the_gates(docs=docs, qa=qa)
     documented = _DOCUMENTED if docs else ()
-    # Those of `Ds`, `Do` and `Dc` come before the summary too. The tick of `E` is the session's.
+    # Those of `Ds`, `Do` and `Dc` come before the summary too. The tick of `E` is the typed run's.
     typed = len(before) + len(documented) + 3
     headless = typed - 1 if qa else typed
     # With no reply, a question would end the session.
@@ -1014,7 +1011,7 @@ def test_one_session_goes_from_the_task_prompt_to_the_end(
         [SCREEN_REVIEWER],
         [PLAN_WRITER],
         [ARCHITECTURE_REVIEWER, PLAN_REVIEWER],
-        *([[UI_WRITER], [UI_REVIEWER]] if qa else []),
+        *([[UI_WRITER]] if qa else []),
         [IMPLEMENTER],
         [ARCHITECTURE_REVIEWER],
         [BRANCH_REVIEWER],

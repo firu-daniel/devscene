@@ -39,7 +39,7 @@ A flow that enters this file by reference from another family's core binds only 
 | `<escalate>` | `## Setup` step 2 (story index missing); the blocker paths inside Phases A, A1.5, A2, B, C, C2, E and G — including the unit loop (cited by reference); `## Stop conditions` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt or the dispatch-cap halt — see `## Setup` step 4 and `## Safety contract`. |
 | `<ask>` | `## Review questions — every one parks` (a reviewer's `questions` in Phases B and C2); `## Stop conditions` | This flow's clarification path — what to do when the flow needs an answer before it can continue. Distinct from `<escalate>`: an answer brings the flow back. |
 | `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test) | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>` — or `none`, for a flow that reads no parked run's answers. |
-| `<repo_root>` | `## Setup` step 3 (working directory / absolute-path anchor); `## Phase E — QA testing` (E.1, the mark-pass call's `<findings_file>`) | Absolute root of the checkout this flow runs in. |
+| `<repo_root>` | `## Setup` step 3 (working directory / absolute-path anchor); `## Phase E — QA testing` (E.1.1, the mark-pass call's `<findings_file>`) | Absolute root of the checkout this flow runs in. |
 | `<app_root>` | `## Phase E — QA testing` E.0 (the app the dev server serves) | The flow's app root, as your fork's table resolves it. |
 | `<per_unit_review>` | The unit loop (cited by reference — `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`): the implement → \[review\] → commit body run by Phases A, A1.5, A2, C, C2, E and G (row `G.4`) | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
 | `<commit_call>` | Every commit call — the unit loop's step 5 (cited by reference — `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`), plus the standalone review-file and mark-pass commits in Phases A1.5, A2, B, C2, E and G (the G.3 commit; row `G.4` reaches it through the unit loop) | The wrapper prefix the fork binds, ahead of the call's `--unit` arguments. **Phase D issues no `<commit_call>`:** its only dispatch is `statistics-plan-writer`, and the statistics commit is a fork-added operation. |
@@ -96,7 +96,7 @@ A flow that enters this file by reference from another family's core binds only 
 - **Per-dispatch artefacts**, written by the qa-tester and namespaced by test id `<T>`: an index `qa_review_<iteration>_t<T>.md` for each test that passed or failed, and detail files `finding_t<T>_<N>.md` for each failing one. A blocked test writes none.
 - **The round index** `qa_review_<iteration>.md`, on a FAIL round only. The orchestrator assembles it in E.2 from the failing tests' per-dispatch indices. `<iteration>` is `0` in every round: the round suffix is in the folder name only, never in a file name. Round 1 → `<state_dir>/qa_reviews/<branch>_qa_review/qa_review_0.md`; round 2 → `<state_dir>/qa_reviews/<branch>_qa_review_2/qa_review_0.md`.
 
-**`<qa_review_path>` is that round index — do NOT pre-compute it as a literal.** Use it for the E.2 commit and as the E.3 `plan_path` / readiness source. A per-test `qa-tester.findings_file` names a per-dispatch index, never this one: a `FAIL` return's file is a merge input, and E.1 commits a `PASS` return's.
+**`<qa_review_path>` is that round index — do NOT pre-compute it as a literal.** Use it for the E.2 commit and as the E.3 `plan_path` / readiness source. A per-test `qa-tester.findings_file` names a per-dispatch index, never this one: a `FAIL` return's file is a merge input, and E.1.1 commits a `PASS` return's.
 
 3. **Working directory:** stay where you are; never `cd`. Anchor every path at `<repo_root>` and run every configured command from there, as the commands row of `## Resolved values` states. For any other package script, run the string its `commands.*` key holds, as written.
 4. **STOP file soft-fail at launch:** if `<state_dir>/STOP` exists, halt and report: `Halted by STOP file at <state_dir>/STOP. Delete the file and re-run <reentry_command> to continue.` Do NOT delete the STOP file yourself. Then stop. Never route this halt through `<escalate>`.
@@ -464,13 +464,7 @@ iteration: <iteration>
 
 The heartbeat names the test, e.g. `[E · qa · test 3 · iter 0] → qa-tester  (#N)`. Read each dispatch's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states, keyed by test number; this section routes an `outcome` of `PASS`, `FAIL`, `blocked` or `blocker`. Do not branch the **round** verdict until you have looped every still-`[ ]` test in the index — except on an `outcome` of `blocker` or a third failing return (`## A return that fails the check`), which stops the loop at once (E.2). A blocked test gets **no** mark-pass call and stays `[ ]`.
 
-**On a per-test `outcome` of `PASS`, mark that test passing immediately.** Right after that dispatch returns, issue, as **one** Bash call, alone, the call that flips that single test's readiness checkbox in the UI-test index and commits it with the test's file — `<N>` being the passing test's `**Test N**` number, and `<findings_file>` the repo-relative form of `` `qa-tester.findings_file` ``, the returned path with its leading `<repo_root>/` removed:
-
-```
-<commit_call> --unit ui_test_pass --plan <ui_test_index> --id <N> --extra <findings_file>
-```
-
-The call lands both in one commit (fixed subject `chore: Mark UI test N passing for <branch>`). It is **idempotent**: exit 3 (`error: nothing to commit`) means nothing was left to commit and is not a failure — read the `commit_sha:` line or the exit 3 and move on. Never mark a per-test FAIL here: it goes through E.3 and is marked when it passes on re-test (E.4).
+On a per-test `outcome` of `PASS`, run E.1.1 right after that dispatch returns.
 
 (The qa-tester creates `<qa_review_findings_dir>` itself with its first file, which a passing test writes too — do NOT `mkdir -p` here.)
 
@@ -479,6 +473,16 @@ The call lands both in one commit (fixed subject `chore: Mark UI test N passing 
 **Round suffix.** On re-test rounds (E.4), **every** per-test dispatch passes that round's `<qa_review_findings_dir>` as `findings_folder`. The round suffix lives only in the folder: `<qa_review_path>` is the merged file inside it, never a `<branch>_qa_review_<round>.md` sibling.
 
 **Where `test_credentials` come from — the qa-tester reads them itself.** Never read them, check for them or pass them. If they are **absent or empty**, each auth-gated test returns an `outcome` of `blocked`; it takes **E.2**'s blocked arm, which is **not** a stop condition.
+
+### E.1.1 Mark a passing test
+
+**On a per-test `outcome` of `PASS`, mark that test passing immediately.** Right after that dispatch returns, issue, as **one** Bash call, alone, the call that flips that single test's readiness checkbox in the UI-test index and commits it with the test's file — `<N>` being the passing test's `**Test N**` number, and `<findings_file>` the repo-relative form of `` `qa-tester.findings_file` ``, the returned path with its leading `<repo_root>/` removed:
+
+```
+<commit_call> --unit ui_test_pass --plan <ui_test_index> --id <N> --extra <findings_file>
+```
+
+The call lands both in one commit (fixed subject `chore: Mark UI test N passing for <branch>`). It is **idempotent**: exit 3 (`error: nothing to commit`) means nothing was left to commit and is not a failure — read the `commit_sha:` line or the exit 3 and move on. Never mark a per-test FAIL here: it goes through E.3 and is marked when it passes on re-test (E.4).
 
 ### E.2 Aggregate the per-test returns into the round verdict and index
 

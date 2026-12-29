@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `read_config` reads `stateDir`, `scriptsDir` and `phases`
 from `devscene.config.json` as the bash walker's readers do (`hr_config_dir` / `hr_state_dir`,
 `hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string, `layers` into
-`LayerConfig` values in order, `commands.typecheck` as written or `None`, `docs.root` with no
-trailing `/` or `None`, `projectName` and `parity.referenceName` as written or `None`, and raises
-`RecordError` with one exact line for each record it cannot read.
+`LayerConfig` values in order, `commands.typecheck` and `commands.devServer` as written or `None`,
+`docs.root` with no trailing `/` or `None`, `projectName` and `parity.referenceName` as written or
+`None`, `qa.portSeed` or `3001`, and raises `RecordError` with one exact line for each record it
+cannot read.
 
 Every case plants its configuration under `tmp_path`; every expected value is written from the
 rules in the task plan, never taken from `read_config`'s output.
@@ -240,6 +241,42 @@ def test_a_typecheck_command_that_is_not_a_string_is_a_record_error(tmp_path: Pa
     assert str(error.value) == (
         f"{tmp_path / 'devscene.config.json'}: commands.typecheck is not a string"
     )
+
+
+def test_the_dev_server_command_and_the_port_seed_are_read(tmp_path: Path) -> None:
+    root = _plant(
+        tmp_path,
+        '{"defaultBranch": "main", "commands": {"devServer": "bash s.sh"},'
+        ' "qa": {"portSeed": 4100}}',
+    )
+    config = read_config(root)
+    assert (config.dev_server_command, config.qa_port_seed) == ("bash s.sh", 4100)
+
+
+def test_a_dev_server_command_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "commands": {"devServer": 3}}')
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert str(error.value) == (
+        f"{tmp_path / 'devscene.config.json'}: commands.devServer is not a string"
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"defaultBranch": "main"}',
+        '{"defaultBranch": "main", "qa": null}',
+        '{"defaultBranch": "main", "qa": {}}',
+        '{"defaultBranch": "main", "qa": {"portSeed": "4100"}}',
+        '{"defaultBranch": "main", "qa": {"portSeed": true}}',
+    ],
+)
+def test_an_unset_dev_server_is_none_and_an_unusable_port_seed_the_default(
+    tmp_path: Path, text: str
+) -> None:
+    config = read_config(_plant(tmp_path, text))
+    assert (config.dev_server_command, config.qa_port_seed) == (None, 3001)
 
 
 @pytest.mark.parametrize("value", ["docs/reference", "docs/reference/"])

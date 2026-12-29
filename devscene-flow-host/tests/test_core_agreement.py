@@ -11,7 +11,8 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
 `cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
-`cli/templates/scripts/flows/task_skeptic_review.graph.json`, its Run gates graph,
+`cli/templates/scripts/flows/task_skeptic_review.graph.json`, its interactive-tests graph,
+`cli/templates/scripts/flows/task_interactive_tests.graph.json`, its Run gates graph,
 `cli/templates/scripts/flows/task_run_gates.graph.json`, its docs-survey graph,
 `cli/templates/scripts/flows/task_docs_survey.graph.json`, its user-review round's docs-survey
 graph, `cli/templates/scripts/flows/user_review_docs_survey.graph.json`, its branch-statistics
@@ -57,6 +58,10 @@ alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the
 requiring `resolve`'s `fix` to route to `pick`;
 for the docs catalog setup graph check 23 `missing-checklist-stops`, requiring `check_checklist`
 to run `check_docs_checklist` and its `missing` to stop with the reason `missing`;
+for the interactive-tests graph check 14 requiring the `landed_wrong` of both nodes that commit a
+passed test, of `commit_findings` and of `tick`, and check 24 `tests-round-cap`, holding the failed
+rounds from which the user is asked to its core's `### E.4 Re-test` and requiring `resolve`'s
+`round_cap` to stop with the reason `round_cap`;
 for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
 `fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
@@ -138,6 +143,7 @@ _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
 _BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
 _SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"
+_TESTS_GRAPH = _FLOWS / "task_interactive_tests.graph.json"
 _GATES_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _DOCS_SURVEY_GRAPH = _FLOWS / "task_docs_survey.graph.json"
 _REVIEW_DOCS_GRAPH = _FLOWS / "user_review_docs_survey.graph.json"
@@ -229,6 +235,11 @@ def _branch_json() -> dict[str, Any]:
 
 def _skeptic_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_SKEPTIC_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _tests_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_TESTS_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -329,6 +340,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
         "task_branch_review": load_graph_file(_BRANCH_GRAPH),
         "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
+        "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
         "task_run_gates": load_graph_file(_GATES_GRAPH),
         "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
         "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
@@ -1567,6 +1579,82 @@ def test_a_skeptic_meta_cap_the_core_does_not_state_is_found(tmp_path: Path) -> 
             "cap-matches-core: graph cap 5,"
             " plugin/instructions/plan_orchestration_instructions_core.md states 4 at"
             " ### C2.2 Meta-review the skeptic review `>= <N>`",
+        )
+    ]
+
+
+def test_the_real_interactive_tests_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_TESTS_GRAPH), _REPO_ROOT) == []
+
+
+@pytest.mark.parametrize("node", ["commit_pass", "commit_open_pass", "commit_findings", "tick"])
+def test_an_interactive_tests_commit_with_no_landed_wrong_edge_is_found(node: str) -> None:
+    graph = _tests_json()
+    del graph["nodes"][node]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes",
+            f"function-park-resumes: function node '{node}' declares no 'landed_wrong' outcome",
+        )
+    ]
+
+
+def test_a_tests_round_cap_the_core_does_not_state_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _GENERATOR_CORE)
+    _replace(tmp_path, _GENERATOR_CORE, "`MAX_QA_ROUNDS = 3`. If QA", "`MAX_QA_ROUNDS = 4`. If QA")
+
+    assert core_agreement_violations(load_graph_file(_TESTS_GRAPH), tmp_path) == [
+        Violation(
+            "rows.task_interactive_tests.round_cap",
+            "tests-round-cap: the user is asked from 3 failed rounds,"
+            " plugin/instructions/plan_orchestration_instructions_core.md states 4 at"
+            " ### E.4 Re-test `MAX_QA_ROUNDS = <N>`",
+        )
+    ]
+
+
+def test_a_retest_step_with_no_round_cap_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _GENERATOR_CORE)
+    _replace(tmp_path, _GENERATOR_CORE, "`MAX_QA_ROUNDS = 3`. If QA", "If QA")
+
+    assert core_agreement_violations(load_graph_file(_TESTS_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "tests-round-cap: ### E.4 Re-test `MAX_QA_ROUNDS = <N>` yields no value in"
+            " plugin/instructions/plan_orchestration_instructions_core.md; refusing to pass"
+            " without it",
+        )
+    ]
+
+
+def test_a_tests_round_cap_that_does_not_stop_is_found() -> None:
+    graph = _tests_json()
+    graph["nodes"]["resolve"]["outcomes"]["round_cap"] = {"binding": "<ask>", "resume": "resolve"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.resolve.outcomes.round_cap",
+            "tests-round-cap: node 'resolve' binds 'round_cap' to '<ask>', which is not a stop"
+            " binding",
+        )
+    ]
+
+
+def test_an_interactive_tests_graph_with_no_resolve_node_is_found() -> None:
+    graph = _tests_json()
+    nodes = graph["nodes"]
+    nodes["decide"] = nodes.pop("resolve")
+    nodes["decide"]["outcomes"]["error"]["resume"] = "decide"
+    nodes["server"]["outcomes"]["interrupted"]["to"] = "decide"
+    nodes["findings_push"]["outcomes"]["pushed"]["to"] = "decide"
+    graph["start"] = "decide"
+    graph["entries"] = ["decide"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "tests-round-cap: flow 'task_interactive_tests' has no 'resolve' function node",
         )
     ]
 
@@ -2834,20 +2922,23 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "tables.task[5]", "phase-table: flow 'task_skeptic_review' has no graph to check"
         ),
-        Violation("tables.task[6]", "phase-table: flow 'task_run_gates' has no graph to check"),
-        Violation("tables.task[7]", "phase-table: flow 'task_docs_survey' has no graph to check"),
         Violation(
-            "tables.task[8]", "phase-table: flow 'task_branch_statistics' has no graph to check"
+            "tables.task[6]", "phase-table: flow 'task_interactive_tests' has no graph to check"
         ),
+        Violation("tables.task[7]", "phase-table: flow 'task_run_gates' has no graph to check"),
+        Violation("tables.task[8]", "phase-table: flow 'task_docs_survey' has no graph to check"),
         Violation(
-            "tables.task[9]",
-            "phase-table: flow 'task_improvement_observations' has no graph to check",
+            "tables.task[9]", "phase-table: flow 'task_branch_statistics' has no graph to check"
         ),
         Violation(
             "tables.task[10]",
+            "phase-table: flow 'task_improvement_observations' has no graph to check",
+        ),
+        Violation(
+            "tables.task[11]",
             "phase-table: flow 'task_clarification_digest' has no graph to check",
         ),
-        Violation("tables.task[11]", "phase-table: flow 'task_run_complete' has no graph to check"),
+        Violation("tables.task[12]", "phase-table: flow 'task_run_complete' has no graph to check"),
         Violation(
             "tables.user_review[0]",
             "phase-table: flow 'user_review_fix_planning' has no graph to check",
@@ -2926,6 +3017,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
+            "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
             "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
             "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
@@ -2963,6 +3055,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
+            "task_interactive_tests": load_graph_file(_TESTS_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
             "task_docs_survey": load_graph_file(_DOCS_SURVEY_GRAPH),
             "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),

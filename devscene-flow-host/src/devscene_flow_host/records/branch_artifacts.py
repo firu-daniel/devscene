@@ -6,7 +6,8 @@ The rule: each name here has one owner, this module, and every other module impo
 which was renamed when it moved here. A per-branch path is composed with
 `.format(state_dir=…, branch=…)` over a `{state_dir}`/`{branch}` template, or from a
 directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is round 1's folder;
-round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as, except
+round `n` ≥ 2 appends `_<n>`. `QA_REVIEW_INDEX_FILENAME` is the name, in a round's folder, of the
+merged index a failed round has. No bash reader of these names exists to read them as, except
 `DOCS_CHECKLIST`'s: each value is the path
 `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
 first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, whose
@@ -58,6 +59,7 @@ REVIEW_PLAN_REVIEWS: Final = "{state_dir}/review_plan_reviews/{branch}/"
 UI_TEST_FILES_TEMPLATE: Final = "{state_dir}/ui_test_plans/{branch}/"
 UI_TEST_INDEX: Final = "{state_dir}/ui_test_plans/{branch}_ui_test_plan.md"
 QA_REVIEW_FOLDER: Final = "{state_dir}/qa_reviews/{branch}_qa_review"
+QA_REVIEW_INDEX_FILENAME: Final = "qa_review_0.md"
 DOCS_TARGETS: Final = "{state_dir}/docs_catalog/{branch}_doc_targets.md"
 DOCS_CHECKLIST: Final = "{state_dir}/docs_catalog/{branch}_docs.md"
 DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"

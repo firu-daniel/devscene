@@ -17,7 +17,8 @@ of `Dd` and from there to the run's end.
   no `.commit` over an uncommitted file, and one nobody scripted is asked about.
 - A kill at a test fix plan's commit and at a fix's, at each of its points, leaves the tick and the
   commits that point has, and names its gate round.
-- The session plays the interactive tests, and the gates follow in the same drive.
+- One typed run goes from the reviews through a failed round of interactive tests, whose finding the
+  session fixes, and a passed one to the gates.
 - The wrapper commits a target list and a document under the subject and paths the real
   `unit-commit-lib.sh` gives them, skips a record that is not there and refuses a document that is
   not.
@@ -44,6 +45,8 @@ Every expected value is a literal written from the graphs, the ledger's template
 commit-message policy, never taken from the output of the code under test.
 
 Deliberately not covered:
+- How many dev servers the interactive tests start, and that each is stopped: a run that cannot read
+  the process table keeps one it can no longer tell as its own.
 - What a killed run does next, and every other way the two routes could differ.
 - The run reports record after a reviewer's question, where the two routes differ: a headless drive
   does not record the return that asked, and a typed run does. That case compares the rest.
@@ -57,6 +60,8 @@ from typing import Final, TypeAlias
 
 import pytest
 
+# The module, not its names: pytest would collect an imported `tester_answers` as a test.
+import fake_interactive_tests
 from docs_catalog_drive_run import (
     DOCS_REVIEWER,
     DOCS_WRITER,
@@ -85,6 +90,8 @@ from task_planning_run import (
     STATISTICS,
     STATISTICS_WRITER,
     SUMMARY,
+    UI_INDEX,
+    UI_TESTER,
     AgentAnswer,
     Finding,
     Outcome,
@@ -461,6 +468,7 @@ def test_the_commits_of_a_review_leave_the_users_files_out(
 
 _LANE: Final = "state/test_run_logs/feat_x"
 _ROUND_1: Final = "task_round_1"
+_UI_TEST_FILES: Final = tuple(f"state/ui_test_plans/feat_x/ui_test_{n}.md" for n in (1, 2))
 _TWO_LAYERS: Final = Finding(2, "both", ("app", "general"))
 _FAILS_ONCE: Final[Script] = {
     FIX_PLAN_WRITER: [writes_fix_plan([_FIX, _TWO_LAYERS])],
@@ -656,20 +664,62 @@ def test_a_round_nobody_scripted_is_asked_about(
     assert run.starts() == []
 
 
-def test_the_session_plays_the_interactive_tests_and_goes_on_to_the_gates(
+def test_a_failed_round_of_interactive_tests_is_fixed_and_passed_between_the_reviews_and_the_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = TaskPlanningRun(tmp_path, monkeypatch)
-    run.commit_reviews(tests_open=True)
+    run.commit_implementation(tests_open=True)
     run.gates(ends("pass"))
+    script = {
+        ARCHITECTURE_REVIEWER: [reviews(ARCHITECTURE_REVIEWER)],
+        BRANCH_REVIEWER: [reviews(BRANCH_REVIEWER)],
+        SKEPTIC_REVIEWER: [reviews(SKEPTIC_REVIEWER)],
+        REVIEW_CHECKER: [checks(BRANCH_REVIEWER)],
+    }
+    blank = fake_interactive_tests.UiFinding("The page is blank")
+    tests = [
+        fake_interactive_tests.tester_answers(1),
+        fake_interactive_tests.tester_answers(2, findings=[blank]),
+        fake_interactive_tests.tester_answers(2, round_number=2),
+    ]
+    folder = "state/qa_reviews/feat_x_qa_review"
+    merged = f"{folder}/qa_review_0.md"
 
-    action = drive_session(run, "task", {})
-    assert (action.kind, action.next_entry) == ("done", "E"), action
-    assert run.starts() == []
+    with run.with_ui_tests(["The page opens", "The page is ready"]):
+        answers = answers_in_a_terminal(script, tests=tests)
+        action = drive_session(run, "task", answers)
+        assert action.next_entry == "E", action
+        assert action.findings == run.copy / merged
+        assert run.starts() == []
 
-    action = drive_session(run, "task", {}, tests=run.tests_pass)
-    assert (action.kind, action.next_entry) == ("done", None), action
-    assert _gate_commits(run) == [_flip("E"), _flip("G")]
+        action = drive_session(run, "task", answers, fixes=[{"app/page.txt": "ready\n"}])
+        assert (action.kind, action.next_entry) == ("done", None), action
+
+    outcome = outcome_of(run)
+    assert _agents(outcome) == [
+        ARCHITECTURE_REVIEWER,
+        BRANCH_REVIEWER,
+        REVIEW_CHECKER,
+        SKEPTIC_REVIEWER,
+        *[UI_TESTER] * 3,
+    ]
+    assert _commits(outcome) == [
+        ("ui tests", ("devscene.config.json", *_UI_TEST_FILES, UI_INDEX)),
+        *_ARCHITECTURE_CLEAN,
+        _reviewed(review_index(BRANCH_REVIEWER), check_file(BRANCH_REVIEWER), LEDGER),
+        _flip("Bm"),
+        _flip("C"),
+        _REPORTED,
+        *_SKEPTIC_CLEAN,
+        ("chore: Mark UI test 1 passing for feat_x", (f"{folder}/qa_review_0_t1.md", UI_INDEX)),
+        _reviewed(f"{folder}/finding_t2_1.md", merged, f"{folder}/qa_review_0_t2.md"),
+        ("fix: QA finding 1 — The page is blank", ("app/page.txt", merged)),
+        ("chore: Mark UI test 2 passing for feat_x", (f"{folder}_2/qa_review_0_t2.md", UI_INDEX)),
+        _flip("E"),
+        _flip("G"),
+    ]
+    assert outcome.uncommitted == ()
+    assert run.starts() == [_ROUND_1]
 
 
 @pytest.mark.parametrize("headless", [False, True], ids=["session", "headless"])

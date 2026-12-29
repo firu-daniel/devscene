@@ -37,10 +37,11 @@
 #   (`user_review`), each to its end, the end-of-run checks included — and by
 #   nothing else: the main checkout's copy of this script, from the root of the
 #   checkout the run is in.
-#   A task run is driven through its last ledger entry, `D`, and handed to the
-#   session once at most: at `E`, when that entry is open after the reviews, for
-#   the interactive tests, after which the session ticks `E` and issues `run`
-#   again. A user-review round is driven through its last ledger entry, `R5`,
+#   A task run is driven through its last ledger entry, `D`, its interactive
+#   tests and the tick of `E` included. It is handed to the session at `E` after
+#   each failed round of those tests: the session fixes the findings of the
+#   index `findings:` names and issues `run` again, which tests again.
+#   A user-review round is driven through its last ledger entry, `R5`,
 #   and handed to the session once at most: at `R4`, when that entry is open
 #   after the UI-test plan update, for the interactive tests, after which the
 #   session ticks `R4` and issues `run` again.
@@ -158,9 +159,11 @@
 #             number>) / return_file: <path> / prompt: << and a random token,
 #             the prompt's lines, that token alone on a line / after the last
 #             agent, then: <the `returned` command>
-#   wait      `task` and `user_review` only, while a gate round runs on past the
-#             call: action: wait / waiting_for: <one line naming the round> /
-#             then: <the `returned` command>, run at once; no agent is out
+#   wait      `task` and `user_review` while a gate round runs on past the call,
+#             and `task` while the dev server of the interactive tests still
+#             starts: action: wait / waiting_for: <one line naming the round or
+#             the server's port> / then: <the `returned` command>, run at once;
+#             no agent is out
 #   ask       action: ask / per open question question: <path> and
 #             answer_file: <path> / then: <the `run` command>
 #   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
@@ -170,8 +173,8 @@
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
 #   done      action: done / next: <entry> when the run is handed over: for
-#             `task`, E; for `user_review`, R4.
-#             Otherwise no entry is open, and
+#             `task`, E, then findings: <the failed round's merged index>; for
+#             `user_review`, R4. Otherwise no entry is open, and
 #             summary: <path> follows when `HEAD` holds the section of the run
 #             or the round
 #

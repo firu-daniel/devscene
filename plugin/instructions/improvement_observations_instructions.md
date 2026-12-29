@@ -1,4 +1,4 @@
-# Improvement observations — noting harness/workflow problems met in the interactive tests (best-effort)
+# Improvement observations — noting harness/workflow problems met in the interactive tests or their fixes (best-effort)
 
 ## Resolved values
 
@@ -12,7 +12,12 @@ The tokens below resolve from the adopting repository's `devscene.config.json`.
 
 ---
 
-Note the harness, workflow and architecture problems you **met in the interactive tests** in the notes file your fork's Override names, and in no other file. That Override also names the parts of this file you follow, the units and the review folders.
+Note the harness, workflow and architecture problems you **met in your session's own part of the run** in the notes file your fork's Override names, and in no other file. That part is:
+
+- **in a task run**, the fixes of the failed rounds of interactive tests, and never the tests themselves;
+- **in a user-review round**, the interactive tests and their fixes.
+
+That Override also names the parts of this file you follow, the units and the review folders.
 
 **Never a gate.** Log a failure to note a problem and go on.
 
@@ -30,7 +35,7 @@ Note the harness, workflow and architecture problems you **met in the interactiv
 
 ## Optimization observations — trip-wires, not reflection
 
-Before you flip the interactive tests' ledger entry, check those conditions below that your fork's Override names. Log each one that fires, and nothing else in this class.
+At the point your fork's Override names, check those conditions below that it names. Log each one that fires, and nothing else in this class.
 
 | Trip-wire | Fires when | Report |
 |---|---|---|
@@ -98,7 +103,7 @@ A **dispositioned** unit is one the loop closed on a `prohibited` return (`${CLA
 
 For the trip-wires above, you may read findings files within four limits:
 
-1. **Only when you add the trip-wire entries**, before you flip the interactive tests' ledger entry.
+1. **Only when you add the trip-wire entries**, at the point your fork's Override names.
 2. **Only for a unit or category that has already reached its threshold**, or for **Reviewer overlap**, which has none.
    - The thresholds are **≥3** review rounds for a unit and **≥3** units for a finding category. Take these counts from the artifact paths (rounds), the readiness indices (finding titles, which carry the category) and the returns you already hold.
    - Make the `## Must Fix` heading test only on a unit with **≥3** saved rounds by path, or where your fork's Override asks for it.

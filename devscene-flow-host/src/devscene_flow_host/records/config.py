@@ -1,14 +1,19 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads nine keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
-`layers`, `commands.typecheck`, `docs.root`, `projectName` and `parity.referenceName`, and refuses
-a configuration with no `defaultBranch`, as `hr_config_load` does; a `defaultBranch` that is not a
-string is a `RecordError`. `stateDir`, `scriptsDir` and `phases` are read as the bash walker's
-reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` /
-`hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read
-into `LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
+The rule: `read_config` reads eleven keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
+`layers`, `commands.typecheck`, `commands.devServer`, `docs.root`, `projectName`,
+`parity.referenceName` and `qa.portSeed`, and refuses a configuration with no `defaultBranch`, as
+`hr_config_load` does; a `defaultBranch` that is not a string is a `RecordError`.
+`stateDir`, `scriptsDir` and `phases` are read as the bash walker's reader reads them in
+`cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` / `hr_state_dir`,
+`scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read into
+`LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
 `schemas/devscene.config.schema.json`'s, and an absent or `null` `layers` is `()`.
-`commands.typecheck` is a string as `hr_command` reads it, `None` when unset, else a `RecordError`.
+`commands.typecheck` and `commands.devServer` are each a string as `hr_command` reads one, `None`
+when unset, else a `RecordError`.
+`qa.portSeed` has no bash reader, so its shape is the schema's. Without an integer there it is
+`DEFAULT_QA_PORT_SEED`, never a `RecordError`, since a run with the qa phase off reads this file
+too.
 `docs.root` has no bash reader, so its shape is the schema's, read with trailing `/` removed; an
 absent `docs`, a `docs` that is not an object, and a `root` that is not a string or is empty once
 stripped are each `None`, never a `RecordError`, since a run with the docs phase off reads this
@@ -25,6 +30,7 @@ Deliberately not checked:
 - Every other key. `endOfRunChecks` is `records/end_of_run_checks.py`'s.
 - Whether `stateDir` is a safe repo-relative path, which is the schema's.
 - Whether `scriptsDir` is a safe repo-relative path, which is the schema's.
+- Whether `qa.portSeed` is in the schema's range.
 - Whether `layers` holds a catch-all `"."` row, or an entry's keys beyond `name`, `path` and
   `conventions`, which are the schema's.
 """
@@ -48,6 +54,8 @@ PHASES: Final = ("parity", "qa", "docs")
 # `run-test-suite.sh` → `TYPECHECK_NONE_SENTINEL`: the trimmed `commands.typecheck` that runs no
 # typecheck.
 TYPECHECK_NONE: Final = "<none>"
+# The schema's default.
+DEFAULT_QA_PORT_SEED: Final = 3001
 
 
 @dataclass(frozen=True)
@@ -61,7 +69,8 @@ class LayerConfig:
 class HarnessConfig:
     """`state_dir` and `scripts_dir` are repo-relative with no trailing `/`. `phases` holds
     exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable.
-    `typecheck_command` is `commands.typecheck` as written, `None` when unset.
+    `typecheck_command` is `commands.typecheck` and `dev_server_command` is `commands.devServer`,
+    each as written, `None` when unset.
     `docs_root` is `docs.root` with no trailing `/`, `None` when unset or unusable.
     `project_name` is `projectName` and `reference_name` is `parity.referenceName`, each `None` when
     unset or unusable."""
@@ -75,6 +84,8 @@ class HarnessConfig:
     docs_root: str | None = None
     project_name: str | None = None
     reference_name: str | None = None
+    dev_server_command: str | None = None
+    qa_port_seed: int = DEFAULT_QA_PORT_SEED
 
 
 def read_config_document(repo_root: Path) -> dict[str, object]:
@@ -107,10 +118,12 @@ def read_config(repo_root: Path) -> HarnessConfig:
         default_branch=default_branch,
         phases=_phases(document),
         layers=_layers(document),
-        typecheck_command=_typecheck_command(document, path),
+        typecheck_command=_command(document, path, "typecheck"),
         docs_root=_docs_root(document),
         project_name=_name(document.get("projectName")),
         reference_name=_reference_name(document),
+        dev_server_command=_command(document, path, "devServer"),
+        qa_port_seed=_qa_port_seed(document),
     )
 
 
@@ -132,12 +145,21 @@ def _scripts_dir(document: dict[str, object], path: Path) -> str:
     return value.rstrip("/") or DEFAULT_SCRIPTS_DIR
 
 
-def _typecheck_command(document: dict[str, object], path: Path) -> str | None:
+def _command(document: dict[str, object], path: Path, key: str) -> str | None:
     commands = document.get("commands")
-    value = commands.get("typecheck") if isinstance(commands, dict) else None
+    value = commands.get(key) if isinstance(commands, dict) else None
     if value is None or isinstance(value, str):
         return value
-    raise RecordError(f"{path}: commands.typecheck is not a string")
+    raise RecordError(f"{path}: commands.{key} is not a string")
+
+
+def _qa_port_seed(document: dict[str, object]) -> int:
+    qa = document.get("qa")
+    value = qa.get("portSeed") if isinstance(qa, dict) else None
+    # A JSON `true` decodes to a `bool`, which is an `int` subclass.
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value
+    return DEFAULT_QA_PORT_SEED
 
 
 def _docs_root(document: dict[str, object]) -> str | None:

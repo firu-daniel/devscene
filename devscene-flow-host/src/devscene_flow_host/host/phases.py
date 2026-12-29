@@ -14,8 +14,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   entry and is walked on every launch.
 
 Deliberately not covered:
-- The ledger ids with no row: the task engine's `E` and the user-review engine's `R4`, which the
-  setup row marks skipped when open, and the screen's `P0` and `R0`, which it writes.
+- The ledger ids with no row: the user-review engine's `R4`, which the setup row marks skipped when
+  open, and the screen's `P0` and `R0`, which it writes.
 """
 
 from collections.abc import Mapping, Sequence
@@ -26,6 +26,7 @@ from typing import Final
 
 from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW
 from devscene_flow_host.host.fix_plan_graph import FIX_PLANNING_FLOW
+from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
     BRANCH_REVIEW_FLOW,
@@ -53,6 +54,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
+    QA_ENTRY,
     REVIEW_DIGEST_ENTRY,
     REVIEW_DOCS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
@@ -96,6 +98,8 @@ BRANCH_REVIEW_PHASE: Final = Phase(
 )
 
 SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES, "[skeptic-drive] ")
+
+INTERACTIVE_TESTS_PHASE: Final = Phase(INTERACTIVE_TESTS_FLOW, (QA_ENTRY,), "[tests-drive] ")
 
 RUN_GATES_PHASE: Final = Phase("task_run_gates", (RUN_GATES_ENTRY,), "[gates-drive] ")
 
@@ -153,6 +157,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             ARCHITECTURE_REVIEW_PHASE,
             BRANCH_REVIEW_PHASE,
             SKEPTIC_REVIEW_PHASE,
+            INTERACTIVE_TESTS_PHASE,
             RUN_GATES_PHASE,
             DOCS_SURVEY_PHASE,
             STATISTICS_PHASE,

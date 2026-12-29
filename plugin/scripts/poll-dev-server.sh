@@ -18,9 +18,10 @@
 # repository: its port and timeout arrive as arguments.
 #
 # Used by `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`
-# (`## Phase E — QA testing` → `### E.0 Start the dev server`, step 3) and by
+# (`## Phase E — QA testing` → `### E.0 Start the dev server`, step 3), by
 # `${CLAUDE_PLUGIN_ROOT}/instructions/qa_test_instructions.md`
-# (`### 2. Start the dev server (background)`, step 3).
+# (`### 2. Start the dev server (background)`, step 3) and by the flow host,
+# `devscene-flow-host/src/devscene_flow_host/host/dev_server.py`.
 #
 # Usage: poll-dev-server.sh <port> [timeout_seconds]   (timeout default 60)
 # Polls http://localhost:<port> with a short sleep between attempts — never a

@@ -1,14 +1,28 @@
 # Autonomous orchestrator loop
 
-Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` Phase **E** verbatim by reference, with the bindings below and the overrides that follow them.
+Autonomous variant. Run `### E.3 Fix loop` of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` verbatim by reference, with the bindings below and the overrides that follow them.
 
-**Phase E is the whole of this fork.** Where the core sends Phase E on to Phase G, flip `E` as `## Override G` states and return to the calling command, whose steps start the flow host again. Run no other phase of the core: every step after the flip of `E` is the flow host's.
+**The fixes of one failed round of interactive tests are the whole of this fork.** The core's `## Setup`, `## Safety contract — applies before EVERY Agent dispatch` and `## What you must NOT do` bind them. Skip the reset in step 5 of that `## Setup`: go on from the count `<state_dir>/.dispatch_counter` holds. Run no other step of the core's phases: the tests, their dev server and every other step of the run are the flow host's.
+
+**The list to fix** is the file the flow host's `findings:` line names. Take these three paths from that line, anew each time the calling command sends you here, instead of from the core's `## Setup`:
+
+- `<qa_review_path>` — that path with its leading `<repo_root>/` removed: the commit call refuses an absolute one.
+- `<qa_review_findings_dir>` — the folder `<qa_review_path>` sits in, with a closing `/`.
+- `<qa_fix_findings_root>` — `<state_dir>/qa_review_point_reviews/` followed by the name of that folder and a `/`, so it carries the same round suffix.
+
+**When every entry of the list is `[x]`**, on entry included, do not go on to the core's E.4. In this order:
+
+1. Add the entries `## Override I` asks for after the last fix.
+2. Write and commit the dispatch-additions record of these fixes, where they owe one — the core's `## Phase boundaries` step (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Commit mechanics`).
+3. Return to the calling command, whose steps start the flow host again.
+
+Where a halt or a pause ends the fixes with an entry still `[ ]`, end there and do not return to the calling command.
 
 ---
 
 ## Resolved values
 
-Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<ui_test_index>`, `<qa_review_findings_dir>`, …) resolve from the core's `## Setup`. The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
+Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<story_path>`, …) resolve from the core's `## Setup`, except the three the opening above takes from the `findings:` line. The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
@@ -40,7 +54,7 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 
 ### `<escalate>` — the clarification reroute
 
-When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`). Two cases escalate without consulting it: a workflow park point (**A workflow park point.** below), and a `layer-implementer` blocker, which that agent returns only after applying the policy itself (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**). In those cases, and when the policy says *ask*, tear down the Phase E dev server if it is running, then stop and surface every question or blocker to the user **live** and verbatim, with whatever the core's site names. Write no question file. Once they reply, go on from the point that stopped.
+When an agent is genuinely blocked, first apply the **ask-vs-assume policy** (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`). Two cases escalate without consulting it: a workflow park point (**A workflow park point.** below), and a `layer-implementer` blocker, which that agent returns only after applying the policy itself (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**). In those cases, and when the policy says *ask*, stop and surface every question or blocker to the user **live** and verbatim, with whatever the core's site names. Write no question file. Once they reply, go on from the point that stopped.
 
 **A pair a parked run left.** No step of this fork reads a question and answer pair under `<state_dir>/clarifications/<branch>/`, whatever origin its question names. Never pass one to an agent, and leave every pair where it is.
 
@@ -54,7 +68,7 @@ Once they reply, dispatch the unit again: `layer-implementer` checks the branch 
 
 ### `<commit_call>` — the main checkout's wrapper, with `--push`
 
-**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call, the core's `--unit review_plan_file` and `--unit ui_test_pass` phase commits, and this fork's own `--artifact` commits (Override G).
+**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call, and the `--artifact dispatch-additions` commit of the fixes' record.
 
 - **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
@@ -64,8 +78,7 @@ Once they reply, dispatch the unit again: `layer-implementer` checks the branch 
 
 ## Override A — worktree-relative reads
 
-- **The QA-user reservation is the qa-tester's.** The qa-tester reserves and releases its own user: never reserve one or read credentials yourself, and leave the reserve script's invocation exactly as the qa-tester writes it.
-- Leave every `<state_dir>/…` reference exactly as the core writes it: it already resolves inside this run copy.
+Leave every `<state_dir>/…` reference exactly as the core writes it: it already resolves inside this run copy.
 
 ---
 
@@ -101,21 +114,9 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
-**Flow-progress ledger — the flip of `E`.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry: never create it. Flip `E` and no other entry: every other one is the flow host's. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.**
+**Flow-progress ledger.** Every entry of `<state_dir>/flow_progress/<branch>_progress.md` is the flow host's, `E` included: never create, edit or commit that file.
 
-Flip `E` once Phase E is resolved, which is any of: QA passed (UI-test index all `[x]`), QA passed with only per-test-blocked tests left `[ ]` (E.2's round PASS), the **E.1 all-`[x]` short-circuit**, or the phase **skipped for want of a UI-test plan** (`no_ui` / `<ui_test_index>` absent). In this order:
-
-1. Add the entries `## Override I` asks for before the flip.
-2. Write and commit the phase's dispatch-additions record, where it owes one — the core's `## Phase boundaries` step (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`).
-3. Edit the ledger, then issue this call once, alone, as canonical-doc §1.6 states, with every placeholder written as the text it resolves to:
-
-```zsh
-bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry E --push
-```
-
-**Cap exhaustion.** If Phase E exhausts one of its caps without converging, the flow **halts** with `E` still `[ ]`: do **not** flip it, and do **not** return to the calling command's steps.
-
-**Resume-from-ledger.** On **every** (re-)entry, before doing any work of Phase E, read the ledger as canonical-doc §1.7 states. When its first `[ ]` entry is `E`, look at the merged index of the latest QA round, read as `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states: where it is committed with a `[ ]` entry, start the dev server (E.0) and resume at E.3 for that round; otherwise run Phase E from its start, which tests only the entries still `[ ]` in the UI-test index. When it is any other entry, or none is `[ ]`, run nothing and return to the calling command.
+**Resume.** Start only from a `next: E` with a `findings:` line that the flow host printed in this session. The first `[ ]` entry of the list that line names, read as `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states, is the next fix. Never pick the list from the ledger or from a folder.
 
 **Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference before every dispatch, already checks `<state_dir>/STOP`; **immediately after** that check, apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next **clean tracked-tree boundary** (untracked `<state_dir>/…` tolerated): append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, and **end the session**. Do not delete `<state_dir>/PAUSE`.
 
@@ -125,25 +126,20 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 ## Override I — improvement observations intake (autonomous fork only)
 
-Write what went wrong in the interactive tests to the notes file, `$REPO_ROOT/<state_dir>/scratch/session_observations/<branch>.md`. The flow host takes it over from there. Of `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, follow `## What the orchestrator may log — rules`, `## The entry format` and the parts named below, and nothing else.
+Write what went wrong in the fixes to the notes file, `$REPO_ROOT/<state_dir>/scratch/session_observations/<branch>.md`. The flow host takes it over from there. Of `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, follow `## What the orchestrator may log — rules`, `## The entry format` and the parts named below, and nothing else.
 
-**How to add an entry.** Read the notes file first. When it already holds an entry with the same `## ` heading, add nothing. Otherwise append the entry with the file tool and leave the earlier ones as they are. Entries an earlier session of this phase left count towards the module's cap of 5.
+**How to add an entry.** Read the notes file first. When it already holds an entry with the same `## ` heading, add nothing. Otherwise append the entry with the file tool and leave the earlier ones as they are. Entries the fixes of an earlier round or an earlier session left count towards the module's cap of 5.
 
-**Note a problem when you meet it**, before you go on, halt or pause. Two facts the core's Phase E keeps for its `### D.2 Done summary` are such problems, because this fork writes no summary: a blocked test with its cause, and a dev server whose liveness was not verified.
+**Note a problem when you meet it**, before you go on, halt or pause.
 
-**Before you flip `E`**, unless the phase was skipped, add these from the committed files. They do not count towards the cap of 5:
-
-- **Three or more QA rounds** — one entry headed `## The interactive tests needed three or more QA rounds`, `category: optimization`. A round counts when `HEAD` holds a merged index, `qa_review_0.md`, in that round's `<qa_review_findings_dir>`. Report the count and the split the module's **Comparing rounds** rules give. Where the entry is already there with another count, correct it in place.
-- **A finding closed without a fix** — one entry per commit, headed `## QA finding <K> was closed without a fix (<short SHA>)`, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. The readiness indices are the merged indices of every round, with `Finding K`, and the detail-file roots are their folders. Keep only a commit that changes one of those indices: another review's commit can carry the same token.
+**After the round's last fix**, before you return, add one entry for each finding closed without a fix, from the committed files. These do not count towards the cap of 5. Write one entry per commit, headed `## QA finding <K> was closed without a fix (<short SHA>)`, derived as the module's `## Dispositioned units — an entry per unit closed without a fix` states. The readiness indices are the merged indices of every round, `qa_review_0.md` in `<state_dir>/qa_reviews/<branch>_qa_review/` and its round-suffixed siblings, with `Finding K`, and the detail-file roots are their folders. Keep only a commit that changes one of those indices: another review's commit can carry the same token.
 
 These bind every entry:
 
-- Write no other observation: no other trip-wire of the module, and nothing about another phase.
-- Run no machine-path check, never commit the notes file, and flip no entry for it.
+- Write no other observation: no trip-wire of the module, and nothing about the tests themselves, their server or their rounds, or about another phase.
+- Run no machine-path check, and never commit the notes file.
 - **Best-effort — never a gate.** Log any failure and go on.
 - A halt or a pause leaves the notes file as it is, for the next session.
-
-**Narrow findings-read exception.** The module's `## Reading review findings — the narrow Phase-D exception` applies to the core's path-only findings rule (`## What you must NOT do`) at one point only, before the flip of `E`, and only to the finding titles of the merged indices.
 
 ---
 
@@ -156,10 +152,10 @@ The heading a point cites states what a refusal does.
 **Task flow**, in run order:
 
 - On a branch the watcher prepared, the watcher's own commit of the copied prompt — `<scripts_dir>/autonomous-watcher.sh` → `THE COMMIT DECISION`.
-- Planning, implementation and the reviews, from a re-screened input edit to the flip of `C2f`, the ledger's creation, every flip up to that one, and the commits of every task, review, review fix and reviewer's report included: one point, made by the flow host before this fork starts. Commit none of it here.
-- Phase E's dispatch-additions record, before the flip of `E` — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
-- The flip of `E`, this session's last commit — `## Override G`.
-- Everything after it, from the gates to the end-of-run fixes, the documentation phase, the closing steps and every later flip included: one point, made by the flow host. Commit none of it here.
+- Everything before the fixes of a failed round of interactive tests, except an earlier round's fixes and their record: from a re-screened input edit to the commit of that round's list, every flip and every passed test included, one point, made by the flow host before this fork starts. Commit none of it here.
+- Each finding's commit in those fixes, one closed without a fix included — `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5.
+- The dispatch-additions record of those fixes, where they owe one, after the round's last fix — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
+- Everything after them, from the next round of tests to the end-of-run fixes, the flip of `E` and every later one included: one point, made by the flow host. Commit none of it here.
 
 **User-review-fix flow**, in run order:
 
@@ -175,4 +171,4 @@ Every point the session commits pushes in the same call as its commit. No failed
 
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. Three changes apply: Phase E ends at the flip of `E` and the return to the calling command, Override G's PAUSE check follows the STOP check, and Override I writes the notes file and may read the merged QA indices' finding titles before that flip.
+Everything else is canonical in the core and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. Five changes apply: only E.3 runs, and it ends at the return to the calling command; Setup does not reset the dispatch count; the `findings:` line gives the three QA paths; Override G's PAUSE check follows the STOP check; and Override I writes the notes file.

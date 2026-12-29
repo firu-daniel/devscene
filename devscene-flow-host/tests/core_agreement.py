@@ -2,9 +2,9 @@
 planning graph, the three setup graphs, the docs catalog documents graph, the fix-planning graph,
 the user-review fixes graph, the user-review UI-test plan graph, the unit-loop graph, the two
 review graphs, the branch review
-graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
-docs-survey graph, the user-review round's docs-survey graph, the branch-statistics graph, the
-user-review round's branch-statistics graph,
+graph, the skeptic review graph, the interactive-tests graph, the Run gates graph, the user-review
+round's Run gates graph, the docs-survey graph, the user-review round's docs-survey graph, the
+branch-statistics graph, the user-review round's branch-statistics graph,
 the improvement-observations graph, the user-review round's improvement-observations graph, the
 clarification-digest graph, the user-review round's clarification-digest graph, the run-complete
 graph and the user-review round's run-complete graph —
@@ -85,7 +85,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
   `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
   `user_review_ui_test_plan`,
-  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
+  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`,
+  `host/test_round_functions.py` → `TEST_ROUND_FUNCTIONS` for `task_interactive_tests`,
+  `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates` and `user_review_run_gates`,
   `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey` and `user_review_docs_survey`,
@@ -114,7 +116,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `SETTLE_DOCS_PHASE_OFF` owes a `PHASE_OFF_OUTCOME` edge and a `LANDED_WRONG_OUTCOME` edge, and
   one whose `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
-  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
+  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/test_round_functions.py` →
+  `COMMIT_TEST_PASS`, `COMMIT_TEST_FINDINGS` or `TICK_INTERACTIVE_TESTS`, or
+  `host/docs_survey_step.py` →
   `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
   `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, or one of the
@@ -180,6 +184,13 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `MISSING_OUTCOME` edge is a binding edge to a stop binding with the reason `missing`, reported
   at `nodes.check_checklist.outcomes.missing`, or at `nodes.check_checklist.outcomes` when the
   edge is missing.
+- 24 `tests-round-cap`, for `task_interactive_tests` only: `host/test_round_functions.py` →
+  `ROUND_CAP`, the number of failed rounds from which the user is asked, equals every value of
+  `` `MAX_QA_ROUNDS = <N>` `` in the core's `### E.4 Re-test`, reported at
+  `rows.task_interactive_tests.round_cap`; and the `resolve` function node's `ROUND_CAP_OUTCOME`
+  edge is a binding edge to a stop binding with the reason `round_cap`, reported at
+  `nodes.resolve.outcomes.round_cap`, at `nodes.resolve.outcomes` when the edge is missing, and at
+  `nodes` when the function node is.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
@@ -279,6 +290,7 @@ from devscene_flow_host.host.fix_plan_graph import (
     WRITER_NODE,
 )
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE
+from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
     DEFAULT_BRANCH_TOKEN,
@@ -330,6 +342,16 @@ from devscene_flow_host.host.setup_functions import (
     SETUP_FUNCTIONS,
 )
 from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
+from devscene_flow_host.host.test_round_functions import (
+    COMMIT_TEST_FINDINGS,
+    COMMIT_TEST_PASS,
+    ROUND_CAP,
+    TEST_ROUND_FUNCTIONS,
+    TICK_INTERACTIVE_TESTS,
+)
+from devscene_flow_host.host.test_round_functions import (
+    ROUND_CAP_OUTCOME as TESTS_ROUND_CAP_OUTCOME,
+)
 from devscene_flow_host.host.ui_test_plan_dispatch import (
     NO_UI_OUTCOME,
     UI_TEST_PLAN_FLOW,
@@ -390,6 +412,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        INTERACTIVE_TESTS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         # The user-review core runs this core's Phase G verbatim.
         REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
@@ -448,6 +471,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
@@ -492,6 +516,8 @@ _COUNTER: Final = "iteration"
 _GATES_NODE: Final = "gates"
 _RESOLVE_NODE: Final = "resolve"
 _ROUND_CAP_REASON: Final = "round_cap"
+_RETEST_HEADING: Final = "### E.4 Re-test"
+_QA_ROUNDS: Final = re.compile(r"`MAX_QA_ROUNDS = ([0-9]+)`")
 _SPENT_REASON: Final = "cap"
 _CHECKLIST_NODE: Final = "check_checklist"
 _NO_CHECKLIST_REASON: Final = "missing"
@@ -517,6 +543,9 @@ _OWED_PARK: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
         COMMIT_QUESTIONS: (LANDED_WRONG_OUTCOME,),
         FLIP_META_ENTRY: (LANDED_WRONG_OUTCOME,),
         COMMIT_TEST_FIX_PLAN: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TEST_PASS: (LANDED_WRONG_OUTCOME,),
+        COMMIT_TEST_FINDINGS: (LANDED_WRONG_OUTCOME,),
+        TICK_INTERACTIVE_TESTS: (LANDED_WRONG_OUTCOME,),
         TICK_DOCS_SURVEY: (LANDED_WRONG_OUTCOME,),
         SETTLE_DOCS_PHASE_OFF: (PHASE_OFF_OUTCOME, LANDED_WRONG_OUTCOME),
         TICK_STATISTICS: (LANDED_WRONG_OUTCOME,),
@@ -1425,6 +1454,42 @@ def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
     return _stop_violations("gate-stops", graph, node, ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
 
 
+def _tests_round_cap_violations(
+    graph: FlowGraph, core: str, core_lines: list[str]
+) -> list[Violation]:
+    check = "tests-round-cap"
+    label = f"{_RETEST_HEADING} `MAX_QA_ROUNDS = <N>`"
+    # The step is its phase's last, so the next `## ` heading ends it.
+    values = _QA_ROUNDS.findall("\n".join(_between(core_lines, _RETEST_HEADING, "## ")))
+    found = [
+        Violation(
+            f"rows.{graph.flow}.round_cap",
+            f"{check}: the user is asked from {ROUND_CAP} failed rounds, {core} states {value}"
+            f" at {label}",
+        )
+        for value in values
+        if int(value) != ROUND_CAP
+    ]
+    if not values:
+        found.append(
+            Violation(
+                "", f"{check}: {label} yields no value in {core}; refusing to pass without it"
+            )
+        )
+    node = graph.nodes.get(_RESOLVE_NODE)
+    if isinstance(node, FunctionNode):
+        found.extend(
+            _stop_violations(check, graph, node, TESTS_ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
+        )
+    else:
+        found.append(
+            Violation(
+                "nodes", f"{check}: flow '{graph.flow}' has no '{_RESOLVE_NODE}' function node"
+            )
+        )
+    return found
+
+
 def _missing_checklist_violations(graph: FlowGraph) -> list[Violation]:
     check = "missing-checklist-stops"
     node = graph.nodes.get(_CHECKLIST_NODE)
@@ -1667,6 +1732,7 @@ def core_agreement_violations(
 ) -> list[Violation]:
     found = _ledger_violations(graph, repo_root)
     fix_findings: list[Violation] = []
+    round_cap_findings: list[Violation] = []
     core = CORE_FOR_FLOW.get(graph.flow)
     row = rows.get(graph.flow) if graph.flow in LOOP_FLOWS else None
     generator = row.generator if row is not None else None
@@ -1723,6 +1789,8 @@ def core_agreement_violations(
                 *_limit_violations(graph),
                 *_fix_row_violations(graph.flow, core, core_lines, repo_root),
             ]
+        if graph.flow == INTERACTIVE_TESTS_FLOW:
+            round_cap_findings = _tests_round_cap_violations(graph, core, core_lines)
     return (
         found
         + _function_bound_violations(graph)
@@ -1737,6 +1805,7 @@ def core_agreement_violations(
         + (_update_tick_violations(graph) if graph.flow == UI_TEST_PLAN_FLOW else [])
         + (_hand_off_violations(graph) if graph.flow == REVIEW_RUN_GATES_FLOW else [])
         + (_missing_checklist_violations(graph) if graph.flow == DOCS_CATALOG_SETUP_FLOW else [])
+        + round_cap_findings
     )
 
 

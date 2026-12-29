@@ -1,0 +1,29 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/plugin.md → ## Cores, forks and the single-owner rule says the session of a task run typed in a terminal commits only for the interactive tests, the ledger's `E`. That session now commits only the fixes of a failed round and their dispatch-additions record; the flow host commits the passes, the round's findings and the tick of `E`. Follow-up: a supervised /devscene:analyze plugin or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Errors names the unsandboxed gate round as the one exception to never running a script or path from the run copy, but `host/dev_server.py` now also runs the run copy's `commands.devServer`, and the plugin's `find-free-port.sh` and `poll-dev-server.sh`. In the same document, ## Shared code and constants says a child process is started with no shell, but the dev server is started through `bash -c`; and ## Errors says the run is handed over at a task run's open `E`, which now happens only after a failed round. Follow-up: a supervised /devscene:analyze devscene-flow-host or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — `## Shared code and constants` says a child process is started as one fixed argument vector with no shell, and `## Errors` says a function's scripts come from the main checkout with an unsandboxed gate round as the one exception. The dev server's start in host/dev_server.py now runs the run copy's `commands.devServer` through `bash -c`, so both rules are false as written. Follow-up: restate them with /devscene:analyze devscene-flow-host or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule` says the session of a task run typed in a terminal commits only for the interactive tests, the ledger's `E`. The flow host now commits the passed tests, the findings list and the tick of `E`; the session commits only the fixes of a failed round and their dispatch-additions record. Follow-up: restate it with /devscene:analyze plugin or a hand edit."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md — (1) `## Errors` says `run` and `returned` hand over to the session only at a task run's open `E` or a round's open `R4`, and that the one run-copy script the host runs is `run-test-suite.sh` in an unsandboxed gate round. After this branch a task run is handed over at `E` only for the fixes of a failed round of interactive tests, once per failed round, and the host also runs the run copy's `commands.devServer` in a run typed in a terminal. (2) `## Records, and which one is the truth` lists the facts and rows of `run_engine` without the new `task_interactive_tests` row. Restate both through a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule` says the session of a task run typed in a terminal commits only for the interactive tests, the ledger's `E`. After this branch it commits only the fixes of a failed round and their dispatch-additions record; the flow host commits each pass, each round's findings and the tick of `E`. The sentence on a user-review round stays true. Restate it through a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule — .claude/context/plugin.md: the commit-step rule says that the session of a task run typed in a terminal commits for the interactive tests, the ledger's `E`. After this branch it commits only the fixes of a failed round and their dispatch-additions record; the flow host commits each passed test, each failed round's findings and the tick of `E`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: two sentences no longer hold. `## Shared code and constants` says a child process is started as one fixed argument vector with no shell, but the dev server is started from the adopter's configured command line through `bash -c`. `## Errors` calls the unsandboxed gate round the one exception to taking scripts from the main checkout, but in a typed run the dev server also runs from the run copy without a sandbox. The restatement would name the dev server's start as the exception to both. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md — `## Shared code and constants` says a child process is started as one fixed argument vector with no shell, but the dev server is started from the adopter's configured command line through `bash -c`. `## Errors` calls the unsandboxed gate round the one exception to taking scripts from the main checkout and says a task run hands over to the session at its open `E`; after this branch the dev server also runs from the run copy in a typed run, and the hand-over at `E` is only for the fixes of a failed round. `## Records, and which one is the truth` lists the rows of `run_engine` without `task_interactive_tests`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/plugin.md — `## Cores, forks and the single-owner rule` says the session of a task run typed in a terminal commits for the interactive tests, the ledger's `E`. After this branch it commits only the fixes of a failed round and their dispatch-additions record; the flow host commits each passed test, each failed round's findings and the tick of `E`. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

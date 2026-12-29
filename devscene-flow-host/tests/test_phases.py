@@ -4,10 +4,11 @@ owning a ledger id or `None`, and `first_open_entry` gives the first entry whose
 skipping `x` and `-`, or `None` when every entry is resolved. The task engine's table is the
 planning row, the implementation row, which owns `A` alone, the parity-review row, owning `A1.5g`
 and `A1.5f`, the architecture-review row, owning `A2g` and `A2f`, the branch-review row,
-owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`, the Run gates
-row, owning `G` alone, the docs-survey row, owning `Dd` alone, the statistics row, owning `Ds`
-alone, the observations row, owning `Do` alone, the clarification-digest row, owning `Dc` alone,
-then the run-complete row, owning `D` alone, so `E` alone has no row.
+owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`, the
+interactive-tests row, owning `E` alone, the Run gates row, owning `G` alone, the docs-survey row,
+owning `Dd` alone, the statistics row, owning `Ds` alone, the observations row, owning `Do` alone,
+the clarification-digest row, owning `Dc` alone, then the run-complete row, owning `D` alone, so
+the screen's `P0` alone has no row.
 The user-review engine's table is the fix-planning row, owning `R1` and `R2`, the fix row, owning
 `R3` alone, the UI-test plan row, owning `RU` alone, the round's Run gates row, owning `RG`
 alone, the round's docs row, owning `R5d` alone, the round's statistics row, owning `R5s` alone,
@@ -63,7 +64,7 @@ def test_a_rows_graph_file_is_its_flow_with_the_graph_suffix() -> None:
     )
 
 
-def test_the_task_table_is_its_twelve_rows_in_order() -> None:
+def test_the_task_table_is_its_thirteen_rows_in_order() -> None:
     assert PHASE_TABLES["task"] == (
         Phase("task_plan_writing", ("P1", "P2", "P3"), "[plan-drive] "),
         Phase("task_implementation", ("A",), "[impl-drive] "),
@@ -71,6 +72,7 @@ def test_the_task_table_is_its_twelve_rows_in_order() -> None:
         Phase("task_architecture_review", ("A2g", "A2f"), "[arch-drive] "),
         Phase("task_branch_review", ("Bg", "Bm", "C"), "[review-drive] "),
         Phase("task_skeptic_review", ("C2g", "C2m", "C2f"), "[skeptic-drive] "),
+        Phase("task_interactive_tests", ("E",), "[tests-drive] "),
         Phase("task_run_gates", ("G",), "[gates-drive] "),
         Phase("task_docs_survey", ("Dd",), "[docs-drive] "),
         Phase("task_branch_statistics", ("Ds",), "[stats-drive] "),
@@ -91,6 +93,7 @@ def test_the_task_tables_graph_files_are_every_row_in_order() -> None:
         ),
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
+        ("task_interactive_tests", Path("/repo/scripts/flows/task_interactive_tests.graph.json")),
         ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
         ("task_docs_survey", Path("/repo/scripts/flows/task_docs_survey.graph.json")),
         ("task_branch_statistics", Path("/repo/scripts/flows/task_branch_statistics.graph.json")),
@@ -240,6 +243,7 @@ def test_setup_then_table_lists_the_setup_graph_first() -> None:
         ),
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
+        ("task_interactive_tests", Path("/repo/scripts/flows/task_interactive_tests.graph.json")),
         ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
         ("task_docs_survey", Path("/repo/scripts/flows/task_docs_survey.graph.json")),
         ("task_branch_statistics", Path("/repo/scripts/flows/task_branch_statistics.graph.json")),
@@ -326,13 +330,13 @@ def test_the_run_complete_row_owns_d() -> None:
     )
 
 
-def test_e_alone_has_no_row_since_a_headless_run_marks_it_skipped() -> None:
+def test_the_screens_p0_alone_has_no_row_in_the_task_table() -> None:
     template = (
-        *("P1", "P2", "P3", "A", "A1.5g", "A1.5f", "A2g", "A2f", "Bg", "Bm", "C"),
+        *("P0", "P1", "P2", "P3", "A", "A1.5g", "A1.5f", "A2g", "A2f", "Bg", "Bm", "C"),
         *("C2g", "C2m", "C2f", "E", "G", "Dd", "Ds", "Do", "Dc", "D"),
     )
 
-    assert [i for i in template if owning_phase(PHASE_TABLES["task"], i) is None] == ["E"]
+    assert [i for i in template if owning_phase(PHASE_TABLES["task"], i) is None] == ["P0"]
 
 
 def test_an_id_no_row_owns_has_no_phase() -> None:
