@@ -18,7 +18,7 @@ This list is the **single source of truth** for the fix loop; `[ ]` markers else
 4. [x] **Finding 4** — Let the task gates go on after an answered finding is fixed. _(layer: devscene-flow-host)_
 5. [x] **Finding 5** — Round planning: a failed round passes on both routes. _(layer: devscene-flow-host)_
 6. [x] **Finding 6** — Round planning: the gates' commits leave the user's files out. _(layer: devscene-flow-host)_
-7. [ ] **Finding 7** — Round planning: a kill at the tick of `RG`. _(layer: devscene-flow-host)_
+7. [x] **Finding 7** — Round planning: a kill at the tick of `RG`. _(layer: devscene-flow-host)_
 8. [ ] **Finding 8** — Task planning: a failed round passes on both routes. _(layer: devscene-flow-host)_
 9. [ ] **Finding 9** — Task planning: a kill at a fix waits for its gate round. _(layer: devscene-flow-host)_
 10. [ ] **Finding 10** — Task gates agreement: two findings and a pass in round 2. _(layer: devscene-flow-host)_
