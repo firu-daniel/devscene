@@ -22,3 +22,8 @@
 
 - The five suites pass while `plugin/instructions/plan_orchestration_instructions_autonomous.md` still exists.
 - `git grep -ln "plan_orchestration_instructions_autonomous" -- cli/test` names no suite that reads the file.
+
+**Deviations from plan:**
+
+- `cli/templates/scripts/README.md` also names the fixes' graph in the order in which `run` and `returned` walk a task run's graphs, a passage the plan does not list; it said "all of the task run's graphs" and left that one out.
+- The "Red once" note of `commit-step-calls.test.mjs` recorded a mutation of the task fork, which the suite no longer reads. The mutation was redone on `user_review_fixes_instructions_autonomous.md`, case (c) failed as the note now records, and the file was restored.

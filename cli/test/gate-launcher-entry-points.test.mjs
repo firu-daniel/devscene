@@ -7,7 +7,7 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 /**
  * The rule this suite enforces: no session's instructions issue the gate launcher. The two
- * implementation cores, the mode contract and the four implementation forks name neither the
+ * implementation cores, the mode contract and the three implementation forks name neither the
  * `<gate_launcher>` binding nor `launch-sandboxed-gates.sh`, and the core's G.1 issues the run form.
  * Only the run driver issues the launcher: a session has no per-run profile for it to read, so a
  * launcher issued there can only be refused.
@@ -32,7 +32,6 @@ const FILES = [
   CORE,
   read('plugin/instructions/user_review_fixes_instructions_core.md'),
   read('plugin/instructions/mode_contract.md'),
-  read('plugin/instructions/plan_orchestration_instructions_autonomous.md'),
   read('plugin/instructions/plan_orchestration_instructions_semi_autonomous.md'),
   read('plugin/instructions/user_review_fixes_instructions_autonomous.md'),
   read('plugin/instructions/user_review_fixes_instructions_semi_autonomous.md'),
