@@ -33,10 +33,10 @@
 #   bash <main checkout>/<scripts_dir>/flow-walker.sh returned --engine <docs|task|user_review> --branch <branch> --plugin-dir <dir> --step <token>
 #
 #   `run` and `returned` are called by the session of a run typed in a terminal —
-#   a docs catalog run (`docs`) or a task run (`task`), each to its end, the
-#   end-of-run checks included, or a user-review round (`user_review`), to its
-#   end, which has no end-of-run checks — and by nothing else: the main
-#   checkout's copy of this script, from the root of the checkout the run is in.
+#   a docs catalog run (`docs`), a task run (`task`) or a user-review round
+#   (`user_review`), each to its end, the end-of-run checks included — and by
+#   nothing else: the main checkout's copy of this script, from the root of the
+#   checkout the run is in.
 #   A task run is driven through its last ledger entry, `D`, and handed to the
 #   session once at most: at `E`, when that entry is open after the reviews, for
 #   the interactive tests, after which the session ticks `E` and issues `run`
