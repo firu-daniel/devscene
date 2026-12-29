@@ -4,8 +4,10 @@ tester is out or the server is still starting.
 - Every edge of the graph is walked by a case, which `test_every_edge_of_the_graph_is_walked` holds.
 - Each end of a call, each entry rule, an edited task prompt, three overloaded returns, and STOP,
   the kill switch and PAUSE have a case.
+- For a user-review round the same row walks that round's graph over its own test rounds, questions
+  and review files, and names its own entry and command. Only that is asserted there.
 
-The graph, the plugin's prompt and the commit wrapper are the real ones, read only. One checkout,
+The graphs, the plugin's prompt and the commit wrapper are the real ones, read only. One checkout,
 the main one, is planted under `tmp_path`, its push script the suite's fake. The dev server is a
 fake that keeps the real record, the test plays the tester and the user, and a function's failure is
 planted at its node. Every expected value is a literal written from the task plan's rules and the
@@ -43,6 +45,7 @@ from devscene_flow_host.host.dev_server_record import (
     KnownProcess,
 )
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.qa_scope import TASK_QA, QaScope, round_qa
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.terminal_drive import (
@@ -166,8 +169,13 @@ class _Run:
     """A main checkout on `feat_x` whose reviews are done. Each call builds a new drive, as a
     process would, and forgets the hand-out once the walk ended, as the command does."""
 
-    def __init__(self, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def __init__(
+        self, home: Path, monkeypatch: pytest.MonkeyPatch, scope: QaScope = TASK_QA
+    ) -> None:
         self._home = home
+        self.scope = scope
+        # The number of the scope's first test round.
+        self.first = 1
         self.root = home / "repo"
         self.records = home / "records"
         self.said: list[str] = []
@@ -255,7 +263,7 @@ class _Run:
             worktree=self.root,
             main_repo=self.root,
             state_dir="state",
-            graph=load_graph_file(_GRAPH),
+            graph=load_graph_file(_GRAPH.with_name(f"{self.scope.flow}.graph.json")),
             log_path=self._home / "tests.log",
             formatter="true",
             observations=Observations(),
@@ -277,7 +285,9 @@ class _Run:
         self.walked.clear()
         request = self.request(self.drive)
         try:
-            outcome = asyncio.run(row.run_interactive_tests_row(request, call_ends=lambda: True))
+            outcome = asyncio.run(
+                row.run_interactive_tests_row(request, call_ends=lambda: True, scope=self.scope)
+            )
         except AgentsNeeded:
             [agent] = self.drive.pending()
             assert self.server.alive
@@ -319,19 +329,25 @@ class _Run:
     def returns(self, **fields: object) -> None:
         self.says(return_block(fields))
 
-    def passes(self, test: int, folder: str = _FOLDER) -> None:
-        self.write(_index(folder, test), f"{_HEADING}\n\nNo findings.\n")
-        self.returns(outcome="PASS", findings_file=_index(folder, test))
+    def folder(self, nth: int) -> str:
+        """That of the scope's own `nth` test round."""
+        number = self.first + nth - 1
+        return _FOLDER if number == 1 else f"{_FOLDER}_{number}"
+
+    def passes(self, test: int, folder: str | None = None) -> None:
+        index = _index(folder or self.folder(1), test)
+        self.write(index, f"{_HEADING}\n\nNo findings.\n")
+        self.returns(outcome="PASS", findings_file=index)
 
     def fails(self, test: int) -> None:
-        finding = f"finding_t{test}_1.md"
-        self.write(f"{_FOLDER}/{finding}", f"finding of test {test}\n")
+        folder, finding = self.folder(1), f"finding_t{test}_1.md"
+        self.write(f"{folder}/{finding}", f"finding of test {test}\n")
         self.write(
-            _index(_FOLDER, test),
+            _index(folder, test),
             f"{_HEADING}\n\n1. [ ] **Finding 1** — F{test} _(layer: ui)_\n\n## Must Fix\n\n"
-            f"### 1. F{test}\n→ [{finding}](feat_x_qa_review/{finding})\n",
+            f"### 1. F{test}\n→ [{finding}]({Path(folder).name}/{finding})\n",
         )
-        self.returns(outcome="FAIL", findings_file=_index(_FOLDER, test), must_fix_count=1)
+        self.returns(outcome="FAIL", findings_file=_index(folder, test), must_fix_count=1)
 
     def blocks(self, test: int) -> None:
         self.returns(outcome="blocked", blocked_tests=[{"test_id": test, "cause": "No account."}])
@@ -452,7 +468,7 @@ def _keep_the_pass(run: _Run) -> None:
 
 
 def _three_failed_rounds(run: _Run) -> None:
-    folders = [_FOLDER, f"{_FOLDER}_2", f"{_FOLDER}_3"]
+    folders = [run.folder(1), run.folder(2), run.folder(3)]
     run.plants(
         {
             _PLAN: _plan(" "),
@@ -556,7 +572,8 @@ def _asks_once_and_goes_on(
     assert run.ends("park") == ()
     assert run.walked[-1] == f"{node} {outcome}"
     [question] = run.questions()
-    assert question.startswith(f"# {title}\n\nRaised by: {_FLOW} {node} (script-driven planning)\n")
+    raiser = f"{run.scope.flow} {node}"
+    assert question.startswith(f"# {title}\n\nRaised by: {raiser} (script-driven planning)\n")
     assert all(text in question for text in quoted)
     assert str(run.root) not in question
 
@@ -782,3 +799,160 @@ def test_a_halt_reaches_a_starting_server_first(run: _Run, signal: str, kind: st
     run.call()
     run.write(f"state/{signal}", "")
     assert run.ends(kind, _INTERRUPTED) == ()
+
+
+# --- a user-review round --------------------------------------------------------------------------
+
+_REVIEW: Final = "state/user_reviews/feat_x_review.md"
+_REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
+_OF_THE_ROUND: Final = "Interactive tests of user-review round 1"
+
+
+def _begins(run: _Run, number: int) -> None:
+    """User-review round `number`, whose review files and prompt were screened."""
+    texts = {_PROMPT: "# Task\n", _REVIEW: "# Review\n"}
+    if number == 2:
+        texts[_REVIEW_2] = "# Review 2\n"
+    screened = "".join(
+        f"  - screened: {rel} sha256={hashlib.sha256(text.encode()).hexdigest()}\n"
+        for rel, text in texts.items()
+    )
+    del texts[_PROMPT]
+    ledger = (
+        f"# Flow progress — feat_x   (engine: user_review, round {number})\n\n"
+        f"## Planning\n{screened}- [x] RU. UI-test plan updated\n- [ ] R4. QA testing passed\n"
+    )
+    run.plants({**texts, _LEDGER: ledger})
+    run.scope = round_qa(number)
+
+
+@pytest.fixture
+def review(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Run:
+    """Round 1 of a branch whose task run left one failed test round, fixed."""
+    run = _Run(tmp_path, monkeypatch, round_qa(1))
+    run.plants({_MERGED: _findings("x")})
+    _begins(run, 1)
+    run.first = 2
+    return run
+
+
+def test_a_review_round_tests_in_its_own_folder_and_ticks_r4(review: _Run) -> None:
+    _one_test(review)
+    agent = review.sends(1, _TO_TESTER)
+    assert f"\nfindings_folder: {_FOLDER}_2/\n" in agent.prompt
+    assert agent.heartbeat == "[QA · qa · test 1 · iter 0] → qa-tester"
+    review.passes(1)
+    walked = [*_PASS, "pick done", "conclude passed", *_TICK]
+    assert review.ends("handed_off", walked) == ()
+    assert review.commits() == [
+        ("chore: Mark UI test 1 passing for feat_x", [_index(f"{_FOLDER}_2", 1), _PLAN]),
+        ("chore: Flow progress R4 for feat_x", [_LEDGER]),
+    ]
+    assert "- [x] R4. QA testing passed\n" in review.read(_LEDGER)
+
+
+def test_a_review_rounds_failed_test_ends_the_walk_with_its_list_committed(review: _Run) -> None:
+    _test_failed(review)
+    review.server.left = "the server may still be running"
+    assert review.ends("handed_off", _TO_FIXES) == ()
+    assert review.said[-1] == "R4: the server may still be running"
+    merged = f"{_FOLDER}_2/qa_review_0.md"
+    [(_, committed)] = review.commits()
+    assert committed == [
+        f"{_FOLDER}_2/finding_t1_1.md",
+        merged,
+        _index(f"{_FOLDER}_2", 1),
+    ]
+    assert "- [ ] R4. QA testing passed\n" in review.read(_LEDGER)
+
+    # A tick no commit holds is taken back in the round's own list, whose number is not its count.
+    listed = review.read(merged)
+    review.write(merged, listed.replace("[ ]", "[x]"))
+    assert review.ends("handed_off", ["resolve fix"]) == ()
+    assert review.read(merged) == listed
+
+
+def _tick_failed(run: _Run) -> None:
+    _test_blocked(run)
+    run.faults["tick"] = Failed("agent", "the cause")
+
+
+@pytest.mark.parametrize(
+    ("leads_to", "node", "outcome", "title", "quoted"),
+    [
+        *(
+            (leads_to, node, outcome, title.replace("Phase E", _OF_THE_ROUND), quoted)
+            for leads_to, node, outcome, title, quoted in _OWN
+            if outcome != "round_cap"
+        ),
+        (
+            _three_failed_rounds,
+            "resolve",
+            "round_cap",
+            f"{_OF_THE_ROUND}: 3 rounds of the interactive tests failed",
+            [f"\nTest round: {_FOLDER}_4/qa_review_0.md\n"],
+        ),
+        (
+            _tick_failed,
+            "tick",
+            "error",
+            "A call failed at tick (tick_interactive_tests)",
+            ["the cause"],
+        ),
+    ],
+)
+def test_each_question_of_a_review_round_has_the_rounds_line(
+    review: _Run,
+    leads_to: Callable[[_Run], None],
+    node: str,
+    outcome: str,
+    title: str,
+    quoted: list[str],
+) -> None:
+    leads_to(review)
+    line = "\nInteractive tests: user-review round 1\n"
+    _asks_once_and_goes_on(review, node, outcome, title, [line, *quoted])
+
+
+def test_an_answer_of_round_1_does_not_reach_round_2(review: _Run) -> None:
+    _server_refused(review)
+    assert review.ends("park") == ()
+    review.answers()
+    review.server.refusal = None
+    _begins(review, 2)
+    # Round 1's walk waits at `server`, and its answer would let that walk go on there.
+    review.sends(1, _TO_TESTER)
+    assert review.drive.consumed() == ()
+
+
+def test_only_the_review_rounds_own_file_holds_its_tester_back(review: _Run) -> None:
+    _one_test(review)
+    review.write(_REVIEW, "# Another review\n")
+    with pytest.raises(PromptEdited):
+        review.call()
+    assert review.drive.pending() == ()
+    review.write(_REVIEW, "# Review\n")
+    review.write(_REVIEW_2, "# Never screened\n")
+    review.sends(1)
+
+
+def test_a_halted_review_round_names_its_own_command_and_entry(review: _Run) -> None:
+    _test_passed(review)
+    review.write("state/STOP", "")
+    assert review.ends("stop") == ()
+    assert (
+        "Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-user-review-fix-autonomous to continue."
+    ) in review.said
+    (review.root / "state/STOP").unlink()
+    review.write("state/PAUSE", "")
+    assert review.ends("pause") == ()
+    assert "- phase: R4\n" in review.read("state/PAUSE_PROGRESS.md")
+
+
+def test_a_graph_of_another_flow_is_refused(run: _Run) -> None:
+    request = run.request(run.drive)
+    with pytest.raises(ValueError, match="^the graph of 'task_interactive_tests' is not "):
+        asyncio.run(
+            row.run_interactive_tests_row(request, call_ends=lambda: True, scope=round_qa(1))
+        )

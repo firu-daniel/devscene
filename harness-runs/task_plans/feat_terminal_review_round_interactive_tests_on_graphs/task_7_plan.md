@@ -28,3 +28,7 @@
 
 - The existing cases pass unchanged.
 - The module's docstring says which scope each rule follows and no longer speaks of a task run alone.
+
+**Deviations from plan:**
+
+- The suite has more round cases than the plan lists, because the row hands the scope over separately in each: every question's own line and title (round cap, server, both tester stops, one failed call), the pause phase, and the refusal of another flow's graph. The failed-test case also takes back an uncommitted tick, which fails if `failed` is used for `last_failed`.
