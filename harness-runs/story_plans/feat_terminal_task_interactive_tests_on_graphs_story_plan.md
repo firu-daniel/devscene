@@ -62,7 +62,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 27. [x] **Task 26** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
 28. [x] **Task 27** — Cut the orchestration fork down to the fixes _(layer: plugin)_ _(points: 20)_
 29. [x] **Task 28** — Take the tests out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
-30. [ ] **Task 29** — Say in the flow documents who runs the tests _(layer: plugin)_ _(points: 10)_
+30. [x] **Task 29** — Say in the flow documents who runs the tests _(layer: plugin)_ _(points: 10)_
 31. [ ] **Task 30** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
 32. [ ] **Task 31** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
 33. [ ] **Task 32** — Document how a typed run takes its interactive tests _(layer: general)_ _(points: 20)_
