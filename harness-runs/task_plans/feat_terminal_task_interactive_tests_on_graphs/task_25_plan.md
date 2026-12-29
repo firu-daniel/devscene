@@ -25,3 +25,5 @@
 
 - `grep -rn -i "interactive test" cli/templates/scripts/flow-walker.sh cli/templates/scripts/README.md cli/templates/state-dir` shows no sentence that gives a task run's session a step the flow host takes.
 - `flow-walker.sh` changes in comment lines alone.
+
+**Deviations from plan:** The `flow-walker.sh` header's `wait` and `done` entries under OUTPUT were corrected beside the hand-over paragraph: they left out the wait for a starting dev server and the `findings:` line, which `devscene-flow-host/README.md` → **The verbs of a run typed in a terminal** gives.

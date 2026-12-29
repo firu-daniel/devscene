@@ -58,7 +58,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 23. [x] **Task 23** — Prove takeovers and the observations of the tests _(layer: devscene-flow-host)_ _(points: 15)_
 24. [x] **Task 24** — Document the typed tests in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 25. [x] **Task 33** — Take the merged index's name from its one owner _(layer: devscene-run-report)_ _(points: 5)_
-26. [ ] **Task 25** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
+26. [x] **Task 25** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 27. [ ] **Task 26** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
 28. [ ] **Task 27** — Cut the orchestration fork down to the fixes _(layer: plugin)_ _(points: 20)_
 29. [ ] **Task 28** — Take the tests out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
