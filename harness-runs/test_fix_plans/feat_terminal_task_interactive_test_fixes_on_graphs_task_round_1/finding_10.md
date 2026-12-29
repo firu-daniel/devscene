@@ -15,3 +15,11 @@
 **Suspected shared cause:** likely the same cause as Finding 3 — the same refusal at `pick`.
 
 **Fix:** In `_before_pick`, refuse a missing index only when `HEAD` holds it (`committed_bytes(root, self._index) is not None`). Where the tree already does that, nothing is left to change. Do not edit the test.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix (Test fix 3, 65207b21), established by the single-file run
+
+- **(a)** Named test: `test_a_fail_two_findings_and_a_pass_in_round_2`, cases `[one call]` and `[three calls]`; file run: `devscene-flow-host/tests/test_terminal_gates_agreement.py`.
+- **(b)** Command: `bash scripts/python-service.sh --package devscene-flow-host test --workers 5 tests/test_terminal_gates_agreement.py`. Result: `21 passed`, with no failure or skip, so both named cases passed. `_before_pick` already carries the fix: `if not (root / self._index).exists() and committed_bytes(root, self._index) is not None:`.
+- **(c)** No code file was edited.
