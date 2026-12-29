@@ -6,7 +6,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Ask about a round's list that is gone from disk _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Ask about a round's list that is gone from disk _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Keep an interrupted fix open when the next call is killed at `pick` _(layer: devscene-flow-host)_
 
 ## Must Fix

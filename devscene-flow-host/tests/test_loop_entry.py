@@ -4,8 +4,8 @@ and with none open it is `LoopDone` unless the row owns a ledger entry that is o
 line, which starts at `pick` — except that an open question raised by a node of the graph
 is `LoopStillParked` naming that node, and an answered park at a function node resuming at itself
 is `ContinueLoop` with `answered`; both parks are checked before the index is read as finished.
-An index on disk that cannot be read starts at `pick` on a row with no generator and no ledger
-entry, and is a `RecordError` on a row that owns one, as an absent index is on both.
+An index that cannot be read, an absent one included, starts at `pick` on a row with no generator
+and no ledger entry, and is a `RecordError` on a row that owns one.
 `loop_resolved` holds exactly for `LoopDone`. A row with a review generator starts at `generate`
 while its generating entry is open, never again once it is `[x]`: a clean index then starts at
 `pick` until the fix entry is ticked too, and an absent one is a `RecordError`. It is `LoopDone`
@@ -243,14 +243,12 @@ def test_an_unreadable_index_is_a_record_error_on_a_row_owning_a_ledger_entry(
     )
 
 
-def test_an_absent_index_is_a_record_error_on_a_row_owning_no_ledger_entry(
+def test_an_absent_index_starts_at_pick_on_a_row_owning_no_ledger_entry(
     tmp_path: Path,
 ) -> None:
     walker = _plant(tmp_path, done=False)
     (tmp_path / _INDEX).unlink()
-    with pytest.raises(RecordError) as raised:
-        decide_loop_entry(walker, tmp_path, _STATE_DIR, _BRANCH, _ROW)
-    assert str(raised.value) == f"the readiness index '{tmp_path / _INDEX}' does not exist"
+    assert _decide(walker, tmp_path) == StartLoop("pick")
 
 
 def test_an_open_question_from_a_node_wins_over_the_open_ledger_entry(tmp_path: Path) -> None:
