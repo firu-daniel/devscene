@@ -26,3 +26,9 @@
 
 - `test_terminal_tests_agreement.py` passes.
 - Each difference in the header names the case that asserts it.
+
+**Deviations from plan:**
+
+- The plan says that a push that fails is asked about. It is not: `host/planning_functions.py` → `push_outcome` answers `pushed` for a failed push, notes it as an observation and goes on, as the session did. The header names a held push alone as the difference, and no case is added for a failed one.
+- The plan says that a finding with no work goes out again "twice at most". The `redo` counter of `task_interactive_test_fixes.graph.json` has the cap 2 and counts commits that found no work, so the finding goes out twice in all, once more after the first time, and then the run asks. The case and the header say so.
+- The case of the cut tester is renamed to `test_files_uncommitted_before_a_commit_stay_out_of_it`, since it now also holds the user's file and a tester's file outside the round's folder to stay out of the fix's commit.
