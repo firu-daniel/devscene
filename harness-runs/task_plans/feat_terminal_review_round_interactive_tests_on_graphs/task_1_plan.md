@@ -26,3 +26,8 @@
 - The graph is valid against `graphscene/src/graphscene/schemas/flow-graph.schema.json`, as the other graphs are.
 - A comparison of the two graphs shows no difference but the three named above.
 - A second `init` changes nothing the first one wrote, by the suite's existing assertion over every row.
+
+**Deviations from plan:**
+
+- In `cli/templates/scripts/README.md` the sentence saying the run driver reads "all the `user_review_*` graphs" on a headless run now excepts the new graph, which it would otherwise have misdescribed.
+- **Assumption:** the same README's later sentences still describe the round as it runs today: the `--engine user_review` graph order omits the new graph, and `R4` is "the one entry of a round that is the session's to flip". They were left alone because this task adds the file to the list only and the flow host changes in Tasks 7 to 10. No task names this README after this one, so they need an owner; Task 20 fits. Reversible: prose only.
