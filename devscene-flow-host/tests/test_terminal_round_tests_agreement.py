@@ -37,7 +37,7 @@ import re
 from collections.abc import Iterator, Mapping
 from functools import partial
 from pathlib import Path
-from typing import Final, TypeAlias
+from typing import Final
 
 import pytest
 
@@ -46,7 +46,7 @@ import fake_interactive_tests
 from fake_interactive_tests import UiFinding
 from fake_launcher import ends
 from round_fixtures import git
-from round_planning_run import ARCHIVED_ANSWER, RoundPlanningRun, outcome_of
+from round_planning_run import ARCHIVED_ANSWER, CommitFiles, RoundPlanningRun, outcome_of
 from task_planning_run import (
     LEDGER,
     PROMPT,
@@ -58,9 +58,6 @@ from task_planning_run import (
     set_aside_copies,
 )
 from terminal_docs_run import Action, SessionCut, drive_session
-
-# A commit's subject and files.
-_Commit: TypeAlias = tuple[str, tuple[str, ...]]
 
 _PAGE: Final = "src/page.txt"
 _GATE_ROUND: Final = "review_1_round_1"
@@ -88,23 +85,23 @@ def _merged(folder: int) -> str:
     return f"state/qa_reviews/{_name(folder)}/qa_review_0.md"
 
 
-def _passed(test: int, folder: int) -> _Commit:
+def _passed(test: int, folder: int) -> CommitFiles:
     files = (f"state/qa_reviews/{_name(folder)}/qa_review_0_t{test}.md", UI_INDEX)
     return f"chore: Mark UI test {test} passing for feat_x", files
 
 
-def _found(folder: int, *names: str) -> _Commit:
+def _found(folder: int, *names: str) -> CommitFiles:
     """The commit of a failed test round's merged list and of the files `names` in its folder."""
     files = (f"state/qa_reviews/{_name(folder)}/{name}" for name in names)
     return "chore: add code review for feat_x", tuple(sorted((_merged(folder), *files)))
 
 
-def _fixed(number: int, title: str, folder: int) -> _Commit:
+def _fixed(number: int, title: str, folder: int) -> CommitFiles:
     review = f"state/qa_review_point_reviews/{_name(folder)}/item_{number}/review_0.md"
     return f"fix: QA finding {number} — {title}", (_PAGE, review, _merged(folder))
 
 
-def _flip(entry: str) -> _Commit:
+def _flip(entry: str) -> CommitFiles:
     return f"chore: Flow progress {entry} for feat_x", (LEDGER,)
 
 
@@ -159,21 +156,6 @@ def _planted(
     run.commit(LEDGER)
     run.gates(ends("pass"))
     return run
-
-
-def _head(run: RoundPlanningRun) -> str:
-    return git(run.copy, "rev-parse", "HEAD").strip()
-
-
-def _commits(run: RoundPlanningRun, before: str) -> list[_Commit]:
-    """Those after the commit `before`."""
-    run.assert_no_refused_commit()
-    found = []
-    for sha in git(run.copy, "rev-list", "--reverse", f"{before}..HEAD").splitlines():
-        files = git(run.copy, "show", "--no-renames", "--format=", "--name-only", sha)
-        subject = git(run.copy, "show", "--no-patch", "--format=%s", sha).strip()
-        found.append((subject, tuple(files.splitlines())))
-    return found
 
 
 def _test_marks(run: RoundPlanningRun) -> str:
@@ -278,7 +260,7 @@ def test_three_test_rounds_leave_what_the_sessions_steps_leave(
         run.with_ui_tests(["It opens", "It is ready", "It lists", "It shares"]) as servers,
         run.stops_after("RG"),
     ):
-        before = _head(run)
+        before = run.head()
         action = drive_session(
             run,
             "user_review",
@@ -297,7 +279,7 @@ def test_three_test_rounds_leave_what_the_sessions_steps_leave(
         assert url in urls
         assert session.prompt == _prompt(test, folder, url)
 
-    assert _commits(run, before) == [
+    assert run.commits_since(before) == [
         _passed(1, 3),
         _found(
             3,
@@ -344,15 +326,15 @@ def test_only_the_rounds_own_failed_test_rounds_count_towards_the_question(
         for n in (4, 5, 6, 7)
     ]
     run = _planted(tmp_path, monkeypatch, older=older)
-    at_the_question: list[_Commit] = []
+    at_the_question: list[CommitFiles] = []
     with run.with_ui_tests(["It opens"]):
-        before = _head(run)
+        before = run.head()
         action = drive_session(
             run,
             "user_review",
             answers_in_a_terminal({}, tests=tests),
             replies=["Once more.\n"],
-            before_reply={1: lambda: at_the_question.extend(_commits(run, before))},
+            before_reply={1: lambda: at_the_question.extend(run.commits_since(before))},
             fixes=[{_PAGE: f"fix {n}\n"} for n in range(1, 4)],
         )
 
@@ -364,7 +346,7 @@ def test_only_the_rounds_own_failed_test_rounds_count_towards_the_question(
         _found(6, "finding_t1_1.md", "qa_review_0_t1.md"),
     ]
     assert at_the_question == three_rounds
-    assert _commits(run, before) == [
+    assert run.commits_since(before) == [
         *three_rounds,
         # The answer is screened before it is used, which adds a line to the ledger.
         _flip("R0"),
@@ -397,7 +379,7 @@ def test_only_the_rounds_own_failed_test_rounds_count_towards_the_question(
     ],
 )
 def test_with_nothing_to_test_the_round_goes_on_with_no_server_and_no_tester(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str, commits: list[_Commit]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, left: str, commits: list[CommitFiles]
 ) -> None:
     run = _planted(tmp_path, monkeypatch, typed=left != "tests-skipped")
     with run.with_ui_tests(["It opens", "It shares"]) as servers:
@@ -407,14 +389,14 @@ def test_with_nothing_to_test_the_round_goes_on_with_no_server_and_no_tester(
         elif left == "every-test-ticked":
             run.write(UI_INDEX, run.read(UI_INDEX).replace(". [ ] **Test", ". [x] **Test"))
             run.commit(UI_INDEX)
-        before = _head(run)
+        before = run.head()
         with run.stops_after("RG"):
             action = drive_session(run, "user_review", {})
         assert servers.starts() == ()
 
     _assert_went_on_to_the_gates(run, action)
     assert run.started == []
-    assert _commits(run, before) == commits
+    assert run.commits_since(before) == commits
     skipped = ("R4", "R5d") if left == "tests-skipped" else ("R5d",)
     assert marked(run.read(LEDGER), "-") == skipped
     assert not run.exists("state/qa_reviews")
@@ -430,14 +412,14 @@ def test_what_a_cut_tester_left_stays_out_of_the_findings_commit(
     again = fake_interactive_tests.tester_answers(1, findings=[_BLANK])
     run = _planted(tmp_path, monkeypatch)
     with run.with_ui_tests(["It opens"]):
-        before = _head(run)
+        before = run.head()
         answers = answers_in_a_terminal({}, tests=[cut, again])
         drive_session(run, "user_review", answers, cut=SessionCut(1, wrote=True))
         action = drive_session(run, "user_review", answers)
 
     assert (action.kind, action.next_entry) == ("done", "R4"), action
     assert action.findings == run.copy / _merged(1)
-    assert _commits(run, before) == [_found(1, "finding_t1_1.md", "qa_review_0_t1.md")]
+    assert run.commits_since(before) == [_found(1, "finding_t1_1.md", "qa_review_0_t1.md")]
     assert "state/qa_reviews/feat_x_qa_review/finding_t1_2.md" in cut.writes
     assert set_aside_copies(run) == dict(cut.writes)
     assert outcome_of(run).uncommitted == ()
@@ -451,12 +433,12 @@ def test_a_held_push_is_asked_about_after_its_commit(
         fake_interactive_tests.tester_answers(2, blocked=_NO_ACCOUNT),
     ]
     run = _planted(tmp_path, monkeypatch)
-    landed: list[list[_Commit]] = []
+    landed: list[list[CommitFiles]] = []
     with run.with_ui_tests(["It opens", "It shares"]), run.stops_after("RG"):
-        before = _head(run)
+        before = run.head()
 
         def released() -> None:
-            landed.append(_commits(run, before))
+            landed.append(run.commits_since(before))
             run.take_pushes()
 
         action = drive_session(

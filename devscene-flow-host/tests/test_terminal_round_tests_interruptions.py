@@ -47,6 +47,7 @@ from round_fixtures import PASS_BODY, commit, git
 from round_planning_run import (
     OLD_DIGEST,
     ROUND_WRITER,
+    CommitFiles,
     RoundPlanningRun,
     gate,
     outcome_of,
@@ -68,8 +69,6 @@ from task_planning_run import (
 )
 from terminal_docs_run import Action, SessionCut, drive_session, drive_session_until_killed
 
-# A commit's subject and files.
-_Commit: TypeAlias = tuple[str, tuple[str, ...]]
 # A test and the number of its test round's folder, which counts on over the whole branch.
 _Sent: TypeAlias = tuple[int, int]
 
@@ -96,31 +95,31 @@ def _review(finding: int, folder: int) -> str:
 # --- the uninterrupted round ----------------------------------------------------------------------
 
 
-def _passed(test: int, folder: int) -> _Commit:
+def _passed(test: int, folder: int) -> CommitFiles:
     files = (f"{_QA_FOLDERS}{_name(folder)}/qa_review_0_t{test}.md", UI_INDEX)
     return f"chore: Mark UI test {test} passing for feat_x", files
 
 
-def _found(folder: int, *names: str) -> _Commit:
+def _found(folder: int, *names: str) -> CommitFiles:
     """The commit of a failed test round's merged list and of the files `names` in its folder."""
     files = (f"{_QA_FOLDERS}{_name(folder)}/{name}" for name in names)
     return "chore: add code review for feat_x", tuple(sorted((_merged(folder), *files)))
 
 
-def _fixed(finding: int, title: str, folder: int) -> _Commit:
+def _fixed(finding: int, title: str, folder: int) -> CommitFiles:
     files = (_PAGE, _review(finding, folder), _merged(folder))
     return f"fix: QA finding {finding} — {title}", files
 
 
-def _flip(entry: str) -> _Commit:
+def _flip(entry: str) -> CommitFiles:
     return f"chore: Flow progress {entry} for feat_x", (LEDGER,)
 
 
-_GRAPHS_RECORDED: Final[_Commit] = ("chore: Record graph hash for feat_x", (LEDGER,))
+_GRAPHS_RECORDED: Final[CommitFiles] = ("chore: Record graph hash for feat_x", (LEDGER,))
 # An answer is screened before it is used, which adds a line to the ledger.
 _SCREENED: Final = _flip("R0")
 # The round's first test round has folder 3, its second one folder 4.
-_WHOLE: Final[tuple[_Commit, ...]] = (
+_WHOLE: Final[tuple[CommitFiles, ...]] = (
     _passed(1, 3),
     _found(3, "finding_t2_1.md", "finding_t3_1.md", "qa_review_0_t2.md", "qa_review_0_t3.md"),
     _fixed(1, "The page is blank", 3),
@@ -191,21 +190,6 @@ def _planted(
     return run
 
 
-def _head(run: RoundPlanningRun) -> str:
-    return git(run.copy, "rev-parse", "HEAD").strip()
-
-
-def _commits(run: RoundPlanningRun, before: str) -> list[_Commit]:
-    """Those after the commit `before`."""
-    run.assert_no_refused_commit()
-    found = []
-    for sha in git(run.copy, "rev-list", "--reverse", f"{before}..HEAD").splitlines():
-        files = git(run.copy, "show", "--no-renames", "--format=", "--name-only", sha)
-        subject = git(run.copy, "show", "--no-patch", "--format=%s", sha).strip()
-        found.append((subject, tuple(files.splitlines())))
-    return found
-
-
 def _sent(run: RoundPlanningRun) -> list[_Sent]:
     """Each tester sent out, read from its prompt."""
     sent = []
@@ -236,7 +220,7 @@ def _assert_ended_whole(
     before: str,
     *,
     sent: Sequence[_Sent],
-    commits: Sequence[_Commit] = _WHOLE,
+    commits: Sequence[CommitFiles] = _WHOLE,
     files: Mapping[str, str] = _FILES,
     failed: Sequence[int] = (3,),
     older: Mapping[str, str] = _OLDER,
@@ -248,7 +232,7 @@ def _assert_ended_whole(
     assert (action.kind, action.reason) == ("stopped", "stop"), action
     assert run.starts() == ["review_1_round_1"]
     assert _sent(run) == list(sent)
-    assert _commits(run, before) == list(commits)
+    assert run.commits_since(before) == list(commits)
     assert set_aside_copies(run) == dict(copies or {})
     assert _open_entries(run.read(UI_INDEX)) == []
 
@@ -270,7 +254,7 @@ def test_a_session_cut_at_a_tester_runs_that_test_again_in_the_same_folder(
     fake_interactive_tests.plant_process_table(tmp_path, monkeypatch)
     run = _planted(tmp_path, monkeypatch)
     with run.with_ui_tests(_TITLES) as servers, run.stops_after("RG"):
-        before = _head(run)
+        before = run.head()
         answers = answers_in_a_terminal({}, tests=[_answer((1, 3)), _CUT])
         drive_session(run, "user_review", answers, cut=SessionCut(2, wrote=True))
         [left] = servers.alive()
@@ -300,13 +284,13 @@ def test_a_round_killed_between_the_tick_of_r4_and_its_commit_makes_that_commit(
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
     with run.with_ui_tests(_TITLES[:1]) as servers:
-        before = _head(run)
+        before = run.head()
         # The host ticks the entry before it asks for the commit.
         run.kill_at_commit("ledger-flip-R4", landed=False)
         drive_session_until_killed(run, "user_review", _answers((1, 3)))
         assert "R4" in marked(run.read(LEDGER), "x")
         assert "R4" in marked(git(run.copy, "show", f"HEAD:{LEDGER}"), " ")
-        assert _commits(run, before) == [_passed(1, 3)]
+        assert run.commits_since(before) == [_passed(1, 3)]
         started = servers.starts()
 
         with run.stops_after("RG"):
@@ -331,9 +315,9 @@ def test_a_session_cut_in_its_fixes_gets_the_same_list_until_the_last_one_is_com
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _planted(tmp_path, monkeypatch)
-    at_round_2: list[list[_Commit]] = []
+    at_round_2: list[list[CommitFiles]] = []
     with run.with_ui_tests(_TITLES) as servers, run.stops_after("RG"):
-        before = _head(run)
+        before = run.head()
         action = drive_session(run, "user_review", _answers(*_ROUND_1), fixes=_FIXES[:1])
         _assert_handed_over(run, action, 3)
         run.write(_PAGE, "half made\n")
@@ -344,7 +328,7 @@ def test_a_session_cut_in_its_fixes_gets_the_same_list_until_the_last_one_is_com
         assert _open_entries(run.read(_merged(3))) == [
             "2. [ ] **Finding 2** — The list is empty _(layer: app)_"
         ]
-        assert _commits(run, before) == list(_WHOLE[:3])
+        assert run.commits_since(before) == list(_WHOLE[:3])
         assert _sent(run) == list(_ROUND_1)
         assert servers.starts() == started
         assert run.read(_PAGE) == "half made\n"
@@ -353,7 +337,7 @@ def test_a_session_cut_in_its_fixes_gets_the_same_list_until_the_last_one_is_com
             run,
             "user_review",
             _answers(*_ROUND_2),
-            while_out={1: lambda: at_round_2.append(_commits(run, before))},
+            while_out={1: lambda: at_round_2.append(run.commits_since(before))},
             fixes=_FIXES[1:],
         )
 
@@ -368,7 +352,7 @@ def _fails(test: int, folder: int) -> ScriptedAnswer:
     return fake_interactive_tests.tester_answers(test, findings=[_BLANK], round_number=folder)
 
 
-def _failed_rounds(test: int, *folders: int) -> list[_Commit]:
+def _failed_rounds(test: int, *folders: int) -> list[CommitFiles]:
     """The commits of failed test rounds of `test`, each with its fix."""
     commits = []
     for folder in folders:
@@ -403,7 +387,7 @@ def test_an_answered_question_does_not_come_back_and_the_next_review_round_asks_
     run = _planted(tmp_path, monkeypatch)
     with run.with_ui_tests(_TITLES[:1]) as servers:
         with run.stops_after("RG"):
-            before = _head(run)
+            before = run.head()
             script = answers_in_a_terminal({}, tests=failures)
             action = drive_session(run, "user_review", script, fixes=_FIXES)
             _assert_asks(run, action, 1, number=1, last=5)
@@ -412,14 +396,14 @@ def test_an_answered_question_does_not_come_back_and_the_next_review_round_asks_
             action = drive_session(run, "user_review", {})
             _assert_asks(run, action, 1, number=1, last=5)
             assert len(run.started) == agents
-            assert _commits(run, before) == commits[:5]
+            assert run.commits_since(before) == commits[:5]
 
             run.answer(1, "Once more.\n")
             # The session ends each time before it commits a fix.
             for _ in range(2):
                 action = drive_session(run, "user_review", answers_in_a_terminal({}))
                 _assert_handed_over(run, action, 5)
-                assert _commits(run, before) == commits[:6]
+                assert run.commits_since(before) == commits[:6]
             # One agent screened the answer.
             assert len(run.started) == agents + 1
             assert (_sent(run), servers.starts()) == (sent, started)
@@ -460,7 +444,7 @@ def test_an_answered_question_does_not_come_back_and_the_next_review_round_asks_
 
     _assert_asks(run, action, 2, number=2, last=9)
     assert _sent(run) == [*sent, (1, 6), (2, 7), (2, 8), (2, 9)]
-    assert _commits(run, before)[-5:] == _failed_rounds(2, 7, 8, 9)[:5]
+    assert run.commits_since(before)[-5:] == _failed_rounds(2, 7, 8, 9)[:5]
 
 
 # --- a branch whose tests a session began by the older instructions -------------------------------
@@ -506,7 +490,7 @@ def test_tests_a_session_began_by_the_older_instructions_go_on(
         assert count == 1
         run.write(LEDGER, recorded)
         run.commit(LEDGER)
-        before = _head(run)
+        before = run.head()
 
         ticked = run.read(UI_INDEX).replace("1. [ ] **Test 1**", "1. [x] **Test 1**")
         passed = {**_answer((1, 3)).writes, UI_INDEX: ticked}
@@ -524,7 +508,7 @@ def test_tests_a_session_began_by_the_older_instructions_go_on(
             fix = {**_FIXES[0], _review(1, 3): PASS_BODY, _merged(3): first_ticked}
             _commit_by_the_session(run, _WHOLE[2][0], fix)
             landed, left = 3, [*_ROUND_2]
-        assert _commits(run, before) == list(_WHOLE[:landed])
+        assert run.commits_since(before) == list(_WHOLE[:landed])
         assert not run.exists("state/.flow_walker_state")
 
         # One reply: a second question would end the drive.

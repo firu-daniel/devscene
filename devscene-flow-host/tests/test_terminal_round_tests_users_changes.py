@@ -32,7 +32,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Final, TextIO, TypeAlias
+from typing import Final, TextIO
 
 import pytest
 
@@ -43,7 +43,7 @@ from devscene_flow_host.commands.flow_walker import main
 from fake_interactive_tests import UiFinding
 from fake_launcher import ends
 from round_fixtures import commit, git
-from round_planning_run import RoundPlanningRun, outcome_of
+from round_planning_run import CommitFiles, RoundPlanningRun, outcome_of
 from task_planning_run import (
     LEDGER,
     UI_INDEX,
@@ -53,9 +53,6 @@ from task_planning_run import (
     set_aside_copies,
 )
 from terminal_docs_run import Action, drive_session
-
-# A commit's subject and files.
-_Commit: TypeAlias = tuple[str, tuple[str, ...]]
 
 _PAGE: Final = "src/page.txt"
 _BLANK: Final = UiFinding("The page is blank")
@@ -88,16 +85,16 @@ _in_every_checkout: Final = pytest.mark.parametrize(
 # --- the commits, as literals ---------------------------------------------------------------------
 
 
-def _passed(test: int, folder: str) -> _Commit:
+def _passed(test: int, folder: str) -> CommitFiles:
     files = (f"{folder}/qa_review_0_t{test}.md", UI_INDEX)
     return f"chore: Mark UI test {test} passing for feat_x", files
 
 
-def _flip(entry: str) -> _Commit:
+def _flip(entry: str) -> CommitFiles:
     return f"chore: Flow progress {entry} for feat_x", (LEDGER,)
 
 
-_FOUND: Final[_Commit] = (
+_FOUND: Final[CommitFiles] = (
     "chore: add code review for feat_x",
     (f"{_FOLDER}/finding_t2_1.md", _MERGED, f"{_FOLDER}/qa_review_0_t2.md"),
 )
@@ -122,21 +119,6 @@ def _planted(
     run.commit(LEDGER)
     run.gates(ends("pass"))
     return run
-
-
-def _head(run: RoundPlanningRun) -> str:
-    return git(run.copy, "rev-parse", "HEAD").strip()
-
-
-def _commits(run: RoundPlanningRun, before: str) -> list[_Commit]:
-    """Those after the commit `before`."""
-    run.assert_no_refused_commit()
-    found = []
-    for sha in git(run.copy, "rev-list", "--reverse", f"{before}..HEAD").splitlines():
-        files = git(run.copy, "show", "--no-renames", "--format=", "--name-only", sha)
-        subject = git(run.copy, "show", "--no-patch", "--format=%s", sha).strip()
-        found.append((subject, tuple(files.splitlines())))
-    return found
 
 
 def _sent(run: RoundPlanningRun) -> list[int]:
@@ -230,7 +212,7 @@ _AFTER_THE_FIX: Final = _Changes(
     ),
 )
 # The fix, its layer review and its tick, and with them every file the user had changed.
-_FIXED: Final[_Commit] = (
+_FIXED: Final[CommitFiles] = (
     "fix: QA finding 1 — The page is blank",
     (
         "src/changed.py",
@@ -278,7 +260,7 @@ def test_only_the_sessions_commit_of_a_fix_takes_the_users_changes(
     ]
     run = _planted(tmp_path, monkeypatch, main_checkout)
     with run.with_ui_tests(["It opens", "It lists"]), run.stops_after("R4"):
-        before = _head(run)
+        before = run.head()
         _BEFORE_THE_FIX.make(run)
         user = _User(run)
         monkeypatch.setattr(terminal_docs_run, "main", user.call)
@@ -289,7 +271,7 @@ def test_only_the_sessions_commit_of_a_fix_takes_the_users_changes(
         assert action.findings == run.copy / _MERGED
         # Two testers returned.
         assert user.calls == ["run", "returned", "returned"]
-        assert _commits(run, before) == [_passed(1, _FOLDER), _FOUND]
+        assert run.commits_since(before) == [_passed(1, _FOLDER), _FOUND]
 
         user.calls.clear()
         action = drive_session(run, "user_review", answers, fixes=[{_PAGE: "fixed\n"}])
@@ -297,7 +279,7 @@ def test_only_the_sessions_commit_of_a_fix_takes_the_users_changes(
         assert user.calls == ["run", "run", "returned"]
         _assert_stopped_at_the_tick(run, action)
 
-    assert _commits(run, before) == [
+    assert run.commits_since(before) == [
         _passed(1, _FOLDER),
         _FOUND,
         _FIXED,
@@ -322,14 +304,14 @@ def test_an_edit_in_the_index_is_asked_about_and_the_answer_goes_on_once_it_is_c
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, main_checkout: bool
 ) -> None:
     run = _planted(tmp_path, monkeypatch, main_checkout)
-    at_the_question: list[tuple[list[_Commit], str]] = []
+    at_the_question: list[tuple[list[CommitFiles], str]] = []
     with run.with_ui_tests(["It opens"]), run.stops_after("R4"):
-        before = _head(run)
+        before = run.head()
         mine = run.read(UI_INDEX).replace("\n\nThe branch changes one page", "\n\nMINE. It changes")
         assert "MINE" in mine
 
         def commits_the_edit() -> None:
-            at_the_question.append((_commits(run, before), run.read(UI_INDEX)))
+            at_the_question.append((run.commits_since(before), run.read(UI_INDEX)))
             commit(run.copy, [run.copy / UI_INDEX], _MY_COMMIT)
 
         tests = [fake_interactive_tests.tester_answers(1, round_number=2)]
@@ -354,7 +336,7 @@ def test_an_edit_in_the_index_is_asked_about_and_the_answer_goes_on_once_it_is_c
         "besides the test's tick that no commit holds. Commit or take back that change, then "
         "answer."
     ) in question
-    assert _commits(run, before) == [
+    assert run.commits_since(before) == [
         (_MY_COMMIT, (UI_INDEX,)),
         # The answer is screened before it is used, which adds a line to the ledger.
         _flip("R0"),

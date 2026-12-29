@@ -60,6 +60,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   so each route finds the observations the other left.
 - `started` is every session in launch order, the screen's included; a stand-in that plays the
   agents adds its own.
+- `head` is the id of the run copy's `HEAD`, and `commits_since` the subject and files of each
+  commit after a given one. It fails when the run asked for a commit the case had refused.
 - `outcome_of` and `assert_same_outcome` are `task_planning_run.py`'s. A commit that holds the
   improvement observations, the one that ticks `R5o` included, is in `observations` alone.
 - `writes_round_plan` is the writer's draft `n`, `0` the first one, `gate` a reviewer's answer.
@@ -719,6 +721,8 @@ class UiFindings:
 
 
 CommitName: TypeAlias = str | int | GateCommit | UiPass | UiFindings
+# A commit's subject and files.
+CommitFiles: TypeAlias = tuple[str, tuple[str, ...]]
 
 
 class RoundPlanningRun(FixPlanRun):
@@ -868,6 +872,19 @@ class RoundPlanningRun(FixPlanRun):
     def assert_no_refused_commit(self) -> None:
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the run asked for another commit: {refused}"
+
+    def head(self) -> str:
+        return git(self.copy, "rev-parse", "HEAD").strip()
+
+    def commits_since(self, before: str) -> list[CommitFiles]:
+        """Those after the commit `before`, oldest first."""
+        self.assert_no_refused_commit()
+        found = []
+        for sha in git(self.copy, "rev-list", "--reverse", f"{before}..HEAD").splitlines():
+            files = git(self.copy, "show", "--no-renames", "--format=", "--name-only", sha)
+            subject = git(self.copy, "show", "--no-patch", "--format=%s", sha).strip()
+            found.append((subject, tuple(files.splitlines())))
+        return found
 
     def fail_summary_script(self, fails: bool = True) -> None:
         if fails:

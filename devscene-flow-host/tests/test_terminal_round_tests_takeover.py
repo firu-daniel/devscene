@@ -43,7 +43,7 @@ from docs_catalog_drive_run import ScriptedAnswer
 from fake_interactive_tests import UiFinding
 from fake_launcher import ends
 from round_fixtures import git
-from round_planning_run import RoundPlanningRun, outcome_of, updates_statistics
+from round_planning_run import CommitFiles, RoundPlanningRun, outcome_of, updates_statistics
 from task_planning_run import (
     LEDGER,
     OBSERVATIONS,
@@ -56,9 +56,6 @@ from task_planning_run import (
     set_aside_copies,
 )
 from terminal_docs_run import Action, SessionCut, drive_session
-
-# A commit's subject and files.
-_Commit: TypeAlias = tuple[str, tuple[str, ...]]
 
 _FOLDER: Final = "state/qa_reviews/feat_x_qa_review"
 _BLANK: Final = UiFinding("The page is blank")
@@ -97,12 +94,12 @@ def _testers(run: RoundPlanningRun) -> int:
 # --- a takeover -----------------------------------------------------------------------------------
 
 _TITLES: Final = ("It opens", "It lists", "It shares")
-_PASSED: Final[_Commit] = (
+_PASSED: Final[CommitFiles] = (
     "chore: Mark UI test 1 passing for feat_x",
     (f"{_FOLDER}/qa_review_0_t1.md", UI_INDEX),
 )
-_SKIPPED: Final[_Commit] = ("chore: Add flow-progress ledger for feat_x", (LEDGER,))
-_GATES_PASSED: Final[_Commit] = ("chore: Flow progress RG for feat_x", (LEDGER,))
+_SKIPPED: Final[CommitFiles] = ("chore: Add flow-progress ledger for feat_x", (LEDGER,))
+_GATES_PASSED: Final[CommitFiles] = ("chore: Flow progress RG for feat_x", (LEDGER,))
 _LEFT: Final = _tester(2, findings=[_BLANK]).writes
 
 
@@ -113,7 +110,7 @@ def _cut_in_the_test_round(run: RoundPlanningRun) -> None:
     assert _testers(run) == 3
 
 
-def _subjects_and_files(commits: tuple[LandedCommit, ...]) -> list[_Commit]:
+def _subjects_and_files(commits: tuple[LandedCommit, ...]) -> list[CommitFiles]:
     return [(each.subject, each.files) for each in commits]
 
 

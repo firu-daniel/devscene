@@ -17,7 +17,7 @@ The conventions documents this branch makes stale are returned to the caller, si
 1. [x] **Finding 5** — Open the tester dispatch module's docstring with both graphs _(layer: devscene-flow-host)_
 2. [x] **Finding 4** — Name the validated graphs in `schemas/README.md` by their folder _(layer: general)_
 3. [x] **Finding 2** — Say in the shipped scripts README that the flow host runs a round's tests and ticks `R4` _(layer: cli)_
-4. [ ] **Finding 3** — Read a round's commits in one place in the new suites _(layer: devscene-flow-host)_
+4. [x] **Finding 3** — Read a round's commits in one place in the new suites _(layer: devscene-flow-host)_
 5. [ ] **Finding 1** — Take the ledger-flip steps out of the pause and ledger module _(layer: cli, plugin)_
 
 ## Should Fix
