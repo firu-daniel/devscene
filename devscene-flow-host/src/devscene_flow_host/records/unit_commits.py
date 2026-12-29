@@ -57,8 +57,8 @@ _TOKEN_WORDS: Final = {
     SKEPTIC_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
-# The labels a user-review round commits its units with; only the session of a flow typed in a
-# terminal commits the QA fixes.
+# The labels a user-review round commits its units with. A round's QA fixes are committed by its
+# session, and only in a round typed in a terminal.
 _ROUND_TOKEN_WORDS: Final = {
     USER_REVIEW_FINDING_LABEL: "Finding",
     QA_FINDING_LABEL: "Finding",
