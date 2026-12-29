@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 1. [x] **Task 1** — Ship the graph of a round's interactive tests _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Read the test rounds of one user-review round _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Say whose interactive tests are meant _(layer: devscene-flow-host)_ _(points: 15)_
-4. [ ] **Task 4** — Note a round's problems and keep what the user is told _(layer: devscene-flow-host)_ _(points: 15)_
+4. [x] **Task 4** — Note a round's problems and keep what the user is told _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Take the agent-free steps for a round too _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Word a round's questions and heartbeat _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Walk a round's interactive tests _(layer: devscene-flow-host)_ _(points: 15)_

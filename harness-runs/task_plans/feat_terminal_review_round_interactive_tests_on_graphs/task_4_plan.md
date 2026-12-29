@@ -29,3 +29,7 @@
 - With `UI test 3 was blocked` already in the branch file from the task run, round 1's entry for test 3 is added, and added once when two sessions note it.
 - A test blocked in one test round and passed in the next is not in `report_lines`. Neither is one the user ticked by hand.
 - The existing cases of `test_test_observations_host.py` pass unchanged.
+
+**Deviations from plan:**
+
+- **Assumption:** While the ledger `HEAD` holds is not the round's, `round_start_commit` is `None` and the plan does not say what a writer does. `set_blocked` and `set_unchecked_server` then write nothing, since no later read could match the record. Reversible: one early return in `RoundTestReportStore._write`.
