@@ -23,3 +23,8 @@
 
 - The headless cases compare with a headless round whose tests nobody began, but for the ticks and commits the session had made.
 - Every expected text is a literal written from the rules above.
+
+**Deviations from plan:**
+
+- The takeover's comparison with the untouched headless round leaves the run summary's text out: it counts the branch's commits, and the session made one more.
+- The command typed after a takeover has two cases, one where the headless run parked before the gates passed and one where it stopped right after.
