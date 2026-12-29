@@ -25,3 +25,5 @@
 
 - Every existing case of the two suites passes unchanged, so a task run's questions keep their text byte for byte.
 - A template that was not meant to change has no diff: only `round_cap_park.md` has one.
+
+**Deviations from plan:** The plan speaks of three `E`s in `round_cap_park.md`; the file names the ledger entry twice. Both are now `<entry>`.
