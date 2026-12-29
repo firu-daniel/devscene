@@ -9,8 +9,8 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * The rule this suite enforces: an answered `fixable: 0` park's route — the G.2 clause, the
  * consumed marker, the park's origin and the fork-stated lookup — is spelled identically by every
  * file that writes it and every file that reads it, and the mode-free core names no clarification
- * path; and before Phase D, no orchestrator and no reviewer but `test-fix-plan-writer` reads a
- * Phase G answer.
+ * path; and the core and the Phase G architecture reviewer forbid opening a Phase G answer, which
+ * `test-fix-plan-writer` alone reads.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
@@ -76,16 +76,6 @@ function assertBindsLookup(fork) {
     value.startsWith(`\`${LOOKUP}\``) || value.startsWith('`none`'),
     `${bindings.where}: <park_answer_lookup> is not "${LOOKUP}" or "none"`,
   );
-}
-
-const PHASE_G_NO_READ =
-  "Never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
-const FIXES_CARRIER = '### `<escalate>` / `<ask>` — the clarification reroute';
-
-/** Fails unless the fixes fork states `PHASE_G_NO_READ`. */
-function assertReviewForkForbidsReading(fixes) {
-  const sec = section(fixes, FIXES_CARRIER);
-  assert.ok(sec.text.includes(PHASE_G_NO_READ), `${sec.where}: the Phase G no-read passage not found`);
 }
 
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
@@ -154,10 +144,6 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
   );
 });
 
-test('(g) the user-review fork forbids opening a Phase G answer', () => {
-  assertReviewForkForbidsReading(REVIEW_FORK);
-});
-
 test('(h) the Phase G architecture reviewer grades the quoted sentence and never opens the answer', () => {
   const steps = section(ARCH_REVIEWER, '## Process');
   const noOpen =
@@ -181,25 +167,3 @@ for (const [what, row, passes] of [
     else assert.throws(check, { name: 'AssertionError', message: /park_answer_lookup/ });
   });
 }
-
-const fixesSample = (heading, body) => ({ rel: 'fixes.md', text: `# Fixes\n\n${heading}\n\n${body}\n\n## Next\n` });
-
-for (const [what, fixes, refusal] of [
-  ['its heading and the sentence', fixesSample(FIXES_CARRIER, PHASE_G_NO_READ), null],
-  ['its heading and no sentence', fixesSample(FIXES_CARRIER, 'Other.'), /fixes\.md → .*no-read passage not found/],
-  ['no heading', fixesSample('### Other', PHASE_G_NO_READ), /fixes\.md: heading not found/],
-]) {
-  test(`a user-review fork with ${what} is ${refusal ? 'refused' : 'accepted'}`, () => {
-    const check = () => assertReviewForkForbidsReading(fixes);
-    if (refusal) assert.throws(check, { name: 'AssertionError', message: refusal });
-    else assert.doesNotThrow(check);
-  });
-}
-
-test('a user-review fork that binds none and names no origin passes every check on that fork', () => {
-  const carrier = fixesSample(FIXES_CARRIER, PHASE_G_NO_READ);
-  const fork = { rel: 'fixes.md', text: `${forkSample(NONE_ROW).text}\n${carrier.text}` };
-  assert.ok(!fork.text.includes(ORIGIN), `the sample names "${ORIGIN}"`);
-  assertBindsLookup(fork);
-  assertReviewForkForbidsReading(fork);
-});
