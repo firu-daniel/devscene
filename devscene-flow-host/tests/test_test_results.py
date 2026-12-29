@@ -3,7 +3,8 @@
 `RefusalStore`'s lock, and a missing or undecodable file reads as `None`; and `standing_results`
 counts a result only for its own round, while its test is open and its files have the recorded
 bytes, counts a `PASS` whose test is ticked as committed, and keeps `current` only while its test is
-open and has no result.
+open and has no result. A user-review round's results are kept in `test_results/user_review_<n>/`,
+apart from the task run's and every other round's.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the task
 plan's rules, never taken from the output of the code under test.
@@ -87,6 +88,29 @@ def test_a_record_reads_back_each_outcome_and_is_the_only_file_beside_the_lock(
     store.clear()
     store.clear()
     assert store.read() is None
+
+
+def test_a_user_review_round_sees_no_result_of_the_task_run_or_of_another_round(
+    tmp_path: Path,
+) -> None:
+    task, first, second = (
+        kept.RoundResultsStore(tmp_path, _STATE, _BRANCH, review_round)
+        for review_round in (None, 1, 2)
+    )
+    of_the_task = _held({1: _BLOCKED})
+    of_round_1 = _held({2: _BLOCKED})
+    task.write(of_the_task)
+    first.write(of_round_1)
+    assert second.read() is None
+    assert first.read() == of_round_1
+    assert task.read() == of_the_task
+    results = tmp_path / "harness-runs/.flow_walker_state/test_results"
+    assert {path for path in results.rglob("*") if path.is_file()} == {
+        results / "feat%2Fx.json",
+        results / "user_review_1/feat%2Fx.json",
+    }
+    second.clear()
+    assert first.read() == of_round_1
 
 
 def test_the_record_is_written_only_once_the_refusal_lock_is_free(tmp_path: Path) -> None:

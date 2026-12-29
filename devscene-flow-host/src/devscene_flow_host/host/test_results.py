@@ -1,11 +1,14 @@
 """What the testers of the interactive-test round at work answered, kept between two calls.
 
 Branch `b`'s file is
-`<repo_root>/<stateDir>/.flow_walker_state/test_results/<quote(b, safe="")>.json`. It has no bash
-reader. This module stores, reads and says which results still count; which step follows is the
-caller's.
+`<repo_root>/<stateDir>/.flow_walker_state/test_results/<quote(b, safe="")>.json` for the task run,
+and `test_results/user_review_<n>/<quote(b, safe="")>.json` there for user-review round `n`. It has
+no bash reader. This module stores, reads and says which results still count; which step follows is
+the caller's.
 
 The rule:
+- Each user-review round has a file of its own, because a test round's number does not tell a stale
+  result of another run from its own, and a blocked result has no file whose bytes could.
 - No file, and one that does not decode, both read as `None`, so the round's open tests run again.
 - `write` and `clear` take `RefusalStore`'s lock themselves, so a caller never holds that lock
   around them: it is not re-entrant. `read` takes none, because `write` replaces the file whole.
@@ -38,6 +41,7 @@ from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.ui_test_rounds import TestRound
 
 TEST_RESULTS_DIRECTORY: Final = "test_results"
+REVIEW_RESULTS_DIRECTORY: Final = "user_review_{number}"
 BLOCKED_OUTCOME: Final = "blocked"
 _OUTCOMES: Final = (PASS_OUTCOME, FAIL_OUTCOME, BLOCKED_OUTCOME)
 _VERSION: Final = 1
@@ -73,23 +77,25 @@ class RoundResults:
         object.__setattr__(self, "results", MappingProxyType(dict(self.results)))
 
 
-def test_results_path(repo_root: Path, state_dir: str, branch: str) -> Path:
+def test_results_path(
+    repo_root: Path, state_dir: str, branch: str, review_round: int | None = None
+) -> Path:
     if not branch:
         raise ValueError("a walk's branch is empty")
-    return (
-        repo_root
-        / state_dir
-        / STATE_DIRECTORY
-        / TEST_RESULTS_DIRECTORY
-        / (quote(branch, safe="") + ".json")
-    )
+    directory = repo_root / state_dir / STATE_DIRECTORY / TEST_RESULTS_DIRECTORY
+    if review_round is not None:
+        directory /= REVIEW_RESULTS_DIRECTORY.format(number=review_round)
+    return directory / (quote(branch, safe="") + ".json")
 
 
 class RoundResultsStore:
-    """Branch `branch`'s results of the interactive-test round at work."""
+    """Branch `branch`'s results of the interactive-test round at work, the task run's or those of
+    user-review round `review_round`."""
 
-    def __init__(self, repo_root: Path, state_dir: str, branch: str) -> None:
-        self._path = test_results_path(repo_root, state_dir, branch)
+    def __init__(
+        self, repo_root: Path, state_dir: str, branch: str, review_round: int | None = None
+    ) -> None:
+        self._path = test_results_path(repo_root, state_dir, branch, review_round)
         self._lock = RefusalStore(repo_root, state_dir, branch).lock
 
     def read(self) -> RoundResults | None:
