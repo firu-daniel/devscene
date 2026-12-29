@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: a user-review round cut at any step of its UI-test plan
 update goes on from there when it is started again, whichever way it ran before and runs next. No
 committed update is made again, one whose tick no commit holds is not lost, and nothing an
-interrupted writer left is in any commit. Every run ends once `RU` is ticked.
+interrupted writer left is in any commit. A headless drive ends once `RU` is ticked. A typed run
+goes on by itself, finds no interactive test open and ends once `R4` is ticked, in a commit of its
+own.
 
 The points the update is cut at, each taken up by the command typed again and by a headless drive
 when a session was cut, and by a session when a headless drive was:
@@ -15,11 +17,10 @@ when a session was cut, and by a session when a headless drive was:
 A return handed back after a headless drive went on is refused with nothing changed, also where that
 drive stands at the writer too.
 
-The stops, each but PAUSE with its `go_on:` line, then continued both ways:
+The stops, each with its `go_on:` line, then continued both ways:
 - STOP and the kill switch placed while the writer is out: its return is taken, nothing is
   committed, and the next run commits it with no second writer. PAUSE: the update is committed
-  first, and with it the part
-  of the round the drive has, so it stops nothing;
+  first, and the round stops before its interactive tests;
 - three overloaded returns.
 The questions left unanswered when the session ended, asked again with nothing driven, then answered
 and continued both ways: the writer's own, its blocker, the redo limit, a refused commit and a held
@@ -85,8 +86,13 @@ _UI_TESTS: Final = "state/ui_test_plans/"
 _TEST_2: Final = "state/ui_test_plans/feat_x/ui_test_2.md"
 _TEST_3: Final = "state/ui_test_plans/feat_x/ui_test_3.md"
 
-_PLAN: Final[Mapping[str, str]] = {UI_INDEX: "# UI tests\n\nOne test.\n", UI_TEST: "### One\n"}
-_NEW: Final = {UI_INDEX: "# UI tests\n\nTwo tests.\n", _TEST_2: "### Two\n"}
+# With no test open a typed run ticks `R4` and starts no dev server.
+_LIST: Final = "## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Test 1** — One\n"
+_PLAN: Final[Mapping[str, str]] = {
+    UI_INDEX: f"# UI tests\n\nOne test.\n\n{_LIST}",
+    UI_TEST: "### One\n",
+}
+_NEW: Final = {UI_INDEX: f"# UI tests\n\nTwo tests.\n\n{_LIST}", _TEST_2: "### Two\n"}
 _BOTH: Final = {**_PLAN, **_NEW}
 _UPDATES: Final = updates_ui_tests(_NEW)
 _ADDS_NOTHING: Final = updates_ui_tests()
@@ -117,6 +123,7 @@ _TICKED: Final[_Message] = ("chore: Flow progress RU for feat_x", "", (LEDGER,))
 _SCREENED: Final[_Message] = ("chore: Flow progress R0 for feat_x", "", (LEDGER,))
 # A headless drive that takes over a session's ledger first skips the interactive tests in it.
 _TESTS_SKIPPED: Final[_Message] = ("chore: Add flow-progress ledger for feat_x", "", (LEDGER,))
+_TESTED: Final[_Message] = ("chore: Flow progress R4 for feat_x", "", (LEDGER,))
 _MINE: Final[_Message] = ("test: My own index", "", (UI_INDEX,))
 
 
@@ -228,7 +235,7 @@ def _assert_ended_whole(
     uncommitted: Sequence[str] = (),
 ) -> None:
     """`plan` is every plan file. With `typed` no headless drive had the round, whose interactive
-    tests are then still open."""
+    tests are then ticked and not skipped."""
     outcome = outcome_of(run)
     assert _landed(run) == list(commits)
     (ticking,) = [each for each in commits if _ticks(each)]
@@ -242,7 +249,8 @@ def _assert_ended_whole(
     assert {path: text for path, text in outcome.files.items() if path.startswith(_UI_TESTS)} == (
         dict(plan)
     )
-    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RU")
+    tested = ("R4",) if typed else ()
+    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RU", *tested)
     assert marked(outcome.ledger, "-") == (("R5d",) if typed else ("R4", "R5d"))
     assert outcome.uncommitted == tuple(uncommitted)
     assert git(run.copy, "log", "--all", "--format=%s", f"-S{_HALF_MADE}") == ""
@@ -264,10 +272,11 @@ def _goes_on(
     planted_typed: bool = True,
     uncommitted: Sequence[str] = (),
 ) -> None:
-    """Goes on to the tick of `RU`. `writer` is the answers of the writers still to go out, `made`
-    the commits there are, `rest` those to come but for `_TESTS_SKIPPED`, and `told` what the first
-    of those writers is told beside its task. `copies` is everything a session kept, before or now.
-    `planted_typed` says whose ledger the round has."""
+    """Goes on to the tick of `RU`, and to that of `R4` where the round is a session's alone.
+    `writer` is the answers of the writers still to go out, `made` the commits there are, `rest`
+    those to come but for `_TESTS_SKIPPED` and `_TESTED`, and `told` what the first of those writers
+    is told beside its task. `copies` is everything a session kept, before or now. `planted_typed`
+    says whose ledger the round has."""
     assert _landed(run) == list(made)
     before, started = _shas(run), len(run.started)
 
@@ -283,11 +292,13 @@ def _goes_on(
     assert _shas(run)[: len(before)] == before
     assert set_aside_copies(run) == dict(copies or {})
     taken_over = planted_typed and go_on is _headless
+    typed = planted_typed and not taken_over
+    skipped, tested = [_TESTS_SKIPPED] if taken_over else [], [_TESTED] if typed else []
     _assert_ended_whole(
         run,
-        [*made, *([_TESTS_SKIPPED] if taken_over else []), *rest],
+        [*made, *skipped, *rest, *tested],
         _BOTH if plan is None else plan,
-        typed=planted_typed and not taken_over,
+        typed=typed,
         uncommitted=uncommitted,
     )
 
@@ -565,8 +576,8 @@ def test_a_pause_placed_while_the_writer_is_out_waits_for_the_updates_commit(
     pause = run.copy / "state/PAUSE"
     answers = answers_in_a_terminal({UI_WRITER: [answer]})
     action = drive_session(run, "user_review", answers, while_out={1: pause.touch})
-    # The drive's part ends with that commit, so nothing is left to pause.
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    assert (action.kind, action.reason) == ("stopped", "pause"), action
+    assert action.go_on == f"Delete {pause}, then type {_TYPED} to go on."
     assert _prompts(run) == [_PROMPT]
     pause.unlink()
     _goes_on(run, go_on, [], made=[ticking], rest=[], plan=plan)

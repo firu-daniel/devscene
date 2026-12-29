@@ -12,8 +12,8 @@ ledger entries, records and commits, up to the tick of `RU`.
   to `RU` in one session, which is asked nothing.
 - A headless run that parked is resumed by its next drive.
 - Three differences are allowed, and each is asserted:
-  - the ledger's `R4` is open and its `remote-skipped:` `none` in the terminal, where a headless run
-    has `[-]` and `qa`;
+  - the terminal run goes on to its interactive tests, finds none open and ticks `R4` in a commit of
+    its own, with `remote-skipped:` `none`, where a headless run has `[-]` and `qa`;
   - the headless run alone has an improvement observations file, committed by itself once per drive;
   - the answer to a held push is screened at its archived path in the terminal, which is the one its
     ledger names: the start of every typed run uses that answer before the screen, and a call
@@ -92,12 +92,22 @@ _UI_TESTS: Final = "state/ui_test_plans/"
 _TEST_2: Final = "state/ui_test_plans/feat_x/ui_test_2.md"
 _TEST_3: Final = "state/ui_test_plans/feat_x/ui_test_3.md"
 _RECORD: Final = "state/.flow_walker_state/open_ui_test_update/feat_x.json"
+
+
+def _index(text: str) -> str:
+    """With no test open the terminal run ticks `R4` and starts no dev server."""
+    return (
+        f"# UI tests\n\n{text}\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        "1. [x] **Test 1** — The button\n"
+    )
+
+
 _PLAN: Final[Mapping[str, str]] = {
-    UI_INDEX: "# UI tests\n\nTwo tests.\n",
+    UI_INDEX: _index("Two tests."),
     UI_TEST: "### The button\n",
     _TEST_2: "### The label\n",
 }
-_NEW_INDEX: Final = "# UI tests\n\nThe button, centred.\n"
+_NEW_INDEX: Final = _index("The button, centred.")
 _UPDATES_INDEX: Final = updates_ui_tests({UI_INDEX: _NEW_INDEX})
 _UPDATED_PLAN: Final = {**_PLAN, UI_INDEX: _NEW_INDEX}
 _HALF: Final = {UI_INDEX: "# UI tests\n\nHalf\n", _TEST_3: "### Half\n"}
@@ -119,6 +129,7 @@ _INDEX_UPDATED: Final[_Message] = (_UPDATE_SUBJECT, "", (LEDGER, UI_INDEX))
 _EDIT: Final[_Message] = (_UPDATE_SUBJECT, "", (UI_INDEX,))
 # An update that changed no plan file is the tick alone.
 _TICKED: Final[_Message] = ("chore: Flow progress RU for feat_x", "", (LEDGER,))
+_TESTED: Final[_Message] = ("chore: Flow progress R4 for feat_x", "", (LEDGER,))
 # An answer is screened before it is used, which adds a line to the ledger.
 _SCREENED: Final[_Message] = ("chore: Flow progress R0 for feat_x", "", (LEDGER,))
 
@@ -195,22 +206,23 @@ class _Case:
         def acts(reply: _Reply) -> Callable[[], None]:
             return lambda: reply.before(run)
 
-        action = drive_session(
-            run,
-            "user_review",
-            answers_in_a_terminal(self.answers()),
-            replies=[each.text for each in self.replies],
-            before_reply={n: acts(each) for n, each in enumerate(self.replies, start=1)},
-            while_out=while_out(run),
-        )
+        with run.stops_before_gates():
+            action = drive_session(
+                run,
+                "user_review",
+                answers_in_a_terminal(self.answers()),
+                replies=[each.text for each in self.replies],
+                before_reply={n: acts(each) for n, each in enumerate(self.replies, start=1)},
+                while_out=while_out(run),
+            )
         assert not called.exists(), called.read_text(encoding="utf-8")
         return run, action, planted
 
 
 @dataclass(frozen=True)
 class _Both:
-    """`landed` is the terminal run's commits after the planted ones, and `terminal` is as
-    `as_headless` made it."""
+    """`terminal` is without the commit of the tick of `R4`, which is asserted by then, and as
+    `as_headless` made it. `landed` is its commits after the planted ones."""
 
     headless_run: RoundPlanningRun
     action: Action
@@ -234,17 +246,20 @@ def _driven(
     headless, terminal = outcome_of(headless_run), as_headless(outcome_of(terminal_run))
 
     assert answers == list(answered)
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    terminal_run.assert_ended_before_gates(action)
+    last = terminal.commits[-1]
+    assert (last.subject, last.body, last.files) == _TESTED
+    terminal = replace(terminal, commits=terminal.commits[:-1])
     assert headless.observations == ((OBSERVATIONS,),) * len(answered)
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)
     assert not terminal_run.exists(OBSERVATIONS)
-    for outcome, open_, skipped, remote in (
-        (terminal, ("R4", "RG", "R5s", "R5o", "R5c", "R5"), ("R5d",), "none"),
-        (headless, ("RG", "R5s", "R5o", "R5c", "R5"), ("R4", "R5d"), "qa"),
+    for outcome, resolved, skipped, remote in (
+        (terminal, ("RU", "R4"), ("R5d",), "none"),
+        (headless, ("RU",), ("R4", "R5d"), "qa"),
     ):
-        assert marked(outcome.ledger, "x") == (*_FIXED, "RU")
-        assert marked(outcome.ledger, " ") == open_
+        assert marked(outcome.ledger, "x") == (*_FIXED, *resolved)
+        assert marked(outcome.ledger, " ") == ("RG", "R5s", "R5o", "R5c", "R5")
         assert marked(outcome.ledger, "-") == skipped
         assert f"\n- remote-skipped: {remote} " in outcome.ledger
     assert_same_outcome(replace(headless, observations=()), with_qa_skipped(terminal, "R4"))
@@ -624,13 +639,19 @@ def test_a_held_push_of_the_questions_edit_is_asked_about_after_the_questions(
 def test_a_deleted_remote_branch_is_reported_and_asks_nothing_of_its_own(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    def arms(run: RoundPlanningRun) -> None:
+        run.lose_branch_after("ui-test-plan")
+        # Only the update's own push finds the branch deleted again. One that stays deleted ends the
+        # terminal run where its interactive tests publish first.
+        run.answer_instead("--flip RU", "pushed: yes", "pushed: gone")
+
     both = _updated(
         tmp_path,
         monkeypatch,
         _Case(
             [_ASKS_AFTER_AN_EDIT, _UPDATES_INDEX],
-            replies=[_Reply("The settings screen.\n")],
-            arms=lambda run: run.lose_branch_after("ui-test-plan"),
+            replies=[_Reply("The settings screen.\n", RoundPlanningRun.take_pushes)],
+            arms=arms,
         ),
         prompts=[_UPDATE, _WITH_PAIR_1],
         commits=[_EDIT, _SCREENED, _INDEX_UPDATED],
@@ -650,7 +671,7 @@ def test_a_deleted_remote_branch_is_reported_and_asks_nothing_of_its_own(
 def test_the_update_made_again_too_often_asks_and_its_answer_starts_the_writer_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    drafts = [f"# UI tests\n\nDraft {n}.\n" for n in range(3)]
+    drafts = [_index(f"Draft {n}.") for n in range(3)]
     mine = _Reply("Committed by hand.\n", lambda run: run.commit(UI_INDEX))
     by_hand: _Message = ("fixture", "", (UI_INDEX,))
     both = _updated(

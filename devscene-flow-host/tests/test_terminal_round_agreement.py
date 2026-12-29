@@ -8,9 +8,10 @@ too, up to the tick of `RU`. No fix is left to implement: the plan lists every f
   `Outcome`s field by field, a prompt by its whole text, the agents of one set as a set, and a
   commit by its whole tree. Each run's ending, the agents, the subjects and the ledger's marks are
   literals beside the comparison, so two equal wrong runs do not pass.
-- Two differences are allowed, and each is asserted: with the QA phase on, the ledger's `R4` is open
-  and its `remote-skipped:` `none` in the terminal, where a headless run has `[-]` and `qa`; and the
-  headless run alone has an improvement observations file, committed by itself once per drive.
+- Two differences are allowed, and each is asserted: with the QA phase on, the terminal run goes on
+  to its interactive tests, finds none open and ticks `R4` in a commit of its own, with
+  `remote-skipped:` `none`, where a headless run has `[-]` and `qa`; and the headless run alone has
+  an improvement observations file, committed by itself once per drive.
 - A terminal round starts no agent session: in every case the agent CLI first on `PATH` is never
   called. The gates of one review round are handed out in one action.
 - One byte more in one prompt fails the comparison.
@@ -48,6 +49,7 @@ from round_planning_run import (
     gate_file,
     outcome_of,
     revision_note,
+    updates_ui_tests,
     writes_round_plan,
 )
 from task_planning_run import (
@@ -65,7 +67,6 @@ from task_planning_run import (
     forbid_agent_cli,
     marked,
     with_qa_skipped,
-    writes_ui_tests,
 )
 from terminal_docs_run import Action, drive_session
 
@@ -82,6 +83,7 @@ _ROUND_SUBJECT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_SUBJECT: Final = "chore: Add user-review fix plan for feat_x"
 _FIXED_SUBJECT: Final = "chore: Flow progress R3 for feat_x"
 _UPDATED_SUBJECT: Final = "chore: Add UI-test plan for feat_x"
+_TESTED_SUBJECT: Final = "chore: Flow progress R4 for feat_x"
 # The screened file's line is one commit, and the entry's mark another once every file passed.
 _START: Final = ("fixture", _LEDGER_SUBJECT, _SCREENED_SUBJECT, _SCREENED_SUBJECT)
 
@@ -116,6 +118,13 @@ _UPDATE_PROMPT: Final = (
     "Index: state/ui_test_plans/feat_x_ui_test_plan.md. "
     "Per-test files: state/ui_test_plans/feat_x/."
 )
+# With no test open the terminal run ticks `R4` and starts no dev server.
+_UI_PLAN: Final[Mapping[str, str]] = {
+    UI_INDEX: (
+        "# UI tests\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Test 1** — The button\n"
+    ),
+    UI_TEST: "### Test 1\n",
+}
 
 
 @dataclass(frozen=True)
@@ -196,7 +205,7 @@ def _agreed(
     """What the terminal run did and left. `agents` are the agents of each set in order, a set's own
     sorted, `subjects` the commits' before `R3`'s, `skipped` the terminal ledger's entries, and
     `answered` what each headless drive answered. With `qa` the update's one commit follows
-    `R3`'s."""
+    `R3`'s, and the tick of `R4` follows that."""
     headless_run, answers = case.headless(tmp_path / "headless", monkeypatch)
     terminal_run, action = case.terminal(tmp_path / "terminal", monkeypatch)
     headless, terminal = outcome_of(headless_run), outcome_of(terminal_run)
@@ -208,16 +217,20 @@ def _agreed(
     assert terminal.observations == ()
     assert headless_run.exists(OBSERVATIONS)
     assert not terminal_run.exists(OBSERVATIONS)
-    compared = with_qa_skipped(terminal, "R4") if case.qa else terminal
+    compared = terminal
+    if case.qa:
+        assert terminal.commits[-1].files == (LEDGER,)
+        untested = replace(terminal, commits=terminal.commits[:-1])
+        compared = with_qa_skipped(untested, "R4")
     assert_same_outcome(replace(headless, observations=()), compared)
 
     assert [[each.agent for each in group] for group in terminal.prompts] == [
         list(group) for group in agents
     ]
-    updated = [_UPDATED_SUBJECT] if case.qa else []
+    updated = [_UPDATED_SUBJECT, _TESTED_SUBJECT] if case.qa else []
     assert [each.subject for each in terminal.commits] == [*subjects, _FIXED_SUBJECT, *updated]
     assert terminal.commits[len(subjects)].files == (LEDGER,)
-    assert marked(terminal.ledger, "x") == (*_RESOLVED, *(["RU"] if case.qa else []))
+    assert marked(terminal.ledger, "x") == (*_RESOLVED, *(["RU", "R4"] if case.qa else []))
     assert marked(terminal.ledger, "-") == tuple(skipped)
     assert terminal.uncommitted == ()
     return terminal
@@ -403,19 +416,18 @@ def test_the_qa_phase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     outcome = _agreed(
         tmp_path,
         monkeypatch,
-        _Case({**_one_round(), UI_WRITER: [writes_ui_tests()]}, qa=True),
+        _Case({**_one_round(), UI_WRITER: [updates_ui_tests(_UI_PLAN)]}, qa=True),
         agents=[_SCREEN, _WRITER, _GATE, [UI_WRITER]],
         subjects=[*_START, *_rounds(1), _PLAN_SUBJECT],
         skipped=["R5d"],
     )
-    assert "R4" in marked(outcome.ledger, " ")
     assert "\n- remote-skipped: none " in outcome.ledger
     assert _prompt(outcome, 3, UI_WRITER) == _UPDATE_PROMPT
-    fixed, updated = outcome.commits[-2:]
+    fixed, updated, _ = outcome.commits[-3:]
     assert fixed.ledger is not None and "RU" in marked(fixed.ledger, " ")
+    assert updated.ledger is not None and "R4" in marked(updated.ledger, " ")
     assert updated.files == (LEDGER, UI_TEST, UI_INDEX)
-    assert outcome.files[UI_INDEX] == "# UI tests\n\nDraft 0.\n"
-    assert outcome.files[UI_TEST] == "### Test 1\n\nDraft 0.\n"
+    assert {path: outcome.files[path] for path in _UI_PLAN} == _UI_PLAN
 
 
 def test_a_plan_with_no_findings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
