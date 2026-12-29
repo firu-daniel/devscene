@@ -30,3 +30,9 @@
 - `core_agreement_violations` answers nothing for the shipped graph.
 - The engine's digest covers the new graph, because `table_graph_files` lists every row. A headless and a typed drive of one branch compute the same digest.
 - `grep -rnA1 '"task_skeptic_review",$' devscene-flow-host/tests` shows `"task_interactive_tests",` as the next line everywhere but in the two files left to Tasks 16 and 18.
+
+**Deviations from plan:**
+
+- The three `test_run_driver_*.py` suites were run and are not green: 17 of 78 cases fail (5 in `test_run_driver_command.py`, 6 in `test_run_driver_walk.py`, 6 in `test_run_driver_control.py`). The drives stop with `no runner for phase 'task_interactive_tests'`, the state `**Where this task stops.**` describes. Their new expectations are therefore unproven until Task 15 adds the runner.
+- Evidence downgrade: that a headless and a typed drive of one branch compute the same digest rests on reading, not on a run. `commands/run_driver.py` and `commands/terminal_run.py` both pass `table_graph_files(<flows>, setup + table)`, and `test_phases.py` proves that this lists the new graph.
+- Beyond the cases the plan names, `test_core_agreement.py` has one parametrized case for the `landed_wrong` park of `commit_pass`, `commit_open_pass`, `commit_findings` and `tick`, because no other case proves the new rows of check 14.
