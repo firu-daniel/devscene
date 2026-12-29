@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 
 1. [x] **Task 1** — Give the tester's prompt a heading of its own _(layer: plugin)_ _(points: 5)_
 2. [x] **Task 2** — Ship the graph of the interactive tests _(layer: cli)_ _(points: 20)_
-3. [ ] **Task 3** — Read the test rounds a branch holds _(layer: devscene-flow-host)_ _(points: 15)_
+3. [x] **Task 3** — Read the test rounds a branch holds _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Keep a round's results between two calls _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Know the run's own dev server and stop only that _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Start the dev server and wait for its answer _(layer: devscene-flow-host)_ _(points: 20)_

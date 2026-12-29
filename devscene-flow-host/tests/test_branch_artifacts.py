@@ -5,8 +5,9 @@
 `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
 `fix_item_row`'s paths are built from them with their placeholders kept; `SCRATCH_DIRECTORY` is the
-state directory's `scratch`; `TASK_PROMPT`, the task files' folder and the four plan review folders
-are the paths `plugin/instructions/task_plan_writing_instructions_core.md` names.
+state directory's `scratch`; `QA_REVIEW_INDEX_FILENAME` is a test round's merged index;
+`TASK_PROMPT`, the task files' folder and the four plan review folders are the paths
+`plugin/instructions/task_plan_writing_instructions_core.md` names.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -80,6 +81,10 @@ def test_docs_targets_is_the_docs_phase_target_list_path() -> None:
 
 def test_the_scratch_directory_keeps_its_name() -> None:
     assert branch_artifacts.SCRATCH_DIRECTORY == "scratch"
+
+
+def test_the_merged_index_of_a_test_round_keeps_its_name() -> None:
+    assert branch_artifacts.QA_REVIEW_INDEX_FILENAME == "qa_review_0.md"
 
 
 def test_the_lessons_and_the_plan_revisions_are_the_fix_plan_writers_paths() -> None:
