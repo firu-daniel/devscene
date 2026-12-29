@@ -37,8 +37,6 @@ phase ended:
 - **Every other entry** — its detail checklist is fully `[x]` **and** its artifact is committed where the phase
   produces one, or the phase reached another outcome the entry names, such as `no_ui`.
 
-A session's flip is a commit of its own, after the phase's last artifact commit (§1.6).
-
 ### 1.3 Templates (fixed — the driving fork lays this down verbatim, substituting `<branch>`)
 
 **Task engine** (`/devscene:branch-start-plan-autonomous`):
@@ -148,11 +146,8 @@ by the ledger. Never re-seed it, and never edit a marker or the `phases:` line t
 host asks the user about it before the run or the round completes.
 
 ### 1.5 Who flips
-Every entry of a task run is the flow host's, `P0` to `D`, `E` included: a task run's session flips none of them.
-
-In a user-review round the **user-review fixes fork** flips `R4`, at the flip point its own override names. Every
-other entry of the round is the flow host's, `R0` to `RU` before `R4` and `RG` to `R5` after it: a round's session
-flips none of them.
+Every entry is the flow host's: `P0` to `D` in a task run, `E` included, and `R0` to `R5` in a user-review round,
+`R4` included. A session flips none of them.
 **Sub-agents never touch the ledger.**
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
@@ -178,7 +173,7 @@ refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
 
 The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no
 `--no-verify`: a flip lands as `chore: Flow progress <entry-id> for <branch>`
-(e.g. `chore: Flow progress R4 for <branch>`).
+(e.g. `chore: Flow progress RG for <branch>`).
 
 Read the call by its exit. A failing call prints `error: <line>`:
 - **0** — committed. An `index_sync: failed — …` line beside it is still a landed commit.
@@ -217,8 +212,9 @@ every flip and artifact commit that cites this section. Halt and hand off throug
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
 5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
 
-**A user-review round's session resumes at `R4` alone.** When the first `[ ]` entry is any other, or none is `[ ]`,
-it runs nothing and returns to its calling command, whose steps start the flow host.
+**A user-review round's session takes none of these steps.** It resumes at the list the flow host's `findings:` line
+names, and at nothing else. With no such line it runs nothing and returns to its calling command, whose steps start
+the flow host.
 
 ---
 

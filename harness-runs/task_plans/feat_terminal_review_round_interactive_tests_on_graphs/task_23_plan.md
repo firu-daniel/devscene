@@ -23,3 +23,7 @@
 - `grep -rn "On resume" plugin` finds no citation of the fixes fork, and `task_plan_writing_instructions_autonomous.md` names no pair a session reads.
 - `grep -rnE "R4" plugin/instructions/autonomous_pause_and_ledger.md` shows the template, the rules on `[-]` and no flip by a session.
 - `### 1.3 Templates` is byte-identical, since the flow host's ledger templates are held to it.
+
+**Deviations from plan:**
+
+- §1.2 of `autonomous_pause_and_ledger.md` also lost its line on a session's flip being a commit of its own: the plan names §1.5 to §1.7 alone, but no session flips an entry any more.

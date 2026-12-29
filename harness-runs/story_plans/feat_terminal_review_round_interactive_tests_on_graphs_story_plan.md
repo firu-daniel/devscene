@@ -56,7 +56,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 20. [x] **Task 20** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
 21. [x] **Task 21** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
 22. [x] **Task 22** — Cut the fixes fork down to the fixes of a failed test round _(layer: plugin)_ _(points: 20)_
-23. [ ] **Task 23** — Take a round's tests out of the shared modules _(layer: plugin)_ _(points: 10)_
+23. [x] **Task 23** — Take a round's tests out of the shared modules _(layer: plugin)_ _(points: 10)_
 24. [ ] **Task 24** — Say in the flow documents who runs a round's tests _(layer: plugin)_ _(points: 10)_
 25. [ ] **Task 25** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
 26. [ ] **Task 26** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 15)_
