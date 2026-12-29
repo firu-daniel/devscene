@@ -33,7 +33,7 @@
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interactive_tests_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Give the tester's prompt a heading of its own _(layer: plugin)_ _(points: 5)_
+1. [x] **Task 1** — Give the tester's prompt a heading of its own _(layer: plugin)_ _(points: 5)_
 2. [ ] **Task 2** — Ship the graph of the interactive tests _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Read the test rounds a branch holds _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Keep a round's results between two calls _(layer: devscene-flow-host)_ _(points: 15)_

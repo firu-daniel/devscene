@@ -20,7 +20,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 Reuse these conventions of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`:
 
 - Start, check and stop the dev server yourself, as `### E.0 Start the dev server` states; the qa-tester only uses it.
-- Dispatch `qa-tester` once per test case, as `### E.1 Run QA (one qa-tester dispatch per test case)` states, but **never** make E.1's `--unit ui_test_pass` call or change a `**Test N**` checkbox: report the pass to the user.
+- Dispatch `qa-tester` once per test case, as `### E.1 Run QA (one qa-tester dispatch per test case)` states, but **never** make E.1.1's `--unit ui_test_pass` call or change a `**Test N**` checkbox: report the pass to the user.
 - Fold the returns into one round result, as `### E.2 Aggregate the per-test returns into the round verdict and index` states, without its commit.
 - Resolve `<qa_review_findings_dir>`, the folder `#### Notes on the QA-review paths` describes, in step 3. Go through the placeholder every time, never a literal path.
 

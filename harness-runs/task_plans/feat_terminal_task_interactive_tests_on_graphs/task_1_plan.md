@@ -17,6 +17,10 @@
 - [ ] Leave one sentence in E.1 where the paragraph stood: on a per-test `outcome` of `PASS`, run E.1.1 right after that dispatch returns.
 - [ ] Find every citer of E.1 that means the marking step with `grep -rn "E\.1" plugin docs`, and point each at E.1.1. In `qa_test_instructions.md` that is the rule against making *"E.1's `--unit ui_test_pass` call"*, which must go on forbidding that call by the step that now holds it. A citer that names E.1 for the loop stays as it is.
 
+**Deviations from plan:**
+
+- **Assumption:** the `docs/` hits of the grep that mean the marking step (`docs/run-phases-graph-research/` → *"E.1 mark-pass"*, `docs/work-report-research/` → the `ui_test_pass` rows) stay as written. They are dated research records of the text as it was read, and they sit outside this task's `### Targets` and the `plugin` layer. Reversible: a later `general`-layer edit can repoint them.
+
 **Verification:**
 
 - `### E.1 Run QA (one qa-tester dispatch per test case)` is spelled as before and holds exactly one fenced block, the one opening `ui_test_index: <ui_test_index>`.
