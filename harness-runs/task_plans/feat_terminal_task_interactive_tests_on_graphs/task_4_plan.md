@@ -23,3 +23,9 @@
 
 - A `FAIL` whose finding file was edited after the tester returned is dropped, so its test runs again and the edited file is never taken for the tester's.
 - Every write stays inside `.flow_walker_state/test_results/`.
+
+**Deviations from plan:**
+
+- `RoundResultsStore.write` and `clear` take `RefusalStore`'s lock themselves, as `host/docs_progress.py`'s store does, where `StartedRoundStore` leaves it to its caller. Tasks 8 and 11 must not hold that lock around them: it is not re-entrant. The lock's own file, `round_refusals/<branch>.json.lock`, is the one write outside `test_results/`.
+- **Assumption:** `standing_results` leaves out of `passed` a test that is open again, so that one test never counts both as passed and by a new result. Reversible: it is one filter, and no step of the flow reopens a committed pass.
+- **Assumption:** a `PASS` whose test is no longer open moves to `passed` even when one of its files changed since, because the test is ticked and does not run again. Reversible: it is one condition.
