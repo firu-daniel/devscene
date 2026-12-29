@@ -28,3 +28,12 @@
 - `plugin/scripts/kill-dev-server.sh` is not called: it stops whatever listens on the port. The docstring says so.
 - After `stop_dev_server` in the unrelated-listener case that listener still answers.
 - No case asserts a duration.
+
+**Deviations from plan:**
+
+- `ps` is asked for one more column, `stat=`, and a zombie is left out of the table. The caller of Task 6 is the parent of the start command, so a stopped process it has not collected would otherwise read as alive for ever.
+- `ps` runs with `TZ=UTC0` beside `LC_ALL=C`: `lstart` is local time, and the start times are compared between calls that may have other time zones.
+- `seen_at` moves only while the server's group holds a process of the run's (`seen_again`). Otherwise the third rule would claim another program that took the emptied group's id before a later reading.
+- `stop_dev_server` writes the processes it found into the record before it signals them, so a call killed in between loses none of them.
+- **Evidence downgrade:** the two cases over the real process table, `test_the_real_table_finds_what_a_wrapper_left_behind` and `test_a_stopped_process_its_parent_has_not_collected_counts_as_gone`, were skipped here: this session's sandbox refuses `ps` (`PermissionError(1, 'Operation not permitted')`). `read_processes` rests on a planted `ps` that prints the columns, and the stops on real children listed by a planted table. The two cases run wherever `ps` does.
+- **Assumption:** `stop_dev_server` is a coroutine that takes the checkout root, the state directory and the branch, since Task 13 awaits it and the reader of `host/gate_round.py` is a coroutine; it has no caller yet, so its shape is reversible.
