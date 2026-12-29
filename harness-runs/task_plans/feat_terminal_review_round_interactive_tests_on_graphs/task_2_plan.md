@@ -30,3 +30,8 @@
 
 - The existing cases of `test_ui_test_rounds.py` pass with only the new field added to their expected values.
 - The docstrings of the three modules state the new rules, that no bash reader of them exists, and what is left out: a shallow clone whose history starts after the round's ledger commit.
+
+**Deviations from plan:**
+
+- `git_tracked.py` also gains `commits_changing(repo_root, rel)`, the commits of `HEAD`'s history that change a path. `round_start_commit` needs it, and that module is where git is run with nothing the working copy's configuration names.
+- `test_ui_test_rounds.py` has one case beyond the listed ones: folder numbers are compared as numbers, and only a suffix spelled as the harness spells it counts.

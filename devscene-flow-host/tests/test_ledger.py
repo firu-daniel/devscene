@@ -24,7 +24,9 @@ in file order, a repeated line once; and `read_committed_ledger_entries` reads t
 ledger `HEAD` holds, whatever the disk holds, `()` when it holds none; and `read_ledger_at_commit`
 reads the header and the entries of the ledger a given commit holds, whatever `HEAD` and the disk
 hold, `None` when that commit holds none, `entries` `()` when the ledger there has no entry, and a
-`RecordError` with one exact message when it is not UTF-8.
+`RecordError` with one exact message when it is not UTF-8; and `round_start_commit` is the oldest
+commit of the unbroken run of ledger commits, back from `HEAD`, whose ledger is the given
+user-review round's, `None` when `HEAD`'s is not.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -75,6 +77,7 @@ from devscene_flow_host.records.ledger import (
     read_recorded_run_mode,
     read_screened_lines,
     require_ledger,
+    round_start_commit,
 )
 from round_fixtures import commit, git, init_repo
 
@@ -686,6 +689,38 @@ def test_a_ledger_at_a_commit_that_is_not_utf8_raises(tmp_path: Path) -> None:
     assert str(raised.value) == (
         f"{tmp_path}/state/flow_progress/feat_x_progress.md at {older}: not UTF-8 text"
     )
+
+
+def _commit_ledger(root: Path, header: str, mark: str) -> str:
+    path = ledger_path(root, "state", "feat_x")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# Flow progress — feat_x   ({header})\n- [{mark}] R3. Fixes\n", "utf-8")
+    commit(root, [path], header)
+    return git(root, "rev-parse", "HEAD").strip()
+
+
+def test_a_round_starts_at_its_first_ledger_until_a_later_rounds_replaces_it(
+    tmp_path: Path,
+) -> None:
+    init_repo(tmp_path)
+    _commit_ledger(tmp_path, "engine: task", " ")
+    first = _commit_ledger(tmp_path, "engine: user_review, round 1", " ")
+    _commit_ledger(tmp_path, "engine: user_review, round 1", "x")
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "no ledger change")
+    assert round_start_commit(tmp_path, "state", "feat_x", 1) == first
+
+    second = _commit_ledger(tmp_path, "engine: user_review, round 2", " ")
+    _commit_ledger(tmp_path, "engine: user_review, round 2", "x")
+    assert round_start_commit(tmp_path, "state", "feat_x", 2) == second
+    assert round_start_commit(tmp_path, "state", "feat_x", 1) is None
+
+
+def test_a_ledger_that_is_not_the_rounds_has_no_start_commit(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "no ledger")
+    assert round_start_commit(tmp_path, "state", "feat_x", 1) is None
+    _commit_ledger(tmp_path, "engine: task", " ")
+    assert round_start_commit(tmp_path, "state", "feat_x", 1) is None
 
 
 def test_each_entry_maps_to_its_last_lines_trimmed_text(tmp_path: Path) -> None:
