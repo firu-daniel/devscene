@@ -1,0 +1,11 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **Finding 2 says no other text changes, but its fix makes the fork's closing list incomplete** — refers to review finding #2. File: `harness-runs/code_reviews/feat_terminal_task_interactive_tests_on_graphs_code_review/finding_2.md`.
+   The finding adds a sentence that skips step 5's counter reset of the core's `## Setup`, then states "so no other text changes". The same fork ends with `## What this file does NOT redefine`: "Everything else is canonical in the core […] Four changes apply: only E.3 runs, […]". Skipping the reset is a fifth change to the core, so that list would leave it out and its count would be wrong. This branch already moved that count from "Three" to "Four" for its own changes. It is no Must Fix: the new sentence in the opening is explicit, and the count is an existing one that goes stale. Confirmed by reading the fork at `HEAD` and at `origin/dev`, not by running a session.
+   **Fix:** in `finding_2.md`, replace "The safety contract already reads a missing file as `0`, so no other text changes." with "The safety contract already reads a missing file as `0`. In the same file's `## What this file does NOT redefine`, change "Four changes apply" to "Five changes apply" and add "the dispatch count is not reset;" after "it ends at the return to the calling command;"." Keep the finding's last sentence, which leaves the core as it is.
+
+## Nice to Have
+1. **The Context does not say that what a new engine row and graph must land with was checked** — refers to "Structure". File: `harness-runs/code_reviews/feat_terminal_task_interactive_tests_on_graphs_code_review.md`.
+   The clean-pass bullets cover `cli`, `devscene-run-report` and `general`. For `devscene-flow-host` the index has findings but does not mention the rows "A new flow graph" and "A new engine row" of `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`. Nothing was found missing: the diff holds the `CORE_FOR_FLOW`, `_FUNCTION_TABLES`, `PHASE_TABLES` and `_ROW_RUNNERS` entries and the row's own check in `_resolved`. `tests/test_core_agreement.py` is changed too, but its load of the new graph was not opened here.
+   **Fix:** add one `devscene-flow-host` bullet to the Context that names these entries, once the load in `tests/test_core_agreement.py` is confirmed.
