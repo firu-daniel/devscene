@@ -1,6 +1,7 @@
-"""The `task_interactive_tests` graph's one dispatch: `TesterPromptBuilder`, its
-`AgentPromptBuilder`; `tester_heartbeat`; `clear_leftovers`; and `TesterExecutor`, a
-`graphscene.Executor` over an inner one that keeps what a tester returned as its test's result.
+"""The one dispatch of the interactive tests' graph, a task run's or a user-review round's:
+`TesterPromptBuilder`, its `AgentPromptBuilder`; `tester_heartbeat`, whose tag is the `QaScope`'s;
+`clear_leftovers`; and `TesterExecutor`, a `graphscene.Executor` over an inner one that keeps what a
+tester returned as its test's result.
 
 The rule: the test is the round's record's `current` (`host/test_results.py`), and none is a
 `ValueError`.
