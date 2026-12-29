@@ -21,7 +21,7 @@
 - [ ] `flow_progress/README.md`: in a round typed in a terminal the flow host flips `R4` too, and the session flips none.
 - [ ] `improvement_observations/README.md`, `qa_reviews/README.md`: the flow host writes and commits the merged list and notes the blocked tests in a round typed in a terminal as in a delivery run. There it numbers the test rounds after the ones the branch already holds. The session has the list fixed. The hand-started flows keep their text.
 - [ ] `scratch/README.md`: a round's notes file is about the fixes; the report file holds only assumptions the session made in them; the dev server's log and the set-aside folders are a round's too.
-- [ ] `untrusted-input-corpus.test.mjs`: `plugin/instructions/user_review_fixes_instructions_autonomous.md` moves from the `expected` map of the case `markers-citation` to files that may carry the citation once or not at all, for that case alone. Task 22 removes the paragraph that holds it.
+- [ ] `untrusted-input-corpus.test.mjs`: `plugin/instructions/user_review_fixes_instructions_autonomous.md` moves from the `expected` map of the case `markers-citation` to files that may carry the citation once or not at all, for that case alone. Task 22 removes the text that holds it.
 
 **Verification:**
 

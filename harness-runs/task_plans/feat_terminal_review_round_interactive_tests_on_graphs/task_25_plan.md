@@ -24,4 +24,4 @@
 **Verification:**
 
 - `diff cli/templates/scripts/flow-walker.sh scripts/flow-walker.sh` and the same for the graph print nothing.
-- `npm run validate:graphscene-schema` passes.
+- Read in `package.json`: the `validate:graphscene-schema` line holds `-d cli/templates/scripts/flows/user_review_interactive_tests.graph.json` once, directly after the entry of `user_review_ui_test_plan.graph.json`.

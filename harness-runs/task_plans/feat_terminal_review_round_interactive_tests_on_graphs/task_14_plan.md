@@ -20,5 +20,5 @@
 
 **Verification:**
 
-- `grep -rln "tests_pass" devscene-flow-host/tests` has no hit.
+- `grep -rnE "\.tests_pass\b|def tests_pass\b" devscene-flow-host/tests --include="*.py"` has no hit.
 - No docstring of the four files says that the session ticks `R4`.

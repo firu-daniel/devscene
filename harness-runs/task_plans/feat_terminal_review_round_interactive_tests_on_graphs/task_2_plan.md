@@ -24,7 +24,7 @@
   - `failed` counts the own folders with a merged index in `HEAD`, and `last_failed` is the highest of them. `fixing` is that index while `HEAD`'s copy has an open entry.
   - `number` is `last_failed` while `fixing` is set. Otherwise it is the highest own folder when that one has no merged index, since its passes were committed before the round ended, else one past the highest own folder, or past the base with none.
   - The open tests are read as `read_test_round` reads them.
-- [ ] The cases in `test_ui_test_rounds.py`, one per rule: older failed rounds; an older last round that passed; an older list with an open finding; an own round with committed passes and no list; a gap; a review file of the next round committed before the older round's last test files. In `test_ledger.py`: a ledger replaced by a later round's, and one that is not the round's.
+- [ ] The cases in `test_ui_test_rounds.py`, one per rule: older failed rounds; an older last round that passed; an older list with an open finding; an own round with committed passes and no list; a gap; a review file of the next round committed before the older round's last test files; and a branch whose ledger is not that round's, for which `read_review_test_round` raises the `RecordError`, asserted by its exact message, and `failed_review_test_rounds` is `0`. In `test_ledger.py`: a ledger replaced by a later round's, and one that is not the round's.
 
 **Verification:**
 
