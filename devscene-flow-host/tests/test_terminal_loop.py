@@ -28,13 +28,18 @@ For a fix of a user-review round, `TerminalLoop` and `GuardedLoopFunctions` alon
 - a file of both is asked about once and is then the user's;
 - no agent goes out over an edited review file of the round, and a newer round's changes nothing;
 - an answer is used once the walk left its node, one that names a fix once that fix landed.
+Over the fixes of a round of interactive tests:
+- a finding an older round left open is not this round's: what the user changed in a file of it is
+  neither asked about, put back nor committed;
+- the count of started agents goes on from the number on disk, and from 0 with none there.
 
 The graphs are the real `task_implementation`, `task_architecture_review`, `task_branch_review`,
-`task_skeptic_review` and `user_review_fixes`, the rows and the plugin's prompts the real ones, and
-the commit wrapper a copy of the real `commit-on-branch.sh`; all are read only. One checkout, the
-main one, is planted under `tmp_path`, its push and restore scripts the suite's fakes. The test
-plays the session, its agents and the user. Every expected value is a literal written from the task
-plan's rules, the graph, the prompt template and the plugin's prompt block.
+`task_skeptic_review`, `user_review_fixes` and `task_interactive_test_fixes`, the rows and the
+plugin's prompts the real ones, and the commit wrapper a copy of the real `commit-on-branch.sh`; all
+are read only. One checkout, the main one, is planted under `tmp_path`, its push and restore scripts
+the suite's fakes. The test plays the session, its agents and the user. Every expected value is a
+literal written from the task plan's rules, the graph, the prompt template and the plugin's prompt
+block.
 
 Deliberately not covered:
 - Whose a file is, case by case: `test_task_files.py`. How one is put back: `test_set_aside.py`.
@@ -68,6 +73,8 @@ from graphscene import (
     load_graph_file,
 )
 
+# The module, not its names: pytest would collect an imported `test_round_fix_row` as a test.
+from devscene_flow_host.host import test_round_fixes
 from devscene_flow_host.host.entry_loop import EntryLoopFunctions, LoopRow, UnitNotes, open_unit
 from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.layer_reviews import LayerReviews
@@ -1918,3 +1925,87 @@ def test_a_fixs_answers_are_used_once_the_walk_left_their_node(fixes: _Fixes) ->
     assert loop.consumed() == (1, 2, 3)
     answers.unit_committed(_FIX)
     assert loop.consumed() == (1, 2, 3, 4)
+
+
+# --- the fixes of a round of interactive tests ----------------------------------------------------
+
+_ROUND_1: Final = "state/qa_reviews/feat_x_qa_review/"
+_ROUND_2: Final = "state/qa_reviews/feat_x_qa_review_2/"
+
+
+def _round_list(folder: str, mark: str = " ") -> str:
+    return (
+        "# QA review\n\n## Must Fix\n\n### 1. fix\n\n"
+        f"→ [finding_t1_1.md]({Path(folder).name}/finding_t1_1.md)\n\n"
+        "## Phase 2 Readiness — Ordered Fix List\n\n"
+        f"1. [{mark}] **Finding 1** — fix _(layer: general)_\n"
+    )
+
+
+class _RoundFixes(_Run):
+    """The same checkout with the committed lists of two failed rounds, one finding in each."""
+
+    graph = _SCRIPTS / "flows" / "task_interactive_test_fixes.graph.json"
+
+    def __init__(self, home: Path) -> None:
+        super().__init__(home)
+        for folder in (_ROUND_1, _ROUND_2):
+            self.write(f"{folder}qa_review_0.md", _round_list(folder))
+            self.write(f"{folder}finding_t1_1.md", "### 1. fix\n")
+        self.commit(_ROUND_1, _ROUND_2)
+        self.fixes_round(1)
+
+    def fixes_round(self, number: int) -> None:
+        self.number = number
+        self.row = test_round_fixes.test_round_fix_row(number)
+
+    def request(self) -> LoopRequest:
+        return replace(
+            super().request(),
+            own_unit=test_round_fixes.names_test_round_fix(self.number),
+            keeps_dispatch_count=True,
+        )
+
+    def unit(self) -> str | None:
+        record = TaskFilesStore(self.root, "state", "feat_x").read()
+        assert record is not None
+        return record.unit
+
+
+@pytest.fixture
+def qa(tmp_path: Path) -> _RoundFixes:
+    return _RoundFixes(tmp_path)
+
+
+def test_an_older_rounds_open_finding_is_not_this_rounds(qa: _RoundFixes) -> None:
+    qa.hands_out()
+    assert qa.unit() == "Finding 1 of round 1 of the interactive tests"
+    # Round 1's fix lands by another route, so the record still names it.
+    qa.write("a.txt", "agent 1\n")
+    qa.write(f"{_ROUND_1}qa_review_0.md", _round_list(_ROUND_1, "x"))
+    qa.commit("a.txt", f"{_ROUND_1}qa_review_0.md")
+    qa.write("a.txt", "mine\n")
+
+    qa.forget()
+    qa.fixes_round(2)
+    assert qa.hands_out().startswith(f"Implement 1. fix from {_ROUND_2}finding_t1_1.md.\n")
+    assert qa.unit() == "Finding 1 of round 2 of the interactive tests"
+    assert qa.read("a.txt") == "mine\n"
+    assert qa.copies() == {}
+
+    qa.implements(b="agent 2\n")
+    assert isinstance(qa.ends().exit, End)
+    assert qa.last_commit() == ["b.txt", f"{_ROUND_2}qa_review_0.md"]
+    assert qa.status() == [" M a.txt"]
+
+
+@pytest.mark.parametrize(("on_disk", "after"), [("7\n", "8\n"), (None, "1\n")])
+def test_the_count_of_started_agents_goes_on(
+    qa: _RoundFixes, on_disk: str | None, after: str
+) -> None:
+    if on_disk is not None:
+        qa.write("state/.dispatch_counter", on_disk)
+    qa.hands_out()
+    qa.implements(a="agent 1\n")
+    assert isinstance(qa.ends().exit, End)
+    assert qa.read("state/.dispatch_counter") == after

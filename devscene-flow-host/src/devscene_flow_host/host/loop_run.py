@@ -6,6 +6,7 @@ The rule: in `run_planning`'s order —
 1. the kill switch present in the main checkout is `kind="kill_switch"`, and the worktree's
    `<stateDir>/STOP` present is `kind="stop_file"`, each before anything is written;
 2. then the dispatch counter is reset and the walker opened (`host/walking.py` → `open_walker`);
+   with `keeps_dispatch_count` the counter goes on from its file, created at 0 when absent;
 3. then the drive start, `host/drive_start.py` → `prepare_drive`, over the main checkout's
    `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`; with
    `fix_items` set, one of the three starts below instead;
@@ -70,7 +71,8 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
 
 With `LoopRequest.terminal` set, in a run typed in a terminal whose session starts the agents, these
 differ, for a row with a `generator`, for one without and for a round's fixes.
-- One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk.
+- One `TerminalLoop` (`host/terminal_loop.py`) is built first, before anything moves the walk. It
+  takes `own_unit`, which no call without `terminal` reads.
 - Where step 5 runs `clear_stale_review`, which would discard the user's edits,
   `TerminalLoop.prepare_review` runs instead. What it refuses is `kind="users_files"` with the text
   as `refusal`: no walk moved, no agent is out and no answer is used.
@@ -175,6 +177,7 @@ from devscene_flow_host.host.planning_entry import answered_function_park, answe
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
 from devscene_flow_host.host.run_control import (
+    DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
@@ -222,7 +225,9 @@ class FixItems:
 class LoopRequest:
     """`PlanningRequest`'s fields plus the row: `command` is the agent CLI's argv prefix; `venv`
     is the flow host's environment directory, or `None`. `terminal` is set only in a run typed in a
-    terminal, whose session starts the agents."""
+    terminal, whose session starts the agents. `own_unit` answers whether a unit an earlier call
+    recorded is one of this row's, `None` for `TerminalLoop`'s own test. `keeps_dispatch_count` is
+    whether the count of started agents goes on from the rows before."""
 
     branch: str
     worktree: Path
@@ -243,6 +248,8 @@ class LoopRequest:
     run_reports: RunReportsTarget | None = None
     fix_items: FixItems | None = None
     terminal: TerminalDrive | None = None
+    own_unit: Callable[[str], bool] | None = None
+    keeps_dispatch_count: bool = False
 
     def __post_init__(self) -> None:
         fix_items = self.fix_items
@@ -279,6 +286,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         state_dir=read_config(worktree).state_dir,
         branch=request.branch,
         fix_round=None if request.fix_items is None else request.fix_items.round_number,
+        own_unit=request.own_unit,
     )
     try:
         outcome = await _run_walk(request, call)
@@ -313,7 +321,10 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         return LoopOutcome("stop_file")
 
     file_counter = FileDispatchCounter(worktree, state_dir)
-    if not resuming:
+    if request.keeps_dispatch_count:
+        if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
+            file_counter.reset()
+    elif not resuming:
         file_counter.reset()
     graph = request.graph
     walker = open_walker(worktree, branch, graph) if call is None else call.walker

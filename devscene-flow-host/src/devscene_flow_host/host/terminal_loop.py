@@ -5,7 +5,9 @@ finding, a fix of a user-review round or a review, as `host/task_files.py` defin
 
 The rule:
 - `TerminalLoop` is built before anything moves the walk, because `TaskFiles` judges by the saved
-  one. The row's state between two calls is `{"picked": …, "notes": …, "clauses": …, "review": …}`:
+  one. It hands `TaskFiles` its `own_unit`: a recorded unit that `own_unit` does not accept is not
+  open, so nothing of it is undone or asked about.
+- The row's state between two calls is `{"picked": …, "notes": …, "clauses": …, "review": …}`:
   the entry picked last, `UnitNotes.state`, `EntryLoopExecutor.state`, and on a row with a review
   generator `{"memory": ReviewMemory.state, "answers": ReviewAnswers.state}`, `null` on any other.
   One that does not decode is a `ValueError` worded `BAD_ROW_STATE`.
@@ -149,7 +151,7 @@ class TerminalLoop:
     """One call. `notes`, `picked`, `review` and `review_answers` are what the call that handed the
     agent out remembered, or fresh ones. The last two are `None` on a row without a review
     generator. `fix_round` is the user-review round whose fixes the row makes, `None` for any other
-    row."""
+    row. `own_unit` is `TaskFiles`'."""
 
     def __init__(
         self,
@@ -161,6 +163,7 @@ class TerminalLoop:
         state_dir: str,
         branch: str,
         fix_round: int | None = None,
+        own_unit: Callable[[str], bool] | None = None,
     ) -> None:
         self.drive = drive
         self.walker = walker
@@ -195,6 +198,7 @@ class TerminalLoop:
             loop_units(repo_root, state_dir, branch, row),
             resumes=self.resumes,
             fix_round=fix_round,
+            own_unit=own_unit,
         )
         self._state: Callable[[], dict[str, object]] = dict
         self._out: str | None = None
