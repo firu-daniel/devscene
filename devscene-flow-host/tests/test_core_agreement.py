@@ -2947,20 +2947,24 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "tables.task[6]", "phase-table: flow 'task_interactive_tests' has no graph to check"
         ),
-        Violation("tables.task[7]", "phase-table: flow 'task_run_gates' has no graph to check"),
-        Violation("tables.task[8]", "phase-table: flow 'task_docs_survey' has no graph to check"),
         Violation(
-            "tables.task[9]", "phase-table: flow 'task_branch_statistics' has no graph to check"
+            "tables.task[7]",
+            "phase-table: flow 'task_interactive_test_fixes' has no graph to check",
         ),
+        Violation("tables.task[8]", "phase-table: flow 'task_run_gates' has no graph to check"),
+        Violation("tables.task[9]", "phase-table: flow 'task_docs_survey' has no graph to check"),
         Violation(
-            "tables.task[10]",
-            "phase-table: flow 'task_improvement_observations' has no graph to check",
+            "tables.task[10]", "phase-table: flow 'task_branch_statistics' has no graph to check"
         ),
         Violation(
             "tables.task[11]",
+            "phase-table: flow 'task_improvement_observations' has no graph to check",
+        ),
+        Violation(
+            "tables.task[12]",
             "phase-table: flow 'task_clarification_digest' has no graph to check",
         ),
-        Violation("tables.task[12]", "phase-table: flow 'task_run_complete' has no graph to check"),
+        Violation("tables.task[13]", "phase-table: flow 'task_run_complete' has no graph to check"),
         Violation(
             "tables.user_review[0]",
             "phase-table: flow 'user_review_fix_planning' has no graph to check",

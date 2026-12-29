@@ -5,7 +5,8 @@ skipping `x` and `-`, or `None` when every entry is resolved. The task engine's 
 planning row, the implementation row, which owns `A` alone, the parity-review row, owning `A1.5g`
 and `A1.5f`, the architecture-review row, owning `A2g` and `A2f`, the branch-review row,
 owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`, the
-interactive-tests row, owning `E` alone, the Run gates row, owning `G` alone, the docs-survey row,
+interactive-tests row, owning `E` alone, the row of its fixes, owning no entry, the Run gates row,
+owning `G` alone, the docs-survey row,
 owning `Dd` alone, the statistics row, owning `Ds` alone, the observations row, owning `Do` alone,
 the clarification-digest row, owning `Dc` alone, then the run-complete row, owning `D` alone, so
 the screen's `P0` alone has no row.
@@ -64,7 +65,7 @@ def test_a_rows_graph_file_is_its_flow_with_the_graph_suffix() -> None:
     )
 
 
-def test_the_task_table_is_its_thirteen_rows_in_order() -> None:
+def test_the_task_table_is_its_fourteen_rows_in_order() -> None:
     assert PHASE_TABLES["task"] == (
         Phase("task_plan_writing", ("P1", "P2", "P3"), "[plan-drive] "),
         Phase("task_implementation", ("A",), "[impl-drive] "),
@@ -73,6 +74,7 @@ def test_the_task_table_is_its_thirteen_rows_in_order() -> None:
         Phase("task_branch_review", ("Bg", "Bm", "C"), "[review-drive] "),
         Phase("task_skeptic_review", ("C2g", "C2m", "C2f"), "[skeptic-drive] "),
         Phase("task_interactive_tests", ("E",), "[tests-drive] "),
+        Phase("task_interactive_test_fixes", (), "[testfixes-drive] "),
         Phase("task_run_gates", ("G",), "[gates-drive] "),
         Phase("task_docs_survey", ("Dd",), "[docs-drive] "),
         Phase("task_branch_statistics", ("Ds",), "[stats-drive] "),
@@ -94,6 +96,10 @@ def test_the_task_tables_graph_files_are_every_row_in_order() -> None:
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
         ("task_interactive_tests", Path("/repo/scripts/flows/task_interactive_tests.graph.json")),
+        (
+            "task_interactive_test_fixes",
+            Path("/repo/scripts/flows/task_interactive_test_fixes.graph.json"),
+        ),
         ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
         ("task_docs_survey", Path("/repo/scripts/flows/task_docs_survey.graph.json")),
         ("task_branch_statistics", Path("/repo/scripts/flows/task_branch_statistics.graph.json")),
@@ -244,6 +250,10 @@ def test_setup_then_table_lists_the_setup_graph_first() -> None:
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
         ("task_interactive_tests", Path("/repo/scripts/flows/task_interactive_tests.graph.json")),
+        (
+            "task_interactive_test_fixes",
+            Path("/repo/scripts/flows/task_interactive_test_fixes.graph.json"),
+        ),
         ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
         ("task_docs_survey", Path("/repo/scripts/flows/task_docs_survey.graph.json")),
         ("task_branch_statistics", Path("/repo/scripts/flows/task_branch_statistics.graph.json")),

@@ -12,6 +12,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
 - The `docs` engine has no ledger: its setup row writes none, and its one phase row, which writes
   the documents, then the `INDEX`, and ends with the run's section of the run summary, owns no
   entry and is walked on every launch.
+- The interactive-test fixes row owns no entry either: the interactive-tests row before it owns `E`,
+  and the two take turns while a failed round's findings are fixed.
 
 Deliberately not covered:
 - The ledger ids with no row: the user-review engine's `R4`, which the setup row marks skipped when
@@ -39,6 +41,7 @@ from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
 from devscene_flow_host.host.review_docs_flow import REVIEW_DOCS_FLOW
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
+from devscene_flow_host.host.test_round_fixes import TEST_ROUND_FIXES_FLOW
 from devscene_flow_host.host.ui_test_plan_dispatch import UI_TEST_PLAN_FLOW
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
@@ -101,6 +104,8 @@ SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES,
 
 INTERACTIVE_TESTS_PHASE: Final = Phase(INTERACTIVE_TESTS_FLOW, (QA_ENTRY,), "[tests-drive] ")
 
+TEST_ROUND_FIXES_PHASE: Final = Phase(TEST_ROUND_FIXES_FLOW, (), "[testfixes-drive] ")
+
 RUN_GATES_PHASE: Final = Phase("task_run_gates", (RUN_GATES_ENTRY,), "[gates-drive] ")
 
 DOCS_SURVEY_PHASE: Final = Phase("task_docs_survey", (DOCS_ENTRY,), "[docs-drive] ")
@@ -158,6 +163,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             BRANCH_REVIEW_PHASE,
             SKEPTIC_REVIEW_PHASE,
             INTERACTIVE_TESTS_PHASE,
+            TEST_ROUND_FIXES_PHASE,
             RUN_GATES_PHASE,
             DOCS_SURVEY_PHASE,
             STATISTICS_PHASE,
