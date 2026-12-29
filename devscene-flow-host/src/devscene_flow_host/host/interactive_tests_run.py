@@ -245,7 +245,8 @@ class _Row:
     async def _stop_server(self) -> None:
         left = await stop_dev_server(*self._place)
         if left is not None:
-            self._request.narrate(SERVER_LEFT_LINE.format(line=self._clean(left)))
+            line = SERVER_LEFT_LINE.format(entry=QA_ENTRY, line=self._clean(left))
+            self._request.narrate(line)
 
     async def _drive_walk(self) -> StopKind:
         request = self._request

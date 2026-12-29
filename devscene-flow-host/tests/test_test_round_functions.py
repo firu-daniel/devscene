@@ -5,6 +5,8 @@ and leaves the same commits and files, when it runs again after its effect lande
   index and the files of its failed tests, and neither anything else.
 - What the run did not write is refused, left out or moved to a copy, never committed.
 - A round is `passed` only when each open test was blocked, and those tests stay open.
+- For a user-review round the same functions count, name, tick and narrate that round's own, and
+  keep its report, whatever test rounds and results the task run left.
 
 The run copy is a git repository under `tmp_path`. The main checkout beside it carries a
 configuration and a commit wrapper: a Python script that ticks, honours the leave-out list and makes
@@ -41,6 +43,8 @@ from devscene_flow_host.host import dev_server_record as servers
 from devscene_flow_host.host import test_results as kept
 from devscene_flow_host.host import test_round_functions as rounds
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.qa_scope import TASK_QA, QaScope, round_qa
+from devscene_flow_host.host.round_test_report import RoundTestReport, RoundTestReportStore
 from round_fixtures import commit, git, init_repo
 
 _GRAPH: Final = (
@@ -153,7 +157,7 @@ def _plan(marks: str) -> str:
 class _Run:
     """A branch whose `HEAD` holds a plan of three open tests and a ledger with `E` open."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, scope: QaScope = TASK_QA) -> None:
         self.root = tmp_path / "copy"
         self.tools = tmp_path / "main/tools"
         self.tools.mkdir(parents=True)
@@ -165,7 +169,7 @@ class _Run:
         )
         self.lines: list[str] = []
         self.observations = _Observations()
-        self.store = kept.RoundResultsStore(self.root, "state", "feat_x")
+        self.store = kept.RoundResultsStore(self.root, "state", "feat_x", scope.review_round)
         self.functions = rounds.TestRoundFunctions(
             repo_root=self.root,
             main_repo=tmp_path / "main",
@@ -180,6 +184,7 @@ class _Run:
             narrate=self.lines.append,
             today=lambda: date(2026, 3, 4),
             read_processes=_unreadable,
+            scope=scope,
         )
         init_repo(self.root)
         self.landed(
@@ -280,9 +285,10 @@ def _merged(number: int) -> str:
     return _MERGED if number == 1 else f"{_FOLDER}_{number}/qa_review_0.md"
 
 
-def _failed_rounds(run: _Run, count: int, *, last: str = "  ") -> None:
-    """Every round's findings are fixed but the last one's, which has two with the given marks."""
-    for number in range(1, count + 1):
+def _failed_rounds(run: _Run, count: int, *, last: str = "  ", first: int = 1) -> None:
+    """The rounds `first` to `count`. Every round's findings are fixed but the last one's, which has
+    two with the given marks."""
+    for number in range(first, count + 1):
         marks = last if number == count else "xx"
         entries = "".join(
             f"{n}. [{mark}] **Finding {n}** — F{n}\n" for n, mark in enumerate(marks, start=1)
@@ -290,10 +296,17 @@ def _failed_rounds(run: _Run, count: int, *, last: str = "  ") -> None:
         run.landed({_merged(number): f"{_HEADING}\n\n{entries}"})
 
 
-def _question(run: _Run, folder: str, index: str, *, answered: bool = True) -> None:
+def _question(
+    run: _Run,
+    folder: str,
+    index: str,
+    *,
+    answered: bool = True,
+    flow: str = "task_interactive_tests",
+) -> None:
     run.write(
         f"state/clarifications/feat_x/{folder}question_1.md",
-        "Raised by: task_interactive_tests resolve (script-driven planning)\n\n"
+        f"Raised by: {flow} resolve (script-driven planning)\n\n"
         f"Test round: {index}\n\n## Q1 — Fix them?\n",
     )
     if answered:
@@ -713,3 +726,153 @@ def test_a_tick_that_landed_wrong_is_said(run: _Run) -> None:
         "landed_wrong", "commit_sha: not reported — no commit_sha: line"
     )
     assert run.store.read() == held
+
+
+# --- a user-review round -------------------------------------------------------------------------
+
+_FOLDER_4: Final = f"{_FOLDER}_4"
+_ROUND_LEDGER: Final = (
+    "# Flow progress — feat_x   (engine: user_review, round 1)\n\n"
+    "- [ ] RU. UI-test plan updated\n- [ ] R4. QA testing passed\n- [ ] RG. Run gates\n"
+)
+
+
+@pytest.fixture
+def review(tmp_path: Path) -> _Run:
+    """User-review round 1 of a branch whose task run left three failed test rounds, all fixed."""
+    run = _Run(tmp_path, round_qa(1))
+    _failed_rounds(run, 3, last="xx")
+    run.landed({_LEDGER: _ROUND_LEDGER})
+    return run
+
+
+def _report(run: _Run) -> RoundTestReport:
+    return RoundTestReportStore(run.root, "state", "feat_x", 1).read()
+
+
+def _test_2_failed_in_round_4(run: _Run) -> kept.TestResult:
+    index, finding = f"{_FOLDER_4}/qa_review_0_t2.md", f"{_FOLDER_4}/finding_t2_1.md"
+    run.write(index, _FAILED_INDEX.replace("feat_x_qa_review/", "feat_x_qa_review_4/"))
+    run.write(finding, "the finding\n")
+    return run.result("FAIL", index, finding)
+
+
+def test_a_review_rounds_first_list_is_in_the_folder_after_the_task_runs(review: _Run) -> None:
+    assert review.run("resolve_test_round") == Completed("run")
+    review.store.write(kept.RoundResults(4, {2: _test_2_failed_in_round_4(review)}, (), None))
+    assert _twice(review, "conclude_test_round") == Completed("failed")
+    assert review.read(f"{_FOLDER_4}/qa_review_0.md") == _MERGED_TEXT.replace(
+        "Interactive-test round 1:", "Interactive-test round 4:"
+    ).replace("feat_x_qa_review/", "feat_x_qa_review_4/")
+
+    review.write(f"{_FOLDER_4}/notes.md", "the user's\n")
+    assert _twice(review, "commit_test_findings") == Completed("committed")
+    assert review.commits() == [
+        (
+            _FINDINGS_SUBJECT,
+            [
+                f"{_FOLDER_4}/finding_t2_1.md",
+                f"{_FOLDER_4}/qa_review_0.md",
+                f"{_FOLDER_4}/qa_review_0_t2.md",
+            ],
+        )
+    ]
+    assert review.wrapper_calls() == [
+        f"--unit review_plan_file --plan {_FOLDER_4}/qa_review_0.md "
+        "--leave-out state/.flow_walker_state/test_results/user_review_1/feat_x.leave-out"
+    ]
+    assert review.lines == [
+        "R4: round 4 runs the open interactive tests",
+        f"R4: round 4's findings committed: 1234567 {_FINDINGS_SUBJECT}",
+    ]
+
+
+def test_a_review_rounds_pass_is_committed_with_its_own_index(review: _Run) -> None:
+    index = f"{_FOLDER_4}/qa_review_0_t1.md"
+    review.write(index, _PASSED_INDEX)
+    review.store.write(kept.RoundResults(4, {1: review.result("PASS", index)}, (), None))
+    assert _twice(review, "commit_test_pass") == Completed("committed")
+    assert review.commits() == [(_PASS_SUBJECT, [index, _PLAN])]
+    assert review.lines == [f"R4: UI test 1 marked passing: 1234567 {_PASS_SUBJECT}"]
+
+
+@pytest.mark.parametrize(
+    ("last", "outcome", "line"),
+    [
+        (
+            4,
+            "fix",
+            "R4: round 4 has open findings; they are fixed one by one, then the open tests run "
+            "again",
+        ),
+        (6, "round_cap", "R4: 3 rounds failed; the run asks before the next fixes"),
+    ],
+)
+def test_the_cap_counts_the_review_rounds_own_failed_rounds(
+    review: _Run, last: int, outcome: str, line: str
+) -> None:
+    _failed_rounds(review, last, first=4)
+    assert review.run("resolve_test_round") == Completed(outcome)
+    assert review.lines == [line]
+
+
+@pytest.mark.parametrize(
+    ("flow", "outcome"),
+    [("user_review_interactive_tests", "fix"), ("task_interactive_tests", "round_cap")],
+)
+def test_only_an_answer_in_the_review_rounds_flow_lifts_its_cap(
+    review: _Run, flow: str, outcome: str
+) -> None:
+    _failed_rounds(review, 6, first=4)
+    _question(review, "", _merged(6), flow=flow)
+    assert review.run("resolve_test_round") == Completed(outcome)
+
+
+def test_the_tick_of_a_review_round_commits_r4_alone_and_clears_its_results(review: _Run) -> None:
+    _failed_rounds(review, 6, first=4, last="xx")
+    blocked = review.result("blocked", cause="No account.")
+    held = kept.RoundResults(7, {1: blocked, 2: blocked, 3: blocked}, (), None)
+    review.store.write(held)
+    of_the_task = kept.RoundResultsStore(review.root, "state", "feat_x")
+    of_the_task.write(held)
+    assert _twice(review, "tick_interactive_tests") == Completed("committed")
+    assert review.commits() == [("chore: Flow progress R4 for feat_x", [_LEDGER])]
+    assert review.read(_LEDGER) == _ROUND_LEDGER.replace("- [ ] R4.", "- [x] R4.")
+    assert review.wrapper_calls()[0] == "--artifact ledger-flip --entry R4"
+    assert review.lines == [
+        "R4: ledger entry R4 ticked: 1234567 chore: Flow progress R4 for feat_x"
+    ]
+    assert review.observations.added == []
+    assert review.store.read() is None
+    assert of_the_task.read() == held
+
+
+def test_the_report_holds_the_blocked_tests_of_the_last_test_round_alone(review: _Run) -> None:
+    blocked = review.result("blocked", cause=f"No account in {review.root}/users.json")
+    results = {1: blocked, 2: _test_2_failed_in_round_4(review)}
+    review.store.write(kept.RoundResults(4, results, (), None))
+    assert _twice(review, "conclude_test_round") == Completed("failed")
+    assert _report(review) == RoundTestReport({1: "No account in users.json"}, False)
+    assert [added.split(": ")[0] for added in review.observations.added] == [
+        "UI test 1 was blocked in user-review round 1"
+    ]
+
+    review.landed({_PLAN: _plan("xxx")})
+    review.store.write(kept.RoundResults(4, {}, (1, 2, 3), None))
+    assert _twice(review, "conclude_test_round") == Completed("passed")
+    assert _report(review) == RoundTestReport({}, False)
+
+
+def test_an_unchecked_server_is_in_the_review_rounds_report(
+    review: _Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def ensure(*_args: object, **_options: object) -> object:
+        return dev_server.Ready("http://localhost:1", checked=False)
+
+    monkeypatch.setattr(rounds, "ensure_dev_server", ensure)
+    assert _twice(review, "start_dev_server") == Completed("ready")
+    assert _report(review) == RoundTestReport({}, True)
+    assert review.observations.added == [
+        "The dev server of the interactive tests could not be checked in user-review round 1: "
+        "the process table could not be read"
+    ]

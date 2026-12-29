@@ -27,3 +27,7 @@
 
 - The existing cases of `test_test_round_functions.py` pass with no expected value changed.
 - `grep -n '"E: ' devscene-flow-host/src/devscene_flow_host/host/test_round_functions.py` has no hit.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/src/devscene_flow_host/host/interactive_tests_run.py` is not in Targets but is changed too: its `_stop_server` formats `SERVER_LEFT_LINE`, which now takes `entry`, so it passes `QA_ENTRY`. Its narrated line is the same as before.
