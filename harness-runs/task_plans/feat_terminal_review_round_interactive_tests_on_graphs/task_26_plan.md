@@ -20,3 +20,7 @@
 
 - `grep -nE "R4|interactive tests" docs/instruction-files.md` shows no sentence that has a round's session run a test or flip an entry.
 - Every heading the file cites in a plugin file exists.
+
+**Deviations from plan:**
+
+- Beyond the listed passages, two more changed in `docs/instruction-files.md`: the note on when the dispatch-additions record is written, since Task 23 gave a round's fixes their own write point, and a missing line break before the bullet on Phase G.
