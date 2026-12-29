@@ -8,10 +8,9 @@ gone, and a process the run did not start is never touched.
 - A listener that is not the run's keeps its port and answers to the end.
 - Each case ends with no server alive but a listener it started itself.
 
-The servers are real, planted by `fake_interactive_tests.py`. Where a sandbox refuses `ps`, a `ps`
-planted first on `PATH` lists the processes `lsof` shows, with the time each was first seen as its
-start. Every expected value is a literal written from the task plan's rules, never taken from the
-output of the code under test. No case asserts a duration.
+The servers are real, and they and the process table are planted by `fake_interactive_tests.py`.
+Every expected value is a literal written from the task plan's rules, never taken from the output of
+the code under test. No case asserts a duration.
 
 Deliberately not covered:
 - The start, the record and each end of a single call: `test_dev_server.py`,
@@ -27,7 +26,6 @@ import json
 import re
 import shlex
 import subprocess
-import sys
 import time
 from collections.abc import Iterator, Sequence
 from functools import partial
@@ -59,37 +57,6 @@ _MERGED: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
 _BLANK: Final = UiFinding("The page is blank")
 _WAIT_SECONDS: Final = 30.0
 
-# It answers only the call `host/dev_server_record.py` makes, and refuses others as a sandbox does.
-_PS: Final = """\
-import json, pathlib, subprocess, sys, time
-if sys.argv[1:] != ["-A", "-o", "pid=,ppid=,pgid=,stat=,lstart="]:
-    sys.exit(1)
-kept = pathlib.Path(__file__).with_name("first_seen.json")
-seen = json.loads(kept.read_text()) if kept.exists() else {}
-listing = subprocess.run(
-    ["lsof", "-w", "-d", "cwd", "-F", "pgR"], capture_output=True, text=True
-).stdout
-fields = {}
-for line in [*listing.splitlines(), "p0"]:
-    if line[:1] == "p" and fields:
-        started = time.gmtime(seen.setdefault(fields["p"], int(time.time())))
-        shown = time.strftime("%a %b %d %H:%M:%S %Y", started)
-        print(fields["p"], fields["R"], fields["g"], "S", shown)
-    if line[:1] in ("p", "g", "R"):
-        fields[line[0]] = line[1:]
-kept.write_text(json.dumps(seen))
-"""
-
-
-def _ps_runs() -> bool:
-    try:
-        return subprocess.run(["ps", "-A"], capture_output=True).returncode == 0
-    except OSError:
-        return False
-
-
-_PS_RUNS: Final = _ps_runs()
-
 _tester = fake_interactive_tests.tester_answers
 
 
@@ -98,15 +65,7 @@ _tester = fake_interactive_tests.tester_answers
 
 @pytest.fixture
 def run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> TaskPlanningRun:
-    if not _PS_RUNS:
-        table = tmp_path / "process-table"
-        table.mkdir()
-        (table / "ps.py").write_text(_PS, encoding="utf-8")
-        ps = table / "ps"
-        command = shlex.join([sys.executable, str(table / "ps.py")])
-        ps.write_text(f'#!/usr/bin/env bash\nexec {command} "$@"\n', encoding="utf-8")
-        ps.chmod(0o755)
-        monkeypatch.setenv("PATH", str(table), prepend=":")
+    fake_interactive_tests.plant_process_table(tmp_path, monkeypatch)
     planted = TaskPlanningRun(tmp_path, monkeypatch)
     planted.commit_reviews(tests_open=True)
     planted.gates(ends("pass"))

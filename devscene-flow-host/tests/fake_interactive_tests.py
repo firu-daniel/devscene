@@ -20,6 +20,9 @@ the plugin's documents give, and no server outlives its case.
 - `tester_answers` is what a tester writes and returns for one test, by
   `plugin/agents/qa-tester.md` → `## Output contract`, per-single-test mode. A test file imports
   this module and not that name, which pytest would collect as a test.
+- `plant_process_table` lets a server be told from another program. Where a sandbox refuses `ps`, a
+  `ps` planted first on `PATH` lists the processes `lsof` shows, with the time each was first seen
+  as its start. `refuse_process_table` plants one that always fails.
 
 Deliberately not covered:
 - A server that takes a port somebody else holds: each fails with an error then, as one with a
@@ -35,6 +38,7 @@ import random
 import shlex
 import signal
 import socket
+import subprocess
 import sys
 import time
 from collections.abc import Mapping, Sequence
@@ -42,6 +46,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
 from typing import Final, Literal, TypeAlias
+
+import pytest
 
 from docs_catalog_drive_run import ScriptedAnswer
 from session_events import return_block
@@ -104,6 +110,58 @@ print("listening", flush=True)
 while not (how == "dying" and server.answered):
     server.handle_request()
 """
+
+# It answers only the call `host/dev_server_record.py` makes, and refuses others as a sandbox does.
+_PS: Final = """\
+import json, pathlib, subprocess, sys, time
+if sys.argv[1:] != ["-A", "-o", "pid=,ppid=,pgid=,stat=,lstart="]:
+    sys.exit(1)
+kept = pathlib.Path(__file__).with_name("first_seen.json")
+seen = json.loads(kept.read_text()) if kept.exists() else {}
+listing = subprocess.run(
+    ["lsof", "-w", "-d", "cwd", "-F", "pgR"], capture_output=True, text=True
+).stdout
+fields = {}
+for line in [*listing.splitlines(), "p0"]:
+    if line[:1] == "p" and fields:
+        started = time.gmtime(seen.setdefault(fields["p"], int(time.time())))
+        shown = time.strftime("%a %b %d %H:%M:%S %Y", started)
+        print(fields["p"], fields["R"], fields["g"], "S", shown)
+    if line[:1] in ("p", "g", "R"):
+        fields[line[0]] = line[1:]
+kept.write_text(json.dumps(seen))
+"""
+
+
+def _ps_runs() -> bool:
+    try:
+        return subprocess.run(["ps", "-A"], capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
+_PS_RUNS: Final = _ps_runs()
+
+
+def plant_process_table(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    if not _PS_RUNS:
+        _plant_ps(root, monkeypatch, _PS)
+
+
+def refuse_process_table(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _plant_ps(root, monkeypatch, "raise SystemExit(1)\n")
+
+
+def _plant_ps(root: Path, monkeypatch: pytest.MonkeyPatch, program: str) -> None:
+    table = root / "process-table"
+    table.mkdir()
+    script = _write(table / "ps.py", program)
+    ps = _write(
+        table / "ps",
+        f'#!/usr/bin/env bash\nexec {shlex.join([sys.executable, str(script)])} "$@"\n',
+    )
+    ps.chmod(0o755)
+    monkeypatch.setenv("PATH", str(table), prepend=":")
 
 
 @dataclass(frozen=True)

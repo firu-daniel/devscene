@@ -20,3 +20,9 @@
 **Verification:**
 
 - The headless cases compare with a headless run whose tests nobody began, but for the ticks and commits the session had made.
+
+**Deviations from plan:**
+
+- Two files beside the target changed. The stand-in for `ps` that `test_terminal_tests_server.py` held moved to `fake_interactive_tests.py` as `plant_process_table`, since the typed command after a takeover can stop a server only with a readable process table. `refuse_process_table`, beside it, plants the unreadable one.
+- **Assumption:** in the last case the first session's round is planted as its commit and its notes, with the recorded graph digest unchanged, so the run asks nothing about changed graphs. Task 20's suite proves that question. Reversible: one function of the new test file.
+- **Assumption:** the fixes of round 1 are open with one of the two made, not with none. Reversible: one argument.
