@@ -1,0 +1,10 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **Nothing in Finding 2's fix ties `_NAMED_LOG` to the wrapper's real lines** — refers to review finding #2. File: `harness-runs/skeptic_reviews/feat_terminal_task_interactive_tests_on_graphs_skeptic_review/finding_2.md`.
+   The fix makes the flow host parse two lines that `cli/templates/scripts/start-dev-server.sh` prints, but its one test case prints lines the test itself makes up. A later rewording of the wrapper would leave that test green, and the question would again show no server output. This is no Must Fix: the fix is right for the wrapper as it stands. A probe matched the regex against both forms, and it took the path from each (`bash scripts/python-service.sh --package devscene-flow-host probe harness-runs/scratch/meta_skeptic_probe.py`).
+   **Fix:** in `finding_2.md`, extend the last sub-step: the same test file also reads `cli/templates/scripts/start-dev-server.sh` and asserts that it holds `echo "LOG: $log_file"` and `the development server exited immediately — see $log_file`.
+
+2. **The index gives no clean-pass rationale for four touched layers** — refers to "Structure". File: `harness-runs/skeptic_reviews/feat_terminal_task_interactive_tests_on_graphs_skeptic_review.md`, `## Context`.
+   The diff touches `cli`, `plugin`, `devscene-run-report` and `general`, and both findings are in `devscene-flow-host`. The Context says what was read, but not which rules of the other four layers were checked. It does not name the `devscene-run-report` change at all. This is no Must Fix, because no missed defect was found. The committed code review states a clean pass for `cli`, `devscene-run-report` and `general` and has a finding in `plugin`. Here the diffs of `plugin/instructions/`, `plugin/commands/`, `plugin/scripts/` and `devscene-run-report/` were read, and `cmp` showed `scripts/flow-walker.sh` and the new graph identical to their templates. The `docs/` diff was not read in full.
+   **Fix:** add one line per layer to the Context that names what was checked against that layer's conventions document and that it held.
