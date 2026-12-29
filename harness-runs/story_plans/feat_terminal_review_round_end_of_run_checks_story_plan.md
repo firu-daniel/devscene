@@ -35,7 +35,7 @@
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_end_of_run_checks/task_<K>_plan.md`.
 
 1. [ ] **Task 1** — Record whether a round still owes its checks _(layer: devscene-flow-host)_ _(points: 15)_
-2. [ ] **Task 2** — Let the end of a drive end a round _(layer: devscene-flow-host)_ _(points: 15)_
+2. [ ] **Task 2** — Let the end of a drive end a round _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Name a round's own leftovers for the checks _(layer: devscene-flow-host)_ _(points: 8)_
 4. [ ] **Task 4** — Run the checks at the end of a typed round _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Prove what the calls print at a round's checks _(layer: devscene-flow-host)_ _(points: 15)_

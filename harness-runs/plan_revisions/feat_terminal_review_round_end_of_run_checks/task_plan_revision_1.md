@@ -1,0 +1,3 @@
+# Revision note — round 1
+- architecture-reviewer 1 (harness-runs/architecture_reviews/feat_terminal_review_round_end_of_run_checks/review_0.md) — files: harness-runs/task_plans/feat_terminal_review_round_end_of_run_checks/task_2_plan.md, harness-runs/task_plans/feat_terminal_review_round_end_of_run_checks/task_10_plan.md (the new reader's name in the README's `records` row), harness-runs/story_plans/feat_terminal_review_round_end_of_run_checks_story_plan.md (Task 2 at 20 points; the scope register's derivation entries, run again for the two added targets, reach no site without a row, so its rows are unchanged) — resolved
+Unrequested changes: none

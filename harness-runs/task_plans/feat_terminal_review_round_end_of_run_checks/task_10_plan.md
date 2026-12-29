@@ -19,7 +19,7 @@
 - [ ] In the same part, **Until when.** and **At its end** under **A newer review file**: the wait ends when the checks have passed. Say what a missing record means: a round finished in another checkout, or in a GitHub job, holds nothing up.
 - [ ] **The user's changes and the round's closing files.** and **What it reuses** where they touch the checks: which leftovers are left out of the question, and that a newer review file that waits uncommitted is asked about.
 - [ ] **A user-review round's completion.**: its item **The end.**, and **The end-of-run checks.**, which now hold on both routes with the difference that a typed round asks about the user's changes.
-- [ ] The list of what the driver writes: replace the ended round's record with the checks record, and add the dropped older record to the end-of-run step's entry. Then follow every other hit of the greps below.
+- [ ] The list of what the driver writes: replace the ended round's record with the checks record, and add the dropped older record to the end-of-run step's entry. In the `records` row of `## The layers`, name Task 2's `read_ledger_at_commit` and `CommittedLedger` beside the other readers of `records/ledger.py`. Then follow every other hit of the greps below.
 
 **Verification:**
 
