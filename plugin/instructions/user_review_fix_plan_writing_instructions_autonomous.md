@@ -18,7 +18,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## The session's part
 
-The flow host is the program behind `flow-walker.sh`. It takes every step of the round but the interactive tests, the closing steps included.
+The flow host is the program behind `flow-walker.sh`. It takes every step of the round but the interactive tests, the closing steps and the end-of-run checks included.
 
 1. **Issue the first command**, one literal line with no `$`, from `<repo_root>`. `<branch>` is the branch the calling command took. Put a value that holds a space in single quotes.
 
@@ -43,6 +43,7 @@ The flow host is the program behind `flow-walker.sh`. It takes every step of the
       - About the branch statistics: their writer failed or wrote none, or their file was not written, not committed, not pushed or not put back.
       - About the improvement observations: they, or your notes of the interactive tests, were not written, not taken over, not committed, not pushed or not put back.
       - About the clarification digest or the run summary: it was not written, not committed, not pushed or not put back.
+      - About the end-of-run checks: a fix ran (`<name>: running the fix <script>`); the fixes were committed (`end-of-run fixes committed: `, or `the end-of-run fixes commit landed although the commit wrapper reported an error`); a workflow file was put back (`workflow file put back to what HEAD holds: `); or the push after them did not land (a line that opens `the push did not land: `). Leave out a line that says only that a check ran.
    4. The whole of `<state_dir>/scratch/session_report/<branch>/user_review_<n>.md`, word for word, where that file exists.
    5. The `note:` line that says a review file waits, where there is one. Never type the command it names yourself.
    6. **Optional next round.** If you have further observations after this round, drop them with `/devscene:branch-user-review <branch>: <your observations>`, then type `/devscene:branch-start-user-review-fix-autonomous` again.

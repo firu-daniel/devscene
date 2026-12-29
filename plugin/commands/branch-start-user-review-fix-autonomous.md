@@ -24,7 +24,7 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the gates with their fixes, the documentation phase and the closing steps. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
+- **Everything but the interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the gates with their fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
 - **The interactive tests with their fixes**, between the UI-test plan update and the gates, are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
