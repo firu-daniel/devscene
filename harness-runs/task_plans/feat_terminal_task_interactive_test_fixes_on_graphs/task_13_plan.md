@@ -21,3 +21,9 @@
 
 - `test_terminal_tests_takeover.py` passes.
 - `git grep -nE "session (fixes|makes only the fixes)|one hand-over|findings:. with" -- devscene-flow-host/README.md` prints no line about a task run.
+
+**Deviations from plan:**
+
+- The README also names the new row in its paragraphs on the phase table, the dispatch counter, the drive start and checks 7, 11 and 15, which list every row or graph and which the plan does not name.
+- **Assumption:** the README says that the session of a task run writes no notes and that only a session of an earlier version left some, as Task 14 has the state-directory READMEs say. Reversible: it is prose in three places.
+- The sessions of the observations case end with a tester out, since no call hands over at `E` any more. Each such end adds its own entry, `Work was redone after a resume`, which the case asserts besides the six.
