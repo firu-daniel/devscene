@@ -31,3 +31,9 @@
 - Every path and symbol the new section names exists.
 - `git grep -nE "hand over at .E.|session has them fixed" -- docs/watcher.md` prints nothing.
 - `git grep -n "plan_orchestration_instructions_autonomous" -- docs/remote-execution.md` prints nothing.
+
+**Deviations from plan:**
+
+- `docs/watcher.md` → **Where it runs, by execution mode.** also said that a task run's session does the interactive tests from its own instructions. The plan does not name that sentence; it is corrected too, and the list of decision sections after it names the two on the interactive tests.
+- The plan says that the flow host pushes in a step apart from the commit. That holds for the commits of tasks, reviews and fixes; several artifact commits, a document's among them, carry `--push` through `host/commit_points.py` → `commit_artifact`. The passage in `docs/remote-execution.md` states both.
+- The new section records one open point under the cost of the rows' order: a round's list that the user ticked whole and changed in another way too, with no commit, ends the call with exit 2. Tasks 7 and 9 recorded it and no task changed it.
