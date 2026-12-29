@@ -82,6 +82,8 @@ differ, for a row with a `generator`, for one without and for a round's fixes.
 - A drive that `resumes` the flow takes `resumed_loop_entry`, with no kill switch, STOP, counter
   reset or publish before it. Any other runs `publish_landed` alone, never `prepare_drive`, whose
   restore would remove the user's files, and then `decide_loop_entry`.
+- On a row with no `generator` and no `ledger_entry`, `LoopDone` over an index that is not as `HEAD`
+  holds it is `StartLoop(PICK_NODE)` instead, so that `pick` asks about the user's change.
 - `TerminalSessions` and `TerminalExecutor` take the places of `NodeSessions` and `ClaudeExecutor`,
   and `terminal.wrap` goes outside `EntryLoopExecutor`. Limits, signals and counter pass through the
   drive. `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
@@ -198,6 +200,7 @@ from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.git_tracked import is_as_committed
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
@@ -352,6 +355,19 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         else decide_loop_entry(walker, worktree, state_dir, branch, row)
     )
     if rerun_whole and isinstance(entry, ContinueLoop):
+        entry = StartLoop(PICK_NODE)
+    if (
+        call is not None
+        and isinstance(entry, LoopDone)
+        and row.generator is None
+        and row.ledger_entry is None
+        and not await asyncio.to_thread(
+            is_as_committed,
+            worktree,
+            loop_path(row.index, state_dir=state_dir, branch=branch),
+        )
+    ):
+        # `pick` asks about the user's change in the index.
         entry = StartLoop(PICK_NODE)
     if isinstance(entry, LoopDone):
         return LoopOutcome("done")

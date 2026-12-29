@@ -15,7 +15,7 @@ user has:
   edit is in no commit, and its copy is kept;
 - an edit in the round's list. Made at the question of a fix's refused commit, it is asked about
   before that commit is made again. Made between two findings, it is asked about before the second
-  implementer goes out.
+  implementer goes out. Made together with a tick on every finding, it is asked about too.
 
 What cannot be told apart, with the case that shows it:
 - A file of the user's in the round's folder that has a name of the test going out is moved away,
@@ -462,7 +462,29 @@ def test_an_edit_in_the_rounds_list_is_asked_about_before_the_next_finding(
     assert outcome_of(run).uncommitted == ()
 
 
-# --- what cannot be told apart --------------------------------------------------------------------
+def test_a_rounds_list_ticked_whole_and_edited_is_asked_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _planted(tmp_path, monkeypatch, main_checkout=False)
+    with run.with_ui_tests(["It opens"]):
+        _to_the_fixes(run, _FAILS_TWICE)
+        mine = _with_a_line(run.read(_MERGED), "MINE").replace("[ ]", "[x]")
+        run.write(_MERGED, mine)
+
+        action = drive_session(run, "task", _testers())
+        assert (
+            f"{_MERGED} has changes that no commit holds. Commit it, then answer."
+        ) in _question(action, "question_1.md")
+        assert run.read(_MERGED) == mine
+
+        commit(run.copy, [run.copy / _MERGED], _MY_COMMIT)
+        passes = _testers(_passes(1, round_number=2))
+        _assert_done(drive_session(run, "task", passes, replies=["Done.\n"]))
+
+    assert _implementers(run) == 0
+
+
+# --- what cannot be told apart--------------------------------------------------------------------
 
 
 def test_an_edit_in_the_rounds_list_while_an_implementer_is_out_goes_into_the_fixs_commit(

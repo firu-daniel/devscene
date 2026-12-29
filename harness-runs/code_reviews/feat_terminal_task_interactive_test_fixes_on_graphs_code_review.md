@@ -11,7 +11,7 @@
 1. [x] **Finding 4** — Correct the comment on who commits the QA fixes _(layer: devscene-flow-host)_
 2. [x] **Finding 3** — Correct the counts of instruction files in the whiteboard document _(layer: plugin)_
 3. [x] **Finding 2** — Remove the task run's session from the ledger protocol's resume rule _(layer: plugin)_
-4. [ ] **Finding 1** — Ask about a round's list that was ticked whole and also edited _(layer: devscene-flow-host, general)_
+4. [x] **Finding 1** — Ask about a round's list that was ticked whole and also edited _(layer: devscene-flow-host, general)_
 
 ## Must Fix
 
