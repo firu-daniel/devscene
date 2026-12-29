@@ -28,3 +28,8 @@
 
 - `git grep -nE "session (then )?has (the|a|its) .*(findings|fixe)|session's commit of a fix" -- docs/cli.md` prints no line about a task run.
 - Every bold item the text refers to by name exists.
+
+**Deviations from plan:**
+
+- The entry on a commit or push under **What you are asked.** is kept as it is and now covers these findings, as the plan asks. Its words "a push that failed" are wider than the code: `host/planning_functions.py` → `push_outcome` notes an ordinary failed push and goes on, and asks only when a push is held or the branch is gone. This was so before this task and holds for every step, so it is not corrected here.
+- The text also says that what an implementer left counts as the user's when a headless run marked `E`, as `devscene-flow-host/README.md` states. The plan names the mark by hand alone.

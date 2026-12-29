@@ -46,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 14. [x] **Task 14** — Bring the shipped texts and the corpus suites in line _(layer: cli)_ _(points: 15)_
 15. [x] **Task 15** — Take the fixes out of the session's instructions _(layer: plugin)_ _(points: 10)_
 16. [x] **Task 16** — Take the fixes out of the plugin's shared modules and flow documents _(layer: plugin)_ _(points: 15)_
-17. [ ] **Task 17** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
+17. [x] **Task 17** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
 18. [ ] **Task 18** — Delete the orchestration fork, and update this repository's own copies and maintainer notes _(layer: general)_ _(points: 20)_
 19. [ ] **Task 19** — Record the decision and correct the operator documents _(layer: general)_ _(points: 15)_
 
