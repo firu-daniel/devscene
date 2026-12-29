@@ -1,0 +1,6 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **The index gives no clean-pass rationale for the `plugin` and `general` layers** — refers to "Structure". File: `harness-runs/skeptic_reviews/feat_terminal_task_interactive_test_fixes_on_graphs_skeptic_review.md` → `## Context`.
+   The diff touches `cli`, `plugin`, `devscene-flow-host` and `general`. Both findings are in `devscene-flow-host`, and the Context paragraph covers `cli` only through "its shipped graph". It names no check drawn from the `plugin` or `general` conventions, though the branch deletes `plugin/instructions/plan_orchestration_instructions_autonomous.md`. This is not a Must Fix, because no missed defect was found that would complete a failure sentence: a `git grep` for the deleted file's name outside `harness-runs`, `examples` and the research folders finds no live instruction, command, agent or script citing it, only two conventions-document rules, dated records, one history note in `docs/flow-graph-walker.md` and two test comments. The rest of the `cli`, `plugin` and `docs` diffs was read only in part.
+   **Fix:** add one sentence to the Context paragraph saying which checks were run over the `plugin` and `general` changes and that they found nothing.
