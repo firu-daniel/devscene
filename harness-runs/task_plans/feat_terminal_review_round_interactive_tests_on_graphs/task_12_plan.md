@@ -23,3 +23,9 @@
 
 - No case starts a server that is alive when it ends.
 - `grep -n "tests_pass" devscene-flow-host/tests/round_planning_run.py devscene-flow-host/tests/terminal_docs_run.py devscene-flow-host/tests/test_round_planning_run.py` has no hit.
+
+**Deviations from plan:**
+
+- `bash scripts/typecheck.sh`, run as written over the whole tree, prints `FAIL: typecheck (exit 1)`. Its one failing check is `python-service: check: devscene-flow-host typecheck`, with 14 `mypy` errors, all uses of the removed `tests_pass` and `tests=` in suites this task leaves to later ones: `tests/test_terminal_round_starts.py` (Task 13), and `tests/test_terminal_round_observations.py`, `tests/test_terminal_review_gates_users_changes.py` and `tests/test_terminal_review_gates_agreement.py` (Task 14). They go once both tasks have landed; the whole-tree run of the Run gates phase verifies it.
+- **Assumption:** `qa-tester` is scripted for typed drives alone, through the `tests` of `answers_in_a_terminal`, as in a task run. A headless round marks `R4` skipped and starts no tester. Reversible: one more agent in `RoundPlanningRun._plant_cli`.
+- Beside the one new run, `test_round_planning_run.py` has two parametrised cases that prove the new names `UiPass`, `UiFindings` and `ledger-flip-R4` of `kill_at_commit` and `refuse_commit_of`. No other case covers them.

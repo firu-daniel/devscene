@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: the round `round_planning_run.py` plants can go through its
-gates, its documentation phase and its closing steps, headless and typed in a terminal, from a
-resolved `R4` to the tick of `RG`, from there to those of `R5d` and `R5o`, and on to the round's
-end.
+interactive tests typed in a terminal, and through its gates, its documentation phase and its
+closing steps, headless and typed, from a resolved `R4` to the tick of `RG`, from there to those of
+`R5d` and `R5o`, and on to the round's end.
 
 - A failed gate round, its test fix plan, two reviewed fixes and the round that passes leave the
   same `Outcome` on both routes, and the commits the real `unit-commit-lib.sh` names. So does the
@@ -13,8 +13,13 @@ end.
 - A kill at a plan's commit, at a fix's and at the tick of `RG`, at each of its points, leaves the
   tick and the commits that point has. A refusal, a held push and a lost branch each reach the one
   commit they name.
-- The session plays the interactive tests once, at `R4`, and the gates follow in the same drive.
-- `stops_before_gates` ends a typed drive there, and its `STOP` file is gone afterwards.
+- One typed drive goes from the update through a failed test round, the session's fix of its finding
+  and a passed one to the gates, and no dev server is left. Each commit has the real library's
+  subject and its own files.
+- A kill and a refusal at the commit of a passed test, of a failed test round's list and of the tick
+  of `R4` each reach the one they name.
+- `stops_before_gates` ends a typed drive there, after the tick of `R4` or, with that entry skipped,
+  of `RU`, and its `STOP` file is gone afterwards. Without a UI-test plan `R4` is ticked at once.
 - A survey, a revised document, one its reviewer missed and the index leave the same `Outcome` on
   both routes. A headless drive ends once `R5d` is committed: alone, with the list of a survey that
   found nothing, or skipped.
@@ -36,8 +41,8 @@ end.
   library's subjects and files. A refusal, a held push, a lost branch and a kill, before it and
   after it, each reach the one they name. Two refusals in one round each reach their own. A changed
   answer is that of the one call it names. A call no closing step makes fails its case.
-- A note `notes_tests` left during the interactive tests is in the round's observations, and git
-  never sees the notes file.
+- A note `notes_tests` left while a failed test round waits for its fixes is in the round's
+  observations, and git never sees the notes file.
 - `plant_observed` leaves at `HEAD` every entry up to `R5o` resolved and the digest and the summary
   it was given, and git never sees the questions. The first step is the digest, and a drive of
   either route can be ended after it.
@@ -62,6 +67,7 @@ from typing import Final, TypeAlias
 
 import pytest
 
+import fake_interactive_tests
 from devscene_flow_host.records.docs_targets import (
     DocsTarget,
     DocsTargets,
@@ -71,7 +77,7 @@ from devscene_flow_host.records.docs_targets import (
     earlier_sections,
     read_docs_targets,
 )
-from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, NEEDS_REVIEW
+from docs_catalog_drive_run import DOCS_REVIEWER, DOCS_WRITER, NEEDS_REVIEW, ScriptedAnswer
 from docs_catalog_drive_run import review_file as document_review
 from docs_drive_run import (
     GUIDE,
@@ -90,9 +96,13 @@ from review_docs_drive_run import PlantedSection
 from round_fixtures import commit, git
 from round_planning_run import (
     LAYER_REVIEWER,
+    CommitName,
     GateCommit,
     RoundPlanningRun,
+    UiFindings,
+    UiPass,
     assert_same_outcome,
+    finds_no_ui,
     gate_fix_review_file,
     gate_key,
     outcome_of,
@@ -111,6 +121,7 @@ from task_planning_run import (
     STATISTICS_WRITER,
     SUMMARY,
     UI_INDEX,
+    UI_TESTER,
     UI_WRITER,
     Finding,
     Outcome,
@@ -210,13 +221,14 @@ def _drive_typed(
     *,
     until: str,
     while_waiting: Mapping[int, Callable[[], None]] | None = None,
-    tests: Callable[[], None] | None = None,
+    tests: Sequence[ScriptedAnswer] = (),
+    fixes: Sequence[Mapping[str, str]] = (),
 ) -> None:
-    """A typed drive that ends once `until` is committed."""
-    answers = answers_in_a_terminal(script)
+    """A typed drive that ends once `until` is committed. `tests` are the tester's answers."""
+    answers = answers_in_a_terminal(script, tests=tests)
     with run.stops_after(until):
         action = drive_session(
-            run, "user_review", answers, while_waiting=while_waiting, tests=tests
+            run, "user_review", answers, while_waiting=while_waiting, fixes=fixes
         )
     assert (action.kind, action.reason) == ("stopped", "stop"), action
 
@@ -526,30 +538,120 @@ def test_a_failure_reaches_the_commit_it_names(
 # --- the interactive tests, and the stop before the gates -----------------------------------------
 
 
-def test_the_session_plays_the_interactive_tests_once_and_goes_on_to_the_gates(
+_TESTS_1: Final = "state/qa_reviews/feat_x_qa_review"
+_TESTS_2: Final = f"{_TESTS_1}_2"
+_BLANK: Final = fake_interactive_tests.UiFinding("The page is blank")
+_UPDATE_TICKED: Final[_Commit] = ("chore: Flow progress RU for feat_x", (LEDGER,))
+_TESTS_TICKED: Final[_Commit] = ("chore: Flow progress R4 for feat_x", (LEDGER,))
+_TEST_1_PASSED: Final[_Commit] = (
+    "chore: Mark UI test 1 passing for feat_x",
+    (f"{_TESTS_1}/qa_review_0_t1.md", UI_INDEX),
+)
+
+
+def _listed(test: int) -> _Commit:
+    """The commit of the first test round's list, whose one finding is `test`'s."""
+    files = (f"finding_t{test}_1.md", "qa_review_0.md", f"qa_review_0_t{test}.md")
+    return "chore: add code review for feat_x", tuple(f"{_TESTS_1}/{each}" for each in files)
+
+
+def test_a_failed_test_round_is_fixed_and_passed_between_the_update_and_the_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    fake_interactive_tests.plant_process_table(tmp_path, monkeypatch)
     run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
     run.plant_fixed(typed=True)
     run.gates(ends("pass"))
-    played: list[list[str]] = []
+    tests = [
+        fake_interactive_tests.tester_answers(1),
+        fake_interactive_tests.tester_answers(2, findings=[_BLANK]),
+        fake_interactive_tests.tester_answers(2, round_number=2),
+    ]
+    script: Script = {UI_WRITER: [updates_ui_tests()]}
 
-    def tests() -> None:
-        played.append(run.starts())
-        run.tests_pass()
+    with run.with_ui_tests(["The page opens", "The page is ready"]) as servers:
+        fixes = [{"src/page.txt": "ready\n"}]
+        _drive_typed(run, script, until="RG", tests=tests, fixes=fixes)
+        # One for each test round.
+        assert (len(servers.starts()), servers.alive()) == (2, ())
 
-    script: Script = {UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})]}
-    _drive_typed(run, script, until="RG", tests=tests)
-
-    # No gate round had started by then.
-    assert played == [[]]
-    assert run.starts() == [_ROUND_1]
+    outcome = outcome_of(run)
+    assert [each.agent for (each,) in outcome.prompts] == [UI_WRITER, *[UI_TESTER] * 3]
+    review = "state/qa_review_point_reviews/feat_x_qa_review/item_1/review_0.md"
     assert _commits(run) == _sorted(
-        ("chore: Add UI-test plan for feat_x", (LEDGER, UI_INDEX)),
-        ("chore: Flow progress R4 for feat_x", (LEDGER,)),
+        _UPDATE_TICKED,
+        _TEST_1_PASSED,
+        _listed(2),
+        (
+            "fix: QA finding 1 — The page is blank",
+            ("src/page.txt", f"{_TESTS_1}/qa_review_0.md", review),
+        ),
+        (
+            "chore: Mark UI test 2 passing for feat_x",
+            (f"{_TESTS_2}/qa_review_0_t2.md", UI_INDEX),
+        ),
+        _TESTS_TICKED,
         _PASSED,
     )
-    assert marked(run.read(LEDGER), "x") == ("R0", "R1", "R2", "R3", "RU", "R4", "RG")
+    assert "1. [x] **Finding 1**" in run.read(f"{_TESTS_1}/qa_review_0.md")
+    assert marked(outcome.ledger, "x") == ("R0", "R1", "R2", "R3", "RU", "R4", "RG")
+    assert outcome.uncommitted == ()
+    assert run.starts() == [_ROUND_1]
+
+
+def _answers_up_to(at: CommitName) -> dict[str, list[ScriptedAnswer]]:
+    """What the agents answer so that a round with one test asks for the commit `at`."""
+    findings = [_BLANK] if isinstance(at, UiFindings) else []
+    tests = [fake_interactive_tests.tester_answers(1, findings=findings)]
+    return answers_in_a_terminal({UI_WRITER: [updates_ui_tests()]}, tests=tests)
+
+
+# Each commit of the interactive tests, with the round's commits up to it.
+_TESTING: Final[Mapping[CommitName, tuple[_Commit, ...]]] = {
+    UiPass(1): (_UPDATE_TICKED, _TEST_1_PASSED),
+    UiFindings(1): (_UPDATE_TICKED, _listed(1)),
+    "ledger-flip-R4": (_UPDATE_TICKED, _TEST_1_PASSED, _TESTS_TICKED),
+}
+
+
+@pytest.mark.parametrize(
+    ("at", "when"),
+    [
+        *((at, when) for at in _TESTING for when in ("before", "landed")),
+        # The wrapper ticks nothing in the two other commits.
+        (UiPass(1), "ticked"),
+    ],
+)
+def test_a_kill_at_a_commit_of_the_interactive_tests(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: CommitName, when: str
+) -> None:
+    made = _TESTING[at]
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run.plant_fixed(typed=True)
+    run.kill_at_commit(at, landed=when == "landed", ticked=when == "ticked")
+
+    with run.with_ui_tests(["The page opens"]):
+        drive_session_until_killed(run, "user_review", _answers_up_to(at))
+
+    assert _commits(run) == _sorted(*(made if when == "landed" else made[:-1]))
+    if isinstance(at, UiPass):
+        assert ("1. [x] **Test 1**" in run.read(UI_INDEX)) == (when != "before")
+
+
+@pytest.mark.parametrize("at", list(_TESTING))
+def test_a_refusal_reaches_the_commit_of_the_interactive_tests_it_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: CommitName
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run.plant_fixed(typed=True)
+    run.refuse_commit_of(at)
+
+    with run.with_ui_tests(["The page opens"]):
+        action = drive_session(run, "user_review", _answers_up_to(at))
+
+    assert action.kind == "ask", action
+    assert "this commit is refused" in run.question(1)
+    assert _commits(run) == _sorted(*_TESTING[at][:-1])
 
 
 @pytest.mark.parametrize(
@@ -579,21 +681,24 @@ def test_an_updated_round_starts_with_a_gate_round(
     assert run.started == []
 
 
+@pytest.mark.parametrize(
+    ("typed", "commits"),
+    [(True, (_UPDATE_TICKED, _TESTS_TICKED)), (False, (_UPDATE_TICKED,))],
+    ids=["tests-open", "tests-skipped"],
+)
 def test_a_typed_drive_is_stopped_before_the_gates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, typed: bool, commits: Sequence[_Commit]
 ) -> None:
     run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
-    run.plant_fixed()
-    answers = answers_in_a_terminal({UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})]})
+    run.plant_fixed(typed=typed)
+    answers = answers_in_a_terminal({UI_WRITER: [finds_no_ui("no UI change")]})
 
     with run.stops_before_gates():
         action = drive_session(run, "user_review", answers)
 
-    assert (action.kind, action.reason) == ("stopped", "stop"), action
     run.assert_ended_before_gates(action)
     assert not run.exists("state/STOP")
-    assert run.starts() == []
-    assert _commits(run) == _sorted(("chore: Add UI-test plan for feat_x", (LEDGER, UI_INDEX)))
+    assert _commits(run) == _sorted(*commits)
 
 
 # --- the documentation phase ----------------------------------------------------------------------
@@ -1152,25 +1257,27 @@ def test_a_headless_drive_ends_at_the_lone_tick_of_r5o(
     assert _commits(run) == _sorted(_CLOSING["ledger-flip-R5s"][1], _CLOSING["ledger-flip-R5o"][1])
 
 
-def test_a_note_of_the_interactive_tests_is_in_the_rounds_observations(
+def test_a_note_made_at_the_fixes_of_the_interactive_tests_is_in_the_rounds_observations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
     run.plant_fixed(typed=True)
     run.gates(ends("pass"))
-    script: Script = {UI_WRITER: [updates_ui_tests({UI_INDEX: "# UI tests\n"})], **_WRITES}
     notes = "state/scratch/session_observations/feat_x/user_review_1.md"
     twice, slow = "The test server was started twice", "The page was slow"
+    failed = fake_interactive_tests.tester_answers(1, findings=[_BLANK])
+    passed = fake_interactive_tests.tester_answers(1, round_number=2)
 
-    def tests() -> None:
+    with run.with_ui_tests(["The page opens"]):
+        answers = answers_in_a_terminal({UI_WRITER: [updates_ui_tests()]}, tests=[failed])
+        action = drive_session(run, "user_review", answers)
+        assert action.findings == run.copy / _TESTS_1 / "qa_review_0.md", action
         run.notes_tests()
         run.notes_tests(slow)
         headings = [line for line in run.read(notes).splitlines() if line.startswith("## ")]
         assert headings == [f"## {twice}", f"## {slow}"]
-        run.tests_pass()
         assert outcome_of(run).uncommitted == ()
-
-    _drive_typed(run, script, until="R5o", tests=tests)
+        _drive_typed(run, _WRITES, until="R5o", tests=[passed], fixes=[{"src/a.py": "a = 2\n"}])
 
     observed = run.read(OBSERVATIONS)
     assert (observed.count(twice), observed.count(slow)) == (1, 1)
