@@ -12,7 +12,6 @@ The `<…>` names that resolve from outside this file are declared here.
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the three pause files included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the project-command wrapper scripts and the outer-loop scripts live in. `commit-on-branch.sh` and `push-branch.sh` are both invoked as the main checkout's copy, `<MAIN_REPO>/<scripts_dir>/…`. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 
 ---
@@ -27,8 +26,8 @@ The ledger says **which phase** the run is in. The phase's detail index — the 
 `## Phase 2 Readiness`, a review's findings index, the UI-test index, the docs phase's target list — says
 **which item within the phase**.
 
-Flip an entry `[x]` **only after** its phase reached an outcome the entry names, never merely because the
-phase ended:
+An entry is `[x]` **only once** its phase reached an outcome the entry names, never merely because the phase
+ended:
 - **A review's `*g` entry** — its index is committed by the phase's closing commit, whatever the verdict.
 - **Each engine's closing entries before its terminal one** — `Dd`, `Ds`, `Do`, `Dc` before `D`, and `R5d`,
   `R5s`, `R5o`, `R5c` before `R5` — the step wrote and committed its artifact, had nothing to write, or failed
@@ -158,22 +157,15 @@ Every entry is the flow host's: `P0` to `D` in a task run, `E` included, and `R0
 an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it `[ ]`,
 one that should have been seeded `[-]` included: the flow host names every open entry and asks the user.
 
-### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
-**Edit the ledger file, then issue
-`bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
+### 1.6 How to commit — direct `commit-on-branch.sh`, never a bare `git commit`
+Issue each commit as your fork's `<commit_call>` followed by that commit point's own arguments.
 
 Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
 `$(…)` or shell variable before or after it. Name `<MAIN_REPO>`'s copy, never the run copy's own, which runs
 inside the sandbox and cannot move the branch.
-Spell the command literally — `<MAIN_REPO>`,
-`<repo_root>` and `<entry-id>` each as the text it resolves to, with no `$` anywhere
-in the command. A call carrying a shell expansion is
-refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
-
-The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no
-`--no-verify`: a flip lands as `chore: Flow progress <entry-id> for <branch>`
-(e.g. `chore: Flow progress RG for <branch>`).
+Spell the command literally — `<MAIN_REPO>`, `<repo_root>` and each argument as the text it resolves to, with no
+`$` anywhere in the command. A call carrying a shell expansion is refused.
 
 Read the call by its exit. A failing call prints `error: <line>`:
 - **0** — committed. An `index_sync: failed — …` line beside it is still a landed commit.
@@ -184,14 +176,6 @@ Read the call by its exit. A failing call prints `error: <line>`:
   again.
 - **5** — `--require-work` found no work file: nothing committed.
 
-**Idempotency:** a flip call issued again after its commit landed prints `error: nothing to commit`,
-exits **3**, commits nothing and still pushes. That is not a failure: every flip is safe to re-run on a
-resumed run.
-
-A refused flip has **not landed**: issue it again as a plain single-statement command.
-
-A flip call prints `ledger_flipped: none`, which needs no action.
-
 `--push` runs after exit 0 or exit 3 and never after a refusal. Its `pushed:` line never undoes the commit, and
 none of its values stops the flow:
 - `yes`, or `no` (no `--push`).
@@ -201,7 +185,7 @@ none of its values stops the flow:
 
 **A landed commit is never repaired**, whatever is wrong with it —
 `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states the rule, which binds
-every flip and artifact commit that cites this section. Halt and hand off through the flow's
+every commit that cites this section. Halt and hand off through the flow's
 `<escalate>` binding, naming the commit and what is wrong with it.
 
 ### 1.7 Resume-from-ledger (every fork, on every (re-)entry)
@@ -305,6 +289,6 @@ again.
 ---
 
 ## 3. Interaction with the clean-tree invariant + hard boundary
-- **Not dispatches.** Ledger flips are Bash calls and count against no fork's `MAX_TOTAL_DISPATCHES`.
+- **Not dispatches.** Commit calls are Bash calls and count against no fork's `MAX_TOTAL_DISPATCHES`.
 - **Protected-branch boundary.** The flow never pushes to a protected branch, never merges and never opens a pull
   request.

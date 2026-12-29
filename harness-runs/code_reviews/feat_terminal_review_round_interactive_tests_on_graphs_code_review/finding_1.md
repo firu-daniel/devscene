@@ -67,3 +67,9 @@ It is not a Must Fix: §1.5 forbids the flip outright, so no wrong commit follow
 - `grep -rn "flip contract" plugin/docs` finds nothing.
 - `grep -n "Idempotency" cli/test/flow-walker-resume.test.mjs` finds nothing.
 - `cli/test/commit-step-calls.test.mjs` and `cli/test/flow-walker-resume.test.mjs`, the two test files this fix edits, pass.
+
+**Deviations from plan:**
+
+- `cli` layer: applied steps 7 and 8 only. Steps 1 to 6 are the `plugin` layer's, which the readiness tag lists after `cli`.
+- Evidence downgrade, `cli` layer: "`cli/test/commit-step-calls.test.mjs` passes" is not met at the end of this layer. `npm test --workspace cli -- test/commit-step-calls.test.mjs` fails case (b) alone, with "plugin/instructions/autonomous_pause_and_ledger.md: heading not found: ### 1.6 How to commit — direct `commit-on-branch.sh`, never a bare `git commit`". Step 1 writes that heading. The `plugin` layer must rerun this file after its edits; it is also a tree guard over `plugin/**/*.md`.
+- `plugin` layer: applied steps 1 to 6 as written. The downgrade above is closed: `npm test --workspace cli -- test/commit-step-calls.test.mjs` passes after step 1, case (b) included.
