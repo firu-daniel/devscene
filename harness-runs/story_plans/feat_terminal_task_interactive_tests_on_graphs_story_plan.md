@@ -23,7 +23,7 @@
 
 **One effect on runs under way.** The new graph changes the digest a task run records, so a run started before the upgrade is asked once whether to continue on the new graphs. That question exists today.
 
-**Ship order.** One plugin heading and the graph ship first, because the flow host reads both. The flow host follows. The shipped texts, the plugin's instructions and the documentation describe the finished command, so they come after it, with the catch-all layer last.
+**Ship order.** One plugin heading and the graph ship first, because the flow host reads both. The flow host follows, then one small change to the run report package, which shares a file name with it. The shipped texts, the plugin's instructions and the documentation describe the finished command, so they come after it, with the catch-all layer last.
 
 **Top risks:** The flow host could stop a process that is not the run's, or leave a server behind after a cut session; Task 5 decides whose a process is, and Task 21 proves it. A leftover of an interrupted tester or a change of the user's could reach a commit, which Tasks 8 and 11 prevent and Tasks 20 and 22 prove. The new route could leave other ticks, files or commits than the session's steps do, so Task 19 holds it to literals of those steps.
 
@@ -57,14 +57,15 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_task_interacti
 22. [ ] **Task 22** — Prove that the user's changes survive the tests _(layer: devscene-flow-host)_ _(points: 15)_
 23. [ ] **Task 23** — Prove takeovers and the observations of the tests _(layer: devscene-flow-host)_ _(points: 15)_
 24. [ ] **Task 24** — Document the typed tests in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
-25. [ ] **Task 25** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
-26. [ ] **Task 26** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
-27. [ ] **Task 27** — Cut the orchestration fork down to the fixes _(layer: plugin)_ _(points: 20)_
-28. [ ] **Task 28** — Take the tests out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
-29. [ ] **Task 29** — Say in the flow documents who runs the tests _(layer: plugin)_ _(points: 10)_
-30. [ ] **Task 30** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
-31. [ ] **Task 31** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
-32. [ ] **Task 32** — Document how a typed run takes its interactive tests _(layer: general)_ _(points: 20)_
+25. [ ] **Task 33** — Take the merged index's name from its one owner _(layer: devscene-run-report)_ _(points: 5)_
+26. [ ] **Task 25** — Bring the shipped texts in line _(layer: cli)_ _(points: 10)_
+27. [ ] **Task 26** — Send the session to the fixes and back _(layer: plugin)_ _(points: 15)_
+28. [ ] **Task 27** — Cut the orchestration fork down to the fixes _(layer: plugin)_ _(points: 20)_
+29. [ ] **Task 28** — Take the tests out of the shared autonomous modules _(layer: plugin)_ _(points: 15)_
+30. [ ] **Task 29** — Say in the flow documents who runs the tests _(layer: plugin)_ _(points: 10)_
+31. [ ] **Task 30** — Update this repository's own copies and its graph check _(layer: general)_ _(points: 10)_
+32. [ ] **Task 31** — Update the maintainer notes on the instruction files _(layer: general)_ _(points: 10)_
+33. [ ] **Task 32** — Document how a typed run takes its interactive tests _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
