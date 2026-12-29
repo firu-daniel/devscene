@@ -25,3 +25,8 @@
 - `docs/instruction-files.md` → `### Sanctioned cross-fork anchors` lists the anchors other files cite here. Each still resolves: find the citers with the four sweeps that section gives.
 - `grep -n "qa-tester\|dev server\|flip" plugin/instructions/plan_orchestration_instructions_autonomous.md` shows no step of the session's.
 - The semi-autonomous fork and the user-review fork are not edited, and neither cites text removed here.
+
+**Deviations from plan:**
+
+- Plan bound `<qa_review_path>` to the path of the `findings:` line. The flow host prints it absolute, and `commit-on-branch.sh` refuses an absolute `--plan`, so the binding is that path with its leading `<repo_root>/` removed.
+- `## Override I`'s **Narrow findings-read exception** is removed with the three-rounds entry: the entry on a finding closed without a fix reads commits and readiness lists alone.
