@@ -8,6 +8,14 @@
       ],
       "returns": 2
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/plugin.md → `## Cores, forks and the single-owner rule`: it says that in a user-review round typed in a terminal the session makes the commits of the interactive tests, the tick of `R4` included. The flow host now makes them all, and the session commits only the fixes of a failed test round and the dispatch-additions record. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: `## Shared code and constants` and `## Errors` limit the dev server's exceptions (a command line that outlives the call, the run copy's `commands.devServer`) to a typed task run, and they now hold for a typed user-review round too; `## Errors` says `run` and `returned` hand over at a round's open `R4`, and they now do so only after a failed test round whose findings are open. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule — .claude/context/conventions.md → `## Commit-message policy`: the paragraph on re-deriving the fixed subjects names `chore: Flow progress R4 for <branch>` as an `e.g.` in `plugin/instructions/autonomous_pause_and_ledger.md`, which no longer holds that example. Follow-up: a supervised `/devscene:analyze general` or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/devscene-flow-host.md. The work falsifies four statements: that a drive hands over to the session only at a user-review round's open `R4` for the interactive tests (`## Errors`, the bullet on rendered lines), that the dev server exception under `## Shared code and constants` and the `commands.devServer` exception under `## Errors` hold for a typed task run alone, and that the listed rows handed the ledger's round leave the interactive tests out. Restated: the flow host runs a typed round's interactive tests too, over `user_review_interactive_tests`, starts the dev server in both typed flows, flips `R4`, and hands over at `R4` only for the fixes of a failed test round, with a `findings:` line. Route: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` or a hand edit.",
