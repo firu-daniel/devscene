@@ -31,4 +31,4 @@
 - [x] Ds.     Branch statistics resolved (committed & pushed, or none written with the cause logged)
 - [x] Do.     Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
 - [x] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or failed with the cause logged)
-- [ ] D.      Run complete (completion check passed; the Done summary follows)
+- [x] D.      Run complete (completion check passed; the Done summary follows)
