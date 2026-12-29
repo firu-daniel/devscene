@@ -29,6 +29,6 @@
 - [x] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
 - [x] Ds.     Branch statistics resolved (committed & pushed, or none written with the cause logged)
-- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
+- [x] Do.     Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
 - [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or failed with the cause logged)
 - [ ] D.      Run complete (completion check passed; the Done summary follows)

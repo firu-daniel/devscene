@@ -35,4 +35,31 @@
 - **evidence:** binding <escalate> at implement, reason error
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-29T17:53:20Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 66 screen_review prompt-injection-reviewer 1/3 SAFE 11s 0.20739059999999998; 67 write statistics-plan-writer 1/3 written 36s 0.38736499999999996
+- **cost this run:** 2 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** statistics-plan-writer: 1 call(s) in 1 session(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the architecture review; the meta-review of the skeptic review
+- **cost this run:** 2 phase(s) or reviewer(s) that changed nothing
+
+## A unit was closed without a fix
+- **category:** agent-contract
+- **evidence:** Test fix 4 (901c09d07): already passing after an earlier fix (Finding 3, commit 65207b21), established by the single-file run of the named test's file; Test fix 5 (9f16b64f5): already passing after an earlier fix, established by the single-file run of tests/test_round_planning_run.py; Test fix 6 (272c61b4b): already passing after an earlier fix (65207b21, Test fix 3), established by the single-file run of tests/test_round_planning_run.py; Test fix 7 (d1fc444df): already passing after an earlier fix, established by the single-file run of tests/test_round_planning_run.py; Test fix 8 (aee63c543): already passing after an earlier fix, established by the single-file run of tests/test_task_planning_run.py; Test fix 9 (3c2140dd8): already passing after an earlier fix (65207b21, Test fix 3), established by the single-file run; Test fix 10 (c6be809dd): already passing after an earlier fix (Test fix 3, 65207b21), established by the single-file run; Test fix 11 (61973ee75): already passing after an earlier fix, established by the single-file run of tests/test_terminal_gates_agreement.py; Test fix 12 (20ba40a0f): already passing after an earlier fix, established by the single-file run of tests/test_terminal_gates_agreement.py; Test fix 13 (b0f55f704): already passing after an earlier fix, established by the single-file run of tests/test_terminal_gates_agreement.py; Test fix 14 (689e93a0b): already passing after an earlier fix (65207b21), established by the single-file run of tests/test_terminal_gates_agreement.py; Test fix 15 (80e9d58bb): already passing after an earlier fix, established by the single-file run of tests/test_terminal_gates_agreement.py; Test fix 16 (41fd7c29b): already passing after an earlier fix (65207b21, test fix 3), established by the single-file run; Test fix 17 (b4246c399): already passing after an earlier fix (65207b21, test fix 3), established by the single-file run
+- **cost this run:** 14 unit(s) closed without a fix
+
 # Task run (Phase D)
