@@ -24,3 +24,7 @@
 
 - `npm test --workspace cli -- test/workflow-park-point-corpus.test.mjs` passes with no failure.
 - Each literal is declared once in the file, as a constant.
+
+**Deviations from plan:**
+
+- The new case also asserts that the reviewer's **No task commits a workflow edit.** line contains the opening, `Workflow change (Task <K>): `: that line carries it, and the Goal covers every file that carries a literal.
