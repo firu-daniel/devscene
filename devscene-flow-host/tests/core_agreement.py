@@ -3,8 +3,8 @@ planning graph, the three setup graphs, the docs catalog documents graph, the fi
 the user-review fixes graph, the user-review UI-test plan graph, the unit-loop graph, the two
 review graphs, the branch review
 graph, the skeptic review graph, the interactive-tests graph, the user-review round's
-interactive-tests graph, the interactive-test fixes graph, the
-Run gates graph, the user-review
+interactive-tests graph, the interactive-test fixes graph, the user-review round's
+interactive-test fixes graph, the Run gates graph, the user-review
 round's Run gates graph, the docs-survey graph, the user-review round's docs-survey graph, the
 branch-statistics graph, the user-review round's branch-statistics graph,
 the improvement-observations graph, the user-review round's improvement-observations graph, the
@@ -155,20 +155,24 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   the reason `round_cap`, reported at `nodes.gates.outcomes.round_cap` when it routes to a node,
   binds elsewhere or carries another reason, at `nodes.gates.outcomes` when the edge is missing,
   and at `nodes` when the function node is.
-- 19 `limit-guards-implement`, for `user_review_fixes` only: `host/entry_loop.py` → `LIMIT_NODE`
-  is a function node whose `function` is `CHECK_REVIEW_LIMIT`, reported at
-  `nodes.limit.function`; it declares `WITHIN_OUTCOME` and `SPENT_OUTCOME`, reported at
-  `nodes.limit.outcomes`; its `SPENT_OUTCOME` edge is a binding edge to a stop binding with the
-  reason `cap`, reported at `nodes.limit.outcomes.spent`; and every route, resume and skip to
+- 19 `limit-guards-implement`, for `user_review_fixes` and `user_review_interactive_test_fixes`
+  only: `host/entry_loop.py` → `LIMIT_NODE` is a function node whose `function` is
+  `CHECK_REVIEW_LIMIT`, reported at `nodes.limit.function`; it declares `WITHIN_OUTCOME` and
+  `SPENT_OUTCOME`, reported at `nodes.limit.outcomes`; its `SPENT_OUTCOME` edge is a
+  binding edge to a stop binding with the reason `cap`, reported at
+  `nodes.limit.outcomes.spent`; and every route, resume and skip to
   `IMPLEMENT_NODE` leaves `LIMIT_NODE`, reported at `nodes.<id>.outcomes.<outcome>` or
   `nodes.<id>.skip[<i>].to`. A graph with no `LIMIT_NODE` function node, whose finding replaces
   every other of this check, or with no `IMPLEMENT_NODE` dispatch node is reported at `nodes`.
-- 20 `fix-row-in-core`, for `user_review_fixes` only: `host/fix_item_row.py` →
-  `fix_item_row(1)`'s `findings_folder`, written back, equals the `<per_item_findings_root>` path
-  of `FIX_ITEMS_CORE` → `## Setup` step 2 table followed by `item_<K>/`, reported at
-  `rows.<flow>.findings_folder`; and its `review_first_line` is backticked in row `UR-A` of the
-  flow core's `## Substitution table`, reported at `rows.<flow>.review_first_line`. A table or row
-  that yields nothing is a finding.
+- 20 `fix-row-in-core`, for `user_review_fixes` and `user_review_interactive_test_fixes` only: the
+  flow's row in `_FIX_ROWS` — `host/fix_item_row.py` → `fix_item_row(1)` against row `UR-A`,
+  `<per_item_findings_root>` and `item_<K>/`, and `host/test_round_fixes.py` →
+  `review_test_round_fix_row(1, 2)` against row `E.3`, `<qa_fix_findings_root>` and `item_<N>/`.
+  Its `findings_folder`, written back, equals that placeholder's path in `FIX_ITEMS_CORE` →
+  `## Setup` step 2 table followed by that item folder, reported at `rows.<flow>.findings_folder`;
+  and its `review_first_line` is backticked in that row of the flow core's
+  `## Substitution table`, reported at `rows.<flow>.review_first_line`. A table or row that yields
+  nothing is a finding.
 - 21 `update-tick`, for `user_review_ui_test_plan` only: `UI_TESTS_WRITER_NODE`'s `no_ui` edge and
   `COMMIT_UPDATE_NODE`'s `nothing` edge route to `TICK_NODE`, and `COMMIT_UPDATE_NODE`'s `redo`
   edge routes to `UI_TESTS_WRITER_NODE`, reported at `nodes.<id>.outcomes.<outcome>`, at
@@ -228,6 +232,7 @@ Deliberately not covered:
 
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -350,7 +355,11 @@ from devscene_flow_host.host.setup_functions import (
     SETUP_FUNCTIONS,
 )
 from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
-from devscene_flow_host.host.test_round_fixes import TEST_ROUND_FIXES_FLOW
+from devscene_flow_host.host.test_round_fixes import (
+    REVIEW_TEST_ROUND_FIXES_FLOW,
+    TEST_ROUND_FIXES_FLOW,
+    review_test_round_fix_row,
+)
 from devscene_flow_host.host.test_round_functions import (
     COMMIT_TEST_FINDINGS,
     COMMIT_TEST_PASS,
@@ -427,6 +436,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
             "plugin/instructions/plan_orchestration_instructions_core.md"
         ),
         TEST_ROUND_FIXES_FLOW: "plugin/instructions/unit_loop_core.md",
+        REVIEW_TEST_ROUND_FIXES_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         # The user-review core runs this core's Phase G verbatim.
         REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
@@ -434,8 +444,8 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         REVIEW_DOCS_FLOW: "plugin/instructions/docs_phase_instructions.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         REVIEW_STATISTICS_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
-        OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
-        REVIEW_OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
+        OBSERVATIONS_FLOW: LEDGER_DOC,
+        REVIEW_OBSERVATIONS_FLOW: LEDGER_DOC,
         CLARIFICATION_DIGEST_FLOW: LEDGER_DOC,
         REVIEW_DIGEST_FLOW: LEDGER_DOC,
         RUN_COMPLETE_FLOW: LEDGER_DOC,
@@ -453,12 +463,14 @@ LOOP_FLOWS: Final = frozenset(
         BRANCH_REVIEW_FLOW,
         SKEPTIC_REVIEW_FLOW,
         TEST_ROUND_FIXES_FLOW,
+        REVIEW_TEST_ROUND_FIXES_FLOW,
     }
 )
 # The core whose `## Setup` step 2 table a review row's generator tokens restate.
 GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
-# The core whose `## Setup` step 2 table row `UR-A`'s placeholders resolve from, and which states
-# how many rounds of a user-review round's interactive tests may fail.
+# The core whose `## Setup` step 2 table the placeholders of row `UR-A` and, in a user-review round,
+# of row `E.3` resolve from, and which states how many rounds of a user-review round's interactive
+# tests may fail.
 FIX_ITEMS_CORE: Final = "plugin/instructions/user_review_fixes_instructions_core.md"
 # The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
@@ -490,6 +502,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
         REVIEW_INTERACTIVE_TESTS_FLOW: TEST_ROUND_FUNCTIONS,
         TEST_ROUND_FIXES_FLOW: entry_loop.FUNCTIONS,
+        REVIEW_TEST_ROUND_FIXES_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
@@ -540,10 +553,9 @@ _QA_ROUNDS: Final = re.compile(r"`MAX_QA_ROUNDS = ([0-9]+)`")
 _SPENT_REASON: Final = "cap"
 _CHECKLIST_NODE: Final = "check_checklist"
 _NO_CHECKLIST_REASON: Final = "missing"
-_FINDINGS_ROOT_TOKEN: Final = "per_item_findings_root"
-_ITEM_FOLDER: Final = "item_<K>/"
 _ROWS_HEADING: Final = "## Substitution table"
-_FIX_ROW_START: Final = "| `UR-A` |"
+# Above 1: test round 1's folder carries no suffix to compare with the table's `_<round>`.
+_COMPARED_TEST_ROUND: Final = 2
 _PLUGIN_DIRECTORY: Final = "plugin"
 _OWED_PARK: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
@@ -1623,39 +1635,74 @@ def _limit_violations(graph: FlowGraph) -> list[Violation]:
     return found
 
 
+@dataclass(frozen=True)
+class _FixRow:
+    """A flow's `LoopRow` and what check 20 compares it with; `spelling` maps each remaining part
+    of the row's findings folder to the text the core writes for it."""
+
+    row: LoopRow
+    row_id: str
+    findings_root: str
+    item_folder: str
+    spelling: tuple[tuple[str, str], ...]
+
+
+_FIX_ROWS: Final[Mapping[str, _FixRow]] = MappingProxyType(
+    {
+        FIX_ITEMS_FLOW: _FixRow(
+            row=fix_item_row(1),
+            row_id="UR-A",
+            findings_root="per_item_findings_root",
+            item_folder="item_<K>/",
+            spelling=(("{k}", "<K>"),),
+        ),
+        REVIEW_TEST_ROUND_FIXES_FLOW: _FixRow(
+            row=review_test_round_fix_row(1, _COMPARED_TEST_ROUND),
+            row_id="E.3",
+            findings_root="qa_fix_findings_root",
+            item_folder="item_<N>/",
+            spelling=((f"_{_COMPARED_TEST_ROUND}/", "_<round>/"), ("{n}", "<N>")),
+        ),
+    }
+)
+
+
 def _fix_row_violations(
     flow: str, core: str, core_lines: list[str], repo_root: Path
 ) -> list[Violation]:
-    row = fix_item_row(1)
+    fix_row = _FIX_ROWS[flow]
+    row = fix_row.row
     found: list[Violation] = []
-    root = _setup_paths(_read(repo_root, FIX_ITEMS_CORE)).get(_FINDINGS_ROOT_TOKEN)
-    folder = _written_back(row.findings_folder or "").replace("{k}", "<K>")
+    root = _setup_paths(_read(repo_root, FIX_ITEMS_CORE)).get(fix_row.findings_root)
+    folder = _written_back(row.findings_folder or "")
+    for part, written in fix_row.spelling:
+        folder = folder.replace(part, written)
     if root is None:
         found.append(
             Violation(
                 "",
-                f"fix-row-in-core: `<{_FINDINGS_ROOT_TOKEN}>` yields no path in {FIX_ITEMS_CORE}"
+                f"fix-row-in-core: `<{fix_row.findings_root}>` yields no path in {FIX_ITEMS_CORE}"
                 " ## Setup step 2 table; refusing to pass without it",
             )
         )
-    elif folder != root + _ITEM_FOLDER:
+    elif folder != root + fix_row.item_folder:
         found.append(
             Violation(
                 f"rows.{flow}.findings_folder",
                 f"fix-row-in-core: findings folder is '{folder}', {FIX_ITEMS_CORE}"
-                f" ## Setup step 2 table gives '{root}{_ITEM_FOLDER}'",
+                f" ## Setup step 2 table gives '{root}{fix_row.item_folder}'",
             )
         )
     stated = [
         line
         for line in _between(core_lines, _ROWS_HEADING, "## ")
-        if line.startswith(_FIX_ROW_START)
+        if line.startswith(f"| `{fix_row.row_id}` |")
     ]
     if not stated:
         found.append(
             Violation(
                 "",
-                f"fix-row-in-core: {core} {_ROWS_HEADING} yields no row `UR-A`;"
+                f"fix-row-in-core: {core} {_ROWS_HEADING} yields no row `{fix_row.row_id}`;"
                 " refusing to pass without it",
             )
         )
@@ -1664,7 +1711,7 @@ def _fix_row_violations(
             Violation(
                 f"rows.{flow}.review_first_line",
                 f"fix-row-in-core: review first line '{row.review_first_line}' is not in row"
-                f" `UR-A` of {core} {_ROWS_HEADING}",
+                f" `{fix_row.row_id}` of {core} {_ROWS_HEADING}",
             )
         )
     return found
@@ -1819,7 +1866,7 @@ def core_agreement_violations(
             found.extend(_fix_loop_dispatch_violations(graph))
         else:
             found.extend(_prompt_source_violations(graph, core, repo_root))
-        if graph.flow == FIX_ITEMS_FLOW:
+        if graph.flow in _FIX_ROWS:
             fix_findings = [
                 *_limit_violations(graph),
                 *_fix_row_violations(graph.flow, core, core_lines, repo_root),

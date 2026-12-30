@@ -15,7 +15,9 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_interactive_tests.graph.json`, its user-review round's
 interactive-tests graph, `cli/templates/scripts/flows/user_review_interactive_tests.graph.json`,
 its interactive-test fixes graph,
-`cli/templates/scripts/flows/task_interactive_test_fixes.graph.json`, its Run gates graph,
+`cli/templates/scripts/flows/task_interactive_test_fixes.graph.json`, its user-review round's
+interactive-test fixes graph,
+`cli/templates/scripts/flows/user_review_interactive_test_fixes.graph.json`, its Run gates graph,
 `cli/templates/scripts/flows/task_run_gates.graph.json`, its docs-survey graph,
 `cli/templates/scripts/flows/task_docs_survey.graph.json`, its user-review round's docs-survey
 graph, `cli/templates/scripts/flows/user_review_docs_survey.graph.json`, its branch-statistics
@@ -70,9 +72,11 @@ for the user-review round's interactive-tests graph check 24 also holding that n
 `### QA.1+ Run the QA loop (Phase E, E.0–E.4)`;
 the interactive-test fixes graph routes no ledger id and declares no `flip_row_entry`, because the
 interactive-tests graph ticks `E`;
-for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
+for the user-review fixes graph and the user-review round's interactive-test fixes graph check 19
+`limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
-`fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
+`fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A`, `review_test_round_fix_row(1, 2)` to
+row `E.3`, and both to
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the user-review
 UI-test plan graph no check 7, check 14 requiring each function's `landed_wrong` and a
 `<writer_ask>` park to resume at `ui_tests_writer`, and check 21 `update-tick`, holding the routes
@@ -145,6 +149,7 @@ _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
 _REVIEW_TESTS_GRAPH = _FLOWS / "user_review_interactive_tests.graph.json"
+_REVIEW_TEST_FIXES_GRAPH = _FLOWS / "user_review_interactive_test_fixes.graph.json"
 _REVIEW_GATES_GRAPH = _FLOWS / "user_review_run_gates.graph.json"
 _REVIEW_STATISTICS_GRAPH = _FLOWS / "user_review_branch_statistics.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
@@ -220,6 +225,11 @@ def _fix_planning_json() -> dict[str, Any]:
 
 def _fixes_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_FIXES_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _review_test_fixes_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_REVIEW_TEST_FIXES_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -2554,6 +2564,74 @@ def test_a_substitution_table_with_no_fix_row_refuses_to_pass(tmp_path: Path) ->
             "",
             "fix-row-in-core: plugin/instructions/unit_loop_core.md ## Substitution table yields"
             " no row `UR-A`; refusing to pass without it",
+        )
+    ]
+
+
+def test_the_real_round_interactive_test_fixes_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_TEST_FIXES_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_round_test_fixes_cap_the_review_step_does_not_state_is_found() -> None:
+    graph = _review_test_fixes_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4, core states 5 at ### Per-unit review step"
+            " `iteration >= <N>`",
+        )
+    ]
+
+
+def test_a_round_test_fixes_route_to_implement_past_the_limit_is_found() -> None:
+    graph = _review_test_fixes_json()
+    graph["nodes"]["review"]["outcomes"]["FAIL"]["to"] = "implement"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.review.outcomes.FAIL",
+            "limit-guards-implement: node 'review' leads to 'implement' without 'limit'",
+        )
+    ]
+
+
+def test_a_round_test_fixes_folder_the_setup_table_does_not_give_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    _replace(
+        tmp_path,
+        _FIXES_CORE,
+        "`<state_dir>/qa_review_point_reviews/<branch>_qa_review_<round>/`",
+        "`<state_dir>/qa_fix_reviews/<branch>_<round>/`",
+    )
+
+    assert core_agreement_violations(load_graph_file(_REVIEW_TEST_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "rows.user_review_interactive_test_fixes.findings_folder",
+            "fix-row-in-core: findings folder is"
+            " '<state_dir>/qa_review_point_reviews/<branch>_qa_review_<round>/item_<N>/',"
+            " plugin/instructions/user_review_fixes_instructions_core.md ## Setup step 2 table"
+            " gives '<state_dir>/qa_fix_reviews/<branch>_<round>/item_<N>/'",
+        )
+    ]
+
+
+def test_a_round_test_fixes_first_line_row_e3_does_not_state_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    # The text before the first line is row `E.3`'s alone: every other row keeps its own.
+    _replace(
+        tmp_path,
+        _LOOP_CORE,
+        "however many citations deep | none | `Review the in-progress review item.` |",
+        "however many citations deep | none | `Review the in-progress fix.` |",
+    )
+
+    assert core_agreement_violations(load_graph_file(_REVIEW_TEST_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "rows.user_review_interactive_test_fixes.review_first_line",
+            "fix-row-in-core: review first line 'Review the in-progress review item.' is not in"
+            " row `E.3` of plugin/instructions/unit_loop_core.md ## Substitution table",
         )
     ]
 
