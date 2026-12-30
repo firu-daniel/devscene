@@ -30,7 +30,7 @@
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_interactive_test_fixes_on_graphs/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Ship the graph of a round's test fixes _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Ship the graph of a round's test fixes _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Describe a failed test round's list as a reviewed row _(layer: devscene-flow-host)_ _(points: 10)_
 3. [ ] **Task 3** — Let the reviewed loop take answers by a row's own names _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Hold the new graph to its documents _(layer: devscene-flow-host)_ _(points: 15)_

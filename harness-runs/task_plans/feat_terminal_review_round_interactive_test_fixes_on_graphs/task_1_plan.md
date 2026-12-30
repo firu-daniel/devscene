@@ -30,3 +30,7 @@
 
 - `cli/test/outer-loop-scripts.test.mjs` passes.
 - A comparison of the new graph with `user_review_fixes.graph.json` shows only the differences listed above.
+
+**Deviations from plan:**
+
+- `cli/templates/scripts/README.md`: besides naming the graph, the same paragraph's clause "all the `user_review_*` graphs but the interactive-tests one named below", which lists what the run driver reads on a headless run, now excepts the new graph too. Naming the graph alone would have made that clause false.
