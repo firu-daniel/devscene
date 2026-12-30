@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `read_blocked_tests` gives each blocked test the cause a
 file at `HEAD` records, from the first place that has one — the run's own merged indices, the
-observations' entry of the run, then, for a user-review round, the branch's other merged indices and
-the task run's entry; a file that cannot be read is named only when no place has the cause; and no
-cause anywhere is `None`.
+observations' entry of the run, then, for a user-review round, the branch's other merged indices,
+the earlier rounds' entries, newest first, and the task run's entry; a file that cannot be read is
+named only when no place has the cause; and no cause anywhere is `None`.
 
 Every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -171,6 +171,22 @@ def test_a_round_takes_another_index_before_the_task_runs_entry(tmp_path: Path) 
 def test_a_round_falls_back_to_the_task_runs_entry(tmp_path: Path) -> None:
     _repo(tmp_path, {_OBSERVATIONS: _entry(_TASK_HEADING, "the task run's")})
     assert _cause(tmp_path, review_round=2) == "the task run's"
+
+
+def test_a_round_takes_the_newest_earlier_rounds_entry_before_the_task_runs(
+    tmp_path: Path,
+) -> None:
+    _repo(
+        tmp_path,
+        {
+            _OBSERVATIONS: (
+                _entry("UI test 5 was blocked in user-review round 1", "round 1's")
+                + _entry("UI test 5 was blocked in user-review round 2", "round 2's")
+                + _entry("UI test 5 was blocked", "the task run's")
+            ),
+        },
+    )
+    assert _cause(tmp_path, review_round=3) == "round 2's"
 
 
 def test_an_uncommitted_observations_file_counts_as_none(tmp_path: Path) -> None:

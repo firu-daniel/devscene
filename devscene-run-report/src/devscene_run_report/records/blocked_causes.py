@@ -5,8 +5,9 @@ wins:
 1. the merged indices of `own_indices`, in the order given, newest first;
 2. the observations' last entry headed `blocked_problem(test, review_round)`;
 3. the merged indices of `other_indices`, in the order given, newest first;
-4. with a `review_round`, the observations' last entry headed `blocked_problem(test, None)`, the
-   task run's.
+4. with a `review_round`, the observations' last entry headed `blocked_problem(test, <j>)` for each
+   earlier round `<j>`, newest first, then the one headed `blocked_problem(test, None)`, the task
+   run's.
 A blank cause counts as none. A file that cannot be read is passed over when another place has the
 cause; when none has, the cause is the first such file's `Unreadable`, never `None`.
 
@@ -70,8 +71,11 @@ def read_blocked_tests(
             *((rel, listed) for rel in other_indices),
         ]
         if review_round is not None:
-            task_run = partial(_observed_cause, blocked_problem(test, None))
-            places.append((observations, task_run))
+            earlier: list[int | None] = [*range(review_round - 1, 0, -1), None]
+            places.extend(
+                (observations, partial(_observed_cause, blocked_problem(test, number)))
+                for number in earlier
+            )
         unreadable: Unreadable | None = None
         for rel, find in places:
             text = guarded(partial(texts.at, HEAD, rel))
