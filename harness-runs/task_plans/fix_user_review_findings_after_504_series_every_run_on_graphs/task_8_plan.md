@@ -19,6 +19,10 @@
 - [ ] `task_plan_writing_instructions_autonomous.md` → `## The session's part`, the last bullet: the question now shows the change, so drop the instruction to also show the section. Keep, for a question quoting a blocker that opens `` `workflow park point: ` ``, that the session tells the user to commit the change stated under `### Workflow change (applied by hand)` on `<branch>`, on top of its tip in this checkout, to push it by hand, and to answer only then, since an answer alone changes nothing.
 - [ ] `user_review_fix_plan_writing_instructions_autonomous.md` → `## The session's part`, the last bullet: the same edit, in the same words.
 
+**Deviations from plan:**
+
+- `branch-answer.md`, closing paragraph: "writes one answer file" now reads "writes at most one answer file", because step 5 can now end with no answer written. The plan did not name this line.
+
 **Verification:**
 
 - `grep -c "workflow park point: " plugin/commands/branch-answer.md plugin/instructions/task_plan_writing_instructions_autonomous.md plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` names no file with none, and `### Workflow change (applied by hand)` stands in both instruction files.
