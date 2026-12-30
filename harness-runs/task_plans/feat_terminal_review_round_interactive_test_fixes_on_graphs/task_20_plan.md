@@ -1,0 +1,27 @@
+### Task 20 — Take the session's fixes out of the shared modules
+
+**Goal:** Remove from three shared instruction modules what they tell the session that has a failed test round's findings fixed, the last session of an autonomous flow that dispatched, committed and paused by itself.
+
+**Depends on:** Task 19, after which no command sends a session to the fixes fork.
+
+### Targets
+
+- `plugin/instructions/autonomous_pause_and_ledger.md`
+- `plugin/instructions/dispatch_discipline_instructions.md`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
+
+**Work:**
+
+- [ ] `autonomous_pause_and_ledger.md`: its remaining readers want the ledger's shape (the cores' citations of `### 1.3`, and the flow host's tests, which parse the templates), how the current phase is read off it (`plugin/commands/branch-status.md` cites `### 1.7 Resume-from-ledger (every fork, on every (re-)entry)`), the wrapper rules of §1.6 (cited by the conventions documents and pinned by `cli/test/commit-step-calls.test.mjs`) and what the three pause files are.
+  - Remove the steps only a dispatching session followed: `### 2.2` to `### 2.5`, the bullet of `## 3` on dispatch counts, and in `### 1.7` the paragraph on a user-review round's session and step 5 on the pause note.
+  - `### 1.7` keeps its heading byte for byte and its rules on which entry is the resume point and which are skipped.
+  - `## 2` keeps the file table and says who writes each file today, the flow host or the run driver, and that the user deletes `PAUSE`.
+  - Leave `### 1.1` to `### 1.6` and every heading and template in them byte for byte, but for a sentence that names a session's fork as the writer of a ledger entry or a marker. Correct the opening.
+- [ ] `dispatch_discipline_instructions.md`: remove the write-point bullet on the fixes of a user-review round typed in a terminal, and whatever `## Commit mechanics` says for that session alone, such as a call that pushes, if no remaining flow of the module's citers makes it.
+- [ ] `task_plan_writing_instructions_autonomous.md` → the clarification channel: the flow host writes every question file of a typed round but the screen's, the fixes of its interactive tests included. Remove the sentences on a session that asks live and writes no file. In the list of who reads a pair, the user-review-fix flow's pairs include those of these fixes. `## Ask-vs-assume policy` keeps its heading and its rules, which `plugin/agents/layer-implementer.md` cites.
+
+**Verification:**
+
+- For each heading this task removes, `git grep -n` for its text and its section number over `plugin`, `cli` and `docs` finds no citation outside the files Tasks 21 to 25 change, the fixes fork and two comments in `cli/test/flow-walker-ui-and-reentry.test.mjs` that name a section as the source of a literal.
+- `git grep -nE "findings:|asks? (the user )?live" -- plugin/instructions/autonomous_pause_and_ledger.md plugin/instructions/dispatch_discipline_instructions.md plugin/instructions/task_plan_writing_instructions_autonomous.md` prints no line about an autonomous flow's session.
+- `cli/test/commit-step-calls.test.mjs` finds §1.6's rule unchanged, and the fenced templates of `### 1.3` are unchanged in `git diff`.
