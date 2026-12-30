@@ -39,10 +39,11 @@ The rule:
   row's index, is used once a commit of the review lands after its delivery. Every other pair a
   function node of the graph raised, a push failure at `questions_push` among them, is used when
   the walk starts or goes on, so an old answer never opens a later park.
-- `fix_answers` takes the place of `answers` on a round's fixes: a `FixItemAnswers` that delivers
-  nothing raised at `push` or `close_push`, which come after the commit. `consumed` is then empty
-  until `walk_moves`, and after it `FixItemAnswers.consumed` of the node of the walk's pending
-  dispatch or call, of none once the walk parked or ended.
+- `fix_answers` takes the place of `answers` on a user-review round's fixes, those of its plan and
+  those of its failed rounds of interactive tests: a `FixItemAnswers` with this call's `names` that
+  delivers nothing raised at `push` or `close_push`, which come after the commit. A graph may lack
+  `close_push`. `consumed` is then empty until `walk_moves`, and after it `FixItemAnswers.consumed`
+  of the node of the walk's pending dispatch or call, of none once the walk parked or ended.
 - `GuardedLoopFunctions` makes its checks and repairs, saves `TaskFiles`, then calls the function.
   Whatever its checks refuse or raise is `Failed("agent", …)`, which the graph asks about.
   - At `pick_entry` a tick no commit holds is taken back, and any other change of the row's index
@@ -100,6 +101,7 @@ from devscene_flow_host.host.entry_loop import (
     review_findings_dir,
 )
 from devscene_flow_host.host.fix_item_answers import FixItemAnswers
+from devscene_flow_host.host.fix_item_row import names_fix
 from devscene_flow_host.host.fix_loop import COMMIT_NODE
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
 from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, ReviewMemory, state_unit
@@ -155,7 +157,7 @@ class TerminalLoop:
     """One call. `notes`, `picked`, `review` and `review_answers` are what the call that handed the
     agent out remembered, or fresh ones. The last two are `None` on a row without a review
     generator. `fix_round` is the user-review round whose fixes the row makes, `None` for any other
-    row. `own_unit` is `TaskFiles`'."""
+    row. `names` is `FixItemAnswers`', read by `fix_answers` alone. `own_unit` is `TaskFiles`'."""
 
     def __init__(
         self,
@@ -167,6 +169,7 @@ class TerminalLoop:
         state_dir: str,
         branch: str,
         fix_round: int | None = None,
+        names: Callable[[str], bool] = names_fix,
         own_unit: Callable[[str], bool] | None = None,
     ) -> None:
         self.drive = drive
@@ -176,6 +179,7 @@ class TerminalLoop:
         self._state_dir = state_dir
         self._branch = branch
         self._fix_round = fix_round
+        self._names = names
         self._flow = walker.graph.flow
         self.resumes = drive.resumes(self._flow)
         self.notes = UnitNotes()
@@ -374,6 +378,7 @@ class TerminalLoop:
             repo_root=self._repo_root,
             state_dir=self._state_dir,
             branch=self._branch,
+            names=self._names,
             undelivered=_AFTER_COMMIT_NODES,
         )
         return self._fix_answers
