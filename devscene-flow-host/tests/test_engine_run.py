@@ -258,7 +258,9 @@ for an answered question and that test round's alone for a recorded unit. A driv
 agent of the fixes runs no test before they ended, and a walk saved at the park of the last fix's
 push is finished before the next test round. An open finding in a list from before the round's
 ledger is not fixed. A tick that no commit holds in the round's own list is taken back. A headless
-drive passes the fixes over without reading the test round.
+drive's row of the fixes is passed over without reading the test round. With such a fix started and
+not landed, `R4` open in `HEAD` or marked there, a headless drive hands the setup row `(".",)` and
+the round Run gates row `fix_unfinished=True`, and a modified source file does not park it.
 A committed `[-]` at `R4` stops the dev server, forgets a tester still out and goes on to the gates,
 but a walk saved at `tick` is finished. With `R4` `[x]` or `[-]` it runs the round Run gates row,
 handed the drive, `call_ends` and the ledger's round, then in the same drive the round docs row,
@@ -8173,6 +8175,35 @@ def test_a_headless_round_passes_the_test_fixes_over_without_reading_the_test_ro
     assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off")
     assert rounds.order == ["gates"]
     assert _ROUND_TEST_FIXES_RESOLVED in log
+
+
+@pytest.mark.parametrize("r4", [" ", "-"], ids=["open", "marked"])
+def test_a_headless_drive_has_an_interrupted_fix_of_the_rounds_tests_put_back_before_its_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, r4: str
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=5).replace("- [ ] R4. ", f"- [{r4}] R4. ")
+    root = _plant_fixed_round(tmp_path, ledger)
+    _commit_failed_round(root)
+    unit = "Finding 1 of round 1 of the interactive tests of user-review round 1"
+    OpenFixStore(root, "state", _BRANCH).write(unit)
+    _edit_tracked(root, "src/a.txt")
+    handed: list[tuple[str, ...]] = []
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        handed.append(request.interrupted_paths)
+        return await run_setup(request)
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    unfinished: list[bool] = []
+    _fake_round_gates(monkeypatch, RowOutcome("pause"), unfinished=unfinished)
+
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+
+    assert handed == [(".",)]
+    assert unfinished == [True]
+    assert _questions(root) == []
+    assert "- [-] R4. Entry R4" in _ledger_lines(root)
+    assert OpenFixStore(root, "state", _BRANCH).read() == unit
 
 
 def test_a_typed_round_takes_back_a_tick_of_its_failed_test_rounds_list_that_no_commit_holds(

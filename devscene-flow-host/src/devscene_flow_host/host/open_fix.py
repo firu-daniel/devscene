@@ -11,8 +11,10 @@ The rule:
 - It is apart from the saved walk, which cannot say whether a fix was started: a commit with no work
   leads the walk back to `pick`. `host/graph_change.py` → `discard_walk` does not touch it.
 - `open_fix_callbacks` returns the fix loop's `on_picked`, which writes the picked fix, and
-  `on_committed`, which clears it. Nothing else clears it: a park, a restore and a commit that
-  answers `no_work` keep it.
+  `on_committed`, which clears it. A park, a restore and a commit that answers `no_work` keep it,
+  with one exception, a fix of the round's interactive tests that a headless drive takes over:
+  `host/open_test_round_fix.py` writes its record when there is none and clears it once the run
+  copy is restored. Nothing else writes or clears it.
 - Every write and clear happens while `RefusalStore`'s lock is held: `open_fix_callbacks` takes it,
   and `OpenFixStore` takes none, so a direct caller of `write` or `clear` holds it. `read` takes
   none, because `write` replaces the file whole.

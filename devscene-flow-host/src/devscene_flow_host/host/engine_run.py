@@ -42,9 +42,11 @@ The rule: one drive, in this order —
      fix row, and `True` makes the paths `WHOLE_TREE`;
    - with no fix unfinished either, `host/open_ui_test_update.py` → `unfinished_update_paths` of
      the active round;
-   - where it names none, `host/open_review_gates.py` → `unfinished_gate_fix` of it, its
-     `RecordError` read as `False`. The answer is kept for the round Run gates row, and `True`
-     makes the paths `WHOLE_TREE`;
+   - where it names none, in a headless drive, `host/open_test_round_fix.py` →
+     `unfinished_test_round_fix` of it, a fix of the round's interactive tests. The answer is kept
+     for the round Run gates row, and `True` makes the paths `WHOLE_TREE`;
+   - with no such fix unfinished, `host/open_review_gates.py` → `unfinished_gate_fix` of it, its
+     `RecordError` read as `False`, and its answer used the same way;
    - with no test fix unfinished either, that module's `unfinished_gate_paths` of it;
    - where it names none, `host/open_docs_step.py` → `unfinished_docs_paths`, never a fix
      unfinished;
@@ -107,7 +109,7 @@ The rule: one drive, in this order —
    round interactive-tests row's is handed `round_qa` of the ledger's round, and the UI-test plan,
    round Run gates, round docs, round statistics, round observations, round clarification-digest
    and round completion rows' are each told whether any row ran in this drive, the
-   round Run gates row also whether step 3 found a test fix unfinished — a flow with
+   round Run gates row also whether step 3 found a fix of any kind unfinished — a flow with
    none being a `ValueError`. The interactive-tests, Run gates, docs-survey, statistics,
    observations, clarification-digest, run-complete, fix-planning, UI-test plan, round
    interactive-tests, round Run gates, round docs, round statistics, round observations, round
@@ -412,6 +414,7 @@ from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.open_docs_step import unfinished_docs_paths
 from devscene_flow_host.host.open_review_gates import unfinished_gate_fix, unfinished_gate_paths
 from devscene_flow_host.host.open_round_summary import unfinished_summary_paths
+from devscene_flow_host.host.open_test_round_fix import unfinished_test_round_fix
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
@@ -875,6 +878,8 @@ def _left_by_an_earlier_drive(
     updates = unfinished_update_paths(worktree, state_dir, branch, number)
     if updates:
         return updates, False
+    if unfinished_test_round_fix(worktree, state_dir, branch, number):
+        return (WHOLE_TREE,), True
     try:
         started = unfinished_gate_fix(worktree, state_dir, branch, number)
     except RecordError:

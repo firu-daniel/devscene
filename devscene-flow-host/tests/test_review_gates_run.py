@@ -6,7 +6,9 @@ continues at its node; a saved `Call` at `flip` continues there; the answer arm'
 carries this round's pair and not another round's; `consumed` holds a this-round round-cap answer,
 leaves a pair whose origin names no flow and a task-run pair, and holds the answer-mode pair only
 once the plan's commit landed; a drive that has worked halts on budget before `resolve` when the
-deadline has passed. On the launcher's `in-session` the run copy's own suite runs the round; its
+deadline has passed. With `fix_unfinished` and the record of a started fix of the round's
+interactive tests, a drive that restores the run copy has cleared the record, and one held by an
+open question keeps it. On the launcher's `in-session` the run copy's own suite runs the round; its
 refusal parks at `gates`, and the answered park starts the round again. On the `fix` arm the drive
 makes the round's fix, has it reviewed and commits it with its review file, then runs the next gate
 round; a fix's implementer prompt carries this round's answered blocker and not an earlier round's
@@ -47,6 +49,7 @@ from graphscene import Call, load_graph_file
 import fake_launcher
 from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.review_gates_run import run_review_gates_row
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.walking import open_walker
@@ -74,6 +77,7 @@ _INDEX_2: Final = "state/test_fix_plans/feat_x_review_2_round_1.md"
 _NOT_FIXABLE: Final = "# Index\n\nEach entry opens `[ ]`.\n\n## Not fixable on this branch\n\n- a\n"
 _QUESTIONS: Final = {"outcome": "questions", "questions": ["Which suite owns the flake?"]}
 _TIME_LEFT: Final = "60s needed, 0s left before HARNESS_JOB_DEADLINE_EPOCH"
+_TEST_ROUND_FIX: Final = "Finding 1 of round 1 of the interactive tests of user-review round 1"
 # Picks the agent's scenario directory by the `--agent` value, writes its `writes.json` files under
 # the session's cwd, then becomes `fake_claude` with the executor's argv.
 _SESSION: Final = (
@@ -200,7 +204,9 @@ class _Row:
         push.chmod(0o755)
         _write(scripts / "restore-run-copy.sh", _RESTORE).chmod(0o755)
 
-    def run(self, *, worked: bool = False, deadline: str | None = None) -> RowOutcome:
+    def run(
+        self, *, worked: bool = False, deadline: str | None = None, fix_unfinished: bool = False
+    ) -> RowOutcome:
         self.lines: list[str] = []
         scratch = self.tmp_path / "scratch"
         scratch.mkdir(exist_ok=True)
@@ -227,7 +233,10 @@ class _Row:
         )
         return asyncio.run(
             run_review_gates_row(
-                request, worked_in_this_drive=worked, read_process_table=_empty_process_table
+                request,
+                worked_in_this_drive=worked,
+                fix_unfinished=fix_unfinished,
+                read_process_table=_empty_process_table,
             )
         )
 
@@ -428,6 +437,42 @@ def test_a_drive_that_has_worked_halts_on_budget_before_resolve(tmp_path: Path) 
     assert row.lines == ["PAUSED: feat_x — G"]
     progress = (row.root / "state/PAUSE_PROGRESS.md").read_text(encoding="utf-8")
     assert progress.endswith(f"- phase: G\n- next step: call resolve; {_TIME_LEFT}\n")
+
+
+# --- a fix of the interactive tests, left started -------------------------------------------------
+
+
+def _started_test_round_fix(row: _Row) -> OpenFixStore:
+    """Every planted file committed, and the record of a started fix of the interactive tests."""
+    git(row.root, "add", "-A")
+    git(row.root, "commit", "-q", "-m", "plant the round")
+    store = OpenFixStore(row.root, _STATE, _BRANCH)
+    store.write(_TEST_ROUND_FIX)
+    return store
+
+
+def test_a_drive_that_restores_a_started_fix_of_the_tests_clears_its_record(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    store = _started_test_round_fix(row)
+
+    assert row.run(fix_unfinished=True) == RowOutcome("handed_off", ())
+    assert row.restores() == [str(row.root)]
+    assert store.read() is None
+    assert row.launches() == _launched(row, "review_1_round_1")
+
+
+def test_a_drive_held_by_an_open_question_keeps_the_record_of_a_started_fix_of_the_tests(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    store = _started_test_round_fix(row)
+    row.question(1, _raiser("write"), _round_line(1))
+
+    assert row.run(fix_unfinished=True) == RowOutcome("park")
+    assert row.restores() == []
+    assert store.read() == _TEST_ROUND_FIX
 
 
 # --- the answers ----------------------------------------------------------------------------------
