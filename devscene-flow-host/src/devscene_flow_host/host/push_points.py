@@ -19,6 +19,9 @@ The rule:
   exit, is `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
   non-zero exit with no such line, `push-branch.sh exited <rc>`; for `pushed`, the last stdout
   line, or empty.
+- `push_waiting_commits` calls `push_branch` once when `has_unpushed_commits` holds, and drops the
+  result. No `Exception` leaves it and it reports nothing, because the caller's next push meets the
+  same trouble and reports it.
 - `HeldPushError` carries a held push out of a row, with the workflow files in `paths`. No function
   node raises it: an exception out of `FunctionHost.run` is a defect.
 - `HeldPushLatch` is how a function node reports a held push of its landed commit: it calls `note`
@@ -44,6 +47,7 @@ from typing import Final, Literal
 from devscene_flow_host.host.commit_points import HOLD_FLAG, CommitPointError
 from devscene_flow_host.host.run_control import in_job
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.git_tracked import has_unpushed_commits
 
 PUSH_SCRIPT: Final = "push-branch.sh"
 HELD_PUSH_RAISER: Final = "held-push"
@@ -119,6 +123,13 @@ async def push_branch(script: Path, worktree: Path) -> PushResult:
         raise
     rc = process.returncode
     return _classify(stdout.decode("utf-8", errors="replace").splitlines(), 0 if rc is None else rc)
+
+
+async def push_waiting_commits(main_repo: Path, worktree: Path) -> None:
+    """Best effort and silent: the caller's next push reports the same trouble."""
+    with contextlib.suppress(Exception):
+        if await asyncio.to_thread(has_unpushed_commits, worktree):
+            await push_branch(push_script_path(main_repo), worktree)
 
 
 def _classify(lines: list[str], rc: int) -> PushResult:

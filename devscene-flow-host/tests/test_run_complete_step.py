@@ -4,8 +4,10 @@ failed completion check, a function that failed outright and a tick that did not
 and one narrated line naming every open entry and disagreeing phase for a failed one; a record it
 cannot read is a `Failed`. `write_run_summary` narrates the script's section and answers `written`
 only for a summary that differs from `HEAD`, and `not_written`, logged and observed, for a script
-that failed. `commit_run_summary` makes one pushed `run-summary --flip D` commit and answers
-`not_committed`, never a `Failed`, for a refused one, leaving no tracked summary dirty.
+that failed. It pushes the commits still waiting before the script runs, makes no push with none
+waiting, and a push that does not land changes and narrates nothing. `commit_run_summary` makes one
+pushed `run-summary --flip D` commit and answers `not_committed`, never a `Failed`, for a
+refused one, leaving no tracked summary dirty.
 `tick_run_complete` makes the pushed `ledger-flip --entry D` commit, a refusal a `Failed`.
 `RUN_COMPLETE_FUNCTIONS` binds exactly the shipped graph's functions. For a user-review round the
 script's verb is `write-round`, the entry is `R5`, the observed cost is the round's, and neither
@@ -16,9 +18,10 @@ The run copy, a git repository with the machine's `git` configuration shut out, 
 ledger and `devscene.config.json`; the main checkout carries the commit wrapper, a bash script that
 logs its argv, prints a planted return block and exits with a planted code per call, staging the
 summary on a call that names no entry, as the real one's index sync does, and a fake
-`run-summary.sh` that writes a planted summary in the run copy and prints a planted answer. Every
-expected value is a literal written from the task plan's rules, never taken from the output of the
-code under test.
+`run-summary.sh` that writes a planted summary in the run copy and prints a planted answer. That
+script and the fake `push-branch.sh` log to one file, the script with the number of commits
+`origin/feat_x` lacks. Every expected value is a literal written from the task plan's rules, never
+taken from the output of the code under test.
 
 Deliberately not covered:
 - The walk and the park: `tests/test_run_complete_run.py`.
@@ -29,7 +32,7 @@ Deliberately not covered:
 import asyncio
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -132,6 +135,7 @@ def _not_committed_entry(cause: str, cost: str = _COST) -> str:
 def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
 
 
 class _Run:
@@ -185,6 +189,8 @@ class _Run:
             "#!/usr/bin/env bash\n"
             'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
             'printf \'%s\\n\' "$*" >>"$here/summary_calls.log"\n'
+            'waiting="$(git rev-list --count origin/feat_x..HEAD 2>/dev/null)"\n'
+            'echo "summary $waiting" >>"$here/order.log"\n'
             'if [ -f "$here/summary_body.txt" ]; then\n'
             "  mkdir -p state/run_summaries\n"
             '  cp "$here/summary_body.txt" "state/run_summaries/$2.md"\n'
@@ -248,6 +254,30 @@ class _Run:
         self.summary.write_text(text, encoding="utf-8")
         if committed:
             commit(self.worktree, [self.summary], "chore: Plant summary")
+
+    def plant_push(self, answer: str, *, lands: bool = False, waiting: bool = True) -> None:
+        """A fake `push-branch.sh` that prints `answer`, and moves `origin/feat_x` to `HEAD` when it
+        `lands`; that ref starts one commit behind `HEAD`, or at it when none is `waiting`."""
+        change = self.worktree / "change.txt"
+        change.write_text("x\n", encoding="utf-8")
+        commit(self.worktree, [change], "chore: Change")
+        behind = "HEAD~1" if waiting else "HEAD"
+        git(self.worktree, "update-ref", "refs/remotes/origin/feat_x", behind)
+        scripts = self.main / "tools"
+        (scripts / "push_stdout.txt").write_text(f"{answer}\n", encoding="utf-8")
+        (scripts / "push-branch.sh").write_text(
+            "#!/usr/bin/env bash\n"
+            'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+            'echo "push $*" >>"$here/order.log"\n'
+            + ("git update-ref refs/remotes/origin/feat_x HEAD\n" if lands else "")
+            + 'cat "$here/push_stdout.txt"\n',
+            encoding="utf-8",
+        )
+
+    @property
+    def order(self) -> list[str]:
+        """The pushes and the summary script's runs, in the order they ran."""
+        return (self.main / "tools" / "order.log").read_text(encoding="utf-8").splitlines()
 
     def run(self, function: str) -> NodeResult:
         call = Call("node", function, MappingProxyType({}), MappingProxyType({}), (), ())
@@ -463,6 +493,46 @@ def _round(
         summary_body=summary_body,
         engine="user_review",
     )
+
+
+@pytest.mark.parametrize("plant", [_Run, _round], ids=["task", "round"])
+def test_the_waiting_commits_are_pushed_before_the_summary_is_written(
+    tmp_path: Path, plant: Callable[[Path], _Run]
+) -> None:
+    run = plant(tmp_path)
+    run.plant_push("push-branch.sh: pushed feat_x to origin", lands=True)
+    assert run.run("write_run_summary") == Completed("written")
+    assert run.order == [f"push --hold-workflows {run.worktree}", "summary 0"]
+
+
+@pytest.mark.parametrize("plant", [_Run, _round], ids=["task", "round"])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "push-branch.sh: holding the push: the commits to send change a workflow file",
+        "push-branch.sh: refusing to push: could not scan the commits to send for a credential",
+    ],
+    ids=["held", "refused"],
+)
+def test_a_push_that_does_not_land_leaves_the_summary_written_and_says_nothing(
+    tmp_path: Path, plant: Callable[[Path], _Run], answer: str
+) -> None:
+    run = plant(tmp_path)
+    run.plant_push(answer)
+    assert run.run("write_run_summary") == Completed("written")
+    assert run.order == [f"push --hold-workflows {run.worktree}", "summary 1"]
+    assert run.lines == ["## Task run", "- rows: 3"]
+    assert run.observed == ""
+
+
+@pytest.mark.parametrize("plant", [_Run, _round], ids=["task", "round"])
+def test_with_no_commit_waiting_the_summary_is_written_with_no_push(
+    tmp_path: Path, plant: Callable[[Path], _Run]
+) -> None:
+    run = plant(tmp_path)
+    run.plant_push("push-branch.sh: pushed feat_x to origin", waiting=False)
+    assert run.run("write_run_summary") == Completed("written")
+    assert run.order == ["summary 0"]
 
 
 def test_an_unknown_engine_is_a_key_error_at_construction(tmp_path: Path) -> None:

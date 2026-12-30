@@ -4,7 +4,8 @@ worktree, with `--hold-workflows` first unless `HARNESS_JOB_MODE` is exactly `1`
 stdout into `held` with every held workflow path, `refused` for a send-set refusal, `gone`,
 `failed` for every other refusal, failure or non-zero exit, and `pushed` otherwise, each
 with the line that decided it. A remote with no URL is `failed`, never `refused`: a run
-with no reachable remote must not park.
+with no reachable remote must not park. `push_waiting_commits` makes that call once when a commit
+waits and never otherwise, and raises nothing, whatever the push answers and with no script at all.
 
 Every script is a fake planted under `tmp_path` that logs its arguments, prints one recorded
 `push-branch.sh` line shape and exits with a scripted status. Every expected value is a literal
@@ -25,7 +26,9 @@ from devscene_flow_host.host.push_points import (
     PushResult,
     push_branch,
     push_script_path,
+    push_waiting_commits,
 )
+from round_fixtures import commit, git
 
 _HOLDING = (
     "push-branch.sh: holding the push: the commits to send change a file under "
@@ -188,3 +191,59 @@ def test_every_other_refusal_line_is_failed(tmp_path: Path, line: str) -> None:
 def test_a_non_zero_exit_is_failed(tmp_path: Path) -> None:
     script = _plant_script(tmp_path, stdout="", status=2)
     assert _push(script, _worktree(tmp_path)) == PushResult("failed", (), "push-branch.sh exited 2")
+
+
+# --- push_waiting_commits -----------------------------------------------------------------------
+
+
+def _waiting(tmp_path: Path, *, waiting: bool = True) -> Path:
+    """A main checkout at `tmp_path` and a run copy, a commit past `origin/feat_x` if `waiting`."""
+    (tmp_path / "devscene.config.json").write_text(
+        '{"defaultBranch": "main", "scriptsDir": "bin"}', encoding="utf-8"
+    )
+    worktree = _worktree(tmp_path)
+    git(worktree, "init", "-q", "-b", "feat_x")
+    for name in ("one", "two"):
+        (worktree / name).write_text("x\n", encoding="utf-8")
+        commit(worktree, [worktree / name], name)
+    git(worktree, "update-ref", "refs/remotes/origin/feat_x", "HEAD~1" if waiting else "HEAD")
+    return worktree
+
+
+def test_with_nothing_waiting_no_push_is_made(tmp_path: Path) -> None:
+    script = _plant_script(tmp_path, stdout=f"{_PUSHED}\n")
+    asyncio.run(push_waiting_commits(tmp_path, _waiting(tmp_path, waiting=False)))
+    assert not (script.parent / "calls.log").exists()
+
+
+@pytest.mark.parametrize(
+    ("stdout", "status"),
+    [
+        (f"{_PUSHED}\n", 0),
+        (f"{_HOLDING}\npush-branch.sh: held workflow path: .github/workflows/ci.yml\n", 0),
+        (f"{_SEND_REFUSAL}\n", 0),
+        (f"{_GONE}\n", 0),
+        (f"{_FAILED}\n", 0),
+        ("", 2),
+    ],
+    ids=["pushed", "held", "refused", "gone", "failed", "non-zero"],
+)
+def test_a_waiting_commit_is_one_push_whatever_it_answers(
+    tmp_path: Path, stdout: str, status: int
+) -> None:
+    script = _plant_script(tmp_path, stdout=stdout, status=status)
+    worktree = _waiting(tmp_path)
+    asyncio.run(push_waiting_commits(tmp_path, worktree))
+    assert (script.parent / "calls.log").read_text(encoding="utf-8") == (
+        f"--hold-workflows\t{worktree}\n"
+    )
+
+
+@pytest.mark.parametrize("missing", ["script", "configuration", "repository"])
+def test_a_push_that_cannot_be_made_raises_nothing(tmp_path: Path, missing: str) -> None:
+    worktree = _waiting(tmp_path)
+    if missing == "configuration":
+        (tmp_path / "devscene.config.json").unlink()
+    elif missing == "repository":
+        worktree = tmp_path / "absent"
+    asyncio.run(push_waiting_commits(tmp_path, worktree))

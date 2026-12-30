@@ -7,11 +7,12 @@ landed commit whose push was held is noted on the row's `HeldPushLatch` by `repo
 no answer.
 - `HEAD` decides whether the section exists: `records/run_reports.py` → `holds_section` over the
   summary `HEAD` holds. A section on disk alone is not committed yet.
-- `write` is `NOTHING_OUTCOME`, with no script call, when `phases.docs` is not `True` in the run
-  copy or `HEAD` holds the section. Otherwise `host/summary_script.py` → `write_summary` runs with
-  `WRITE_DOCS_VERB`, each line of its section is narrated, and the answer is `WRITTEN_OUTCOME`, also
-  for a section an ended drive left on disk. Any `Exception` is `NOT_WRITTEN_LINE` and
-  `NOT_WRITTEN_OUTCOME`.
+- `write` is `NOTHING_OUTCOME`, with no push and no script call, when `phases.docs` is not `True` in
+  the run copy or `HEAD` holds the section. Otherwise `host/push_points.py` → `push_waiting_commits`
+  runs first, so the section counts as unpushed only the commits that stay local; that push changes
+  no answer. Then `host/summary_script.py` → `write_summary` runs with `WRITE_DOCS_VERB`, each line
+  of its section is narrated, and the answer is `WRITTEN_OUTCOME`, also for a section an ended drive
+  left on disk. Any `Exception` is `NOT_WRITTEN_LINE` and `NOT_WRITTEN_OUTCOME`.
 - `commit` makes the pushed `run-summary` commit through `host/commit_points.py` →
   `commit_artifact_twice`. It is `COMMITTED_OUTCOME` exactly when `HEAD` holds the section
   afterwards, whatever the wrapper reported. Anything else is `NOT_COMMITTED_LINE` and
@@ -44,7 +45,7 @@ from devscene_flow_host.host.docs_files import unstage
 from devscene_flow_host.host.entry_ticks import NOT_COMMITTED_OUTCOME, log_landed, report_push
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
-from devscene_flow_host.host.push_points import HeldPushLatch
+from devscene_flow_host.host.push_points import HeldPushLatch, push_waiting_commits
 from devscene_flow_host.host.put_back import put_back_to_head
 from devscene_flow_host.host.run_complete_step import (
     NOT_WRITTEN_OUTCOME,
@@ -105,6 +106,7 @@ class CatalogSummary:
         try:
             if not await asyncio.to_thread(self._owed):
                 return Completed(NOTHING_OUTCOME)
+            await push_waiting_commits(self._main_repo, self._repo_root)
             answer = await write_summary(
                 self._main_repo,
                 self._repo_root,

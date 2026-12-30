@@ -14,12 +14,13 @@ land leave the entry open.
   A passed check is `COMPLETE_OUTCOME`. A failed one narrates `INCOMPLETE_LINE` over every
   unresolved id, then every disagreement's `phases.<name>`, and is `INCOMPLETE_OUTCOME` with
   `completion_detail` as its detail. A `RecordError` or an `OSError` is `Failed("agent", …)`.
-- `write_run_summary` answers only `Completed`. It runs `host/summary_script.py` →
-  `write_summary` and narrates each line of the answer's section verbatim, as the run's Done
-  summary. `WRITTEN_OUTCOME` is a summary on disk that differs from its bytes at
-  `HEAD`, so a summary an interrupted drive left uncommitted is committed too; otherwise
-  `NOTHING_OUTCOME`. Any `Exception` is `NOT_WRITTEN_LINE`, one `silent-failure` observation and
-  `NOT_WRITTEN_OUTCOME`.
+- `write_run_summary` answers only `Completed`. It first awaits `host/push_points.py` →
+  `push_waiting_commits`, so the summary counts as unpushed only the commits that stay local; that
+  push changes no outcome. It then runs `host/summary_script.py` → `write_summary` and narrates
+  each line of the answer's section verbatim, as the run's Done summary. `WRITTEN_OUTCOME` is
+  a summary on disk that differs from its bytes at `HEAD`, so a summary an interrupted drive left
+  uncommitted is committed too; otherwise `NOTHING_OUTCOME`. Any `Exception` is `NOT_WRITTEN_LINE`,
+  one `silent-failure` observation and `NOT_WRITTEN_OUTCOME`.
 - `commit_run_summary` answers only `Completed`. One `run-summary` commit carries the file, the
   terminal entry's tick and the push, a ref lock retried by `host/commit_points.py` →
   `commit_artifact_retrying`. A commit as asked, or the wrapper's nothing-to-commit, is
@@ -80,7 +81,7 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
-from devscene_flow_host.host.push_points import HeldPushLatch
+from devscene_flow_host.host.push_points import HeldPushLatch, push_waiting_commits
 from devscene_flow_host.host.put_back import put_back_to_head
 from devscene_flow_host.host.run_complete_park import INCOMPLETE_OUTCOME
 from devscene_flow_host.host.summary_script import WRITE_ROUND_VERB, WRITE_VERB, write_summary
@@ -202,6 +203,7 @@ class RunCompleteFunctions:
 
     async def _write(self) -> Completed:
         try:
+            await push_waiting_commits(self._main_repo, self._repo_root)
             answer = await write_summary(
                 self._main_repo, self._repo_root, self._branch, self._environ, verb=self._verb
             )

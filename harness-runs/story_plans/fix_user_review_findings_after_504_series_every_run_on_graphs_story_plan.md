@@ -20,7 +20,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_user_review_findings_aft
 
 1. [x] **Task 1** — Give a workflow park point's manual step a fixed opening _(layer: plugin)_ _(points: 8)_
 2. [x] **Task 2** — State the workflow change and the push in the park's question _(layer: devscene-flow-host)_ _(points: 20)_
-3. [ ] **Task 3** — Push the run's waiting commits before the summary is written _(layer: devscene-flow-host)_ _(points: 20)_
+3. [x] **Task 3** — Push the run's waiting commits before the summary is written _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Give the blocked-test wording one owner in the records _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Leave an applied and pushed workflow change out of the owed steps _(layer: devscene-run-report)_ _(points: 15)_
 6. [ ] **Task 6** — Count only fixed test findings and name the unfixed ones _(layer: devscene-run-report)_ _(points: 20)_
