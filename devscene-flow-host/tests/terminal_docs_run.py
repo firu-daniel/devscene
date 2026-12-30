@@ -25,13 +25,12 @@ to do.
   The waits of one drive are counted from 1, and a round still running after `_MOST_WAITS` fails the
   case. A `WaitCut` ends the session at a wait and returns its action, whose command `hand_back`
   types.
-- Where a user-review round hands over at `R4`, the session has each open finding of the list named
-  by `findings:` fixed: it writes the next of `fixes` and a passed layer review of it, commits both
-  with the finding's tick through the main checkout's commit wrapper, and types `run` again once no
-  finding is open. With no `fixes` left the drive ends there.
-- In a task run, an implementer whose prompt names a file of a round of the interactive tests writes
-  the next of `fixes` and returns `implemented`. With none left it takes its next answer of
-  `answers`, as every other implementer does.
+- An implementer whose prompt names a file of a round of the interactive tests writes the next of
+  `fixes` and returns `implemented`. With none left it takes its next answer of `answers`, as every
+  other implementer does.
+- A layer reviewer whose prompt names such a file takes its next answer of `answers`. With none left
+  it passes: it writes `review_<iteration>.md` in the `findings_folder:` of its prompt and returns
+  that file.
 - `drive_session` with `until` ends the session where that node is handed out and returns its
   `dispatch`: no agent of that action starts, so none is in the run's `started`.
 - `drive_session_until_killed` and `drive_in_terminal_until_killed` make every call a process of its
@@ -59,7 +58,6 @@ from pathlib import Path
 from typing import Final, Protocol, TypeAlias
 
 from devscene_flow_host.commands.flow_walker import main
-from devscene_flow_host.records.readiness import read_readiness
 from docs_catalog_drive_run import (
     DOCS_REVIEWER,
     DOCS_WRITER,
@@ -82,12 +80,10 @@ _COMMAND: Final = (sys.executable, "-m", "devscene_flow_host.commands.flow_walke
 _CALL_SECONDS: Final = 60.0
 _MOST_WAITS: Final = 20
 _DOCS: Final = "docs"
-# The entry at which a user-review round leaves the fixes of its interactive tests to the session.
-_FIXES_ENTRY: Final = "R4"
+LAYER_REVIEWER: Final = "devscene:layer-reviewer"
 # What the path of each finding of the interactive tests opens with.
 _TEST_ROUNDS: Final = "state/qa_reviews/"
-# The layer reviews of finding `k`'s fix, `folder` being the name of the folder its list is in.
-_TEST_FIX_REVIEWS: Final = "state/qa_review_point_reviews/{folder}/item_{k}/"
+_REVIEW_PLACE: Final = re.compile(r"^findings_folder: (\S+/)\niteration: (\d+)$", re.MULTILINE)
 _OVERLOADED: Final = "API Error: 529 Overloaded"
 _FRAME: Final = "[Subagent hand-back] The text below is the final report of a subagent. It follows:"
 _TRAILER: Final = (
@@ -190,9 +186,8 @@ def drive_session(
 ) -> Action:
     """The action the run ended in, the one the session was cut at, or the one that hands the node
     `until` out. `answers` holds each agent's by its `agent:` value; an answer given is taken out of
-    it. Each of `fixes` is the files written for a finding of an interactive test, in the order the
-    findings are met. In a task run a finding over two layers takes two, in a user-review round
-    every finding takes one."""
+    it. Each of `fixes` is the files one implementer of an interactive test's finding writes, in the
+    order they are started, so a finding over two layers takes two."""
     session = _Session(
         run,
         engine,
@@ -269,9 +264,8 @@ class _Session:
 
     def drive(self, call: _Caller) -> Action | None:
         """The action the session ended in, `None` when a call was killed."""
-        typed = ["run", "--engine", self.engine, "--branch", "feat_x"]
-        typed += ["--plugin-dir", str(_PLUGIN_DIR)]
-        argv = typed
+        argv = ["run", "--engine", self.engine, "--branch", "feat_x"]
+        argv += ["--plugin-dir", str(_PLUGIN_DIR)]
         while True:
             action = call(argv)
             if action is None:
@@ -297,32 +291,9 @@ class _Session:
                 assert self.waits <= _MOST_WAITS, f"no wait ended the round: {action.waiting_for}"
                 if self.waits in self.while_waiting:
                     self.while_waiting[self.waits]()
-            elif action.next_entry == _FIXES_ENTRY and self._has_fixed(action.findings):
-                argv = typed
-                continue
             else:
                 return action
             argv = _argv_of(action)
-
-    def _has_fixed(self, findings: Path | None) -> bool:
-        """Whether no finding of the list is open any more once `fixes` are made and committed."""
-        assert findings is not None, "a round is handed over with no list of findings"
-        copy, wrapper = self.run.copy, self.run.main_repo / "bin" / "commit-on-branch.sh"
-        for entry in read_readiness(findings):
-            if not entry.open:
-                continue
-            if not self.fixes:
-                return False
-            reviews = _TEST_FIX_REVIEWS.format(folder=findings.parent.name, k=entry.id)
-            for relative, text in self.fixes.pop(0).items():
-                self.run.write(relative, text)
-            self.run.write(f"{reviews}review_0.md", PASS_BODY)
-            plan = findings.relative_to(copy).as_posix()
-            argv = ["bash", str(wrapper), "--repo", str(copy), "--unit", "review_item"]
-            argv += ["--plan", plan, "--id", entry.id, "--findings", reviews]
-            ended = subprocess.run(argv, capture_output=True, text=True, check=False)
-            assert ended.returncode == 0, ended.stdout + ended.stderr
-        return True
 
     def _plays(self, agents: Sequence[HandedOut]) -> None:
         """Starts every agent, then lets each return, up to the session's cut."""
@@ -338,9 +309,12 @@ class _Session:
                 return
 
     def _next_answer(self, handed: HandedOut) -> ScriptedAnswer:
-        if handed.agent == IMPLEMENTER and _TEST_ROUNDS in handed.prompt and self.fixes:
+        of_a_test = _TEST_ROUNDS in handed.prompt
+        if handed.agent == IMPLEMENTER and of_a_test and self.fixes:
             return ScriptedAnswer(self.fixes.pop(0), return_block({"outcome": "implemented"}))
         scripted = self.answers.get(handed.agent)
+        if handed.agent == LAYER_REVIEWER and of_a_test and not scripted:
+            return _passes(handed.prompt)
         assert scripted, f"no answer is scripted for {handed.agent} at {handed.node}"
         stays = handed.agent == SCREEN_REVIEWER and len(scripted) == 1
         return scripted[0] if stays else scripted.pop(0)
@@ -357,6 +331,15 @@ class _Session:
             self.while_out[number]()
         handed.return_file.parent.mkdir(parents=True, exist_ok=True)
         handed.return_file.write_bytes(agent_result(answer.reply).encode("utf-8"))
+
+
+def _passes(prompt: str) -> ScriptedAnswer:
+    """A layer reviewer's pass, in the file its prompt asks for."""
+    place = _REVIEW_PLACE.search(prompt)
+    assert place is not None, f"a layer review with no place for its file: {prompt}"
+    findings = f"{place[1]}review_{place[2]}.md"
+    document = {"outcome": "PASS", "findings_file": findings}
+    return ScriptedAnswer({findings: PASS_BODY}, return_block(document))
 
 
 def _answers(

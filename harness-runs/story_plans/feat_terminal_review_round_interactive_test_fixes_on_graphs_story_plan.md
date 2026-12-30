@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 5. [x] **Task 5** — Run the fixes between two test rounds _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Let a headless run clear away an interrupted test fix _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Derive what went wrong in these fixes at the round's end _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Play the fixes' agents in the planted rounds _(layer: devscene-flow-host)_ _(points: 15)_
+8. [x] **Task 8** — Play the fixes' agents in the planted rounds _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Drop the hand-over from what a call prints _(layer: devscene-flow-host)_ _(points: 15)_
 10. [ ] **Task 10** — Take the hand-over out of the suites' stand-in _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Bring the round's other suites in line _(layer: devscene-flow-host)_ _(points: 15)_

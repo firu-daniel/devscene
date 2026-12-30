@@ -32,10 +32,9 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   nothing stops it and it goes on to the round's end. The pairs on the drive's `consumed:` line are
   then archived, as the watcher does.
 - A typed drive with nothing to stop it goes through the interactive tests, the gates, with `docs`
-  the documentation phase, and the four closing steps to the round's end. It hands over only at
-  `R4`, after a failed test round. Inside `stops_after` it ends once the entry given is committed:
-  with `RG` before the documentation phase, and with `R5d`, which is open with `docs` alone, before
-  the statistics.
+  the documentation phase, and the four closing steps to the round's end. Inside `stops_after` it
+  ends once the entry given is committed: with `RG` before the documentation phase, and with `R5d`,
+  which is open with `docs` alone, before the statistics.
 - `with_ui_tests` commits `fake_interactive_tests.py`'s plan, one open test per title, and the
   configuration with that module's dev server in it. The server is gone when its block ends. Inside
   the block a typed call waits up to `_SERVER_CALL_SECONDS` for a server or a gate round, so no
@@ -55,7 +54,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   one that finds the round running.
 - `resolve_closing_steps` commits `R5s`, `R5o`, `R5c` and `R5` ticked, so that a typed drive with
   nothing left to do before them ends by itself.
-- `notes_tests` appends one note to the round's notes file, which git ignores.
+- `notes_tests` appends one note to the round's notes file, as a session of an earlier version did.
+  Git ignores the file.
 - The headless log is where the watcher puts it, under the main checkout's `state/autonomous_logs`,
   so each route finds the observations the other left.
 - `started` is every session in launch order, the screen's included; a stand-in that plays the
@@ -110,6 +110,8 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   its plan. `task_planning_run.py`'s `writes_fix_plan` and `checks_fix_plan` are their answers,
   given the `gate_key` of the round. A test fix's implementer answers by `implements`, and its
   `layer-reviewer` by `reviews_test_fix`.
+- The fix of an interactive test's finding, which needs `layers`, is implemented and reviewed as
+  `terminal_docs_run.py` states. `reviews_test_round_fix` is a scripted answer of its reviewer.
 - `checks` are end-of-run checks, configured and scripted in the main checkout alone, so with
   `main_checkout` in the one checkout there is, committed with the rest. A headless drive runs them
   at the round's end, so one with `until="R5"` does.
@@ -158,7 +160,7 @@ graphs, the real `plugin/` and the real screen script. It differs in this:
   `observations` is any commit of that file.
   `GateCommit` names the commit of a gate round's test fix plan, or with a number that of a fix.
   `UiPass` names that of a passed interactive test, `UiFindings` that of a failed test round's list,
-  and `ledger-flip-R4` that of the tests' tick.
+  or with a number that of a fix, and `ledger-flip-R4` that of the tests' tick.
   `docs-document-<path>` is that document's commit. `docs-targets-<n>` is the `n`th commit of the
   target list, counted by its subject over the branch, which a planted section's commit lacks:
   `docs-targets-1` the survey's, a later one a skipped target's.
@@ -286,10 +288,10 @@ from task_planning_run import (
 from task_planning_run import INDEX as DOCS_INDEX
 from task_planning_run import assert_same_outcome as assert_same_outcome
 from task_planning_run import outcome_of as outcome_of
+from terminal_docs_run import LAYER_REVIEWER as LAYER_REVIEWER
 from terminal_docs_run import Action
 
 ROUND_WRITER: Final = f"devscene:{WRITER}"
-LAYER_REVIEWER: Final = "devscene:layer-reviewer"
 INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
 FINDING: Final = "state/user_reviews/feat_x_fix_plan/finding_1.md"
 LESSONS: Final = "state/lessons.md"
@@ -353,8 +355,8 @@ _KILLED_ONCE_TICKED: Final = (
 )
 # Put in front of the planted wrapper, which stays the process the driver started. A commit is named
 # `$made`, its kind, `finding-<k>`, `test-fix-<j>`, `test-fix-<j>-<k>`, `ui-pass-<test>`,
-# `ui-findings-<j>` or, for a fix the session commits, `ui-findings-<j>-<k>`, or `$ticking`, its
-# kind and the entry it ticks, the document it saves or its place among the target list's commits.
+# `ui-findings-<j>` or `ui-findings-<j>-<k>`, or `$ticking`, its kind and the entry it ticks, the
+# document it saves or its place among the target list's commits.
 # The names are file names too, so a document's has no `/`. The file `kills` holds when to kill, one
 # of those names, and how many of its calls are left up to the one meant. A file `refuses.<name>` is
 # there for each commit refused and holds, when there is an end to it, how many calls are still
@@ -715,9 +717,11 @@ class UiPass:
 
 @dataclass(frozen=True)
 class UiFindings:
-    """The commit of the merged list of failed test round `j`, the number its folder has."""
+    """The commit of the merged list of failed test round `j`, the number its folder has, or of the
+    fix of its finding `k`."""
 
     j: int
+    k: int | None = None
 
 
 CommitName: TypeAlias = str | int | GateCommit | UiPass | UiFindings
@@ -952,7 +956,7 @@ class RoundPlanningRun(FixPlanRun):
         number: int = 1,
         evidence: str = "two starts",
     ) -> None:
-        """What a session notes about the interactive tests of round `number`."""
+        """A note about the interactive tests of round `number`."""
         notes = self.copy / SESSION_ROUND_OBSERVATIONS.format(
             state_dir="state", branch="feat_x", review_round=number
         )
@@ -1301,9 +1305,9 @@ class RoundPlanningRun(FixPlanRun):
     ) -> None:
         """`kind` is an artifact's, `ledger-flip-<entry>`, one of `TICKING_COMMITS`,
         `docs-targets-<n>`, `docs-document-<path>`, a finding's number, or a commit of the gates or
-        of the interactive tests. One of `TICKING_COMMITS`, a finding, a test fix and a passed test
-        alone take `ticked`."""
-        test_fix = isinstance(kind, GateCommit) and kind.k is not None
+        of the interactive tests. One of `TICKING_COMMITS`, a finding, a fix of either tests and a
+        passed test alone take `ticked`."""
+        test_fix = isinstance(kind, GateCommit | UiFindings) and kind.k is not None
         ticks = isinstance(kind, int | UiPass) or kind in TICKING_COMMITS or test_fix
         assert not ticked or (ticks and not landed)
         when = _KILL_AFTER if landed else _KILL_TICKED if ticked else _KILL_BEFORE
@@ -1399,7 +1403,7 @@ def _commit_name(kind: CommitName) -> str:
     if isinstance(kind, UiPass):
         return f"ui-pass-{kind.test}"
     if isinstance(kind, UiFindings):
-        return f"ui-findings-{kind.j}"
+        return f"ui-findings-{kind.j}" + ("" if kind.k is None else f"-{kind.k}")
     return f"finding-{kind}" if isinstance(kind, int) else kind.replace("/", "-")
 
 
@@ -1539,6 +1543,16 @@ def reviews_test_fix(
     """`reviews_fix` about fix `k` of gate round `j` of round `number`."""
     findings = gate_fix_review_file(k, n, j=j, number=number)
     return _reviews_a_fix(findings, k, n, passed=passed, layer=layer, saved=saved)
+
+
+def reviews_test_round_fix(
+    n: int, i: int = 0, *, folder: int = 1, passed: bool = True, layer: str | None = None
+) -> AgentAnswer:
+    """`reviews_fix` about the finding at place `n` of the list in test round folder `folder`, `i`
+    counting on over the finding's layers."""
+    name = "feat_x_qa_review" + ("" if folder == 1 else f"_{folder}")
+    findings = f"state/qa_review_point_reviews/{name}/item_{n}/review_{i}.md"
+    return _reviews_a_fix(findings, n, i, passed=passed, layer=layer, saved=True)
 
 
 def updates_ui_tests(

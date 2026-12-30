@@ -13,11 +13,12 @@ closing steps, headless and typed, from a resolved `R4` to the tick of `RG`, fro
 - A kill at a plan's commit, at a fix's and at the tick of `RG`, at each of its points, leaves the
   tick and the commits that point has. A refusal, a held push and a lost branch each reach the one
   commit they name.
-- One typed drive goes from the update through a failed test round, the session's fix of its finding
+- One typed drive goes from the update through a failed test round, the reviewed fix of its finding
   and a passed one to the gates, and no dev server is left. Each commit has the real library's
-  subject and its own files.
-- A kill and a refusal at the commit of a passed test, of a failed test round's list and of the tick
-  of `R4` each reach the one they name.
+  subject and its own files. A failed and a passed review of such a fix are each the one of the test
+  round and the number they were scripted for.
+- A kill and a refusal at the commit of a passed test, of a failed test round's list, of a fix of
+  that list and of the tick of `R4` each reach the one they name.
 - `stops_before_gates` ends a typed drive there, after the tick of `R4` or, with that entry skipped,
   of `RU`, and its `STOP` file is gone afterwards. Without a UI-test plan `R4` is ticked at once.
 - A survey, a revised document, one its reviewer missed and the index leave the same `Outcome` on
@@ -41,8 +42,8 @@ closing steps, headless and typed, from a resolved `R4` to the tick of `RG`, fro
   library's subjects and files. A refusal, a held push, a lost branch and a kill, before it and
   after it, each reach the one they name. Two refusals in one round each reach their own. A changed
   answer is that of the one call it names. A call no closing step makes fails its case.
-- A note `notes_tests` left while a failed test round waits for its fixes is in the round's
-  observations, and git never sees the notes file.
+- A note `notes_tests` left before the drive is in the round's observations, and git never sees the
+  notes file.
 - `plant_observed` leaves at `HEAD` every entry up to `R5o` resolved and the digest and the summary
   it was given, and git never sees the questions. The first step is the digest, and a drive of
   either route can be ended after it.
@@ -107,6 +108,7 @@ from round_planning_run import (
     gate_key,
     outcome_of,
     reviews_test_fix,
+    reviews_test_round_fix,
     updates_statistics,
     updates_ui_tests,
 )
@@ -555,6 +557,14 @@ def _listed(test: int) -> _Commit:
     return "chore: add code review for feat_x", tuple(f"{_TESTS_1}/{each}" for each in files)
 
 
+def _test_fixed(folder: str = _TESTS_1, *, reviews: int = 1) -> _Commit:
+    """The commit of the fix of the one finding listed in `folder`, reviewed so many times."""
+    item = f"{folder.replace('/qa_reviews/', '/qa_review_point_reviews/')}/item_1"
+    files = ("src/page.txt", f"{folder}/qa_review_0.md")
+    reviewed = tuple(f"{item}/review_{n}.md" for n in range(reviews))
+    return "fix: QA finding 1 — The page is blank", (*files, *reviewed)
+
+
 def test_a_failed_test_round_is_fixed_and_passed_between_the_update_and_the_gates(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -576,16 +586,18 @@ def test_a_failed_test_round_is_fixed_and_passed_between_the_update_and_the_gate
         assert (len(servers.starts()), servers.alive()) == (2, ())
 
     outcome = outcome_of(run)
-    assert [each.agent for (each,) in outcome.prompts] == [UI_WRITER, *[UI_TESTER] * 3]
-    review = "state/qa_review_point_reviews/feat_x_qa_review/item_1/review_0.md"
+    assert [each.agent for (each,) in outcome.prompts] == [
+        UI_WRITER,
+        *[UI_TESTER] * 2,
+        IMPLEMENTER,
+        LAYER_REVIEWER,
+        UI_TESTER,
+    ]
     assert _commits(run) == _sorted(
         _UPDATE_TICKED,
         _TEST_1_PASSED,
         _listed(2),
-        (
-            "fix: QA finding 1 — The page is blank",
-            ("src/page.txt", f"{_TESTS_1}/qa_review_0.md", review),
-        ),
+        _test_fixed(),
         (
             "chore: Mark UI test 2 passing for feat_x",
             (f"{_TESTS_2}/qa_review_0_t2.md", UI_INDEX),
@@ -599,17 +611,52 @@ def test_a_failed_test_round_is_fixed_and_passed_between_the_update_and_the_gate
     assert run.starts() == [_ROUND_1]
 
 
+def test_the_scripted_reviews_of_a_test_rounds_fixes_are_each_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
+    run.plant_fixed(typed=True)
+    tests = [
+        fake_interactive_tests.tester_answers(1, findings=[_BLANK]),
+        fake_interactive_tests.tester_answers(1, findings=[_BLANK], round_number=2),
+        fake_interactive_tests.tester_answers(1, round_number=3),
+    ]
+    reviews = [
+        reviews_test_round_fix(1, passed=False, layer="app"),
+        reviews_test_round_fix(1, 1, layer="app"),
+        reviews_test_round_fix(1, folder=2),
+    ]
+    script: Script = {UI_WRITER: [updates_ui_tests()], LAYER_REVIEWER: reviews}
+
+    with run.with_ui_tests(["The page opens"]):
+        fixes = [{"src/page.txt": f"fix {n}\n"} for n in (1, 2, 3)]
+        _drive_typed(run, script, until="R4", tests=tests, fixes=fixes)
+
+    assert [each.agent for (each,) in outcome_of(run).prompts] == [
+        *(UI_WRITER, UI_TESTER),
+        *[IMPLEMENTER, LAYER_REVIEWER] * 2,
+        *(UI_TESTER, IMPLEMENTER, LAYER_REVIEWER, UI_TESTER),
+    ]
+    fixed = [each for each in _commits(run) if each[0].startswith("fix: ")]
+    assert fixed == _sorted(_test_fixed(reviews=2), _test_fixed(_TESTS_2))
+
+
 def _answers_up_to(at: CommitName) -> dict[str, list[ScriptedAnswer]]:
     """What the agents answer so that a round with one test asks for the commit `at`."""
     findings = [_BLANK] if isinstance(at, UiFindings) else []
     tests = [fake_interactive_tests.tester_answers(1, findings=findings)]
-    return answers_in_a_terminal({UI_WRITER: [updates_ui_tests()]}, tests=tests)
+    script: Script = {
+        UI_WRITER: [updates_ui_tests()],
+        IMPLEMENTER: [implements({"src/page.txt": "ready\n"})],
+    }
+    return answers_in_a_terminal(script, tests=tests)
 
 
 # Each commit of the interactive tests, with the round's commits up to it.
 _TESTING: Final[Mapping[CommitName, tuple[_Commit, ...]]] = {
     UiPass(1): (_UPDATE_TICKED, _TEST_1_PASSED),
     UiFindings(1): (_UPDATE_TICKED, _listed(1)),
+    UiFindings(1, 1): (_UPDATE_TICKED, _listed(1), _test_fixed()),
     "ledger-flip-R4": (_UPDATE_TICKED, _TEST_1_PASSED, _TESTS_TICKED),
 }
 
@@ -620,13 +667,14 @@ _TESTING: Final[Mapping[CommitName, tuple[_Commit, ...]]] = {
         *((at, when) for at in _TESTING for when in ("before", "landed")),
         # The wrapper ticks nothing in the two other commits.
         (UiPass(1), "ticked"),
+        (UiFindings(1, 1), "ticked"),
     ],
 )
 def test_a_kill_at_a_commit_of_the_interactive_tests(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: CommitName, when: str
 ) -> None:
     made = _TESTING[at]
-    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
     run.plant_fixed(typed=True)
     run.kill_at_commit(at, landed=when == "landed", ticked=when == "ticked")
 
@@ -636,13 +684,16 @@ def test_a_kill_at_a_commit_of_the_interactive_tests(
     assert _commits(run) == _sorted(*(made if when == "landed" else made[:-1]))
     if isinstance(at, UiPass):
         assert ("1. [x] **Test 1**" in run.read(UI_INDEX)) == (when != "before")
+    if at == UiFindings(1, 1):
+        listed = run.read(f"{_TESTS_1}/qa_review_0.md")
+        assert ("1. [x] **Finding 1**" in listed) == (when != "before")
 
 
 @pytest.mark.parametrize("at", list(_TESTING))
 def test_a_refusal_reaches_the_commit_of_the_interactive_tests_it_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: CommitName
 ) -> None:
-    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
     run.plant_fixed(typed=True)
     run.refuse_commit_of(at)
 
@@ -1257,27 +1308,26 @@ def test_a_headless_drive_ends_at_the_lone_tick_of_r5o(
     assert _commits(run) == _sorted(_CLOSING["ledger-flip-R5s"][1], _CLOSING["ledger-flip-R5o"][1])
 
 
-def test_a_note_made_at_the_fixes_of_the_interactive_tests_is_in_the_rounds_observations(
+def test_a_note_an_earlier_session_left_is_in_the_rounds_observations(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True)
+    run = RoundPlanningRun(tmp_path, monkeypatch, qa=True, layers=True)
     run.plant_fixed(typed=True)
     run.gates(ends("pass"))
     notes = "state/scratch/session_observations/feat_x/user_review_1.md"
     twice, slow = "The test server was started twice", "The page was slow"
     failed = fake_interactive_tests.tester_answers(1, findings=[_BLANK])
     passed = fake_interactive_tests.tester_answers(1, round_number=2)
+    script: Script = {UI_WRITER: [updates_ui_tests()], **_WRITES}
+    run.notes_tests()
+    run.notes_tests(slow)
+    headings = [line for line in run.read(notes).splitlines() if line.startswith("## ")]
+    assert headings == [f"## {twice}", f"## {slow}"]
+    assert outcome_of(run).uncommitted == ()
 
     with run.with_ui_tests(["The page opens"]):
-        answers = answers_in_a_terminal({UI_WRITER: [updates_ui_tests()]}, tests=[failed])
-        action = drive_session(run, "user_review", answers)
-        assert action.findings == run.copy / _TESTS_1 / "qa_review_0.md", action
-        run.notes_tests()
-        run.notes_tests(slow)
-        headings = [line for line in run.read(notes).splitlines() if line.startswith("## ")]
-        assert headings == [f"## {twice}", f"## {slow}"]
-        assert outcome_of(run).uncommitted == ()
-        _drive_typed(run, _WRITES, until="R5o", tests=[passed], fixes=[{"src/a.py": "a = 2\n"}])
+        fixes = [{"src/a.py": "a = 2\n"}]
+        _drive_typed(run, script, until="R5o", tests=[failed, passed], fixes=fixes)
 
     observed = run.read(OBSERVATIONS)
     assert (observed.count(twice), observed.count(slow)) == (1, 1)
