@@ -20,5 +20,7 @@
 
 **Verification:**
 
+**Deviations from plan:** `_hand_off` had no `next_entry` parameter left to remove: Task 5 had already dropped it. Only the field and its docstring sentence were removed from `engine_run.py`.
+
 - `test_terminal_review_round.py` passes, and the package's typecheck finds no use of a removed name in `src/`.
 - `git grep -nE "next_entry|FINDINGS_LINE|NO_OPEN_FINDING" -- devscene-flow-host/src/devscene_flow_host/commands devscene-flow-host/src/devscene_flow_host/host/engine_run.py` prints nothing.

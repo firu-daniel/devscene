@@ -25,12 +25,13 @@ The rule:
     observations, the clarification digest and the run-complete row. A tick set by hand at `Ds` to
     `D` counts as that step being done.
   - On `user_review` it runs the round's start, its fix planning, its fixes, its UI-test plan
-    update, its interactive tests, one tester at a time, its gates, its documentation phase, its
-    statistics, its observations, its clarification digest and its completion. Its one hand-over is
-    at `R4`, once a failed test round's findings are committed: the session has them fixed and types
-    the command again, which starts the next test round. While a fix is open that command hands over
-    again, with no server, tester or commit. The call that ticks `R4` goes on to the gates, the call
-    that sees them pass goes on to the docs row, and the call that ends that row goes on to the four
+    update, its interactive tests, one tester at a time, and the fixes of what they find, its gates,
+    its documentation phase, its statistics, its observations, its clarification digest and its
+    completion. The call that commits a failed test round's findings goes on to the first
+    implementer. Each fix is reviewed: a call that takes the passed review of a fix's last layer
+    commits the fix and hands out the next implementer, and the one that commits the last fix starts
+    the next test round. The call that ticks `R4` goes on to the gates, the call that sees them
+    pass goes on to the docs row, and the call that ends that row goes on to the four
     closing rows: the statistics, whose writer is their one agent, the observations, which that row
     writes into the branch's file and commits with `R5o`'s tick, and the digest and the completion,
     which start no agent. All four are of the ledger's round, also beside a newer review file, whose
@@ -49,7 +50,7 @@ The rule:
   what is left of the observations once the run's own step, `Do` or this round's `R5o`, is resolved
   in the ledger at `HEAD`, and until then keeps them in their record. Then, in the headless order:
   - `commit_run_reports`, at every end but agents needed, a wait and a fault;
-  - only after a hand-off with no entry open, `end_drive` with `users_checkout` and `own_changes`,
+  - only after a hand-off, `end_drive` with `users_checkout` and `own_changes`,
     whose consumed pairs are archived too. On `user_review` it is also given `ends_round`, and
     `own_changes` the ledger's round.
 - A gate round still running, or a dev server still starting, `CALL_SECONDS` after the call began
@@ -82,11 +83,8 @@ The rule:
     once, and the round's review file for a park that names none. An answer `stop` to changed graphs
     is `graph-change` on `task` and `user_review`, its last `note:` the outcome's detail; on `docs`
     it is a fault.
-  - `action: done`; on `user_review`, `next:` with the entry handed over, then `findings:` with the
-    merged list of the last failed test round of the ledger's round, a fault when none of its
-    entries is open; with no entry handed over, on every engine, `summary:` when `HEAD` holds the
-    section of the run, or of the round the ledger's first line names, never of a newer review
-    file's.
+  - `action: done`; `summary:` when `HEAD` holds the section of the run, or of the round the
+    ledger's first line names, never of a newer review file's.
   Every path is absolute, except the one in `REVIEW_WAITS`.
 - A round whose checks have passed, one that was already finished included, narrates
   `host/round_test_report.py` → `report_lines` of the ledger's round. An error reading them is the
@@ -121,12 +119,7 @@ from typing import Final
 from graphscene import DispatchNode, FlowGraph
 
 from devscene_flow_host.commands.arguments import RETURNED_COMMAND, RUN_COMMAND, Invocation
-from devscene_flow_host.commands.run_driver import (
-    NEXT_LINE,
-    STOP_WORDS,
-    phase_graph,
-    remove_scratch,
-)
+from devscene_flow_host.commands.run_driver import STOP_WORDS, phase_graph, remove_scratch
 from devscene_flow_host.host.closing_files import runs_closing_changes
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.dev_server_record import stop_dev_server
@@ -207,7 +200,6 @@ from devscene_flow_host.records.run_reports import (
     run_summary_path,
 )
 from devscene_flow_host.records.text import encodable_line
-from devscene_flow_host.records.ui_test_rounds import read_review_test_round
 
 WALKER_SCRIPT: Final = "flow-walker.sh"
 # The directory under the main checkout's state directory where
@@ -222,8 +214,6 @@ GO_ON_AFTER_EDITING: Final = "Edit {path}, then type {command} to go on."
 NO_OPEN_QUESTION: Final = "the run is parked and no question is open; type {command} again"
 ALREADY_FINISHED: Final = "the run was already finished"
 REVIEW_WAITS: Final = "the review file {path} waits: type {command} to start its round"
-FINDINGS_LINE: Final = "findings: {path}"
-NO_OPEN_FINDING: Final = "the round was handed over at {entry} and no finding of its tests is open"
 REPORT_UNREADABLE: Final = "what the interactive tests left to report cannot be read: {cause}"
 # The one file an engine's screen reads. A user-review round's reads several: its parks name them.
 _SCREENED_FILES: Final[Mapping[str, str]] = {
@@ -337,7 +327,7 @@ class _Call:
             action = self._ended(ended)
             if ended.kind == "graph_stop" and ended.detail is not None:
                 narrated.append(ended.detail)
-            if ended.kind == "handed_off" and ended.next_entry is None:
+            if ended.kind == "handed_off":
                 narrated.extend(self._tests_report())
                 narrated.extend(self._waiting_review())
             if ended.already_finished and self.verb == RUN_COMMAND:
@@ -433,8 +423,7 @@ class _Call:
         not_committed = await commit_run_reports(commit_wrapper_path(self.main_repo), *run)
         if not_committed is not None:
             terminal.narrate(not_committed)
-        ended_its_table = outcome.kind == "handed_off" and outcome.next_entry is None
-        if not ended_its_table:
+        if outcome.kind != "handed_off":
             return outcome
         review_round = ledgers_round(*run) if self.engine == USER_REVIEW_ENGINE else None
 
@@ -539,7 +528,7 @@ class _Call:
 
     def _ended(self, outcome: EngineOutcome) -> list[str]:
         if outcome.kind == "handed_off":
-            return self._done(outcome.next_entry)
+            return self._done()
         if outcome.kind == "park":
             unsafe = unsafe_parks(self.repo_root, self.state_dir, self.branch)
             if not unsafe:
@@ -600,14 +589,7 @@ class _Call:
         sentence = go_on.format(path=path, command=self.reentry_command)
         return ["action: stopped", f"reason: {reason}", f"go_on: {sentence}"]
 
-    def _done(self, next_entry: str | None) -> list[str]:
-        if next_entry is not None:
-            findings = self.repo_root / self._open_findings(next_entry)
-            return [
-                "action: done",
-                NEXT_LINE.format(entry=next_entry),
-                FINDINGS_LINE.format(path=findings),
-            ]
+    def _done(self) -> list[str]:
         summary = run_summary_path(self.repo_root, self.state_dir, self.branch)
         text = committed_text(self.repo_root, summary.relative_to(self.repo_root).as_posix())
         heading = _SUMMARY_HEADINGS[self.engine]
@@ -617,15 +599,6 @@ class _Call:
         if text is None or not holds_section(text, heading):
             return ["action: done"]
         return ["action: done", f"summary: {summary}"]
-
-    def _open_findings(self, entry: str) -> str:
-        """The repo-relative list the session has to have fixed."""
-        run = (self.repo_root, self.state_dir, self.branch)
-        number = ledgers_round(*run)
-        fixing = None if number is None else read_review_test_round(*run, number).fixing
-        if fixing is None:
-            raise ValueError(NO_OPEN_FINDING.format(entry=entry))
-        return fixing
 
     def _command(self, verb: str, *more: str) -> str:
         return shlex.join(

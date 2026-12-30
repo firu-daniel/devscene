@@ -10,10 +10,12 @@ run gets.
   commits the update hands out the first tester. A fixed round typed again hands the writer out in
   one call, with nothing asked. With no test open, the call that commits the update ticks `R4` and
   starts the gates.
-- Each tester goes out alone, and the call that commits a pass hands out the next. A failed test
-  round is handed over at `R4` with its list of findings. Typed while a fix is open, the command
-  hands over again and starts no server, hands out no tester and commits nothing. Typed after the
-  last fix, it starts the next test round, whose pass goes on to the gates.
+- Each tester goes out alone, and the call that commits a pass hands out the next. The call that
+  commits a failed test round's list hands out the implementer of its first finding, its number
+  going on from the testers'. Each fix's implementer and reviewer go out one by one, with no dev
+  server alive, and the call that takes a review's pass commits the fix, notes it and hands out the
+  next implementer. After the last fix it hands out the next test round's tester, whose pass goes on
+  to the gates.
 - A dev server that still starts is waited for. A `run` first stops the one a cut session left, also
   with STOP present, a question open and `R4` resolved. A `returned` never does.
 - The round's end names each test still blocked and a dev server that could not be checked, as does
@@ -27,14 +29,14 @@ run gets.
   nothing to write. A failed survey, a skipped document and a document whose commit is refused are
   each a note with the cause, and the round goes on.
 - The call that takes the statistics writer's return commits the statistics, the observations, the
-  clarification digest and the round's section of the run summary, and ends the round with no entry
-  handed over. It names the summary only when `HEAD` holds that section. Statistics, a digest or a
-  summary that was not written, a refused commit of any of the four files, and a push of the digest
-  or the summary that failed are each a note with the cause, and the round ends all the same. A
-  newer review file is a note that it waits.
+  clarification digest and the round's section of the run summary, and ends the round. It names the
+  summary only when `HEAD` holds that section. Statistics, a digest or a summary that was not
+  written, a refused commit of any of the four files, and a push of the digest or the summary that
+  failed are each a note with the cause, and the round ends all the same. A newer review file is a
+  note that it waits.
 - That call then runs the end-of-run checks, as does a finished round typed again, and names each
-  check in a note; with none configured it adds none. No other call runs one: not a hand-over at
-  `R4`, a stop or a question before the end. A fix, its commit and a push of it that failed are
+  check in a note; with none configured it adds none. No other call runs one: not a failed test
+  round, a stop or a question before the end. A fix, its commit and a push of it that failed are
   notes too. A check that still fails is asked about, with no summary named and no newer review file
   noted until the checks have passed.
 - A planned round typed again hands out its first implementer in one call, and one past its gates
@@ -63,7 +65,7 @@ since that script takes the checkout it sits in for the main one, and so is a te
 other commit is that run's wrapper's. The main checkout's `run-summary.sh` is a fake that writes the
 first round's section. The checkout's `run-test-suite.sh` is `fake_launcher.py`'s, and a call's time
 is up at once, so one that finds its gate round running waits. The dev server is a fake that answers
-as the host's two functions do. The session's fix of a finding is a plain commit.
+as the host's two functions do.
 The test is the session: it writes an agent's files and its return file, and calls the command's
 `main` in this process, adding the `--main-repo` and `--flows` that `flow-walker.sh` adds. A random
 step or token is read from the output and its form asserted. Every other expected value is a literal
@@ -75,6 +77,7 @@ Deliberately not covered:
 - What the fix row does with each kind of return: `test_terminal_fixes.py`.
 - What the update's row does with each kind of return: `test_terminal_ui_test_plan.py`.
 - What the interactive tests' row does with each kind of return: `test_interactive_tests_row.py`.
+- What the row of their fixes does with each kind of return: `test_terminal_loop.py`.
 - A real dev server: `test_dev_server.py` and `test_dev_server_record.py`.
 - What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
 - What the docs row does with each kind of return, and each agent's whole prompt:
@@ -180,7 +183,19 @@ _UPDATE_HEARTBEAT: Final = "[QA · ui-test-augment · iter 0] → ui-tests-plan-
 _UPDATED: Final = "chore: Add UI-test plan for feat_x"
 # The folder of a test round is this with nothing or `_2` behind it.
 _QA: Final = "state/qa_reviews/feat_x_qa_review"
-_QA_LIST: Final = f"{_QA}/qa_review_0.md"
+_QA_FIX_REVIEWS: Final = "state/qa_review_point_reviews/feat_x_qa_review/item_{k}/"
+_QA_IMPLEMENT: Final = (
+    f"Implement {{k}}. {{title}} from {_QA}/finding_t2_{{k}}.md.\n"
+    "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
+)
+_QA_REVIEW: Final = (
+    "Review the in-progress review item.\n"
+    f"task_file: {_QA}/finding_t2_{{k}}.md\n"
+    "task_heading: {k}. {title}\n"
+    f"findings_folder: {_QA_FIX_REVIEWS}\n"
+    "iteration: 0\n"
+    "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
+)
 _TESTER_PROMPT: Final = (
     "ui_test_index: state/ui_test_plans/feat_x_ui_test_plan.md\n"
     "ui_test_files_dir: state/ui_test_plans/feat_x/\n"
@@ -626,13 +641,11 @@ class _Session:
             self.round.write(rel, text)
         self.returns("test", answer.reply)
 
-    def mends(self, k: int) -> None:
-        """The session has finding `k` of the first test round fixed and committed."""
-        listed = self.round.read(_QA_LIST)
-        assert f"\n{k}. [ ] **Finding {k}** " in listed
-        self.round.write(_QA_LIST, listed.replace(f"\n{k}. [ ] ", f"\n{k}. [x] "))
-        self.round.write(_SOURCE, f"a = 1{k}\n")
-        self.round.commit(_QA_LIST, _SOURCE)
+    def finding_reviewed(self, k: int) -> None:
+        """The reviewer passes the fix of finding `k` of the first test round."""
+        rel = f"{_QA_FIX_REVIEWS.format(k=k)}review_0.md"
+        self.round.write(rel, "# app review\n\nNo Must Fix.\n")
+        self.returns("review", return_block({"outcome": "PASS", "findings_file": rel}))
 
     def test_plan_returns(self) -> None:
         self.round.write(f"{_TEST_PLAN.format(j=1)}/finding_1.md", "### 1. Mend the test\n")
@@ -834,10 +847,6 @@ class _Session:
         heartbeat = f"{_TESTER_HEARTBEAT.format(test=test)}  (#{number})"
         self.handed_out(lines, "test", "qa-tester", heartbeat)
         assert _prompt(lines, "test") == _TESTER_PROMPT.format(test=test, folder=folder)
-
-    def hands_over(self) -> list[str]:
-        """The hand-over of the first test round's findings."""
-        return ["action: done", "next: R4", f"findings: {self.copy / _QA_LIST}"]
 
     def statistics_writer_is_out(self, lines: list[str], number: int) -> None:
         """`lines` hand out the statistics writer as dispatch `number`."""
@@ -1178,7 +1187,7 @@ def test_the_updates_questions_are_asked_and_their_answer_is_archived_once_it_is
 # --- the interactive tests ------------------------------------------------------------------------
 
 
-def test_a_failed_test_round_is_handed_over_until_it_is_fixed_and_the_next_leads_to_the_gates(
+def test_a_failed_test_rounds_fixes_go_out_one_by_one_and_the_next_round_leads_to_the_gates(
     session: _Session,
 ) -> None:
     session.gates(runs_on())
@@ -1195,25 +1204,36 @@ def test_a_failed_test_round_is_handed_over_until_it_is_fixed_and_the_next_leads
     assert session.server.starts == 1
 
     head = session.head()
-    findings = [UiFinding("The page is blank"), UiFinding("The list is empty")]
+    titles = ("The page is blank", "The list is empty")
+    findings = [UiFinding(title) for title in titles]
     session.tester_returns(fake_interactive_tests.tester_answers(2, findings=findings))
     lines = session.then(lines)
-    assert _notes(lines)[-1] == "note: hand-off: next R4"
-    assert _action(lines) == session.hands_over()
     [listed] = session.subjects(head)
     assert f"note: R4: round 1's findings committed: {session.head().strip()} {listed}" in lines
-    assert not session.server.alive
 
-    session.mends(1)
-    head = session.head()
-    for _ in range(2):
-        assert _action(session.run()) == session.hands_over()
-    assert session.head() == head
-    assert session.server.starts == 1
+    # The testers were dispatches 2 and 3.
+    for k, title, number in ((1, titles[0], 4), (2, titles[1], 6)):
+        heartbeat = f"[QA · Finding {k} · app · iter 0] → layer-implementer  (#{number})"
+        session.handed_out(lines, "implement", "layer-implementer", heartbeat)
+        assert _prompt(lines, "implement") == _QA_IMPLEMENT.format(k=k, title=title)
+        assert not session.server.alive
 
-    session.mends(2)
-    lines = session.run()
-    session.tester_is_out(lines, 2, 4, f"{_QA}_2")
+        head = session.head()
+        session.implementer_returns(f"a = 1{k}\n")
+        lines = session.then(lines)
+        heartbeat = f"[QA · Finding {k} · app · iter 0] → layer-reviewer  (#{number + 1})"
+        session.handed_out(lines, "review", "layer-reviewer", heartbeat)
+        assert _prompt(lines, "review") == _QA_REVIEW.format(k=k, title=title)
+        assert not session.server.alive
+        assert session.subjects(head) == []
+
+        session.finding_reviewed(k)
+        lines = session.then(lines)
+        fixed = f"fix: QA finding {k} — {title}"
+        assert session.subjects(head) == [fixed]
+        assert f"note: Finding {k} committed: {session.head().strip()} {fixed}" in lines
+
+    session.tester_is_out(lines, 2, 8, f"{_QA}_2")
     assert session.server.starts == 2
     assert session.starts() == []
 

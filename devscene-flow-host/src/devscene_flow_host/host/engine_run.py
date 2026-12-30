@@ -685,16 +685,15 @@ class EngineOutcome:
     of a row whose generating entry is still open, the Run gates row's answer-mode pairs, its
     answered parks naming a finding still open, the docs-survey row's answers about the switched-off
     phase and the answered pairs of the interactive tests and of their fixes, less `consumed`,
-    ascending. `next_entry` is always `None`. `already_finished` is true only for a `task` or a
-    `user_review` drive with a `terminal` that handed off with no entry open and ran no row of the
-    table in the whole call, and in a round only when the round owed nothing before that hand-off,
-    its end-of-run checks included."""
+    ascending. `already_finished` is true only for a `task` or a `user_review` drive with a
+    `terminal` that handed off with no entry open and ran no row of the table in the whole call, and
+    in a round only when the round owed nothing before that hand-off, its end-of-run checks
+    included."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
     held: tuple[int, ...] = ()
     detail: str | None = None
-    next_entry: str | None = None
     already_finished: bool = False
 
 
