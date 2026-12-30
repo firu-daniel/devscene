@@ -46,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 14. [x] **Task 14** — Prove that the user's changes survive these fixes _(layer: devscene-flow-host)_ _(points: 10)_
 15. [x] **Task 15** — Prove takeovers and observations of these fixes _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Document the fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
-17. [ ] **Task 17** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
+17. [x] **Task 17** — Bring the shipped texts in line _(layer: cli)_ _(points: 15)_
 18. [ ] **Task 18** — Free the corpus suites from the fixes fork _(layer: cli)_ _(points: 10)_
 19. [ ] **Task 19** — Cut the session's instructions down to its own part _(layer: plugin)_ _(points: 15)_
 20. [ ] **Task 20** — Take the session's fixes out of the shared modules _(layer: plugin)_ _(points: 15)_

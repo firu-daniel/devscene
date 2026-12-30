@@ -13,7 +13,7 @@
       _(observed by: [branch], [branch] · category: [category])_
 ```
 
-**Categories.** A folded entry keeps the category its intake assigned it. The vocabulary is the intake module's rather than this file's, and is one of `tooling-gap`, `silent-failure`, `flow-efficiency`, `optimization`, `agent-contract`, `shared-state`, `convention`. What each one covers is defined in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md` → `## The entry format`, which is the definition of record: re-glossing the names here would give them a second owner to drift from.
+**Categories.** A folded entry keeps the category its intake assigned it. The vocabulary is the intake's rather than this file's, and is one of `tooling-gap`, `silent-failure`, `flow-efficiency`, `optimization`, `agent-contract`, `shared-state`, `convention`. What each one covers is defined in `improvement_observations/README.md`, beside this file, which is the definition of record: re-glossing the names here would give them a second owner to drift from.
 
 ---
 
