@@ -2,7 +2,8 @@
 only this round's units, scoped by the round's commits and the review files they first added, and
 fires when it occurred in the round and stays silent when it did not; the task run's units and an
 earlier round's never produce one, even where they share a unit number or a review folder with this
-round's.
+round's. The fixes of the round's interactive tests count by the failed test round's list they
+belong to, since their numbers repeat in every list.
 `round_closing_label` names the round and its fix-plan titles, or the round alone.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
@@ -60,6 +61,7 @@ _GATE_ITEM: Final = "state/test_fix_point_reviews/feat_x_review_{n}_round_{j}/it
 _TASK_GATE_PLAN: Final = "state/test_fix_plans/feat_x_task_round_{j}.md"
 _TASK_GATE_REVIEWS: Final = "state/test_fix_plan_reviews/feat_x_task_round_1"
 _TEST_ROUND: Final = "state/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md"
+_TEST_ITEM: Final = "state/qa_review_point_reviews/feat_x_qa_review{suffix}/item_{p}"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 
 
@@ -194,6 +196,97 @@ def test_the_rounds_own_failed_test_rounds_are_counted_from_three_on(repo: Path)
     assert _derive(repo) == ()
     _land(repo, {_TEST_ROUND.format(suffix="_6"): _index("1")})
     assert _derive(repo) == (_rounds("the round's interactive tests: 3 rounds"),)
+
+
+def _commit_test_fix(root: Path, suffix: str, k: int, record: str) -> str:
+    """Commits a `QA finding` that changes the list `suffix` names; the commit's short sha."""
+    rel = _TEST_ROUND.format(suffix=suffix)
+    text = (root / rel).read_text(encoding="utf-8")
+    return _land(root, {rel: f"{text}\n"}, f"fix: QA finding {k} — Fix\n\n{record}")
+
+
+@pytest.fixture
+def tested(repo: Path) -> Path:
+    """Round 2 with a fix plan listing Finding 7 and with the lists of its test rounds 2 and 3,
+    Finding 1 second in both. The task run's list of test round 1 has a Finding 1 that meets every
+    condition but a passing review."""
+    _land(repo, {_FIX_PLAN[2]: _index("7"), _TEST_ROUND.format(suffix=""): _index("4", "1")})
+    old = _TEST_ITEM.format(suffix="", p=2)
+    _land_reviews(repo, old, {0: FAIL_BODY, 1: FAIL_BODY, 2: FAIL_BODY})
+    _commit_test_fix(repo, "", 1, "mark Finding 1 done — old.md")
+    _commit_test_fix(repo, "", 1, "record disposition of Finding 1 — old")
+    _land(repo, {_LEDGER: "# Flow progress — feat_x   (engine: user_review, round 2)\n"})
+    _land(repo, {_TEST_ROUND.format(suffix=suffix): _index("4", "1") for suffix in ("_2", "_3")})
+    return repo
+
+
+def test_a_test_fix_with_three_reviews_is_named_by_its_test_round(tested: Path) -> None:
+    _land_reviews(tested, _TEST_ITEM.format(suffix="_2", p=2), {0: FAIL_BODY, 1: FAIL_BODY})
+    _land_reviews(tested, _TEST_ITEM.format(suffix="_3", p=2), {0: FAIL_BODY, 1: PASS_BODY})
+    assert _derive(tested) == ()
+    _land_reviews(tested, _TEST_ITEM.format(suffix="_3", p=2), {2: FAIL_BODY, 3: FAIL_BODY})
+    _land_reviews(tested, _ITEM.format(k="7"), {0: FAIL_BODY, 1: FAIL_BODY, 2: FAIL_BODY})
+    assert _derive(tested) == (
+        ClosingEntry(
+            "optimization",
+            "A unit needed three or more review rounds",
+            "Finding 7 of the fix plan: 3 rounds; "
+            "Finding 1 of round 3 of the interactive tests: 3 rounds",
+            "2 unit(s) with three or more rounds",
+        ),
+    )
+
+
+def test_the_test_fixes_layer_review_is_one_item_over_all_lists(tested: Path) -> None:
+    for suffix in ("_2", "_3"):
+        _land_reviews(tested, _TEST_ITEM.format(suffix=suffix, p=2), {0: PASS_BODY})
+    _land_reviews(tested, _ITEM.format(k="7"), {0: PASS_BODY})
+    assert _derive(tested) == (
+        ClosingEntry(
+            "optimization",
+            "A phase or reviewer changed nothing",
+            "the fixes' layer review; the layer review of the interactive tests' fixes",
+            "2 phase(s) or reviewer(s) that changed nothing",
+        ),
+    )
+    _land_reviews(tested, _TEST_ITEM.format(suffix="_2", p=2), {1: FAIL_BODY})
+    assert _derive(tested) == (_no_change("the fixes' layer review"),)
+
+
+def test_the_test_fixes_commits_count_by_the_list_they_change(tested: Path) -> None:
+    fix = _land(
+        tested,
+        {"src/a.py": "x\n"},
+        "fix: User review finding 7 — Fix a\n\nmark Finding 7 done — i.md",
+    )
+    _land(
+        tested,
+        {"src/b.py": "x\n"},
+        "fix: QA finding 1 — Fix b\n\nrecord disposition of Finding 1 — another review's",
+    )
+    done = _commit_test_fix(tested, "_2", 1, "mark Finding 1 done — j.md")
+    refused = _commit_test_fix(tested, "_3", 1, "record disposition of Finding 1 — refused")
+    passing = _commit_test_fix(tested, "_3", 4, "mark Finding 4 already passing — fixed by 1")
+    disposed = _land(
+        tested,
+        {"src/a.py": "y\n"},
+        "fix: User review finding 7 — Fix a\n\nrecord disposition of Finding 7 — no",
+    )
+    assert _derive(tested) == (
+        ClosingEntry(
+            "optimization",
+            "A unit's commit changed only its index",
+            f"User review finding 7 ({fix}): i.md; QA finding 1 ({done}): j.md",
+            "2 commit(s) with no work file",
+        ),
+        ClosingEntry(
+            "agent-contract",
+            "A unit was closed without a fix",
+            f"QA finding 1 ({refused}): refused; QA finding 4 ({passing}): fixed by 1; "
+            f"User review finding 7 ({disposed}): no",
+            "3 unit(s) closed without a fix",
+        ),
+    )
 
 
 @pytest.mark.parametrize(

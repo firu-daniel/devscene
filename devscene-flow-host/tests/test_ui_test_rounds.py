@@ -5,10 +5,11 @@ of its index has an open entry; `fixes_started` is whether `HEAD`'s copy has a t
 path functions name a round's files, round 1's folder without a number; `is_test_file` compares a
 test's number whole; and an index with no readiness section, a test whose id is no number, or a
 missing plan index given to `read_open_tests`, is a `RecordError` with one exact message.
-`read_review_test_round` and `failed_review_test_rounds` count only the folders numbered above every
-folder in the tree of the commit that began the user-review round's ledger, gaps allowed, and go on
-in the highest one while it has no merged index; with another ledger in `HEAD` the first is a
-`RecordError` with one exact message and the second is 0.
+`read_review_test_round` and `failed_review_test_rounds` take only the folders numbered above every
+folder in the tree of the commit that began the user-review round's ledger, gaps allowed. The first
+goes on in the highest one while it has no merged index, the second returns the numbers of the
+failed ones, ascending; with another ledger in `HEAD` the first is a `RecordError` with one exact
+message and the second is empty.
 
 Every repository is planted under `tmp_path`; every expected value is a literal written from the
 rule, never taken from the output of the code under test.
@@ -82,7 +83,7 @@ def _read_own(root: Path, review_round: int) -> ui_test_rounds.TestRound:
     return ui_test_rounds.read_review_test_round(root, "runs", "feat_x", review_round)
 
 
-def _failed_own(root: Path, review_round: int) -> int:
+def _failed_own(root: Path, review_round: int) -> tuple[int, ...]:
     return ui_test_rounds.failed_review_test_rounds(root, "runs", "feat_x", review_round)
 
 
@@ -157,12 +158,12 @@ def test_older_failed_rounds_are_not_a_review_rounds_own(root: Path) -> None:
     _commit(root, _ROUND_2, _FIXED)
     _commit_ledger(root, "engine: user_review, round 2")
     assert _read_own(root, 2) == _own(0, 0, None, 3)
-    assert _failed_own(root, 2) == 0
+    assert _failed_own(root, 2) == ()
 
     _commit(root, _ROUND_3, _OPEN)
     _commit_ledger(root, "engine: user_review, round 2", "x")
     assert _read_own(root, 2) == _own(1, 3, _ROUND_3, 3)
-    assert _failed_own(root, 2) == 1
+    assert _failed_own(root, 2) == (3,)
 
     _commit(root, _ROUND_3, _FIXED)
     assert _read_own(root, 2) == _own(1, 3, None, 4)
@@ -198,7 +199,7 @@ def test_own_rounds_are_counted_across_a_gap(root: Path) -> None:
     _commit(root, _ROUND_3, _FIXED)
     _commit(root, _ROUND_5, _OPEN)
     assert _read_own(root, 1) == _own(2, 5, _ROUND_5, 5)
-    assert _failed_own(root, 1) == 2
+    assert _failed_own(root, 1) == (3, 5)
 
 
 def test_the_next_rounds_review_file_does_not_end_the_older_round(root: Path) -> None:
@@ -228,7 +229,7 @@ def test_a_branch_whose_ledger_is_another_rounds_has_no_own_rounds(root: Path) -
         f"{root}/runs/flow_progress/feat_x_progress.md: the ledger HEAD holds is not "
         "user-review round 1's"
     )
-    assert _failed_own(root, 1) == 0
+    assert _failed_own(root, 1) == ()
 
 
 def test_fixes_have_not_started_on_an_index_head_does_not_hold(root: Path) -> None:

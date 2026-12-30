@@ -31,3 +31,8 @@
 
 - `test_round_closing_observations.py`, `test_observations_step.py` and `test_ui_test_rounds.py` pass.
 - `git diff` shows no change to `devscene-flow-host/src/devscene_flow_host/host/closing_observations.py`, so a task run's entries are derived as before.
+
+**Deviations from plan:**
+
+- The plan keeps every note but the four as today. The note `The interactive tests needed three or more QA rounds` was already left out when the derived entry counts those rounds, and its hypothesis was lost with it. It now takes the same route as the four, so a left-out one with a hypothesis is added with that hypothesis, as the Goal asks for no lost note.
+- `failed_review_test_rounds` had two callers. `observations_step.py` no longer calls it: `round_closing_observations.py` → `reported_note_headings` decides there which notes the derived entries report, from the same facts and not from the evidence text, which quotes free text of commits.

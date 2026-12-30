@@ -11,16 +11,20 @@ The rule: `round_closing_entries` returns one `ClosingEntry` per condition that 
   `HEAD` holds; the fixes' item folders, which every round shares, count round files only.
 - `ROUNDS_PROBLEM`: a unit with `ROUNDS_THRESHOLD` or more rounds — the fix plan's distinct review
   numbers across its gate folders; a fix's, a test fix plan's or a test fix's review files carrying
-  a Must Fix; the round's Run gates' tracked test fix plans, one per failed gate round; the
-  round's interactive tests' failed rounds (`records/ui_test_rounds.py` →
-  `failed_review_test_rounds`), never the session's note of them.
+  a Must Fix; the round's Run gates' tracked test fix plans, one per failed gate round; a fix of the
+  interactive tests' review files carrying a Must Fix; the interactive tests' failed rounds.
 - `NO_CHANGE_PROBLEM`: a fix-plan gate with review files and no `FAIL`; a fix-plan index `HEAD`
   holds that lists no entry, or whose every entry has a `User review finding` commit in the round
   and those commits hold only paths under the state directory; a layer review with review files and
-  no Must Fix. A review that left no committed file did not run and is never listed.
+  no Must Fix, the interactive tests' fixes being one item over all their lists. A review that left
+  no committed file did not run and is never listed.
 - `INDEX_ONLY_PROBLEM` and `NO_FIX_PROBLEM`: the round's unit commits of an entry of the fix-plan
-  index or of one of the round's tracked test fix plans, whose body records a staged set, and those
-  whose body records a cause.
+  index or of one of the round's tracked test fix plans, and its `QA finding` commits that change
+  one of the interactive tests' lists, whose body records a staged set, and those whose body records
+  a cause. The changed list decides for a `QA finding`, because its number repeats in every test
+  round.
+- The interactive tests' lists are the merged indices of the round's own failed test rounds
+  (`records/ui_test_rounds.py` → `failed_review_test_rounds`), so an older round's never count.
 - Each condition is derived on its own. A `RecordError` or an `OSError` in one, the round's review
   file changed by no commit included, is one `NOT_DERIVED_LINE` log line and no entry.
 - `round_closing_label` is `ROUND_LABEL_PREFIX` and the number, then ` — ` and the fix-plan index's
@@ -28,11 +32,16 @@ The rule: `round_closing_entries` returns one `ClosingEntry` per condition that 
   holds no index, it lists no entry, or it cannot be read.
 - `round_closing_block` is both, as `Observations.users_edit` takes them. It never raises: any error
   while deriving them, one condition's included, makes it `None`.
+- `reported_note_headings` is the headings of the notes whose facts the given entries hold, as a
+  session of an earlier version wrote them: one per condition of the interactive tests and their
+  fixes, and one per commit that closed such a fix without one. A heading is there only when the
+  entry of its condition was made and names one of these fixes, or those test rounds.
 
 The paths read are owned by `host/fix_item_row.py` (the fix-plan index and the fixes' item
 folders), `host/fix_loop.py` → `review_gate_fix_row` (a gate round's item folders, keyed by an
-entry's place in its index) and the fix-planning graph's `findingsFolder` lines (the two gate
-folders).
+entry's place in its index), `host/test_round_fixes.py` → `review_test_round_fix_row` (a failed test
+round's list and its item folders, keyed the same way) and the fix-planning graph's
+`findingsFolder` lines (the two gate folders).
 
 Deliberately not covered:
 - Reviewer overlap, a defect class repeated across units, and whether a later round's findings were
@@ -54,13 +63,16 @@ from devscene_flow_host.host.closing_observations import (
     NOT_DERIVED_LINE,
     ROUNDS_PROBLEM,
     ROUNDS_THRESHOLD,
+    UNFIXED_FINDING_HEADING,
     ClosingEntry,
     closing_entry,
 )
-from devscene_flow_host.host.entry_loop import loop_path
+from devscene_flow_host.host.entry_loop import LoopRow, loop_path
 from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.fix_plan_graph import REVIEW_ROUND_PLACEHOLDER
 from devscene_flow_host.host.observations import ROUND_LABEL_PREFIX
+from devscene_flow_host.host.test_observations import ROUNDS_PROBLEM as TEST_ROUNDS_PROBLEM
+from devscene_flow_host.host.test_round_fixes import review_test_round_fix_row
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_files
@@ -81,6 +93,7 @@ from devscene_flow_host.records.test_fix_plans import (
 from devscene_flow_host.records.text import one_line
 from devscene_flow_host.records.ui_test_rounds import failed_review_test_rounds
 from devscene_flow_host.records.unit_commits import (
+    QA_FINDING_LABEL,
     TEST_FIX_LABEL,
     USER_REVIEW_FINDING_LABEL,
     BranchCommit,
@@ -106,6 +119,10 @@ _FIX_PLAN_GATE_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 _TITLE_SEPARATOR: Final = " — "
+# What a session of an earlier version headed its notes of the interactive tests' fixes with.
+_SLOW_FIX_NOTE: Final = "A fix of the interactive tests needed three or more layer reviews"
+_PASSED_REVIEW_NOTE: Final = "The layer review of the interactive tests' fixes changed nothing"
+_INDEX_ONLY_NOTE: Final = "Commits of the interactive tests' fixes held no work file"
 
 
 def round_closing_label(repo_root: Path, state_dir: str, branch: str, number: int) -> str:
@@ -160,6 +177,35 @@ def round_closing_block(
     )
 
 
+def reported_note_headings(
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    number: int,
+    entries: Sequence[ClosingEntry],
+) -> frozenset[str]:
+    scope = _Round(repo_root, state_dir, branch, number)
+    made = {entry.problem for entry in entries}
+    headings: set[str] = set()
+    if ROUNDS_PROBLEM in made:
+        if len(scope.failed_test_rounds()) >= ROUNDS_THRESHOLD:
+            headings.add(TEST_ROUNDS_PROBLEM)
+        if any(must_fix_count(files) >= ROUNDS_THRESHOLD for _, files in _test_round_fixes(scope)):
+            headings.add(_SLOW_FIX_NOTE)
+    if NO_CHANGE_PROBLEM in made and _test_round_reviews_passed(scope):
+        headings.add(_PASSED_REVIEW_NOTE)
+    if INDEX_ONLY_PROBLEM in made or NO_FIX_PROBLEM in made:
+        lists = scope.test_round_lists()
+        for commit in scope.unit_commits():
+            if not _fixes_a_test_round(commit, lists):
+                continue
+            if commit.index_only is not None and INDEX_ONLY_PROBLEM in made:
+                headings.add(_INDEX_ONLY_NOTE)
+            if commit.disposition is not None and NO_FIX_PROBLEM in made:
+                headings.add(UNFIXED_FINDING_HEADING.format(label=commit.label, sha=commit.sha))
+    return frozenset(headings)
+
+
 @dataclass(frozen=True)
 class _Round:
     repo_root: Path
@@ -167,9 +213,9 @@ class _Round:
     branch: str
     number: int
 
-    def path(self, template: str, *, k: str = "") -> str:
+    def path(self, template: str, *, k: str = "", n: str = "") -> str:
         bound = template.replace(REVIEW_ROUND_PLACEHOLDER, str(self.number))
-        return loop_path(bound, state_dir=self.state_dir, branch=self.branch, k=k)
+        return loop_path(bound, state_dir=self.state_dir, branch=self.branch, k=k, n=n)
 
     def files(self, rel: str) -> list[Path]:
         return [self.repo_root / name for name in committed_files(self.repo_root, rel)]
@@ -216,6 +262,15 @@ class _Round:
         root = test_fix_findings_root(self.state_dir, self.branch, self.gate_key(), j)
         return f"{root}item_{entry.position}/"
 
+    def failed_test_rounds(self) -> tuple[int, ...]:
+        return failed_review_test_rounds(self.repo_root, self.state_dir, self.branch, self.number)
+
+    def test_round_row(self, test_round: int) -> LoopRow:
+        return review_test_round_fix_row(self.number, test_round)
+
+    def test_round_lists(self) -> frozenset[str]:
+        return frozenset(self.path(self.test_round_row(j).index) for j in self.failed_test_rounds())
+
     def _split(self) -> tuple[Sequence[BranchCommit], Sequence[BranchCommit]]:
         """The round's commits, and the branch's commits before them."""
         commits = read_branch_commits(self.repo_root, read_config(self.repo_root).default_branch)
@@ -243,10 +298,8 @@ def _review_rounds(scope: _Round) -> ClosingEntry | None:
             files = scope.files(scope.gate_item_folder(j, entry))
             rounds.append((f"Finding {entry.id} of gate round {j}", must_fix_count(files)))
     rounds.append(("the round's Run gates", len(plans)))
-    failed_tests = failed_review_test_rounds(
-        scope.repo_root, scope.state_dir, scope.branch, scope.number
-    )
-    rounds.append(("the round's interactive tests", failed_tests))
+    rounds += [(name, must_fix_count(files)) for name, files in _test_round_fixes(scope)]
+    rounds.append(("the round's interactive tests", len(scope.failed_test_rounds())))
     reached = [f"{name}: {count} rounds" for name, count in rounds if count >= ROUNDS_THRESHOLD]
     return closing_entry(
         "optimization", ROUNDS_PROBLEM, reached, "unit(s) with three or more rounds"
@@ -274,9 +327,27 @@ def _no_change(scope: _Round) -> ClosingEntry | None:
         layer = [path for e in entries for path in scope.files(scope.gate_item_folder(j, e))]
         if _passed(layer):
             names.append(f"the test fixes' layer review of gate round {j}")
+    if _test_round_reviews_passed(scope):
+        names.append("the layer review of the interactive tests' fixes")
     return closing_entry(
         "optimization", NO_CHANGE_PROBLEM, names, "phase(s) or reviewer(s) that changed nothing"
     )
+
+
+def _test_round_fixes(scope: _Round) -> list[tuple[str, list[Path]]]:
+    """Each fix of the round's failed test rounds: its name in an evidence line, and its reviews."""
+    fixes: list[tuple[str, list[Path]]] = []
+    for j in scope.failed_test_rounds():
+        row = scope.test_round_row(j)
+        assert row.findings_folder is not None
+        for entry in read_committed_readiness(scope.repo_root, scope.path(row.index)):
+            files = scope.files(scope.path(row.findings_folder, n=str(entry.position)))
+            fixes.append((f"Finding {entry.id} of round {j} of the interactive tests", files))
+    return fixes
+
+
+def _test_round_reviews_passed(scope: _Round) -> bool:
+    return _passed([path for _, files in _test_round_fixes(scope) for path in files])
 
 
 def _fixes_changed_nothing(scope: _Round, fixes: Sequence[ReadinessEntry]) -> bool:
@@ -320,4 +391,13 @@ def _own_commits(scope: _Round) -> list[UnitCommit]:
     labels = {f"{USER_REVIEW_FINDING_LABEL} {entry.id}" for entry in scope.fix_plan() or ()}
     for index in scope.test_fix_plans():
         labels |= {f"{TEST_FIX_LABEL} {entry.id}" for entry in scope.test_fix_entries(index)}
-    return [commit for commit in scope.unit_commits() if commit.label in labels]
+    lists = scope.test_round_lists()
+    return [
+        commit
+        for commit in scope.unit_commits()
+        if commit.label in labels or _fixes_a_test_round(commit, lists)
+    ]
+
+
+def _fixes_a_test_round(commit: UnitCommit, lists: frozenset[str]) -> bool:
+    return commit.label.startswith(f"{QA_FINDING_LABEL} ") and not lists.isdisjoint(commit.paths)
