@@ -66,7 +66,6 @@ This list is closed. Every entry points at the module's `## The fallback`.
 - `plugin/instructions/plan_orchestration_instructions_semi_autonomous.md`
 - `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
-- `plugin/instructions/user_review_fixes_instructions_autonomous.md`
 - `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md`
 - `cli/src/doctor/checks.ts` — the `PROFILE_MAIN_ANCHOR_CHECK` doc comment and `warn(…)` message
 - `docs/watcher.md` — `### The main-checkout anchor`, **Read.**
@@ -202,7 +201,6 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 - `plugin/agents/skeptic-reviewer.md`
 - `plugin/agents/ui-tests-plan-reviewer.md`
 - `plugin/instructions/autonomous_pause_and_ledger.md`
-- `plugin/instructions/improvement_observations_instructions.md`
 - `plugin/instructions/plan_orchestration_instructions_core.md`
 - `plugin/instructions/qa_test_instructions.md`
 - `plugin/instructions/task_plan_writing_instructions_core.md`
