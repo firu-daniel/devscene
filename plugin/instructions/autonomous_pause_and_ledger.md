@@ -1,6 +1,6 @@
 # Autonomous pause/resume + flow-progress ledger (canonical, single source of truth)
 
-This file states the autonomous flows' flow-progress ledger, how the current phase is read off it, and the rules of a commit wrapper's call. In the session of an autonomous flow, never write the ledger and never act on a pause. Supervised and semi-autonomous flows have no ledger and no pause files.
+This file states the autonomous flows' flow-progress ledger, how the current phase is read off it, and the rules of a commit wrapper's call. Supervised and semi-autonomous flows have no ledger.
 
 ---
 
@@ -11,7 +11,7 @@ The `<…>` names that resolve from outside this file are declared here.
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
-| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the three pause files included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
+| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 
 ---
@@ -197,13 +197,6 @@ every commit that cites this section. Halt and hand off through the flow's
 
 ---
 
-## 2. Pause files
-
-In the session of an autonomous flow, never commit, write or delete `<state_dir>/PAUSE`,
-`<state_dir>/PAUSE_PROGRESS.md` or `<state_dir>/PAUSE_ACK`, and never create a `<state_dir>/pause/` directory.
-
----
-
-## 3. Hard boundary
+## 2. Hard boundary
 - **Protected-branch boundary.** The flow never pushes to a protected branch, never merges and never opens a pull
   request.

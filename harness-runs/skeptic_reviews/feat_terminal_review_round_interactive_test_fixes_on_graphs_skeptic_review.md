@@ -10,7 +10,7 @@ Headline: no wrong behaviour was found in how the fixes run. The new row is wire
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the pause rules no session reads from the ledger module _(layer: plugin)_
+1. [x] **Finding 1** — Drop the pause rules no session reads from the ledger module _(layer: plugin)_
 
 ---
 
