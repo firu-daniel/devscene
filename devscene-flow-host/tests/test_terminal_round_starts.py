@@ -87,7 +87,7 @@ written from the task plan's rules, the ledger's template and `unit-commit-lib.s
 and `ucl_subject`.
 
 Deliberately not covered:
-- A failed test round, which hands the round over to the session: `test_terminal_review_round.py`.
+- A failed test round and its fixes: `test_terminal_review_round.py`.
 - An older round that stopped or parked before its plan was committed, a cut at each step of the
   planning, and a change of route before the plan is committed.
 - What an interrupted fix of the same round leaves, and a file the user changes during the fixes,
