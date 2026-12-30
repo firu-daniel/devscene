@@ -45,3 +45,5 @@ to
 `user_review_interactive_test_fixes.graph.json` the same without `closes_row`; the
 `limited` variant without `closes_row` declares `check_review_limit` after `push_branch`, and
 ```
+
+**Deviations from plan:** the new test's signature is on one line, not wrapped as above: `ruff format` rejects the wrapped form.

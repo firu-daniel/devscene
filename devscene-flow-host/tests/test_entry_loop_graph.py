@@ -13,7 +13,8 @@ refused, and still equals that variant with `verdicts` and `meta_cap_summary` at
 the shipped `task_skeptic_review.graph.json` is that variant with `verdicts=True`, its writer's and
 meta-reviewer's three values and its `meta_cap_summary`, written here as literals, and `verdicts`
 or `meta_cap_summary` without `meta_review` is refused; the shipped
-`user_review_fixes.graph.json` is the `limited` variant with `review` and `closes_row`, the
+`user_review_fixes.graph.json` is the `limited` variant with `review` and `closes_row`, and
+`user_review_interactive_test_fixes.graph.json` the same without `closes_row`; the
 `limited` variant without `closes_row` declares `check_review_limit` after `push_branch`, and
 `limited` without `review` is refused; and, walked under GraphScene's run mode
 with the real `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it
@@ -673,16 +674,20 @@ def test_a_meta_cap_summary_without_a_meta_review_is_refused() -> None:
         )
 
 
-def test_the_shipped_user_review_fixes_graph_is_the_limited_variant() -> None:
-    path = _FLOWS / "user_review_fixes.graph.json"
+@pytest.mark.parametrize(
+    ("flow", "closes_row"),
+    [("user_review_fixes", True), ("user_review_interactive_test_fixes", False)],
+)
+def test_a_shipped_reviewed_fixes_graph_is_the_limited_variant(flow: str, closes_row: bool) -> None:
+    path = _FLOWS / f"{flow}.graph.json"
     shipped = json.loads(path.read_text(encoding="utf-8"))
     expected = entry_loop_document(
-        review=True, already_passing_closes=False, closes_row=True, limited=True
+        review=True, already_passing_closes=False, closes_row=closes_row, limited=True
     )
     expected["flow"] = shipped["flow"]
     expected["description"] = shipped["description"]
 
-    assert shipped["flow"] == "user_review_fixes"
+    assert shipped["flow"] == flow
     assert shipped == expected
     assert json.dumps(shipped, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
 
