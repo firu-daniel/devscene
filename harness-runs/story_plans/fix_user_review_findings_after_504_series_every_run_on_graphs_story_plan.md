@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_user_review_findings_aft
 7. [x] **Task 7** — Give a blocked interactive test's recorded cause _(layer: devscene-run-report)_ _(points: 20)_
 8. [x] **Task 8** — Tell the user to push a workflow change before answering _(layer: plugin)_ _(points: 10)_
 9. [x] **Task 9** — Hold the new park-point literals with the corpus test _(layer: cli)_ _(points: 8)_
-10. [ ] **Task 10** — Stop warnings about the user's files and hand every return back _(layer: plugin)_ _(points: 10)_
+10. [x] **Task 10** — Stop warnings about the user's files and hand every return back _(layer: plugin)_ _(points: 10)_
 11. [ ] **Task 11** — Register the guard's new files and record the decisions _(layer: general)_ _(points: 15)_
 
 ## Scope register
