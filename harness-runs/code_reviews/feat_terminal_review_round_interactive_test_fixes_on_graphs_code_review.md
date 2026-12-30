@@ -12,7 +12,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 5** — Say in `host/test_observations.py` that an earlier version's session used the heading _(layer: devscene-flow-host)_
-2. [ ] **Finding 4** — Drop the citation of the deleted §2.5 from a test comment _(layer: cli)_
+2. [x] **Finding 4** — Drop the citation of the deleted §2.5 from a test comment _(layer: cli)_
 3. [ ] **Finding 6** — Drop autonomous forks from the README of the instruction files _(layer: plugin)_
 4. [ ] **Finding 7** — Drop the undefined `<n+1>` from the round command _(layer: plugin)_
 5. [ ] **Finding 2** — Drop the note about untaken session notes from the session's part _(layer: plugin)_
