@@ -17,7 +17,7 @@
 4. [x] **Finding 7** — Drop the undefined `<n+1>` from the round command _(layer: plugin)_
 5. [x] **Finding 2** — Drop the note about untaken session notes from the session's part _(layer: plugin)_
 6. [x] **Finding 3** — Compare the new graph with the canonical loop block _(layer: devscene-flow-host)_
-7. [ ] **Finding 1** — Cut the pause section of the ledger module down to its one rule _(layer: plugin, general)_
+7. [x] **Finding 1** — Cut the pause section of the ledger module down to its one rule _(layer: plugin, general)_
 
 ---
 

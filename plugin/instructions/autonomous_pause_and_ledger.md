@@ -1,6 +1,6 @@
 # Autonomous pause/resume + flow-progress ledger (canonical, single source of truth)
 
-This file states the autonomous flows' flow-progress ledger, how the current phase is read off it, the rules of a commit wrapper's call, and the three pause files. The flow host, and on a headless run the run driver, keeps the ledger and honours a pause; a session does neither. Supervised and semi-autonomous flows have no ledger and no pause files.
+This file states the autonomous flows' flow-progress ledger, how the current phase is read off it, and the rules of a commit wrapper's call. In the session of an autonomous flow, never write the ledger and never act on a pause. Supervised and semi-autonomous flows have no ledger and no pause files.
 
 ---
 
@@ -197,21 +197,10 @@ every commit that cites this section. Halt and hand off through the flow's
 
 ---
 
-## 2. Pause/resume protocol
+## 2. Pause files
 
-### 2.0 The two pause triggers — one protocol, two ways in
-An operator pause reaches the run as `<state_dir>/PAUSE`. A sustained API overload is the one pause the run raises
-itself, with no `PAUSE` file.
-
-### 2.1 Files — FLAT under `<state_dir>/`, machine-local (never commit them)
-| File | Role | Written by | Removed by |
-|---|---|---|---|
-| `<state_dir>/PAUSE` | **request**: pause this run | the operator | the user, before typing the command again; on a headless run, the watcher at the resume |
-| `<state_dir>/PAUSE_PROGRESS.md` | append-only pause note, a **hint** only: the ledger is authoritative | the flow host; on a headless run, the run driver | nobody |
-| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause, on either trigger | the flow host; on a headless run, the run driver | on a headless run, the watcher at the resume |
-
-Never commit any of the three, and never create a `<state_dir>/pause/` directory. The session of an
-autonomous flow writes and deletes none of them.
+In the session of an autonomous flow, never commit, write or delete `<state_dir>/PAUSE`,
+`<state_dir>/PAUSE_PROGRESS.md` or `<state_dir>/PAUSE_ACK`, and never create a `<state_dir>/pause/` directory.
 
 ---
 
