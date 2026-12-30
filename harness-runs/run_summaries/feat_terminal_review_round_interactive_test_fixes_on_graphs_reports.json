@@ -8,6 +8,14 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` — `## Errors` says `run` and `returned` hand over to the session at a user-review round's open `R4`, after a failed round of interactive tests, for the fixes of its findings; no call hands over any more. `## What accompanies a new unit here` names only the task engine's interactive-test fixes row as owning no ledger entry; the user-review engine now has one too. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule: `.claude/context/plugin.md` — `## Cores, forks and the single-owner rule` says the session of a user-review round typed in a terminal commits the fixes of a failed round of interactive tests and their dispatch-additions record, and that `<commit_call>` carries `--push` in an autonomous fork; the session now commits nothing and no autonomous fork is left. That section, `## Naming` and `## The sections an asset carries` also cite the deleted `plugin/instructions/user_review_fixes_instructions_autonomous.md`. Follow-up: a supervised `/devscene:analyze plugin` or a hand edit.",
+        "stale-rule: `.claude/context/conventions.md` — `## Commit-message policy` cites the deleted `plugin/instructions/improvement_observations_instructions.md` → **The match's one case rule.** as the source for how a unit's record line is matched. Follow-up: a supervised `/devscene:analyze` or a hand edit that names the readers in `devscene-flow-host/src/devscene_flow_host/records/unit_commits.py` instead."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/plugin.md: the bullet 'A commit step is `<commit_call>`…' says that `--push` is bound in an autonomous fork and that the session of a user-review round typed in a terminal commits the fixes of a failed round of interactive tests and their dispatch-additions record, citing plugin/instructions/user_review_fixes_instructions_autonomous.md, which this branch deletes. Other bullets name that file as an example of a fork: the `…_autonomous.md` name in `## Naming`, and the `## What this file does NOT redefine` citation in `## The sections an asset carries`. Restated: no session of an autonomous flow commits, the flow host makes every commit, and the user-review fixes family has only a semi-autonomous fork. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
