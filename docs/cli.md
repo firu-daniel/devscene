@@ -518,7 +518,7 @@ These rules hold for the whole run:
   - A blocker an implementer reports. Your answer goes to the implementer of that same task or finding, which is done again from the start. A finding of a test fix plan or of a failed round of the interactive tests is treated the same way.
   - The list of a failed round of the interactive tests cannot be read, or one of its entries points at no file. Put the list right and commit it, then answer. The run goes on with the findings that are still open.
   - A change to a workflow file. The session shows you the change. Commit it on the branch and push it by hand, then answer. An answer alone changes nothing: the run asks again until the change is there.
-  - A commit that failed, or a push that failed or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The run repeats that one step and does not do the task, the review, the test fix plan or the fix again. One case differs: when the step was to save a review whose reviewer had questions, the review is made again, because the questions were not kept.
+  - A commit that failed, or a push that was refused or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The run repeats that one step and does not do the task, the review, the test fix plan or the fix again. One case differs: when the step was to save a review whose reviewer had questions, the review is made again, because the questions were not kept. A push that failed for another reason, such as a lost connection, asks nothing: the commits go out with the next push.
   - A gate round that could not be started. Your answer goes to no agent; the run tries to start the round again.
   - A test fix plan with nothing to fix on this branch. Your answer goes to the plan's writer. Name the failures it may fix here, or say that the cause was cleared outside the branch, and the next round then runs with no code changed.
   - A question or a blocker of the test fix plan's writer, a blocker of its reviewer, or a plan that did not pass its review in five attempts. The plan is written again from the start. Your answer goes to no agent, so remove the cause before you answer. One case differs: when the writer was already working from your answer about a plan with nothing to fix, it reads this answer too.
@@ -529,7 +529,7 @@ These rules hold for the whole run:
     - The dev server did not start or did not answer. The flow host tries up to three times before it asks, and the question shows the cause and the end of the server's output. Clear the cause, or correct `commands.devServer`, then answer. The server is started again.
     - A tester said that the run cannot proceed. The question shows its reason. Clear it, then answer. The same test is run again.
     - No return of a tester could be read. The question shows what each attempt gave. Any answer runs the same test again.
-    - A commit that failed, or a push that failed or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The run repeats that step, and does not run a passed test again.
+    - A commit that failed, or a push that was refused or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The run repeats that step, and does not run a passed test again. A push that failed for another reason, such as a lost connection, asks nothing: the commits go out with the next push.
     - Your own change in the index of the UI-test plan (**Your own changes.**, below).
   - *During the documentation phase*, where your answer goes to no agent:
     - The phase was found off in the middle of the run. The value of `phases.docs` in the checkout's `devscene.config.json` decides, not the words of your answer. For the documents, set it to `true`, commit the change and answer: the run goes on with the phase. To finish without them, leave it `false` and answer: the run marks `Dd` skipped and goes on to the closing steps. Documents already committed stay.
@@ -726,7 +726,7 @@ Where `phases.qa` is on, the same calls go straight on to the UI-test plan. One 
     - A tester said that the run cannot proceed. The question shows its reason. Clear it, then answer. The same test is run again.
     - No return of a tester could be read. The question shows what each attempt gave. Any answer runs the same test again.
     - The UI-test plan's index cannot be read. Put the file right and commit it, then answer.
-    - A commit that failed, or a push that failed or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The round repeats that step, and does not run a passed test again.
+    - A commit that failed, or a push that was refused or was held because it would send a workflow file. Fix the cause, or push by hand, then answer. The round repeats that step, and does not run a passed test again. A push that failed for another reason, such as a lost connection, asks nothing: the commits go out with the next push.
     - Your own change in the index of the UI-test plan. The round only checks the file again.
   - *While the findings of a failed test round are fixed*, the questions are those of the round's own fixes, above. A question about a finding names the finding, its test round and the round, and your answer counts for that finding alone:
     - The implementer or the reviewer of a finding has a question, reports a blocker, or could not do its work. Your answer goes to the implementer of that finding. The finding is fixed again from its first layer.
@@ -921,6 +921,24 @@ When the flow host's environment is missing, the command stops before any agent 
 ```bash
 bash <scriptsDir>/flow-host-provision.sh
 ```
+
+### When a push fails
+
+A run commits each piece of work in its own checkout first and pushes it after that. The next task or fix builds on the local commit, so a push that fails does not stop it. `push-branch.sh` tries a push three times, and once only when `origin/<branch>` has commits the checkout lacks. What happens next depends on why the push did not land and on where the run executes:
+
+| Why the push did not land | A headless run on this machine | A run in a GitHub job |
+|---|---|---|
+| A lost connection, or another failure of the push itself | The run goes on, notes it in the branch's observations, and sends the commits with the next push. | The same. The job's last step, `Push the branch`, pushes once more, also after a failed or cancelled run. |
+| The commits change a file under `.github/workflows/` | The run parks. Push by hand from its run copy, then answer. | The run is marked `failed`: nobody can push by hand from a job's checkout. |
+| The commits carry a credential | The run is marked `failed`, with the reason. | The same. |
+| The branch was deleted on the remote | The branch is not pushed back, and the run parks. When the push is made as the run driver starts or ends, the run is marked `failed`. | The branch is not pushed back, and deleting it also stops the run. |
+
+A run typed in a terminal asks about the last three, as described above, and goes on after the first.
+
+**When the last push of a run fails too**, the run can still end as `completed`:
+
+- *On this machine* the commits stay in the run copy, and `watcher.log` has a `WARNING` line. Push the branch by hand with `bash <scriptsDir>/push-branch.sh <run copy>`.
+- *In a GitHub job* the checkout is discarded with the job, so the commits that were not pushed are lost. The run page shows an error titled `Push the branch`, but the job still succeeds, and a completed run's pull request is still marked ready for review: look for that error before you merge. A run that goes on in another job starts from the last pushed commit and does the lost work again.
 
 ---
 
