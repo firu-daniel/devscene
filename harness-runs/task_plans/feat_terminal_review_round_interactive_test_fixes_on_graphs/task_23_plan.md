@@ -21,3 +21,10 @@
 - `git grep -nE "user_review_fixes_instructions_autonomous|improvement_observations_instructions|session_report|next: R4" -- docs/instruction-files.md docs/development.md` prints nothing.
 - Every `-d cli/templates/scripts/flows/…` path of `package.json` → `validate:graphscene-schema` is named under **Gate 3**.
 - Every heading and file the changed notes name exists.
+
+**Deviations from plan:**
+
+- **Assumption:** the sweep for `clean-tree invariant` is dropped beside the one for `overrides? [ei]`. Task 20 removed the last heading that carried the phrase, and no file under `plugin`, `cli` or `.claude` holds it. Reversible: one line of a command list.
+- `docs/instruction-files.md` → `### The record`: the note that the dispatch-additions step pushes its own commit is corrected too, because Task 20 took the push out of `dispatch_discipline_instructions.md`. So is the note on the fixes writing the record once per failed test round.
+- `docs/instruction-files.md` → `## 7`: the bullet on the autonomous fork's override letters and the sentence on that fork's row in `cli/test/run-gates-park-answer.test.mjs` are removed, because the fork is deleted and the suite no longer reads it.
+- `.claude/context/conventions.md` → `## Commit-message policy` still cites the deleted `plugin/instructions/improvement_observations_instructions.md` → **The match's one case rule.** The story edits no conventions document, so the citation stays for `corpus_staleness`.
