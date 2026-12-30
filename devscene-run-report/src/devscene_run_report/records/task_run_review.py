@@ -19,7 +19,14 @@ writer:
 - the manual setup is the list under the `Manual setup required:` line (bold or not) inside the
   story index's `## Context`, which `plugin/agents/task-plan-writer.md` → step 7 (a) writes: each
   unindented `- `, `* ` or `<n>. ` item with that marker and any `[ ]` / `[x]` removed, blank and
-  indented lines skipped, ending at any other line; `()` when there is no such line.
+  indented lines skipped, ending at any other line; `()` when there is no such line. An item is left
+  out only when all four hold: it opens with `Workflow change (Task <K>): `, which
+  `plugin/agents/task-plan-writer.md` → **Workflow edits:** has the planner write; Task `<K>` is
+  `[x]` in the story index `HEAD` holds, and no commit of the branch records a disposition of it;
+  `devscene_flow_host.records.workflow_change` → `read_workflow_change` finds the section in that
+  task's file; and `refs/remotes/origin/<branch>` exists, with no path of
+  `devscene_flow_host.records.git_tracked` → `unpushed_workflow_paths` in that section's text. A
+  `RecordError` or an `OSError` while judging an item keeps it.
 - the delivery is the count and base of `devscene_flow_host.records.unit_commits` →
   `read_branch_commits`, and `git rev-list --count origin/<branch>..HEAD` through that module's
   `checked_git`, `None` when `refs/remotes/origin/<branch>` does not exist; a non-zero exit is a
@@ -33,6 +40,8 @@ Deliberately not covered:
   that run's.
 - A per-task file's assumption inside a fenced block, which is listed like any other.
 - A manual-setup item wrapped over several lines: only its first line is kept.
+- A detached `HEAD`, where `unpushed_workflow_paths` is `()`, so an unpushed workflow change counts
+  as pushed.
 """
 
 import re
@@ -43,14 +52,21 @@ from typing import Final
 from devscene_flow_host.records.branch_artifacts import STORY_PATH, TASK_PLAN_PATH
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_text, is_tracked
+from devscene_flow_host.records.git_tracked import (
+    committed_text,
+    is_tracked,
+    unpushed_workflow_paths,
+)
+from devscene_flow_host.records.readiness import read_committed_readiness
 from devscene_flow_host.records.unit_commits import (
     REMOTE,
+    TASK_LABEL,
     checked_git,
     read_branch_commits,
     read_unit_commits,
     run_git,
 )
+from devscene_flow_host.records.workflow_change import read_workflow_change
 
 from devscene_run_report.records.phase_ledger import Unreadable, guarded
 
@@ -58,6 +74,7 @@ DISPATCH_ADDITIONS_DIRECTORY: Final = "dispatch_additions"
 ASSUMPTION_MARKER: Final = "**Assumption:**"
 CONTEXT_HEADING: Final = "## Context"
 MANUAL_SETUP_LINE: Final = "Manual setup required:"
+WORKFLOW_CHANGE_ITEM: Final = re.compile(r"Workflow change \(Task (?P<k>[0-9]+)\): ")
 BLOCK_HEADING: Final = "## "
 _ASSUMPTION: Final = re.compile(r"\s*(?:[-*] )?" + re.escape(ASSUMPTION_MARKER) + r"(?P<text>.*)")
 _TASK_FILE: Final = re.compile(r"task_(?P<k>[0-9]+)_plan\.md")
@@ -109,7 +126,7 @@ def read_task_run_review(repo_root: Path, config: HarnessConfig, branch: str) ->
         dispatch_additions=guarded(
             lambda: _dispatch_additions(repo_root, config.state_dir, branch)
         ),
-        manual_setup=guarded(lambda: _manual_setup(repo_root, config.state_dir, branch)),
+        manual_setup=guarded(lambda: _manual_setup(repo_root, config, branch)),
         delivery=guarded(lambda: read_delivery(repo_root, config.default_branch, branch)),
     )
 
@@ -156,8 +173,8 @@ def _dispatch_additions(repo_root: Path, state_dir: str, branch: str) -> Dispatc
     return DispatchAdditions(count=count, path=rel)
 
 
-def _manual_setup(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
-    path = repo_root / STORY_PATH.format(state_dir=state_dir, branch=branch)
+def _manual_setup(repo_root: Path, config: HarnessConfig, branch: str) -> tuple[str, ...]:
+    path = repo_root / STORY_PATH.format(state_dir=config.state_dir, branch=branch)
     in_context = False
     listing = False
     items: list[str] = []
@@ -178,13 +195,45 @@ def _manual_setup(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
         if (match := _ITEM.fullmatch(line)) is None:
             break
         items.append(match["text"].strip())
-    return tuple(items)
+    return tuple(item for item in items if not _is_pushed_change(repo_root, config, branch, item))
+
+
+def _is_pushed_change(repo_root: Path, config: HarnessConfig, branch: str, item: str) -> bool:
+    """Whether `item` is a workflow change known to be on the pushed branch; what cannot be read
+    is not known."""
+    if (match := WORKFLOW_CHANGE_ITEM.match(item)) is None:
+        return False
+    try:
+        return _is_on_origin(repo_root, config, branch, match["k"])
+    except (RecordError, OSError):
+        return False
+
+
+def _is_on_origin(repo_root: Path, config: HarnessConfig, branch: str, task: str) -> bool:
+    index = STORY_PATH.format(state_dir=config.state_dir, branch=branch)
+    if not any(
+        entry.word == TASK_LABEL and entry.id == task and not entry.open
+        for entry in read_committed_readiness(repo_root, index)
+    ):
+        return False
+    label = f"{TASK_LABEL} {task}"
+    if any(d.unit_label == label for d in _dispositions(repo_root, config.default_branch)):
+        return False
+    detail = TASK_PLAN_PATH.format(state_dir=config.state_dir, branch=branch, k=task)
+    section = read_workflow_change(repo_root / detail)
+    if section is None or not _has_origin_ref(repo_root, branch):
+        return False
+    return not any(path in section for path in unpushed_workflow_paths(repo_root))
+
+
+def _has_origin_ref(repo_root: Path, branch: str) -> bool:
+    ref = f"refs/remotes/{REMOTE}/{branch}"
+    return run_git(repo_root, "rev-parse", "--verify", "--quiet", ref).returncode == 0
 
 
 def read_delivery(repo_root: Path, default_branch: str, branch: str) -> Delivery:
     commits = read_branch_commits(repo_root, default_branch)
-    ref = f"refs/remotes/{REMOTE}/{branch}"
-    if run_git(repo_root, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
+    if not _has_origin_ref(repo_root, branch):
         unpushed = None
     else:
         counted = checked_git(repo_root, "rev-list", "--count", f"{REMOTE}/{branch}..HEAD", "--")
