@@ -22,6 +22,12 @@
 
 **Verification:**
 
-- For each heading this task removes, `git grep -n` for its text and its section number over `plugin`, `cli` and `docs` finds no citation outside the files Tasks 21 to 25 change, the fixes fork and two comments in `cli/test/flow-walker-ui-and-reentry.test.mjs` that name a section as the source of a literal.
+- For each heading this task removes, `git grep -n` for its text and its section number over `plugin`, `cli` and `docs` finds no citation of this module's section outside:
+  - the files Tasks 21 to 25 change;
+  - the fixes fork, `plugin/instructions/user_review_fixes_instructions_autonomous.md`, which Task 22 deletes;
+  - the comment in `cli/test/flow-walker-ui-and-reentry.test.mjs` that names §2.5 as the source of a literal;
+  - the dated records under `docs/`, which keep their text: `docs/sandbox-verification.md` cites §2.2 and §2.5.
+
+  The same section numbers of another document, such as `docs/guard-verification.md` §2.2, are not citations of this module.
 - `git grep -nE "findings:|asks? (the user )?live" -- plugin/instructions/autonomous_pause_and_ledger.md plugin/instructions/dispatch_discipline_instructions.md plugin/instructions/task_plan_writing_instructions_autonomous.md` prints no line about an autonomous flow's session.
 - `git diff` shows no change under `### 1.6`, but for a sentence that names a session's fork as a writer, and none in the fenced templates of `### 1.3`.
