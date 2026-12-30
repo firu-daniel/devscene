@@ -435,6 +435,23 @@ def test_qa_passed_in_its_first_round(tmp_path: Path) -> None:
     assert _read(tmp_path).qa == QaPassed(round=1, fixed=0, blocked=())
 
 
+def test_qa_counts_only_the_findings_the_round_fixed(tmp_path: Path) -> None:
+    _started(tmp_path)
+    index = f"{_QA}_3/qa_review_0.md"
+    _commit(tmp_path, "fix: QA finding 1 — a", {index: _index("Finding", "x..")})
+    _commit(
+        tmp_path,
+        "fix: QA finding 2 — b\n\nrecord disposition of Finding 2 — guard refused",
+        {index: _index("Finding", "xx.")},
+    )
+    _commit(
+        tmp_path,
+        "fix: QA finding 3 — c\n\nmark Finding 3 done — index",
+        {index: _index("Finding", "xxx")},
+    )
+    assert _read(tmp_path).qa == QaPassed(round=2, fixed=1, blocked=())
+
+
 def test_qa_with_only_blocked_tests_ran_one_round(tmp_path: Path) -> None:
     _started(tmp_path, ui_tests="x.x.")
     assert _read(tmp_path).qa == QaPassed(round=1, fixed=0, blocked=(2, 4))

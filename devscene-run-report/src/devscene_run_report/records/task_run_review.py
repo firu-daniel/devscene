@@ -10,8 +10,10 @@ writer:
   order, tasks in ascending number, a task with none left out. `plugin/agents/layer-implementer.md`
   → **Ask or assume.** writes it. A line carrying the marker anywhere else is skipped.
 - a disposition is a unit commit `devscene_flow_host.records.unit_commits` → `read_unit_commits`
-  reads with a `disposition` that is not an `already passing` one: its `label` and that cause,
-  in commit order.
+  reads, or an interactive-test finding's commit `test_finding_commits.finding_commits` keeps over
+  the merged indices of the failed test rounds `devscene_flow_host.records.ui_test_rounds` →
+  `read_test_round` counts, with a `disposition` that is not an `already passing` one: its `label`
+  and that cause, all in the branch's commit order.
 - the dispatch additions are the `## ` headings of `<state_dir>/dispatch_additions/<branch>.md` when
   git tracks it, read at `HEAD` (the working tree when it is staged only), else `0` with no path:
   the two forms `plugin/instructions/dispatch_discipline_instructions.md` → `## The disclosure line`
@@ -45,6 +47,7 @@ Deliberately not covered:
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -58,9 +61,11 @@ from devscene_flow_host.records.git_tracked import (
     unpushed_workflow_paths,
 )
 from devscene_flow_host.records.readiness import read_committed_readiness
+from devscene_flow_host.records.ui_test_rounds import merged_index_path, read_test_round
 from devscene_flow_host.records.unit_commits import (
     REMOTE,
     TASK_LABEL,
+    UnitCommit,
     checked_git,
     read_branch_commits,
     read_unit_commits,
@@ -69,6 +74,7 @@ from devscene_flow_host.records.unit_commits import (
 from devscene_flow_host.records.workflow_change import read_workflow_change
 
 from devscene_run_report.records.phase_ledger import Unreadable, guarded
+from devscene_run_report.records.test_finding_commits import finding_commits
 
 DISPATCH_ADDITIONS_DIRECTORY: Final = "dispatch_additions"
 ASSUMPTION_MARKER: Final = "**Assumption:**"
@@ -122,7 +128,7 @@ class TaskRunReview:
 def read_task_run_review(repo_root: Path, config: HarnessConfig, branch: str) -> TaskRunReview:
     return TaskRunReview(
         assumptions=guarded(lambda: _assumptions(repo_root, config.state_dir, branch)),
-        dispositions=guarded(lambda: _dispositions(repo_root, config.default_branch)),
+        dispositions=guarded(lambda: _dispositions(repo_root, config, branch)),
         dispatch_additions=guarded(
             lambda: _dispatch_additions(repo_root, config.state_dir, branch)
         ),
@@ -154,11 +160,20 @@ def assumption_lines(text: str) -> tuple[str, ...]:
     )
 
 
-def _dispositions(repo_root: Path, default_branch: str) -> tuple[Disposition, ...]:
+def _dispositions(repo_root: Path, config: HarnessConfig, branch: str) -> tuple[Disposition, ...]:
+    commits = read_branch_commits(repo_root, config.default_branch).commits
+    failed = read_test_round(repo_root, config.state_dir, branch).failed
+    indices = [merged_index_path(config.state_dir, branch, n) for n in range(1, failed + 1)]
+    units = read_unit_commits(repo_root, config.default_branch) + finding_commits(commits, indices)
+    position = {commit.sha: at for at, commit in enumerate(commits)}
+    return _closed_unfixed(sorted(units, key=lambda unit: position[unit.sha]))
+
+
+def _closed_unfixed(units: Iterable[UnitCommit]) -> tuple[Disposition, ...]:
     return tuple(
-        Disposition(unit_label=commit.label, cause=commit.disposition)
-        for commit in read_unit_commits(repo_root, default_branch)
-        if commit.disposition is not None and not commit.already_passing
+        Disposition(unit_label=unit.label, cause=unit.disposition)
+        for unit in units
+        if unit.disposition is not None and not unit.already_passing
     )
 
 
@@ -217,7 +232,8 @@ def _is_on_origin(repo_root: Path, config: HarnessConfig, branch: str, task: str
     ):
         return False
     label = f"{TASK_LABEL} {task}"
-    if any(d.unit_label == label for d in _dispositions(repo_root, config.default_branch)):
+    units = read_unit_commits(repo_root, config.default_branch)
+    if any(d.unit_label == label for d in _closed_unfixed(units)):
         return False
     detail = TASK_PLAN_PATH.format(state_dir=config.state_dir, branch=branch, k=task)
     section = read_workflow_change(repo_root / detail)

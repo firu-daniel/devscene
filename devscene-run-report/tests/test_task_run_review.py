@@ -1,10 +1,10 @@
 """The rule this file exists to enforce: `read_task_run_review` reads a task run's assumptions — the
 per-task lines whose content opens with `**Assumption:**`, by task — its dispositioned units from
-the unit commits' `record disposition of …` body records, never an `already passing` one, its
-tracked dispatch-additions count, the story index's `Manual setup required:` list and its delivery
-counts, each field on its own, so one unreadable source makes only its own field `Unreadable`. A
-manual-setup item for a planned workflow change is left out only once that change is known to be on
-the pushed branch.
+the unit commits' `record disposition of …` body records, an interactive-test finding's among them,
+never an `already passing` one, its tracked dispatch-additions count, the story index's
+`Manual setup required:` list and its delivery counts, each field on its own, so one unreadable
+source makes only its own field `Unreadable`. A manual-setup item for a planned workflow change is
+left out only once that change is known to be on the pushed branch.
 
 Every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -184,6 +184,34 @@ def test_dispositions_keep_commit_order_and_match_the_leading_word_in_any_case(
     assert _read(tmp_path).dispositions == (
         Disposition(unit_label="Task 3", cause="guard refused"),
         Disposition(unit_label="Code review finding 2", cause="gate waits on D"),
+    )
+
+
+def test_an_unfixed_test_finding_is_a_disposition_in_commit_order(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    folder = "state/qa_reviews/feat_x_qa_review"
+    heading = "## Phase 2 Readiness — Ordered Fix List"
+    _commit(tmp_path, "feat: Task 3 — Add x\n\nrecord disposition of Task 3 — guard refused")
+    _commit(
+        tmp_path,
+        "fix: QA finding 1 — a",
+        {f"{folder}/qa_review_0.md": f"{heading}\n1. [x] **Finding 1** — a\n"},
+    )
+    _commit(
+        tmp_path,
+        "fix: QA finding 1 — b\n\nrecord disposition of Finding 1 — needs a device",
+        {f"{folder}_2/qa_review_0.md": f"{heading}\n1. [x] **Finding 1** — b\n"},
+    )
+    _commit(
+        tmp_path,
+        "fix: QA finding 2 — c\n\nmark Finding 2 already passing — fixed by 1",
+        {f"{folder}_2/qa_review_0.md": f"{heading}\n1. [x] **Finding 2** — c\n"},
+    )
+    _commit(tmp_path, "fix: Test fix 5 — d\n\nrecord disposition of Finding 5 — gate waits on D")
+    assert _read(tmp_path).dispositions == (
+        Disposition(unit_label="Task 3", cause="guard refused"),
+        Disposition(unit_label="QA finding 1", cause="needs a device"),
+        Disposition(unit_label="Test fix 5", cause="gate waits on D"),
     )
 
 

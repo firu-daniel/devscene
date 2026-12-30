@@ -39,3 +39,8 @@ A number repeats in every test round, so the merged index a commit changes is wh
 - The four test files pass. The three-findings cases fail over a count of ticks, and the dispositions case fails without the `QA finding` commits.
 - In a section rendered from one unfixed test finding, `### Dispositioned units` holds `- QA finding <K> — <cause>` and the owed line reads `- **Dispositioned units to settle:** QA finding <K>`.
 - `bash scripts/python-service.sh --package devscene-run-report lint` reports nothing.
+
+**Deviations from plan:**
+
+- The plan names the list `### Dispositioned units`; the section template's label is `**Dispositioned units:**`. Left as it is, since `render` does not change; the item and the owed line render as the plan states.
+- `task_run_review.py` → `_is_on_origin` keeps judging a task's disposition from `read_unit_commits` alone, not from the widened `_dispositions`, so an unreadable test-round index cannot keep a manual-setup item.

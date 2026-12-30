@@ -12,7 +12,8 @@ other field asks `PhaseLedger.gate` over its ledger entry first, and where that 
 - QA is `NoUiTestPlan` when that index is absent, also where the gate answers `HeadlessSkipped`,
   because nothing is then owed; else `QaPassed` over the QA folders holding a path a round commit
   changed. One with a `qa_review_0.md` at `HEAD` is a failed round; `round` is one more than those,
-  and 0 when the round has no QA folder and no blocked test;
+  and 0 when the round has no QA folder and no blocked test; `fixed` is what
+  `test_finding_commits.fixed_findings` counts among the round's commits over those indices;
 - Run gates is `phase_ledger.gates_passed` over the indices of gate key `review_<n>`;
 - docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads for the round;
 - statistics is `StatisticsWritten` when a round commit has `STATISTICS_SUBJECT`, its rate read from
@@ -116,6 +117,7 @@ from devscene_run_report.records.task_run_phases import (
     Written,
     blocked_tests,
 )
+from devscene_run_report.records.test_finding_commits import fixed_findings
 
 UI_TEST_PLAN_SUBJECT: Final = "chore: Add UI-test plan for {branch}"
 STATISTICS_SUBJECT: Final = "chore: Update branch statistics for {branch}"
@@ -246,15 +248,15 @@ class _Round:
             return gate
         blocked = blocked_tests(index)
         folders = self._qa_folders()
-        failed = 0
-        fixed = 0
+        merged: list[str] = []
         for folder in folders:
             rel = f"{folder}/{QA_REVIEW_INDEX_FILENAME}"
             if committed_bytes(self._root, rel) is not None:
-                failed += 1
-                entries = read_committed_readiness(self._root, rel)
-                fixed += sum(1 for entry in entries if not entry.open)
-        rounds = failed + 1 if folders or blocked else 0
+                # Read only so that a broken index makes the field `Unreadable`.
+                read_committed_readiness(self._root, rel)
+                merged.append(rel)
+        rounds = len(merged) + 1 if folders or blocked else 0
+        fixed = fixed_findings(self._scope.commits, merged)
         return QaPassed(round=rounds, fixed=fixed, blocked=blocked)
 
     def _qa_folders(self) -> frozenset[str]:
