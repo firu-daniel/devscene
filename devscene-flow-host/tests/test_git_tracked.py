@@ -24,6 +24,8 @@ conversion, and runs no such program either.
 `unpushed_workflow_paths` is the distinct root workflow files that commits `origin` is not known to
 hold change, in first-seen order, both sides of a rename and a merge's change against its first
 parent among them; `()` with no `origin` ref and on a detached `HEAD`; and runs no such program.
+`has_unpushed_commits` is whether there is any such commit, whatever it changes, `False` in those
+same two cases.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -53,6 +55,7 @@ from devscene_flow_host.records.git_tracked import (
     committed_files,
     committed_text,
     filtered_paths,
+    has_unpushed_commits,
     head_commit,
     holds_commit,
     ignored_files,
@@ -174,6 +177,45 @@ def test_a_detached_head_has_no_unpushed_workflow_paths(tmp_path: Path) -> None:
     _commit_file(root, _CI)
     git(root, "checkout", "-q", "--detach")
     assert unpushed_workflow_paths(root) == ()
+
+
+def test_a_commit_the_branchs_origin_ref_lacks_is_unpushed(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    assert has_unpushed_commits(root) is False
+    _commit_file(root, "src/app.py")
+    # Another ref that holds the commit does not count while the branch has its own.
+    _origin_at_head(root, "main")
+    assert has_unpushed_commits(root) is True
+
+
+def test_a_branch_origin_lacks_has_unpushed_commits_only_past_the_other_origin_refs(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root, "main")
+    assert has_unpushed_commits(root) is False
+    _commit_file(root, "src/app.py")
+    assert has_unpushed_commits(root) is True
+
+
+def test_with_no_origin_ref_there_are_no_unpushed_commits(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _commit_file(root, "src/app.py")
+    git(root, "update-ref", "refs/remotes/upstream/feat_x", "HEAD~1")
+    assert has_unpushed_commits(root) is False
+
+
+def test_a_detached_head_has_no_unpushed_commits(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _origin_at_head(root)
+    _commit_file(root, "src/app.py")
+    git(root, "checkout", "-q", "--detach")
+    assert has_unpushed_commits(root) is False
 
 
 def test_a_configured_signature_program_never_runs_for_the_unpushed_paths(tmp_path: Path) -> None:

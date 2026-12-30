@@ -25,9 +25,11 @@ the user's changes hold back is a question raised by `commit_review`, quoting th
 fix row every escalation park carries the row's note before its question, and a `cap` stop at
 `limit` or `review` with a `failed_review` also carries the `Review limit:` line, which
 `parse_review_limit` reads back; a `cap` stop at `advance` does not, and a task row's parks carry
-neither. Given a `round_line`, every park's body opens with that line and a blank line ahead of the
-body written without one, the escalation's review-limit and note texts included; with none, the
-same stops write the existing expectations byte for byte.
+neither. A `blocker` opening `workflow park point: ` ends on the workflow question instead, showing
+the unit's workflow change, or the file to read it in when it cannot be shown, or the blocker's own
+text when no file can be named. Given a `round_line`, every park's body opens with that line and a
+blank line ahead of the body written without one, the escalation's review-limit and note texts
+included; with none, the same stops write the existing expectations byte for byte.
 
 The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
 for the generator rows the shipped `task_architecture_review.graph.json` and
@@ -44,6 +46,7 @@ Deliberately not covered:
 """
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -720,6 +723,146 @@ def test_a_fixs_agent_failure_parks_with_its_reason_and_the_note(tmp_path: Path,
     assert run.question(1) == _fix_park(
         node, "error", f"\n`{node}` failed:\n\n~~~~text\nno return document\n~~~~\n"
     )
+
+
+# --- A workflow park point ---------------------------------------------------------------------
+
+
+_TASK_DETAIL = "state/task_plans/feat_x/task_1_plan.md"
+_FIX_DETAIL = "state/user_reviews/feat_x_fix_plan_2/finding_3.md"
+_CHANGE = (
+    "### Workflow change (applied by hand)\n"
+    "\n"
+    "`.github/workflows/ci.yml`, the whole file:\n"
+    "\n"
+    "```yaml\n"
+    "### nightly\n"
+    "on: push\n"
+    "```\n"
+)
+_WORKFLOW_INTRO = (
+    "\n"
+    "No unattended run may commit or push a change under `.github/workflows/`, so the plan leaves "
+    "this change to you:\n"
+    "\n"
+)
+_WORKFLOW_QUESTION = (
+    "\n"
+    "Commit exactly this change on `feat_x`, on top of its tip, and push it. For a run on this "
+    "machine, do it in the run's working copy. For a run in a GitHub job, do it in any checkout "
+    "that is up to date with the remote branch.\n"
+    "\n"
+    "```\n"
+    "git push origin feat_x\n"
+    "```\n"
+    "\n"
+    "## Q1 — Is this workflow change committed and pushed on feat_x?\n"
+    "\n"
+    "Answer only once the push has landed. An answer alone changes nothing: the run asks again "
+    "while the change is not on the branch.\n"
+)
+
+
+def _park_point_blocker(detail: str) -> str:
+    return (
+        f"workflow park point: {detail} → ### Workflow change (applied by hand) is not on the "
+        "branch tip"
+    )
+
+
+def _park_point(run: _Run, detail: str) -> str:
+    run.session(
+        "implement",
+        Completed("blocker"),
+        {"outcome": "blocker", "blocker": _park_point_blocker(detail)},
+    )
+    assert run.act(_stop("implement", "blocker")) == "park"
+    return run.question(1)
+
+
+def _task_park_point(change: str) -> str:
+    return (
+        "# A loop escalated at implement (blocker)\n"
+        "\n"
+        "Raised by: entry_loop implement (script-driven planning)\n"
+        "\n"
+        "The A loop escalated at `implement`, reason `blocker`, on Task 1.\n"
+        "\n"
+        "`implement` returned `blocker`:\n"
+        "\n"
+        "~~~~text\n"
+        "workflow park point: state/task_plans/feat_x/task_1_plan.md → ### Workflow change "
+        "(applied by hand) is not on the branch tip\n"
+        "~~~~\n" + _WORKFLOW_INTRO + change + _WORKFLOW_QUESTION
+    )
+
+
+def test_a_tasks_park_point_shows_the_change_and_asks_for_the_push(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_index(_TASK_DETAIL, "### Task 1 — t1\n\n" + _CHANGE + "\n### Targets\n\nnone\n")
+    question = _park_point(run, _TASK_DETAIL)
+    assert question == _task_park_point(_CHANGE)
+    assert escalation_unit(question, "A") == "Task 1"
+    assert run.origin(1) == "implement"
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A walker escalation parked the A loop",
+            "binding <escalate> at implement, reason blocker",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_fixs_park_point_keeps_its_note_ahead_of_the_question(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    run.plant_index(_FIX_DETAIL, "### 3. Fix x\n\n" + _CHANGE)
+    question = _park_point(run, _FIX_DETAIL)
+    assert question == (
+        "# A loop escalated at implement (blocker)\n"
+        "\n"
+        "Raised by: user_review_fixes implement (script-driven planning)\n"
+        "\n"
+        "The A loop escalated at `implement`, reason `blocker`, on Finding 3 of user-review "
+        "round 2.\n"
+        "\n"
+        "`implement` returned `blocker`:\n"
+        "\n"
+        "~~~~text\n"
+        "workflow park point: state/user_reviews/feat_x_fix_plan_2/finding_3.md → ### Workflow "
+        "change (applied by hand) is not on the branch tip\n"
+        "~~~~\n" + _FIX_NOTE + _WORKFLOW_INTRO + _CHANGE + _WORKFLOW_QUESTION
+    )
+    assert escalation_unit(question, "A") == _FIX_UNIT
+
+
+@pytest.mark.parametrize("detail", ["no section", "absent", "a directory"])
+def test_a_park_point_whose_change_cannot_be_read_names_its_file(
+    tmp_path: Path, detail: str
+) -> None:
+    run = _Run(tmp_path)
+    if detail != "no section":
+        (run.root / _TASK_DETAIL).unlink()
+    if detail == "a directory":
+        (run.root / _TASK_DETAIL).mkdir()
+    question = _park_point(run, _TASK_DETAIL)
+    assert question == _task_park_point(
+        "The change could not be shown here. Read it in "
+        "`state/task_plans/feat_x/task_1_plan.md`, under "
+        "`### Workflow change (applied by hand)`.\n"
+    )
+    assert escalation_unit(question, "A") == "Task 1"
+
+
+def test_a_park_point_whose_file_cannot_be_named_shows_the_blocker(tmp_path: Path) -> None:
+    run = _Run(tmp_path, row=replace(TASK_ROW, detail_in_index=True))
+    question = _park_point(run, _TASK_DETAIL)
+    assert question == _task_park_point(
+        "workflow park point: state/task_plans/feat_x/task_1_plan.md → ### Workflow change "
+        "(applied by hand) is not on the branch tip\n"
+    )
+    assert escalation_unit(question, "A") == "Task 1"
 
 
 # --- A review row before its index exists ------------------------------------------------------

@@ -1,16 +1,18 @@
 """The rule this file exists to enforce: `CatalogSummary` writes a docs catalog run's section with
 the main checkout's `run-summary.sh write-docs <branch>` and commits it in one pushed `run-summary`
 commit, with two calls of the wrapper at most. It calls no script when the docs phase is off or
-`HEAD` holds the section. Whatever fails is one line, free of machine paths, and an answer; nothing
-raises. After a failure a committed summary is back at its `HEAD` bytes and nothing is staged, while
-a summary `HEAD` does not hold stays on disk, untracked.
+`HEAD` holds the section, and then makes no push either; otherwise it pushes the commits still
+waiting before the script runs, and that push changes no answer. Whatever fails is one line, free of
+machine paths, and an answer; nothing raises. After a failure a committed summary is back at its
+`HEAD` bytes and nothing is staged, while a summary `HEAD` does not hold stays on disk, untracked.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. `run-summary.sh` is a stub that appends the section once, or exits `2` when
-`refuse` lies beside it. The commit wrapper is a stub that really commits the summary and takes one
-action per call from `actions.txt`: `refuse` and `lock` stage the file and commit nothing, `late`
-commits and then reports an error. Every expected value is a literal written from the task plan's
-rules, never taken from the output of the code under test.
+`refuse` lies beside it. It and the `push-branch.sh` stub log to one file, `run-summary.sh` with the
+number of commits `origin/feat_x` lacks. The commit wrapper is a stub that really commits the
+summary and takes one action per call from `actions.txt`: `refuse` and `lock` stage the
+file and commit nothing, `late` commits and then reports an error. Every expected value is a literal
+written from the task plan's rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The real script and the real wrapper: their own suites'.
@@ -48,6 +50,7 @@ _REFUSED_LINE: Final = (
 _SCRIPT: Final = r"""#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 echo "$* $PLANTED_MARK" >>"$here/script.log"
+echo "summary $(git rev-list --count origin/feat_x..HEAD 2>/dev/null)" >>"$here/order.log"
 if [ -e "$here/refuse" ]; then
   echo "- half" >>state/run_summaries/feat_x.md
   echo "run-summary: $PWD/state has an open entry" >&2
@@ -93,6 +96,7 @@ def _isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
 
 
 class _Run:
@@ -136,6 +140,21 @@ class _Run:
         path.write_text(text, encoding="utf-8")
         return path
 
+    def plant_push(self, answer: str, *, lands: bool = False) -> None:
+        """A commit `origin/feat_x` lacks, and a `push-branch.sh` that prints `answer` and moves
+        that ref to `HEAD` when it `lands`."""
+        commit(self.root, [self.plant("change.txt", "x\n")], "chore: Change")
+        git(self.root, "update-ref", "refs/remotes/origin/feat_x", "HEAD~1")
+        (self.bin / "push.txt").write_text(f"{answer}\n", encoding="utf-8")
+        (self.bin / "push-branch.sh").write_text(
+            "#!/usr/bin/env bash\n"
+            'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+            'echo "push $*" >>"$here/order.log"\n'
+            + ("git update-ref refs/remotes/origin/feat_x HEAD\n" if lands else "")
+            + 'cat "$here/push.txt"\n',
+            encoding="utf-8",
+        )
+
     def answer(self, node: str) -> str:
         """One call, its object and the log new, as in a drive of its own."""
         self.lines = []
@@ -160,6 +179,11 @@ class _Run:
     @property
     def script_calls(self) -> list[str]:
         return self._log("script.log")
+
+    @property
+    def order(self) -> list[str]:
+        """The pushes and the summary script's runs, in the order they ran."""
+        return self._log("order.log")
 
     @property
     def commit_calls(self) -> list[str]:
@@ -219,6 +243,29 @@ def test_the_section_is_written_narrated_and_committed(tmp_path: Path) -> None:
     assert run.at_head() == _WHOLE
     assert run.status() == ""
     assert run.lines == [_COMMITTED_LINE]
+
+
+def test_the_waiting_commits_are_pushed_before_the_section_is_written(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_push("push-branch.sh: pushed feat_x to origin", lands=True)
+    assert run.answer("write") == "written"
+    assert run.order == [f"push --hold-workflows {run.root}", "summary 0"]
+
+
+def test_a_push_that_is_held_leaves_the_section_written_and_says_nothing(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_push("push-branch.sh: holding the push: the commits to send change a workflow file")
+    assert run.answer("write") == "written"
+    assert run.order == [f"push --hold-workflows {run.root}", "summary 1"]
+    assert run.lines == _SECTION_LINES
+
+
+@pytest.mark.parametrize(("summary", "docs"), [(_WHOLE, True), (_EARLIER, False)])
+def test_a_section_that_is_not_owed_makes_no_push(tmp_path: Path, summary: str, docs: bool) -> None:
+    run = _Run(tmp_path, summary, docs=docs)
+    run.plant_push("push-branch.sh: pushed feat_x to origin", lands=True)
+    assert run.answer("write") == "nothing"
+    assert run.order == []
 
 
 def test_a_section_an_ended_drive_left_on_disk_is_committed(tmp_path: Path) -> None:

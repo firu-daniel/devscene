@@ -30,6 +30,7 @@ from devscene_flow_host.records.run_reports import (
     RunReports,
 )
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -70,6 +71,12 @@ _BRANCH = "feat_x"
 _STATE_DIR = "harness-runs"
 _REVIEWERS = MappingProxyType(
     {"branch-reviewer": ("stale-rule a.md",), "skeptic-reviewer": ("undescribed-layer b/",)}
+)
+
+_BLOCKED = (
+    BlockedTest(2, "no test account is configured"),
+    BlockedTest(5, Unreadable("o.md: not UTF-8 text")),
+    BlockedTest(7, None),
 )
 
 _PHASES = TaskRunPhases(
@@ -247,12 +254,16 @@ def test_the_qa_passed_forms() -> None:
     assert _phase("QA", qa=QaPassed(1, 0, ())) == (
         "passed on round 1, with 0 finding(s) fixed across the rounds"
     )
-    assert _phase("QA", qa=QaPassed(1, 0, (2, 5))) == (
-        "passed on round 1, with 0 finding(s) fixed across the rounds; 2 test(s) blocked — "
-        "Test 2 — cause not recorded in any artifact; it is in the run log, Test 5 — cause not "
-        "recorded in any artifact; it is in the run log"
+    assert _phase("QA", qa=QaPassed(1, 0, _BLOCKED)) == (
+        "passed on round 1, with 0 finding(s) fixed across the rounds; 3 test(s) blocked — "
+        "Test 2 — no test account is configured, Test 5 — could not be read — o.md: not UTF-8 "
+        "text, Test 7 — cause not recorded in any artifact; it is in the run log"
     )
-    assert _phase("QA", qa=QaPassed(0, 0, (4,))) == (
+    assert _phase("QA", qa=QaPassed(1, 0, (BlockedTest(5, "no test account\nis {set}"),))) == (
+        "passed on round 1, with 0 finding(s) fixed across the rounds; 1 test(s) blocked — "
+        "Test 5 — no test account is {set}"
+    )
+    assert _phase("QA", qa=QaPassed(0, 0, (BlockedTest(4, None),))) == (
         "already complete (every UI test was already [x]); 1 test(s) blocked — Test 4 — cause "
         "not recorded in any artifact; it is in the run log"
     )

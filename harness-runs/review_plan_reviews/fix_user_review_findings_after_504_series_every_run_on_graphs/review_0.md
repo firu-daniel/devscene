@@ -1,0 +1,13 @@
+# Review plan meta-review — iteration 0
+
+## Must Fix
+1. **Finding 4 anchors its first edit on a name the README does not list** — refers to review finding #4. File: `harness-runs/code_reviews/fix_user_review_findings_after_504_series_every_run_on_graphs_code_review/finding_4.md`.
+   The finding says `unit_detail_file` belongs "beside the listed `loop_unit`", and Fix step 1 says to add it "directly after `` `loop_unit` ``, in the same `host/loop_prompts.py` group". `devscene-flow-host/README.md` does not list `loop_unit`: `` grep -c '`loop_unit`' devscene-flow-host/README.md `` prints `0`, on `origin/dev` as well. The `host` row's `host/loop_prompts.py` group is `` `LoopPromptBuilder`, `FindingsMemory`, `ReviewMemory` and `EntryLoopExecutor` (`host/loop_prompts.py`) ``. The nearest match, `loop_units`, sits in the `host/task_files.py` group, which does not own `unit_detail_file`. The anchors of steps 2 and 3 resolve.
+   **Class:** Wrong build
+   **Failure:** If the implementer follows Fix step 1 ("directly after `` `loop_unit` ``"), then it finds no such entry in `devscene-flow-host/README.md` and cannot make the edit as written, or it places the name after `loop_units`, which lists it under `host/task_files.py`, the wrong module.
+   **Fix:** In `finding_4.md`, change the first bullet to say that `unit_detail_file` (`host/loop_prompts.py`) is missing from that module's group, without calling `loop_unit` listed. Replace Fix step 1 with: in the `host` row, replace `` `LoopPromptBuilder`, `FindingsMemory`, `ReviewMemory` and `EntryLoopExecutor` (`host/loop_prompts.py`) `` with `` `LoopPromptBuilder`, `FindingsMemory`, `ReviewMemory`, `EntryLoopExecutor` and `unit_detail_file` (`host/loop_prompts.py`) ``. The index needs no change.
+
+## Should Fix
+1. **The `devscene-flow-host` layer has no clean-pass line drawn from its conventions document** — refers to "Structure". File: `harness-runs/code_reviews/fix_user_review_findings_after_504_series_every_run_on_graphs_code_review.md`.
+   The Context gives a rationale for `cli` and `plugin` only. The one `devscene-flow-host` finding is about a README name table, which `.claude/context/devscene-flow-host.md` does not require, so the index does not show that the layer's own rules were checked over the new `records/blocked_tests.py`, `records/workflow_change.py` and `push_waiting_commits`. No missed defect was found there, by reading the diff, so this is not a Must Fix.
+   **Fix:** In the index's Context, add one line for `devscene-flow-host` naming the rules checked (record-reader docstrings and `RecordError` cases, templates as package data, child-process handling, import direction) and their result.

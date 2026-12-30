@@ -12,7 +12,11 @@ other field asks `PhaseLedger.gate` over its ledger entry first, and where that 
 - QA is `NoUiTestPlan` when that index is absent, also where the gate answers `HeadlessSkipped`,
   because nothing is then owed; else `QaPassed` over the QA folders holding a path a round commit
   changed. One with a `qa_review_0.md` at `HEAD` is a failed round; `round` is one more than those,
-  and 0 when the round has no QA folder and no blocked test;
+  and 0 when the round has no QA folder and no blocked test; `fixed` is what
+  `test_finding_commits.fixed_findings` counts among the round's commits over those indices;
+  `blocked` is the UI-test index's open `Test` entries, each with the cause
+  `blocked_causes.read_blocked_tests` finds, those indices its own and every other one of the
+  branch at `HEAD` the rest;
 - Run gates is `phase_ledger.gates_passed` over the indices of gate key `review_<n>`;
 - docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads for the round;
 - statistics is `StatisticsWritten` when a round commit has `STATISTICS_SUBJECT`, its rate read from
@@ -39,8 +43,8 @@ one is named:
 It returns values and decides no wording.
 
 Deliberately not covered:
-- What a session alone knows: a blocked test's cause, a gate run that was stopped, and why a step
-  wrote nothing, a statistics failure the run driver recorded excepted.
+- What a session alone knows: a gate run that was stopped, and why a step wrote nothing, a
+  statistics failure the run driver recorded excepted.
 - Entries added to an observations or digest file `HEAD` holds but not committed: they are not
   counted.
 """
@@ -54,7 +58,6 @@ from devscene_flow_host.records.branch_artifacts import (
     CLARIFICATION_DIGEST_DIRECTORY,
     OBSERVATIONS_DIRECTORY,
     QA_REVIEW_FOLDER,
-    QA_REVIEW_INDEX_FILENAME,
     REVIEW_FIX_PLAN,
     STATISTICS_DIRECTORY,
     STATISTICS_FILENAME,
@@ -79,8 +82,12 @@ from devscene_flow_host.records.readiness import read_committed_readiness, read_
 from devscene_flow_host.records.review_rounds import round_suffix
 from devscene_flow_host.records.statistics_failures import STATISTICS_FAILURE_PROBLEMS
 from devscene_flow_host.records.test_fix_plans import review_gate_key
+from devscene_flow_host.records.ui_test_rounds import merged_indices
 
+from devscene_run_report.records.blocked_causes import read_blocked_tests
 from devscene_run_report.records.phase_ledger import (
+    ENTRY_HEADING,
+    EVIDENCE_PREFIX,
     QA_PHASE,
     HeadlessSkipped,
     LedgerOutcome,
@@ -93,7 +100,6 @@ from devscene_run_report.records.phase_ledger import (
     success_rate,
 )
 from devscene_run_report.records.review_round_scope import (
-    ENTRY_HEADING,
     RoundScope,
     added_digest_keys,
     added_entries,
@@ -116,10 +122,10 @@ from devscene_run_report.records.task_run_phases import (
     Written,
     blocked_tests,
 )
+from devscene_run_report.records.test_finding_commits import fixed_findings
 
 UI_TEST_PLAN_SUBJECT: Final = "chore: Add UI-test plan for {branch}"
 STATISTICS_SUBJECT: Final = "chore: Update branch statistics for {branch}"
-EVIDENCE_PREFIX: Final = "- **evidence:** "
 
 
 @dataclass(frozen=True)
@@ -244,17 +250,28 @@ class _Round:
             return NoUiTestPlan()
         if gate is not None:
             return gate
-        blocked = blocked_tests(index)
+        tests = blocked_tests(index)
         folders = self._qa_folders()
-        failed = 0
-        fixed = 0
-        for folder in folders:
-            rel = f"{folder}/{QA_REVIEW_INDEX_FILENAME}"
-            if committed_bytes(self._root, rel) is not None:
-                failed += 1
-                entries = read_committed_readiness(self._root, rel)
-                fixed += sum(1 for entry in entries if not entry.open)
-        rounds = failed + 1 if folders or blocked else 0
+        own: list[str] = []
+        others: list[str] = []
+        for rel in merged_indices(self._root, self._state_dir, self._branch):
+            if rel.rpartition("/")[0] in folders:
+                # Read only so that a broken index makes the field `Unreadable`.
+                read_committed_readiness(self._root, rel)
+                own.append(rel)
+            else:
+                others.append(rel)
+        rounds = len(own) + 1 if folders or tests else 0
+        fixed = fixed_findings(self._scope.commits, own)
+        blocked = read_blocked_tests(
+            self._root,
+            self._state_dir,
+            self._branch,
+            tests,
+            own_indices=own,
+            other_indices=others,
+            review_round=self._scope.number,
+        )
         return QaPassed(round=rounds, fixed=fixed, blocked=blocked)
 
     def _qa_folders(self) -> frozenset[str]:

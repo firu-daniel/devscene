@@ -147,6 +147,7 @@ The prompt is one of the two `## Invocation contract` forms and nothing more; it
 
 - Change files with `Edit` and `Write` only, never with a script or a shell command (heredoc, `python3 -`, `node -e`, `sed -i`, output redirect). Exception: a mutation script under **The probe route, in every mode.** below.
 - Send `<typecheck_cmd>`, `<test_file_cmd>` and lint only in a later message, after every edit they check has returned without an error.
+- Leave uncommitted changes this unit did not make as they are, and work around them where this unit edits the same file. Never return a flag or a `blocker` because the commit could take them: which files a commit takes is not yours to judge.
 
 **What you run, in every mode.** Apply `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule`. A detail-file `**Verification:**` bullet asking for `<test_cmd>`, a gate script, or a test file this unit neither created nor edited is **not** carried out — record it under `**Deviations from plan:**`: *deferred to the Run gates phase* only for `<test_cmd>`, the whole-tree `<typecheck_cmd>`, a test file the suite runs, or a gate script one of those two configured commands invokes (established by reading the wrapper under `<scripts_dir>` the configured string names — reading is not running); any other gate script as *not run, and no phase of this flow runs it*. Run point 7's tree guards whatever the detail file says about which test files the task runs.
 

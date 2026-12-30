@@ -11,7 +11,8 @@ The rule:
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
   `<findings_file>` the `FindingsMemory` entry for that layer, or with none
   `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s three park
-  bodies are `escalation_park.md`, with `review_limit.md` and a row's `park_note` file inside it,
+  bodies are `escalation_park.md`, with `review_limit.md`, a row's `park_note` file and
+  `escalation_question.md` or `workflow_change_question.md` inside it,
   `refused_park.md` and `users_files_park.md`, and `host/loop_answers.py`'s notes are
   `answered_escalation.md`, each rendered the same way. A fix iteration
   with neither findings file, a reviewer dispatch on a row with no findings folder, no open
@@ -20,7 +21,7 @@ The rule:
 - `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
   detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
   without its `### `. An absent or unreadable heading is a `RecordError`. `<detail_file>` is
-  `loop_unit`'s too: the row's `detail_file` through `loop_path`, or with `detail_in_index` the
+  `unit_detail_file`'s: the row's `detail_file` through `loop_path`, or with `detail_in_index` the
   file `records/finding_files.py` → `read_finding_file` finds in the index, whose `RecordError`
   propagates. `<extras>` is `""`, or a
   newline and the row's `implementer_extras` rendered through `loop_path`; with `reviews` given
@@ -194,6 +195,8 @@ REVIEW_TEMPLATE: Final = "review.md"
 REVIEW_REVISION_TEMPLATE: Final = "review_revision.md"
 REVIEW_ANSWERS_TEMPLATE: Final = "review_answers.md"
 ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
+ESCALATION_QUESTION_TEMPLATE: Final = "escalation_question.md"
+WORKFLOW_CHANGE_QUESTION_TEMPLATE: Final = "workflow_change_question.md"
 ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
 REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 REVIEW_LIMIT_TEMPLATE: Final = "review_limit.md"
@@ -290,6 +293,16 @@ class LoopUnit:
     detail_file: str
 
 
+def unit_detail_file(
+    row: LoopRow, entry: ReadinessEntry, *, repo_root: Path, state_dir: str, branch: str
+) -> str:
+    if row.detail_in_index:
+        index = loop_path(row.index, state_dir=state_dir, branch=branch)
+        return read_finding_file(repo_root, index, entry.id)
+    k, n = entry.id, str(entry.position)
+    return loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+
+
 def loop_unit(
     row: LoopRow, dispatch: Dispatch, *, repo_root: Path, state_dir: str, branch: str
 ) -> LoopUnit:
@@ -305,11 +318,7 @@ def loop_unit(
     layer = next((each for each in read_config(repo_root).layers if each.name == name), None)
     if layer is None:
         raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
-    if row.detail_in_index:
-        detail = read_finding_file(repo_root, index, entry.id)
-    else:
-        k, n = entry.id, str(entry.position)
-        detail = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+    detail = unit_detail_file(row, entry, repo_root=repo_root, state_dir=state_dir, branch=branch)
     if row.heading_in_index:
         source, prefix = index, f"{HEADING_PREFIX}{entry.id}. "
     else:

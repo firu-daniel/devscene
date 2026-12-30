@@ -12,6 +12,9 @@
  * - the docs under `docs/`, which name the behaviour in adopter terms rather than these literals;
  * - `scripts/push-branch.sh`, this repository's self-adopted copy, which `init` writes from the
  *   template;
+ * - the Python copies of the section heading, the blocker prefix and the manual step's opening, held
+ *   by `devscene-flow-host/tests/test_workflow_change.py` and
+ *   `devscene-run-report/tests/test_task_run_review.py`;
  * - a literal added to a further file.
  */
 
@@ -24,6 +27,8 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 const SECTION_HEADING = '### Workflow change (applied by hand)';
 const BLOCKER_PREFIX = 'workflow park point: ';
+const MANUAL_STEP_OPENING = 'Workflow change (Task <K>): ';
+const MANUAL_SETUP_LABEL = 'Manual setup required:';
 const IMPLEMENTER_LABEL = '**A workflow park point, in every mode.**';
 const WRITER_ITEM = '**Workflow edits:**';
 const REVIEWER_BULLET = '**No task commits a workflow edit.**';
@@ -38,6 +43,8 @@ const LAYER_IMPLEMENTER = 'plugin/agents/layer-implementer.md';
 const TASK_PLAN_WRITER = 'plugin/agents/task-plan-writer.md';
 const TASK_PLAN_REVIEWER = 'plugin/agents/task-plan-reviewer.md';
 const AUTONOMOUS_INSTRUCTIONS = 'plugin/instructions/task_plan_writing_instructions_autonomous.md';
+const USER_REVIEW_INSTRUCTIONS = 'plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md';
+const BRANCH_ANSWER = 'plugin/commands/branch-answer.md';
 const CONVENTIONS_WRITER = 'plugin/agents/conventions-writer.md';
 const CONVENTIONS_REVIEWER = 'plugin/agents/conventions-reviewer.md';
 const PUSH_TEMPLATE = 'cli/templates/scripts/push-branch.sh';
@@ -74,7 +81,10 @@ function soleLine(file, marker) {
 }
 
 test('the park-point section heading is carried by every file that names it', () => {
-  assertInEvery([LAYER_IMPLEMENTER, TASK_PLAN_REVIEWER, AUTONOMOUS_INSTRUCTIONS], SECTION_HEADING);
+  assertInEvery(
+    [LAYER_IMPLEMENTER, TASK_PLAN_REVIEWER, AUTONOMOUS_INSTRUCTIONS, USER_REVIEW_INSTRUCTIONS],
+    SECTION_HEADING,
+  );
   const writer = read(TASK_PLAN_WRITER);
   for (const heading of [PROCESS_HEADING, REVISION_HEADING]) {
     assert.ok(
@@ -84,8 +94,25 @@ test('the park-point section heading is carried by every file that names it', ()
   }
 });
 
-test('the blocker prefix is carried by the implementer and the autonomous instructions', () => {
-  assertInEvery([LAYER_IMPLEMENTER, AUTONOMOUS_INSTRUCTIONS], BLOCKER_PREFIX);
+test('the blocker prefix is carried by the implementer and every file that tells the user how to answer it', () => {
+  assertInEvery(
+    [LAYER_IMPLEMENTER, AUTONOMOUS_INSTRUCTIONS, USER_REVIEW_INSTRUCTIONS, BRANCH_ANSWER],
+    BLOCKER_PREFIX,
+  );
+});
+
+test("the manual step's opening is the writer's, and the reviewer grades it in the manual-setup list", () => {
+  assert.ok(
+    section(TASK_PLAN_WRITER, read(TASK_PLAN_WRITER), PROCESS_HEADING).includes(MANUAL_STEP_OPENING),
+    `${TASK_PLAN_WRITER} ${JSON.stringify(PROCESS_HEADING)} does not contain ${JSON.stringify(MANUAL_STEP_OPENING)}`,
+  );
+  const bullet = soleLine(TASK_PLAN_REVIEWER, REVIEWER_BULLET);
+  for (const literal of [MANUAL_SETUP_LABEL, MANUAL_STEP_OPENING]) {
+    assert.ok(
+      bullet.includes(literal),
+      `${TASK_PLAN_REVIEWER}: the ${JSON.stringify(REVIEWER_BULLET)} line does not contain ${JSON.stringify(literal)}`,
+    );
+  }
 });
 
 test("the implementer paragraph's label is carried by its definition and its citer", () => {

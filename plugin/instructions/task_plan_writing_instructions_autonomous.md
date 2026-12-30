@@ -39,7 +39,7 @@ These bind every step above:
 
 - An agent's return is the flow host's to read. Never check it, act on it or start its agent again on your own.
 - Add nothing to a prompt, a `context_notes:` line included.
-- When a question quotes a blocker that opens `workflow park point: `, also show the user the `### Workflow change (applied by hand)` section of the file the blocker names, a finding of the interactive tests included, copied verbatim. Tell the user to commit that change on `<branch>`, on top of its tip in this checkout, and push it by hand, and to answer only then: an answer alone changes nothing.
+- When a question quotes a blocker that opens `workflow park point: `, tell the user to commit the change stated under `### Workflow change (applied by hand)` on `<branch>`, on top of its tip in this checkout, to push it by hand, and to answer only then: an answer alone changes nothing.
 
 ---
 

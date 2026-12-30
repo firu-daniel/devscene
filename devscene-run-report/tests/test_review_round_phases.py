@@ -29,6 +29,7 @@ from devscene_flow_host.records.docs_targets import (
     SkippedTarget,
 )
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -167,7 +168,7 @@ _FULL: Final = ReviewRoundPhases(
     outcome=LedgerOutcome(ready=True, unresolved=()),
     fixes=FindingsFixed(fixed=2, total=3),
     ui_test_plan=UiTestPlanUpdated(tests=4),
-    qa=QaPassed(round=2, fixed=1, blocked=(2,)),
+    qa=QaPassed(round=2, fixed=1, blocked=(BlockedTest(2, "no test account is configured"),)),
     run_gates=GatesPassed(round=2, fixes=1, typecheck_run=True),
     docs=DocsTargets(written=1, skipped=(SkippedTarget("d", "refused"),), open=0),
     statistics=StatisticsWritten(success_rate="72.0%", path=_STATISTICS),
@@ -202,6 +203,12 @@ def _index(word: str, marks: str) -> str:
         for number, mark in enumerate(marks, start=1)
     )
     return f"# Index\n\n{_HEADING}\n\n{entries}"
+
+
+def _merged(marks: str, blocked: str) -> str:
+    """A failed test round's merged index whose context lists `blocked`."""
+    context = f"## Context\n\nRound: 0 passed, 1 failed, 1 blocked. Blocked: {blocked}\n\n"
+    return context + _index("Finding", marks)
 
 
 def _statistics(rate: str) -> str:
@@ -271,7 +278,8 @@ def _full(root: Path) -> None:
     _started(root)
     _commit(root, "fix: User review finding 1 — a", {_FIX_PLAN: _index("Finding", "xx.")})
     _commit(root, _UI_SUBJECT, {_UI_INDEX: _index("Test", "x.xx")})
-    _commit(root, "fix: QA finding 1 — a", {f"{_QA}_3/qa_review_0.md": _index("Finding", "x.")})
+    listed = _merged("x.", "Test 2 — no test account is configured")
+    _commit(root, "fix: QA finding 1 — a", {f"{_QA}_3/qa_review_0.md": listed})
     _commit(root, "chore: QA pass", {f"{_QA}_4/qa_review_0_t1.md": "pass\n"})
     _commit(root, "fix: Test fix 1 — a", {_GATES: _index("Finding", "x")})
     _commit(
@@ -435,9 +443,91 @@ def test_qa_passed_in_its_first_round(tmp_path: Path) -> None:
     assert _read(tmp_path).qa == QaPassed(round=1, fixed=0, blocked=())
 
 
+def test_qa_counts_only_the_findings_the_round_fixed(tmp_path: Path) -> None:
+    _started(tmp_path)
+    index = f"{_QA}_3/qa_review_0.md"
+    _commit(tmp_path, "fix: QA finding 1 — a", {index: _index("Finding", "x..")})
+    _commit(
+        tmp_path,
+        "fix: QA finding 2 — b\n\nrecord disposition of Finding 2 — guard refused",
+        {index: _index("Finding", "xx.")},
+    )
+    _commit(
+        tmp_path,
+        "fix: QA finding 3 — c\n\nmark Finding 3 done — index",
+        {index: _index("Finding", "xxx")},
+    )
+    assert _read(tmp_path).qa == QaPassed(round=2, fixed=1, blocked=())
+
+
 def test_qa_with_only_blocked_tests_ran_one_round(tmp_path: Path) -> None:
     _started(tmp_path, ui_tests="x.x.")
-    assert _read(tmp_path).qa == QaPassed(round=1, fixed=0, blocked=(2, 4))
+    assert _read(tmp_path).qa == QaPassed(
+        round=1, fixed=0, blocked=(BlockedTest(2, None), BlockedTest(4, None))
+    )
+
+
+_TASK_RUN_ENTRY: Final = "## UI test 2 was blocked\n- **evidence:** the task run's\n"
+_ROUND_ENTRY: Final = (
+    "## UI test 2 was blocked in user-review round 2\n- **evidence:** the round's\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("files", "rounds", "cause"),
+    [
+        pytest.param(
+            {
+                f"{_QA}_9/qa_review_0.md": _merged("x", "Test 2 — round 9's"),
+                f"{_QA}_10/qa_review_0.md": _merged("x", "Test 2 — round 10's"),
+                _OBSERVATIONS: f"{_ROUND_ENTRY}\n{_TASK_RUN_ENTRY}",
+            },
+            3,
+            "round 10's",
+            id="its-own-newest-index",
+        ),
+        pytest.param(
+            {_OBSERVATIONS: f"{_ROUND_ENTRY}\n{_TASK_RUN_ENTRY}"},
+            1,
+            "the round's",
+            id="its-own-entry",
+        ),
+        pytest.param({_OBSERVATIONS: _TASK_RUN_ENTRY}, 1, "the task run's", id="task-run-entry"),
+    ],
+)
+def test_a_blocked_test_carries_its_recorded_cause(
+    tmp_path: Path, files: Mapping[str, str], rounds: int, cause: str
+) -> None:
+    _started(tmp_path, ui_tests="x.")
+    _commit(tmp_path, "chore: QA", files)
+    assert _read(tmp_path).qa == QaPassed(round=rounds, fixed=0, blocked=(BlockedTest(2, cause),))
+
+
+def test_a_blocked_test_carries_the_cause_an_earlier_rounds_index_lists(tmp_path: Path) -> None:
+    _started(tmp_path, ui_tests="x.")
+    _commit(
+        tmp_path,
+        "chore: earlier rounds",
+        {
+            f"{_QA}/qa_review_0.md": _merged("x", "Test 2 — the first index's"),
+            f"{_QA}_2/qa_review_0.md": _merged("x", "Test 2 — the second index's"),
+            _OBSERVATIONS: _TASK_RUN_ENTRY,
+        },
+    )
+    # A second write of round 2's ledger after another round's starts the round here.
+    _commit(tmp_path, _LEDGER_SUBJECT, {_LEDGER: _ledger(1, {})})
+    _commit(tmp_path, _LEDGER_SUBJECT, {_LEDGER: _ledger(2, {})})
+    assert _read(tmp_path).qa == QaPassed(
+        round=1, fixed=0, blocked=(BlockedTest(2, "the second index's"),)
+    )
+
+
+def test_unreadable_observations_leave_the_rest_of_the_qa_whole(tmp_path: Path) -> None:
+    _started(tmp_path, ui_tests="x.")
+    (tmp_path / _OBSERVATIONS).write_bytes(b"\xff\n")
+    git(tmp_path, "commit", "-q", "-a", "-m", "chore: break")
+    broken = Unreadable(f"{tmp_path / _OBSERVATIONS} at HEAD: not UTF-8 text")
+    assert _read(tmp_path).qa == QaPassed(round=1, fixed=0, blocked=(BlockedTest(2, broken),))
 
 
 def test_the_gates_with_no_typecheck_command(tmp_path: Path) -> None:

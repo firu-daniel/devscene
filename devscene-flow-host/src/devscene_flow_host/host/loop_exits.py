@@ -40,11 +40,16 @@ status:
   `UnitAnswers` keeps the answered pair for the reviewer's next dispatch; else
   `entry_loop.open_unit`'s entry by its
   `park_unit` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
-  for `already_passing` and its launch reason for `error`, and ending on the `## Q1` section of
-  `loop_templates/escalation_park.md`; it is `park`. Before that section, a `cap` stop at
+  for `already_passing` and its launch reason for `error`, and ending on the question,
+  `loop_templates/escalation_question.md`; it is `park`. Before the question, a `cap` stop at
   `LIMIT_NODE` or `REVIEW_NODE` on an outcome with a `failed_review` carries
   `loop_templates/review_limit.md`, whose `records/review_limit.py` line the next drive counts
-  from, then a row with a `park_note` carries that template's text.
+  from, then a row with a `park_note` carries that template's text. For a `blocker` whose quoted
+  text opens with `WORKFLOW_PARK_PREFIX`, on an open entry, the question is
+  `loop_templates/workflow_change_question.md` instead, showing the section
+  `records/workflow_change.py` → `read_workflow_change` finds in the unit's detail file. With no
+  such section, or a file that cannot be read, it shows `LOOP_CHANGE_NOT_SHOWN` naming the file,
+  and with no file to name the blocker's own text, so the park is always written.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
   `park`.
 - Every park is raised by `<flow> <node>`, the graph's `flow` then a node id of the loop graph, so
@@ -101,11 +106,14 @@ from devscene_flow_host.host.loop_prompts import (
     ALREADY_PASSING_OUTCOME,
     CAUSE_FIELD,
     ESCALATION_PARK_TEMPLATE,
+    ESCALATION_QUESTION_TEMPLATE,
     REFUSED_PARK_TEMPLATE,
     REVIEW_LIMIT_TEMPLATE,
     USERS_FILES_PARK_TEMPLATE,
+    WORKFLOW_CHANGE_QUESTION_TEMPLATE,
     loop_template,
     render_loop_template,
+    unit_detail_file,
 )
 from devscene_flow_host.host.loop_run import LoopOutcome
 from devscene_flow_host.host.observations import Observations
@@ -137,12 +145,19 @@ from devscene_flow_host.host.run_exits import (
 from devscene_flow_host.host.run_records import write_park, write_pause
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
-from devscene_flow_host.records.readiness import read_readiness
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 from devscene_flow_host.records.review_limit import review_limit_line
 from devscene_flow_host.records.review_park import REVIEW_PARK_PREFIX
+from devscene_flow_host.records.workflow_change import (
+    WORKFLOW_CHANGE_HEADING,
+    read_workflow_change,
+)
 
 BLOCKER_REASON: Final = "blocker"
 BLOCKER_FIELD: Final = "blocker"
+# The opening `plugin/agents/layer-implementer.md` gives a workflow park point's blocker.
+WORKFLOW_PARK_PREFIX: Final = "workflow park point: "
 
 LOOP_DONE_LINE: Final = "{row}: no open entry left in {index}"
 LOOP_PASSED_LINE: Final = "{row}: {label} passed with no findings; nothing to fix"
@@ -172,6 +187,11 @@ LOOP_QUOTE: Final = "\n`{node}` {what}:\n\n~~~~text\n{text}\n~~~~\n"
 LOOP_BLOCKER_QUOTE: Final = "returned `blocker`"
 LOOP_CAUSE_QUOTE: Final = "returned `cause`"
 LOOP_FAILURE_QUOTE: Final = "failed"
+LOOP_CHANGE_NOT_SHOWN: Final = (
+    "The change could not be shown here. Read it in `{file}`, under `"
+    + WORKFLOW_CHANGE_HEADING
+    + "`."
+)
 
 LOOP_KILL_SWITCH_PROBLEM: Final = "The global kill switch ended the {row} loop"
 LOOP_STOP_PROBLEM: Final = "A STOP file ended the {row} loop"
@@ -455,6 +475,7 @@ class _Actor:
     async def _escalate(self, stop: Stop) -> StopKind:
         row = self._row.row
         generator = self._row.generator if stop.node in GENERATOR_NODES else None
+        entry: ReadinessEntry | None = None
         if generator is not None:
             unit = generator.label
         else:
@@ -471,6 +492,7 @@ class _Actor:
             )
         quoted = self._quote(stop)
         quote = ""
+        text: str | None = None
         if quoted is not None:
             what, text = quoted
             quote = LOOP_QUOTE.format(node=stop.node, what=what, text=text or NOT_CAPTURED)
@@ -487,6 +509,7 @@ class _Actor:
                     "quote": quote,
                     "limit": self._limit_text(stop),
                     "note": self._note_text(),
+                    "question": self._question_text(stop, entry, text),
                 },
             )
             + "\n"
@@ -518,6 +541,38 @@ class _Actor:
         if not self._row.park_note:
             return ""
         return f"\n{loop_template(self._row.park_note)}\n"
+
+    def _question_text(self, stop: Stop, entry: ReadinessEntry | None, text: str | None) -> str:
+        if (
+            stop.reason == BLOCKER_REASON
+            and entry is not None
+            and text is not None
+            and text.startswith(WORKFLOW_PARK_PREFIX)
+        ):
+            return render_loop_template(
+                loop_template(WORKFLOW_CHANGE_QUESTION_TEMPLATE),
+                {"change": self._workflow_change(entry, text), "branch": self._branch},
+            )
+        return render_loop_template(
+            loop_template(ESCALATION_QUESTION_TEMPLATE), {"row": self._row.row}
+        )
+
+    def _workflow_change(self, entry: ReadinessEntry, blocker: str) -> str:
+        try:
+            file = unit_detail_file(
+                self._row,
+                entry,
+                repo_root=self._repo_root,
+                state_dir=self._state_dir,
+                branch=self._branch,
+            )
+        except (RecordError, OSError):
+            return blocker
+        try:
+            change = read_workflow_change(self._repo_root / file)
+        except (RecordError, OSError):
+            change = None
+        return LOOP_CHANGE_NOT_SHOWN.format(file=file) if change is None else change
 
     def _quote(self, stop: Stop) -> tuple[str, str | None] | None:
         sessions = self._outcome.sessions

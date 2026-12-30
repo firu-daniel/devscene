@@ -35,15 +35,14 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.blocked_tests import IN_REVIEW_ROUND, blocked_problem
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.session_notes import SessionNote, read_session_notes
 
-BLOCKED_PROBLEM: Final = "UI test {test} was blocked"
 BLOCKED_COST: Final = "one test without a verdict"
 UNCHECKED_SERVER_PROBLEM: Final = "The dev server of the interactive tests could not be checked"
 UNCHECKED_SERVER_EVIDENCE: Final = "the process table could not be read"
 UNCHECKED_SERVER_COST: Final = "the tests ran against a server not known to be the run's own"
-IN_REVIEW_ROUND: Final = " in user-review round {round}"
 ROUNDS_PROBLEM: Final = "The interactive tests needed three or more QA rounds"
 ROUNDS_EVIDENCE: Final = "{failed} failed rounds"
 ROUNDS_COST: Final = "{failed} rounds of fixes and repeated tests"
@@ -77,8 +76,9 @@ def note_blocked(
 ) -> None:
     notes = _session_notes(repo_root, state_dir, branch, review_round)
     if not any(_reports_blocked(note, test) for note in notes):
-        problem = _of_round(BLOCKED_PROBLEM.format(test=test), review_round)
-        observations.add_once("tooling-gap", problem, cause, BLOCKED_COST)
+        observations.add_once(
+            "tooling-gap", blocked_problem(test, review_round), cause, BLOCKED_COST
+        )
 
 
 def note_unchecked_server(
@@ -91,9 +91,10 @@ def note_unchecked_server(
 ) -> None:
     notes = _session_notes(repo_root, state_dir, branch, review_round)
     if not any(_reports_unverified_server(note) for note in notes):
+        ending = "" if review_round is None else IN_REVIEW_ROUND.format(round=review_round)
         observations.add_once(
             "tooling-gap",
-            _of_round(UNCHECKED_SERVER_PROBLEM, review_round),
+            UNCHECKED_SERVER_PROBLEM + ending,
             UNCHECKED_SERVER_EVIDENCE,
             UNCHECKED_SERVER_COST,
         )
@@ -107,10 +108,6 @@ def note_rounds(observations: Observations, failed: int) -> None:
             ROUNDS_EVIDENCE.format(failed=failed),
             ROUNDS_COST.format(failed=failed),
         )
-
-
-def _of_round(problem: str, review_round: int | None) -> str:
-    return problem if review_round is None else problem + IN_REVIEW_ROUND.format(round=review_round)
 
 
 def _session_notes(

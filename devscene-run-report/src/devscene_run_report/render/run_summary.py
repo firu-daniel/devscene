@@ -59,6 +59,7 @@ from devscene_flow_host.records.run_reports import (
 )
 from devscene_flow_host.records.text import one_line
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -105,7 +106,7 @@ SUMMARY_HEADER: Final = "# Run summary — {branch}\n\n"
 SECTION_HEADING_PREFIX: Final = "## "
 UNREADABLE: Final = "could not be read — {cause}"
 _PLACEHOLDER: Final = re.compile(r"\{([a-z_]+)\}")
-_BLOCKED_CAUSE: Final = "cause not recorded in any artifact; it is in the run log"
+_NO_BLOCKED_CAUSE: Final = "cause not recorded in any artifact; it is in the run log"
 NO_RECORDED_CAUSE: Final = "no artifact records the cause; it is in the run log"
 _NOT_COMMITTED: Final = "written to {path} but not committed — " + NO_RECORDED_CAUSE
 
@@ -260,9 +261,15 @@ def qa_line(fact: QaFact, state_dir: str, branch: str, noun: Noun) -> str:
     else:
         line = f"passed on round {fact.round}, with {fact.fixed} finding(s) fixed across the rounds"
     if fact.blocked:
-        tests = ", ".join(f"Test {test} — {_BLOCKED_CAUSE}" for test in fact.blocked)
+        tests = ", ".join(f"Test {item.test} — {_blocked_cause(item)}" for item in fact.blocked)
         line += f"; {len(fact.blocked)} test(s) blocked — {tests}"
-    return line
+    return one_line(line)
+
+
+def _blocked_cause(item: BlockedTest) -> str:
+    if isinstance(item.cause, Unreadable):
+        return unreadable_text(item.cause)
+    return _NO_BLOCKED_CAUSE if item.cause is None else item.cause
 
 
 def run_gates_line(fact: GatesFact, state_dir: str, branch: str, noun: Noun) -> str:

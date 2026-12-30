@@ -47,12 +47,13 @@ reads what `hr_send_surface_var` (`cli/templates/scripts/lib/harness-run-lib.sh`
 `refs/remotes/origin/*` ref when that one is absent, a rename counted on both sides and a merge
 against its first parent. It is `()` with no `origin` ref at all and on a detached `HEAD`. It
 fetches nothing, so a commit pushed from elsewhere counts as unpushed until the ref is refreshed.
+`has_unpushed_commits` is whether that same selection holds any commit, whatever the commit changes.
 
 **`uncommitted_changes`, `ignored_files`, `uncommittable_paths`, `modified_tracked_files`,
 `committed_file`, `head_commit`, `commits_changing`, `holds_commit`, `same_content_outside`,
-`filtered_paths`, `stored_as_committed`, `is_as_committed` and `unpushed_workflow_paths` run outside
-the sandbox over a working copy whose `.git/config` a session may have edited, so they must run
-nothing that configuration names.**
+`filtered_paths`, `stored_as_committed`, `is_as_committed`, `unpushed_workflow_paths` and
+`has_unpushed_commits` run outside the sandbox over a working copy whose `.git/config` a session may
+have edited, so they must run nothing that configuration names.**
 They use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
 `for-each-ref`, `rev-list` and `log`,
@@ -70,7 +71,8 @@ Deliberately not covered:
 - Content conversion: a file that a filter or line-ending setting stores in another form than the
   disk's is always in `uncommitted_changes`.
 - A sparse checkout, whose left-out files are `absent`.
-- A branch whose configured remote is not `origin`: `unpushed_workflow_paths` still reads `origin`.
+- A branch whose configured remote is not `origin`: `unpushed_workflow_paths` and
+  `has_unpushed_commits` still read `origin`.
 - `GIT_NO_LAZY_FETCH` on a git older than 2.45, which may ignore it.
 """
 
@@ -289,17 +291,12 @@ def modified_tracked_files(repo_root: Path) -> tuple[str, ...]:
     return tuple(sorted(rel for rel in tracked if rel not in left_out))
 
 
+def has_unpushed_commits(repo_root: Path) -> bool:
+    return bool(_unpushed_commits(repo_root))
+
+
 def unpushed_workflow_paths(repo_root: Path) -> tuple[str, ...]:
-    head = os.fsdecode(_inert_git(repo_root, "rev-parse", "--symbolic-full-name", "HEAD")).strip()
-    if not head.startswith(_BRANCH_REFS):
-        return ()
-    listed = _inert_git(repo_root, "for-each-ref", "--format=%(refname)", _ORIGIN_REFS)
-    known = os.fsdecode(listed).splitlines()
-    if not known:
-        return ()
-    tracking = _ORIGIN_REFS + head.removeprefix(_BRANCH_REFS)
-    exclusion = tracking if tracking in known else "--remotes=origin"
-    commits = _inert_git(repo_root, "rev-list", head, "--not", exclusion, "--")
+    commits = _unpushed_commits(repo_root)
     # `log --stdin` with no revision would log `HEAD`.
     if not commits:
         return ()
@@ -323,6 +320,20 @@ def unpushed_workflow_paths(repo_root: Path) -> tuple[str, ...]:
     return tuple(
         dict.fromkeys(name for name in names if name.startswith(f"{WORKFLOWS_DIRECTORY}/"))
     )
+
+
+def _unpushed_commits(repo_root: Path) -> bytes:
+    """`rev-list`'s lines for the checked-out branch's commits `origin` is not known to hold."""
+    head = os.fsdecode(_inert_git(repo_root, "rev-parse", "--symbolic-full-name", "HEAD")).strip()
+    if not head.startswith(_BRANCH_REFS):
+        return b""
+    listed = _inert_git(repo_root, "for-each-ref", "--format=%(refname)", _ORIGIN_REFS)
+    known = os.fsdecode(listed).splitlines()
+    if not known:
+        return b""
+    tracking = _ORIGIN_REFS + head.removeprefix(_BRANCH_REFS)
+    exclusion = tracking if tracking in known else "--remotes=origin"
+    return _inert_git(repo_root, "rev-list", head, "--not", exclusion, "--")
 
 
 def _head_entries(repo_root: Path) -> dict[str, tuple[str, str, str]]:

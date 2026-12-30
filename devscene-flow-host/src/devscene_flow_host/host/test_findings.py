@@ -22,7 +22,7 @@ test's index exists.
   the tester used, so that `ucl_detail_file` finds each one.
 - Only the indices of the round's `FAIL` results are read, never what else the folder holds.
 - A blocked test's cause is agent text, so it is flattened to one encodable line and passed through
-  `clean`, the caller's machine-path cleaner.
+  `clean`, the caller's machine-path cleaner. `records/blocked_tests.py` owns the list's wording.
 - The fixed text is `test_round_templates/merged_index.md`, its tokens replaced in one pass.
 
 Deliberately not covered:
@@ -41,6 +41,7 @@ from typing import Final
 
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, render_loop_template
 from devscene_flow_host.host.test_results import BLOCKED_OUTCOME, RoundResults
+from devscene_flow_host.records.blocked_tests import blocked_list
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.finding_files import (
     is_readable_path,
@@ -144,7 +145,7 @@ def merged_index_text(
         if blocks:
             groups.append("\n\n".join([heading, *blocks]))
     blocked = [
-        f"Test {test} — {clean(encodable_line(held.results[test].cause or '')).strip()}"
+        (test, clean(encodable_line(held.results[test].cause or "")).strip())
         for test in _tests(held, BLOCKED_OUTCOME)
     ]
     values = {
@@ -154,7 +155,7 @@ def merged_index_text(
         "passed": str(len({*held.passed, *_tests(held, PASS_OUTCOME)})),
         "failed": str(len(failed)),
         "blocked": str(len(blocked)),
-        "blocked_tests": f" Blocked: {'; '.join(blocked)}" if blocked else "",
+        "blocked_tests": blocked_list(blocked),
         "entries": "\n".join(entries),
         "groups": "\n\n".join(groups),
     }

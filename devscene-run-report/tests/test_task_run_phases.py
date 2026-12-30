@@ -30,6 +30,7 @@ from devscene_flow_host.records.docs_targets import (
     SkippedTarget,
 )
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -100,6 +101,8 @@ _ALL_ON: Final = "parity=true, qa=true, docs=true"
 _HEADING: Final = "## Phase 2 Readiness — Ordered Fix List"
 _CLEAN_INDEX: Final = f"# Review\n\n{_HEADING}\n\nNo findings.\n"
 _ARCH_INDEX: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
+_UI_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
+_QA_INDEX: Final = "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
 _DOCS_TARGETS: Final = "state/docs_catalog/feat_x_doc_targets.md"
 _DOCS_TASK_SECTION: Final = (
     "# Documentation targets — feat_x\n\n## Survey — task\n"
@@ -232,6 +235,15 @@ def _commit(root: Path, message: str, files: Mapping[str, str]) -> None:
     git(root, "commit", "-q", "--allow-empty", "-m", message)
 
 
+def _qa_index(marks: str) -> str:
+    """A test round's merged index with one finding per character of `marks`, `x` or a space."""
+    entries = "".join(
+        f"{number}. [{mark}] **Finding {number}** — t _(layer: cli)_\n"
+        for number, mark in enumerate(marks, start=1)
+    )
+    return f"# QA\n\n{_HEADING}\n\n{entries}"
+
+
 def _repo(
     root: Path,
     marks: Mapping[str, str] | None = None,
@@ -299,21 +311,75 @@ def test_qa_passed_counts_rounds_fixes_and_the_blocked_tests(tmp_path: Path) -> 
         "3. [x] **Test 3** — Closes\n"
         "4. [ ] **Test 5** — Shares\n",
     )
-    _write(
-        tmp_path,
-        "state/qa_reviews/feat_x_qa_review/qa_review_0.md",
-        f"# QA\n\n{_HEADING}\n\n"
-        "1. [x] **Finding 1** — a _(layer: cli)_\n"
-        "2. [x] **Finding 2** — b _(layer: cli)_\n"
-        "3. [ ] **Finding 3** — c _(layer: cli)_\n",
-    )
+    _commit(tmp_path, "fix: QA finding 1 — a", {_QA_INDEX: _qa_index("x  ")})
+    _commit(tmp_path, "fix: QA finding 2 — b", {_QA_INDEX: _qa_index("xx ")})
     _write(tmp_path, "state/qa_reviews/feat_x_qa_review_2/qa_review_0_t1.md", "pass\n")
-    _write(
+    _commit(
         tmp_path,
-        "state/qa_reviews/feat_x_qa_review_4/qa_review_0.md",
-        f"{_HEADING}\n1. [x] **Finding 1** — after a gap\n",
+        "fix: QA finding 1 — after a gap",
+        {"state/qa_reviews/feat_x_qa_review_4/qa_review_0.md": _qa_index("x")},
     )
-    assert _read(tmp_path).qa == QaPassed(round=2, fixed=2, blocked=(2, 5))
+    assert _read(tmp_path).qa == QaPassed(
+        round=2, fixed=2, blocked=(BlockedTest(2, None), BlockedTest(5, None))
+    )
+
+
+def test_a_blocked_test_carries_the_cause_its_newest_merged_index_lists(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [ ] **Test 5** — Shares\n")
+    context = "## Context\n\nRound: 0 passed, 1 failed, 1 blocked. Blocked: Test 5 — {cause}\n\n"
+    second = _QA_INDEX.replace("_qa_review/", "_qa_review_2/")
+    _commit(
+        tmp_path,
+        "chore: QA rounds",
+        {
+            _QA_INDEX: context.format(cause="an older cause") + _qa_index("x"),
+            second: context.format(cause="no test account is configured") + _qa_index("x"),
+        },
+    )
+    assert _read(tmp_path).qa == QaPassed(
+        round=2, fixed=0, blocked=(BlockedTest(5, "no test account is configured"),)
+    )
+
+
+def test_a_blocked_test_carries_the_cause_the_observations_give(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [ ] **Test 5** — Shares\n")
+    observations = "## UI test 5 was blocked\n- **evidence:** the page asks for a code\n"
+    _commit(
+        tmp_path,
+        "chore: observations",
+        {"state/improvement_observations/feat_x.md": observations},
+    )
+    assert _read(tmp_path).qa == QaPassed(
+        round=0, fixed=0, blocked=(BlockedTest(5, "the page asks for a code"),)
+    )
+
+
+def test_qa_counts_only_the_findings_the_run_fixed(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [x] **Test 1** — Opens\n")
+    _commit(tmp_path, "fix: QA finding 1 — a", {_QA_INDEX: _qa_index("x  ")})
+    _commit(
+        tmp_path,
+        "fix: QA finding 2 — b\n\nrecord disposition of Finding 2 — guard refused",
+        {_QA_INDEX: _qa_index("xx ")},
+    )
+    _commit(
+        tmp_path,
+        "fix: QA finding 3 — c\n\nmark Finding 3 done — index",
+        {_QA_INDEX: _qa_index("xxx")},
+    )
+    assert _read(tmp_path).qa == QaPassed(round=1, fixed=1, blocked=())
+
+
+def test_an_unreadable_round_index_makes_qa_unreadable(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [x] **Test 1** — Opens\n")
+    _commit(tmp_path, "fix: QA finding 1 — a", {_QA_INDEX: "# QA\n"})
+    phases = _read(tmp_path)
+    assert phases.qa == Unreadable(f"{tmp_path / _QA_INDEX}: no '{_HEADING}' section")
+    assert phases.outcome == LedgerOutcome(ready=True, unresolved=())
 
 
 def test_qa_passed_with_every_ui_test_done_blocks_none(tmp_path: Path) -> None:
