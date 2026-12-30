@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: the execution-rule types in `graphscene.model.run_control`
 are immutable plain types with fixed `kind` discriminators; `ExecutionLimits` defaults to
 GraphScene's own values and refuses an out-of-range or NaN value with an exact `ValueError`;
-`RunExit` is exactly the five things a run of a walk ends on; and `RunSignals`, `DispatchCounter`
-and `LaunchSink` are structural protocols a host satisfies without subclassing.
+`RunExit` is exactly the five things a run of a walk ends on; and `RunSignals`, `DispatchCounter`,
+`LaunchSink` and `CallSink` are structural protocols a host satisfies without subclassing.
 
 The protocol cases are graded by `mypy`, which checks each in-test class against the annotated
 local it is assigned to; at run time they show the calls return what the class answers.
@@ -10,11 +10,14 @@ local it is assigned to; at run time they show the calls return what the class a
 
 import dataclasses
 import typing
+from collections.abc import Sequence
 
 import pytest
 
 from graphscene.model.execution import Completed, Failed
 from graphscene.model.run_control import (
+    CallRun,
+    CallSink,
     DispatchCounter,
     ExecutionLimits,
     Halt,
@@ -28,7 +31,7 @@ from graphscene.model.run_control import (
     RunSignals,
     SetResult,
 )
-from graphscene.model.walk_actions import End, Interrupt, Refused, Stop
+from graphscene.model.walk_actions import Call, Dispatch, End, Interrupt, Refused, Stop
 
 _RECORD = NodeRecord("draft", "written", "plan.md")
 
@@ -38,6 +41,7 @@ _RECORD = NodeRecord("draft", "written", "plan.md")
     (
         ExecutionLimits(),
         Launch(1, "draft", "writer", 1, 3, Completed("written", "plan.md")),
+        CallRun("land", "merge", 1, 3, Completed("merged")),
         Halt("cap", "dispatch cap 10 reached"),
         _RECORD,
         Recorded(_RECORD),
@@ -116,7 +120,7 @@ class _Signals:
     def stop_requested(self) -> bool:
         return False
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return True
 
 
@@ -143,7 +147,7 @@ class _Rows:
 def test_a_plain_class_answering_both_signals_is_run_signals() -> None:
     signals: RunSignals = _Signals()
     assert signals.stop_requested() is False
-    assert signals.pause_requested() is True
+    assert signals.pause_requested(()) is True
 
 
 def test_a_plain_class_with_total_and_increment_is_a_dispatch_counter() -> None:
@@ -159,3 +163,19 @@ def test_a_plain_class_with_record_is_a_launch_sink() -> None:
     launch = Launch(1, "review", "reviewer", 1, 3, Failed("infra", "crashed"))
     sink.record(launch)
     assert rows.rows == [launch]
+
+
+class _CallRows:
+    def __init__(self) -> None:
+        self.rows: list[CallRun] = []
+
+    def record_call(self, run: CallRun) -> None:
+        self.rows.append(run)
+
+
+def test_a_plain_class_with_record_call_is_a_call_sink() -> None:
+    rows = _CallRows()
+    sink: CallSink = rows
+    run = CallRun("land", "merge", 2, 3, Failed("infra", "remote unreachable"))
+    sink.record_call(run)
+    assert rows.rows == [CallRun("land", "merge", 2, 3, Failed("infra", "remote unreachable"))]

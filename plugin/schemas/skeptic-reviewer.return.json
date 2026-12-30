@@ -6,22 +6,25 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "No net-new finding; no file was written.",
+      "description": "The index was written and lists no finding.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "No net-new finding." },
-        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, naming the decision owed and who owes it; omitted when none." }
+        "outcome": { "const": "PASS", "description": "The index lists no finding." },
+        "index_path": { "type": "string", "minLength": 1, "description": "The index path the caller supplied." },
+        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, written for the user who answers it; omitted when none." },
+        "corpus_staleness": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "stale-rule or undescribed-layer entries, each opening with its type; omitted when none." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "index_path"],
       "additionalProperties": false
     },
     {
       "type": "object",
-      "description": "Net-new findings were written: the index and one file per finding.",
+      "description": "The index was written and lists at least one finding of any grade, with one file per finding.",
       "properties": {
-        "outcome": { "const": "FAIL", "description": "Net-new findings were written." },
+        "outcome": { "const": "FAIL", "description": "The index lists at least one finding." },
         "index_path": { "type": "string", "minLength": 1, "description": "The index path the caller supplied." },
         "must_fix_count": { "type": "integer", "minimum": 0, "description": "The number of Must Fix findings in the index." },
-        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, naming the decision owed and who owes it; omitted when none." }
+        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, written for the user who answers it; omitted when none." },
+        "corpus_staleness": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "stale-rule or undescribed-layer entries, each opening with its type; omitted when none." }
       },
       "required": ["outcome", "index_path", "must_fix_count"],
       "additionalProperties": false

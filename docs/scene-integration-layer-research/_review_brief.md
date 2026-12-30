@@ -1,6 +1,6 @@
 # Scene integration layer research — review brief
 
-You review ONE research file in `docs/scene-integration-layer-research/`, written under [`_brief.md`](_brief.md) (read the brief and issue #497 first). Read-only on everything except your own output file, `docs/scene-integration-layer-research/reviews/<same file name>`. Do not commit. The working copy is `/Users/daniel/Work/devscene-chore_scene_integration_layer_research`.
+You review ONE research file in `docs/scene-integration-layer-research/`, written under [`_brief.md`](_brief.md) (read the brief and issue #497 first). Read-only on everything except your own output file, `docs/scene-integration-layer-research/reviews/<same file name>`. Do not commit. The working copy is the sibling checkout `../devscene-chore_scene_integration_layer_research` (beside the main checkout).
 
 ## Check, in this order
 

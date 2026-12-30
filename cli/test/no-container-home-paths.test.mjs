@@ -3,15 +3,15 @@
  *
  * **The rule this test exists to enforce: no file in this repository spells the home directory of
  * the user Gate 15's container recipe creates, because inside that container `$HOME` is that
- * directory and gate 6a fails on any spelling of it** (`docs/sandbox-verification.md` §5 F14).
+ * directory and gate 6a reports any spelling of it** (`docs/sandbox-verification.md` §5 F14).
  * Allowed spellings: `~/` or `$HOME` in a shell line, `<home>` in prose and quoted output.
  *
  * The user is read from the recipe's `useradd -m -s /bin/bash <user>` line in a fenced block of
  * `docs/development.md`, and exactly one such line must exist, so a recipe change re-points the
  * guard rather than silencing it. The needle is joined at run time; this file never spells it.
  *
- * Gate 6a's `grep -rn "$HOME"` matches a bare substring, so this test does too: no boundary of
- * any kind narrows the match, and a longer user name sharing the prefix is a hit.
+ * This test matches a bare substring, so a longer user name sharing the prefix is a hit. It is
+ * stricter than gate 6a, which requires the directory name to end there.
  */
 
 import assert from 'node:assert/strict';

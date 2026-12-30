@@ -1,0 +1,91 @@
+{
+  "formatVersion": 6,
+  "flow": "task_improvement_observations",
+  "description": "Phase D's improvement-observations step. write adds the run's closing observations to the branch's observations file; commit commits that file together with the step's ledger entry ticked; tick ticks that entry alone when that commit did not land. The graph dispatches no agent. A failed write or a refused observations commit is logged and ticked, never parked: the step is best-effort, so only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with write, so no pause leaves the file uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "written": {},
+      "committed": {},
+      "not_committed": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<observations_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "write_closing_observations": {},
+      "commit_observations": {},
+      "tick_observations": {}
+    }
+  },
+  "start": "write",
+  "entries": [
+    "write"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "write": {
+      "kind": "function",
+      "function": "write_closing_observations",
+      "outcomes": {
+        "written": {
+          "to": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "write"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_observations",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "observations_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_observations",
+      "outcomes": {
+        "committed": {
+          "to": "observations_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "observations_end": {
+      "kind": "terminal",
+      "binding": "<observations_end>"
+    }
+  }
+}

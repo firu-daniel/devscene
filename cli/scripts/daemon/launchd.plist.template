@@ -49,6 +49,12 @@
   <key>KeepAlive</key>
   <true/>
 
+  <!-- With no process type launchd throttles the CPU and disk use of the job and of everything it
+       starts, which here is every run and its Run gates rounds. Interactive is the type that
+       carries no such limits. The cost is a less responsive Mac while a run works. -->
+  <key>ProcessType</key>
+  <string>Interactive</string>
+
   <!-- The watcher's own output, beside the per-run logs in the run-artifact tree. launchd
        creates these files but not the directory above them, which `init` has already made. -->
   <key>StandardOutPath</key>

@@ -28,7 +28,7 @@ import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
-import { createFixture, retrievalEnv, runCli } from './helpers/fixture.mjs';
+import { createFixture, plantFlowHostEnvironment, retrievalEnv, runCli } from './helpers/fixture.mjs';
 import { COPY_GIT_PATHS } from '../dist/generators/writeProtection.js';
 
 const CONFIG_FILE = 'devscene.config.json';
@@ -67,6 +67,7 @@ async function wiredFixture(t) {
   t.after(fixture.cleanup);
   const init = await runCli(fixture.dir, ['init']);
   assert.equal(init.status, 0, failedRun('init', init));
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 

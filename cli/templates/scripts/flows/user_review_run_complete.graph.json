@@ -1,0 +1,119 @@
+{
+  "formatVersion": 6,
+  "flow": "user_review_run_complete",
+  "description": "A user-review round's completion step. check runs the completion check over the round's ledger and the live phase settings; write adds the round's section to the branch's run summary with the main checkout's run-summary.sh; commit commits that summary together with the round's last ledger entry ticked; tick ticks that entry alone when there is nothing to commit, the write failed or that commit did not land. The graph dispatches no agent. A failed write or a refused summary commit is logged and the entry is still ticked, never parked: only a failed check, a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with write, so no pause leaves the summary uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "complete": {},
+      "incomplete": {},
+      "written": {},
+      "nothing": {},
+      "not_written": {},
+      "committed": {},
+      "not_committed": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<complete_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "check_run_complete": {},
+      "write_run_summary": {},
+      "commit_run_summary": {},
+      "tick_run_complete": {}
+    }
+  },
+  "start": "check",
+  "entries": [
+    "check"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "check": {
+      "kind": "function",
+      "function": "check_run_complete",
+      "outcomes": {
+        "complete": {
+          "to": "write"
+        },
+        "incomplete": {
+          "binding": "<ask>",
+          "resume": "check"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "check"
+        }
+      }
+    },
+    "write": {
+      "kind": "function",
+      "function": "write_run_summary",
+      "outcomes": {
+        "written": {
+          "to": "commit"
+        },
+        "nothing": {
+          "to": "tick"
+        },
+        "not_written": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "write"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_run_summary",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "complete_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_run_complete",
+      "outcomes": {
+        "committed": {
+          "to": "complete_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "complete_end": {
+      "kind": "terminal",
+      "binding": "<complete_end>"
+    }
+  }
+}

@@ -9,7 +9,7 @@ You are the **Test Fix Plan Writer**. You turn one failed gate run into the fix 
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the prompt forms of `## Invocation contract` and the `<branch>` / `<log_path>` / `<test_fix_plan_path>` / `<findings_file>` / `<question_file>` / `<answer_file>` values they carry, `<sanitized branch>` / `<gate_key>` / `<gate_round>` / `<N>` / `<K>` in the artifact paths, `<status>` in the log's marker lines, `<home>` in the path-rewrite rule, `<i>` / `<j>` in the rejected-findings line, `<gate name>` in the `**Failing test:**` line, and `<title>` / `<short title>` / `<index path>` / `<per-finding folder>` in the plan templates and the return object.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|
@@ -18,7 +18,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** The only permitted values of every readiness entry's `_(layer: …)_` tag. |
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` document. |
 | `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`. |
-| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, the tool does not exist even though your `tools:` allowlist names it: ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
+| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
 | `<impl_stack>` | conventions document | The implementation stack's names as they appear in prose — the language, the test-runner idiom, the gate tooling. Read them off the conventions documents `<layer_path_map>` names; never assume a stack. |
 
 ---
@@ -136,4 +136,4 @@ Treat the findings file as authoritative: re-read the index and the per-finding 
 
 In answer mode, a working copy already carrying the marker for the same answer files is reconciled in place: re-check every entry against the answer; never convert twice.
 
-**A reviewer finding you judge wrong is resolved or recorded — never only answered in your return.** Record it as one line of a `## Rejected findings` section at the END of the index: `- **<finding number or title>** (rejected round <i>) — <reason>`. When a later round re-raises it, update that same line to `- **<finding number or title>** (rejected round <i>; rebutted round <j> — call stands) — <reason>`. **`call stands` is unavailable for a Must Fix:** record the rejection and its reason only; a Must Fix you do not resolve stays open into the next round.
+Record each reviewer finding you judge wrong as one line of a `## Rejected findings` section at the END of the index: `- **<finding number or title>** (rejected round <i>) — <reason>`. When a later round re-raises it, update that same line to `- **<finding number or title>** (rejected round <i>; rebutted round <j> — call stands) — <reason>`. **`call stands` is unavailable for a Must Fix:** record the rejection and its reason only; a Must Fix you do not resolve stays open into the next round.

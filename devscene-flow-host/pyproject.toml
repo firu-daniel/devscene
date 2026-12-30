@@ -9,16 +9,18 @@ dependencies = [
 
 [project.scripts]
 devscene-flow-walker = "devscene_flow_host.commands.flow_walker:main"
-devscene-planning-driver = "devscene_flow_host.commands.planning_driver:main"
+devscene-run-driver = "devscene_flow_host.commands.run_driver:main"
+devscene-run-reports = "devscene_flow_host.commands.run_reports:main"
 
 [tool.uv.sources]
-graphscene = { path = "../graphscene", editable = true }
+graphscene = { workspace = true }
 
 [dependency-groups]
 dev = [
     "ruff",
     "mypy",
     "pytest",
+    "pytest-xdist",
     "import-linter",
 ]
 

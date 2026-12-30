@@ -2,16 +2,18 @@
  * The written watcher's resume of a parked run, driven pass by pass against a fixture.
  *
  * **The rule these tests exist to enforce: a park is resumed once, when every question in it has
- * its answer, and the exit of that session archives exactly the answers the resume named.** The
- * defect they replay: a park of three questions was resumed with one answer at a time while the
- * other answered pairs stayed at the top level, so each exit left pairs the engine had already read
- * behind to trigger the next resume — the run re-launched once per answered question, re-reading
- * answers it had consumed.
+ * its answer, and the exit of that launch archives exactly the answered pairs the run driver found at
+ * the top level when it was called.** The defect they replay: a park of three questions was resumed
+ * with one answer at a time while the other answered pairs stayed at the top level, so each exit
+ * left pairs the run had already read behind to trigger the next resume — the run re-launched once
+ * per answered question, re-reading answers it had consumed.
  *
- * **The second rule: the resume prompt names every answer it unblocked by path and assigns no
- * reader, and before Phase D it hands a Phase G pair to G.0 rather than to the session.** The
- * defect it replays: a prompt telling the session to consume every answer file had each Phase G
- * resume open the answer before G.0 ran.
+ * **The second rule: a pair raised by Phase G is still at the top level when the driver starts, for
+ * either engine that parks.** The watcher archives nothing before the launch, because the step that
+ * reads the pair looks for it there.
+ *
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), which names no answered
+ * pair as consumed, so every archive asserted here is the watcher's own at the exit.
  *
  * Loop-guard behaviour is out of scope here: no case parks more than once without progress.
  */
@@ -23,27 +25,22 @@ import test from 'node:test';
 
 import { createWatcherFixture, finishedLedgerBody } from './helpers/watcher.mjs';
 
-/** Every `answer_<n>.md` a prompt names under the branch's clarification directory, as numbers. */
-function answersNamed(prompt, branch) {
-  const pattern = new RegExp(`clarifications/${branch}/answer_(\\d+)\\.md`, 'g');
-  return [...prompt.matchAll(pattern)].map((match) => Number(match[1]));
-}
-
-/** Pairs for these indexes, as `topLevel()` / `archived()` list them. */
+/** Pairs for these indexes, as `topLevel()`, `archived()` and a launch's `topLevel` list them. */
 function pairs(...indexes) {
   return indexes.flatMap((n) => [`answer_${n}.md`, `question_${n}.md`]).sort();
 }
 
-/** A pass that must launch nothing: no prompt, no notification, the record still `parked`. */
-async function assertNoLaunch(w, promptsBefore, notificationsBefore) {
+/** A pass that must launch nothing: no driver call, no session, no notification, the record still `parked`. */
+async function assertNoLaunch(w, launchesBefore, notificationsBefore) {
   await w.tick();
-  assert.equal(w.prompts().length, promptsBefore, `a session launched:\n${w.watcherLog()}`);
+  assert.equal(w.launches().length, launchesBefore, `a driver launched:\n${w.watcherLog()}`);
+  assert.equal(w.prompts().length, launchesBefore, `a session launched:\n${w.watcherLog()}`);
   assert.equal(w.notifications().length, notificationsBefore, 'a notification fired on a pass that launched nothing');
   assert.equal(w.record().status, 'parked');
 }
 
 test('the observed sequence: three questions answered in two steps, then a late fourth', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   for (const n of [1, 2, 3]) await w.writeQuestion(n, `## Q${n}\n`);
@@ -57,8 +54,8 @@ test('the observed sequence: three questions answered in two steps, then a late 
   await w.setStub('printf "## Q4\\n" > "$CLAR/question_4.md"');
   await w.tick();
 
-  assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[0], w.branch), [1, 2, 3]);
+  assert.equal(w.launches().length, 1, `expected one resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[0].topLevel, pairs(1, 2, 3));
   assert.deepEqual(await w.archived(), pairs(1, 2, 3));
   assert.deepEqual(await w.topLevel(), ['question_4.md']);
   assert.equal(w.record().resumed_for_index, '');
@@ -74,12 +71,12 @@ test('the observed sequence: three questions answered in two steps, then a late 
   await w.setStub(':');
   await w.tick();
 
-  assert.equal(w.prompts().length, 2, `expected exactly one more resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[1], w.branch), [4]);
+  assert.equal(w.launches().length, 2, `expected exactly one more resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[1].topLevel, pairs(4));
 });
 
 test('one file per park: a single question file carrying several questions resumes once', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\nfirst\n\n## Q2\nsecond\n\n## Q3\nthird\n');
@@ -87,14 +84,14 @@ test('one file per park: a single question file carrying several questions resum
   await w.writeAnswer(1, '## Q1\nyes\n\n## Q2\nno\n\n## Q3\nlater\n');
   await w.tick();
 
-  assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[0], w.branch), [1]);
+  assert.equal(w.launches().length, 1, `expected one resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[0].topLevel, pairs(1));
   assert.deepEqual(await w.archived(), pairs(1));
   assert.deepEqual(await w.topLevel(), []);
 });
 
 test('an answer written during the resumed session is left for the next resume', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -103,7 +100,7 @@ test('an answer written during the resumed session is left for the next resume',
   await w.setStub('printf "## Q2\\n" > "$CLAR/question_2.md"; printf "a2\\n" > "$CLAR/answer_2.md"');
   await w.tick();
 
-  assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
+  assert.equal(w.launches().length, 1, `expected one resume:\n${w.watcherLog()}`);
   assert.deepEqual(await w.archived(), pairs(1));
   assert.deepEqual(await w.topLevel(), pairs(2));
   assert.equal(w.record().status, 'parked');
@@ -111,12 +108,12 @@ test('an answer written during the resumed session is left for the next resume',
   await w.setStub(':');
   await w.tick();
 
-  assert.equal(w.prompts().length, 2, `expected the pending pair to resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[1], w.branch), [2]);
+  assert.equal(w.launches().length, 2, `expected the pending pair to resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[1].topLevel, pairs(2));
 });
 
 test('a question that appears after the park holds the resume back until it is answered', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -129,13 +126,13 @@ test('a question that appears after the park holds the resume back until it is a
   await w.writeAnswer(2, 'a2\n');
   await w.tick();
 
-  assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[0], w.branch), [1, 2]);
+  assert.equal(w.launches().length, 1, `expected one resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[0].topLevel, pairs(1, 2));
 });
 
 for (const engine of ['task', 'user_review']) {
-  test(`the ${engine} resume prompt names a Phase G answer without handing it to the session`, async (t) => {
-    const w = await createWatcherFixture(t);
+  test(`a pair raised by Phase G is still at the top level when the ${engine} driver starts`, async (t) => {
+    const w = await createWatcherFixture(t, { driver: true });
     if (w === null) return;
 
     await w.writeQuestion(1, 'Raised by: Phase G test-fix-plan-writer\n\n## Q1\n');
@@ -144,26 +141,14 @@ for (const engine of ['task', 'user_review']) {
     await w.setStub(':');
     await w.tick();
 
-    assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
-    const prompt = w.prompts()[0];
-    assert.deepEqual(answersNamed(prompt, w.branch), [1]);
-    assert.doesNotMatch(prompt, /consume/i);
-    assert.ok(
-      prompt.includes(
-        'Before Phase D, never open or quote an answer file whose question file names an origin that opens Phase G',
-      ),
-    );
-    assert.ok(
-      prompt.includes(
-        "Phase G's G.0 decides whether that pair reaches test-fix-plan-writer, its only possible reader until Phase D's clarification digest quotes it.",
-      ),
-    );
-    assert.ok(prompt.includes('This is a RESUME: every question file of this park has been answered'));
+    assert.equal(w.launches().length, 1, `expected one resume:\n${w.watcherLog()}`);
+    assert.equal(w.launches()[0].engine, engine);
+    assert.deepEqual(w.launches()[0].topLevel, pairs(1));
   });
 }
 
 test('a run parked under the old layout, partly archived, resumes once for everything left', async (t) => {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return;
 
   await w.writeQuestion(1, '## Q1\n');
@@ -184,8 +169,8 @@ test('a run parked under the old layout, partly archived, resumes once for every
   await w.setStub(finishedLedgerBody(w.branch));
   await w.tick();
 
-  assert.equal(w.prompts().length, 1, `expected exactly one resume:\n${w.watcherLog()}`);
-  assert.deepEqual(answersNamed(w.prompts()[0], w.branch), [2, 3, 4]);
+  assert.equal(w.launches().length, 1, `expected exactly one resume:\n${w.watcherLog()}`);
+  assert.deepEqual(w.launches()[0].topLevel, pairs(2, 3, 4));
   assert.deepEqual(await w.archived(), pairs(1, 2, 3, 4));
   assert.deepEqual(await w.topLevel(), []);
   assert.equal(w.record().status, 'completed');

@@ -25,6 +25,7 @@ from types import MappingProxyType
 import pytest
 from graphscene import (
     AttemptBook,
+    Call,
     Completed,
     Dispatch,
     ExecutionLimits,
@@ -518,7 +519,7 @@ class Signals:
     def stop_requested(self) -> bool:
         return False
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return False
 
 

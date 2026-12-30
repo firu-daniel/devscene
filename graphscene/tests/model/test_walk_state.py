@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: a walk's saved position, and the `RoundResume` a host hands
-`start`, are immutable plain types, and `StateStore` and `PredicateHost` are structural protocols a
-caller satisfies without subclassing (`graphscene.model.walk_state`).
+`start`, are immutable plain types whose mappings never alias the caller's, and `StateStore` and
+`PredicateHost` are structural protocols a caller satisfies without subclassing
+(`graphscene.model.walk_state`).
 
 The protocol cases are graded by `mypy`, which checks each in-test class against the annotated
 local it is assigned to; at run time they only show the classes construct.
@@ -53,6 +54,22 @@ def test_every_class_is_frozen(instance: object) -> None:
 
 def test_a_round_resume_defaults_to_no_records() -> None:
     assert RoundResume("review_round", 0).records == ()
+
+
+def test_a_round_resume_defaults_to_no_counters() -> None:
+    assert dict(RoundResume("review_round", 0).counters) == {}
+
+
+def test_a_round_resume_never_aliases_the_callers_counters_and_cannot_be_changed() -> None:
+    given = {"rounds": 2}
+    resume = RoundResume("review_round", 2, counters=given)
+    given["rounds"] = 5
+    given["other"] = 1
+    assert dict(resume.counters) == {"rounds": 2}
+    with pytest.raises(TypeError):
+        resume.counters["rounds"] = 3  # type: ignore[index]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        resume.counters = MappingProxyType({})  # type: ignore[misc]
 
 
 class _MemoryStore:

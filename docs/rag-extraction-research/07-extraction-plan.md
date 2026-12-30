@@ -1,5 +1,10 @@
 # RAG extraction research — how to start RagScene: the extraction plan
 
+> **Amended 2026-12-29. #206 holds the current steps; where this plan differs, #206 wins** (`README.md` → `### Rulings of December 2026`).
+> - **§2 and §3:** only `docs-retrieval-service/` is copied, so "both backends go across", the `typescript/` layout and the TypeScript cuts no longer apply. The Python rows of §3.2's cut table still do. The evals are ported later, not copied.
+> - **§6:** step 4 no longer gates the copy, and #205 (step 7) can run after it. Steps 9–17 are replaced by #206's extraction and post-extraction lists, except the move to the public repository (steps 15–16, with §4), which stands.
+> - The rest is the record as of 2026-10-28 and was not re-checked.
+
 **Who reads this:** the maintainer turning the extraction into a GitHub issue, and whoever runs its steps.
 
 **It owns:**

@@ -1,6 +1,6 @@
 # Reading a mention of the harness handle
 
-Someone mentioned `<command_handle>` in a comment on an issue or a pull request. You decide what that commenter asked of the harness, and return that decision; you change nothing, and a script decides what happens next. The session that loads this file has only `Read`, `Grep` and `Glob`: that is the dispatcher's tool-level guarantee, set by its `--tools` under `--restricted`, not a request this prose makes.
+Someone mentioned `<command_handle>` in a comment on an issue or a pull request. You decide what that commenter asked of the harness, and return that decision; you change nothing, and a script decides what happens next.
 
 ---
 
@@ -8,8 +8,8 @@ Someone mentioned `<command_handle>` in a comment on an issue or a pull request.
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<context_dir>` | derived at runtime | The session's working directory, which the dispatcher creates and fills before the session starts. It sits outside any checkout, and every file this document names is relative to it. |
-| `<command_handle>` | derived at runtime | The value of `comment.md`'s first line, `handle: <value>`. This tree carries no copy of the handle; its owner is `cli/src/remote/githubActions.ts` → `COMMAND_HANDLE`. |
+| `<context_dir>` | derived at runtime | The session's working directory. Every file this document names is relative to it. |
+| `<command_handle>` | derived at runtime | The value of `comment.md`'s first line, `handle: <value>`. |
 
 ## Read first
 
@@ -32,7 +32,7 @@ Read in this order:
 
 ## Deciding
 
-1. **The six commands, and when each applies** (`docs/github-run-control.md` → `## 1. Commands in a comment`):
+1. **The six commands, and when each applies**:
    - `answer` answers an open question of a parked run;
    - `pause` pauses a running run;
    - `resume` resumes a paused one;
@@ -50,7 +50,7 @@ Read in this order:
 
 ## Output contract
 
-The return is exactly one JSON object and nothing else, delivered as the structured output the dispatcher's `--json-schema` asks for. `action` is the discriminator:
+Return exactly one JSON object, as your structured output, and nothing else. `action` says which kind of decision it is:
 
 - `action` (required): one of `command`, `reply`, `clarify`, `fixes`, `none`.
 - `verb`: required for `command`, one of `answer`, `pause`, `resume`, `stop`, `clear`, `status`.
@@ -58,7 +58,3 @@ The return is exactly one JSON object and nothing else, delivered as the structu
 - `answer`: required non-blank string for `verb` `answer`.
 - `text`: required non-blank string for `reply` and `clarify`.
 - `reason` (required): one line, logged, never posted.
-
-Unknown keys are ignored by the dispatcher. It validates the object itself and refuses anything outside the set above, so a decision the schema accepted can still be refused.
-
-**The return-wire rules this return answers to.** Two. Field names are byte-stable, in the words of `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## Output contract`, *"Field names byte-stable"*. And the discriminator is the literal `action` value, never the prose of `reason`, `answer` or `text`. The carrier is not a fenced block of `key: value` lines: its reader is a script reading the session's structured output under `--json-schema`, not a dispatching flow parsing a reply, and its `answer` and `text` fields are multi-line Markdown that one `key: value` line cannot carry byte for byte. The validator these names must match is `cli/templates/scripts/remote-run.sh` (`control_mention`), and the owner of the `action` values is `cli/src/remote/githubActions.ts` → `MENTION_ACTIONS`; a renamed field is an edit to both of those files and this one.

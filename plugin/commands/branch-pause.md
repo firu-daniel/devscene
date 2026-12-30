@@ -9,8 +9,7 @@ argument-hint: "[<branch>:] [reason]"
 
 The tokens below are not ordinary **path placeholders** (`<branch>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, which this
 file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 4 and `<branch_fold>` and `<scratch>` in step 2): they
-resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this
-table the body uses each one as an ordinary placeholder.
+resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
@@ -21,15 +20,10 @@ table the body uses each one as an ordinary placeholder.
 
 ## Context
 
-The autonomous flow has no way to *suspend* a run short of the hard `STOP` (which ends it and cannot be
-auto-resumed). This command drops a **`<state_dir>/PAUSE`** request into a running run's **run copy**. At its
-next safety-contract checkpoint, if the tree has no uncommitted tracked changes (a clean boundary), the
-orchestrator appends a note to `<state_dir>/PAUSE_PROGRESS.md`, writes `<state_dir>/PAUSE_ACK`, and **ends its
-session** — the watcher marks the run `paused` and notifies. Resume later with `/devscene:branch-resume <branch>`
-(the watcher re-launches from the committed flow-progress ledger). Wraps "Pause / resume a run" in
+This command drops a **`<state_dir>/PAUSE`** request into a running run's **run copy**. Wraps "Pause / resume a run" in
 `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`.
 
-Only a **running** run can honor a PAUSE (the engine must be alive to see it). For a local run this command
+Only a **running** run can honor a PAUSE. For a local run this command
 writes ONE marker file and reports; for a run that executes on GitHub it writes no marker and sends the pause
 dispatch itself. Its only other local write is the step 2 scratch directory under `<state_dir>/scratch/`,
 which it removes before it ends. The only scripts it invokes are `<scripts_dir>/remote-run.sh sync`, for a remote record,
@@ -81,12 +75,10 @@ written and the reason is not sent.
      synced `status`. A record without `execution` takes the local steps 3–5 below, unchanged.
 3. **State check.** Read the target's status with `jq -r '.runs["<branch>"].status'` — on the GitHub route,
    the synced `status` or `fetch`'s `state:`. If it is not
-   `running` (e.g. already `paused`, `parked`, `completed`, `failed`), report the actual status and stop —
-   dropping PAUSE on a non-running run has no effect (nothing is alive to honor it).
+   `running` (e.g. already `paused`, `parked`, `completed`, `failed`), report the actual status and stop.
 4. From the registry record for `<branch>`, read the `worktree` field. Write the reason text (or an empty
    file if none) to `<worktree>/<state_dir>/PAUSE`. Do **not** create a `<state_dir>/pause/` directory — the
-   pause files are flat under `<state_dir>/` (a `pause/` dir would collide with `PAUSE` on a
-   case-insensitive filesystem).
+   pause files are flat under `<state_dir>/`.
 5. Report: the run will honor the pause at its **next clean tracked-tree checkpoint** (it lets any pending
    commit finish first, so an in-flight unit is not left half-done), then write `PAUSE_PROGRESS.md` and end
    its session; the watcher will mark it `paused` and notify. Tell the user to resume later with

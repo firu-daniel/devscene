@@ -1,0 +1,95 @@
+{
+  "formatVersion": 6,
+  "flow": "user_review_branch_statistics",
+  "description": "A user-review round's post-user-review branch-statistics step. write dispatches statistics-plan-writer once; commit commits the file it wrote together with the round's statistics entry ticked; tick ticks that entry alone when there is nothing to commit. A failed writer or a refused statistics commit is logged and ticked, never parked: the step is best-effort, so only a commit function that failed outright or a tick that did not land reaches <ask>. commit is atomic with write, so no pause leaves the file uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "written": {},
+      "not_written": {},
+      "committed": {},
+      "not_committed": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<statistics_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "commit_statistics": {},
+      "tick_statistics": {}
+    }
+  },
+  "start": "write",
+  "entries": [
+    "write"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "write": {
+      "kind": "dispatch",
+      "agent": "statistics-plan-writer",
+      "heartbeat": "[D · statistics · iter {iteration}] → statistics-plan-writer",
+      "promptSource": "instructions/user_review_fixes_instructions_core.md → ## Phase D — Done → ### D.1 Update the branch-statistics file (post-user-review)",
+      "outcomes": {
+        "written": {
+          "to": "commit"
+        },
+        "not_written": {
+          "to": "tick"
+        },
+        "error": {
+          "to": "tick"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_statistics",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "statistics_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_statistics",
+      "outcomes": {
+        "committed": {
+          "to": "statistics_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "statistics_end": {
+      "kind": "terminal",
+      "binding": "<statistics_end>"
+    }
+  }
+}

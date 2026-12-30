@@ -2,7 +2,7 @@
 
 Research only (issue #497). **Nothing under `plugin/`, `cli/`, `graphscene/`, `devscene-flow-host/`, `docs-retrieval-service/`, `schemas/` or anywhere else changes**, and no agent commits. Each research agent writes exactly one file in `docs/scene-integration-layer-research/`, named by its fork below. A synthesis, `docs/scene-integration-layer-research/README.md`, is written after the forks are reviewed and revised.
 
-The working copy is `/Users/daniel/Work/devscene-chore_scene_integration_layer_research`, on branch `chore_scene_integration_layer_research`, cut from `dev` at `39db386a`. Read and write only there. Issue #497 (`gh issue view 497`) is the task; read it in full first.
+The working copy is the sibling checkout `../devscene-chore_scene_integration_layer_research` (beside the main checkout), on branch `chore_scene_integration_layer_research`, cut from `dev` at `39db386a`. Read and write only there. Issue #497 (`gh issue view 497`) is the task; read it in full first.
 
 ## The question
 

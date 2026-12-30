@@ -6,12 +6,16 @@ finish order, never cancels a sibling, re-dispatches only the retried and undeli
 new pass, halts through the breaker, and returns the outcomes then the held failures; on its own
 cancellation or a defect out of `run` it cancels and awaits its outstanding runs and re-raises; a
 given `before_dispatch` is awaited once per attempt, before the run and outside its timeout, and
-an exception from it propagates like one out of `run` (`graphscene.engine.set_execution`).
+an exception from it propagates like one out of `run`; a call runs through the `FunctionHost`
+taking no `seq` and no count, writes one `CallRun` and no `Launch` row, is settled as a dispatch
+is, and raises on an `undelivered` result after cancelling its siblings
+(`graphscene.engine.set_execution`).
 
 Each case drives `StubExecutor` or `Gated` through `asyncio.run` with `backoff_seconds=0`.
 `Signals`, `Counter` and `Sink` are in-test classes satisfying `RunSignals`, `DispatchCounter` and
 `LaunchSink` structurally, and `Gated` satisfies `Executor` the same way. `Hook` is the recording
-`before_dispatch`. Order is asserted only
+`before_dispatch`. `Functions` and `CallRows` are planted per case, satisfying `FunctionHost` and
+`CallSink`. Order is asserted only
 through the stub's `started`, `finished` and `cancelled` records, `Gated`'s log and the sink's
 rows, never against the wall clock, and every expected value is hand-written from the script.
 """
@@ -32,9 +36,11 @@ from graphscene.adapters.stub_executor import (
 from graphscene.engine.attempts import AttemptBook
 from graphscene.engine.breaker import UndeliveredBreaker
 from graphscene.engine.set_execution import execute_set
-from graphscene.model.execution import Completed, Executor, Failed, NodeResult
-from graphscene.model.hooks import BeforeDispatch
+from graphscene.model.execution import Completed, Executor, Failed, FunctionHost, NodeResult
+from graphscene.model.hooks import BeforeCall, BeforeDispatch
 from graphscene.model.run_control import (
+    CallRun,
+    CallSink,
     DispatchCounter,
     ExecutionLimits,
     Halt,
@@ -44,23 +50,26 @@ from graphscene.model.run_control import (
     RunSignals,
     SetResult,
 )
-from graphscene.model.walk_actions import Dispatch
+from graphscene.model.walk_actions import Call, Dispatch
 
 _FAILED = "failed"
 
 
 class Signals:
-    """Asks STOP only once `stop_requested` has been called more than `stop_after` times."""
+    """Asks STOP only once `stop_requested` has been called more than `stop_after` times, and
+    records the nodes of each `pending` set PAUSE is handed."""
 
     def __init__(self, stop_after: int | None = None) -> None:
         self._stop_after = stop_after
         self._stop_calls = 0
+        self.handed: list[tuple[str, ...]] = []
 
     def stop_requested(self) -> bool:
         self._stop_calls += 1
         return self._stop_after is not None and self._stop_calls > self._stop_after
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        self.handed.append(tuple(member.node for member in pending))
         return False
 
 
@@ -242,6 +251,19 @@ def test_a_run_past_its_timeout_is_cancelled_and_retried_alone_while_siblings_ru
         2, "b", "b-agent", 1, 3, Failed("infra", "timed out: no result within 0.05s")
     )
     assert sink.rows[3] == Launch(4, "b", "b-agent", 2, 3, Completed("pass"))
+
+
+def test_a_retry_pass_hands_pause_only_the_retried_member() -> None:
+    stub = _stub(
+        {
+            "a": [ScriptedOutcome("pass")],
+            "b": [ScriptedFailure("infra", "crashed"), ScriptedOutcome("pass")],
+            "c": [ScriptedOutcome("pass")],
+        }
+    )
+    signals = Signals()
+    _execute(["a", "b", "c"], stub, signals=signals)
+    assert signals.handed == [("a", "b", "c"), ("b",)]
 
 
 def test_three_infra_failures_produce_the_exhausted_detail() -> None:
@@ -680,3 +702,139 @@ def test_with_no_hook_the_rows_are_unchanged() -> None:
         Launch(2, "b", "b-agent", 1, 3, Completed("pass")),
         Launch(3, "a", "a-agent", 2, 3, Completed("pass")),
     ]
+
+
+class Functions:
+    """Returns each node's scripted results in turn, or stalls until cancelled for a node in
+    `stall`, logging `ran` and `cancelled`."""
+
+    def __init__(
+        self, script: Mapping[str, Sequence[NodeResult]], stall: Sequence[str] = ()
+    ) -> None:
+        self._script = {node: list(results) for node, results in script.items()}
+        self._stall = tuple(stall)
+        self.ran: list[str] = []
+        self.cancelled: list[str] = []
+
+    def provides(self, function: str) -> bool:
+        return True
+
+    async def run(self, call: Call) -> NodeResult:
+        self.ran.append(call.node)
+        if call.node in self._stall:
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cancelled.append(call.node)
+                raise
+        await asyncio.sleep(0)
+        return self._script[call.node].pop(0)
+
+
+class CallRows:
+    def __init__(self) -> None:
+        self.rows: list[CallRun] = []
+
+    def record_call(self, run: CallRun) -> None:
+        self.rows.append(run)
+
+
+def _call(node: str) -> Call:
+    return Call(
+        node=node,
+        function=f"{node}-function",
+        args=MappingProxyType({}),
+        counters=MappingProxyType({}),
+        closed_round=(),
+        passed=(),
+    )
+
+
+def _execute_calls(
+    nodes: Sequence[str],
+    functions: Functions | None,
+    *,
+    counter: Counter | None = None,
+    sink: Sink | None = None,
+    call_sink: CallRows | None = None,
+    before_call: Callable[[BeforeCall], Awaitable[None]] | None = None,
+) -> SetResult:
+    return asyncio.run(
+        execute_set(
+            [_call(node) for node in nodes],
+            _stub({}),
+            signals=Signals(),
+            counter=counter or Counter(),
+            sink=sink if sink is not None else Sink(),
+            book=AttemptBook(),
+            breaker=UndeliveredBreaker(),
+            limits=ExecutionLimits(backoff_seconds=0),
+            failure_outcome=_FAILED,
+            functions=functions,
+            call_sink=call_sink,
+            before_call=before_call,
+        )
+    )
+
+
+def test_the_planted_call_classes_satisfy_the_protocols() -> None:
+    functions: FunctionHost = Functions({})
+    call_sink: CallSink = CallRows()
+    assert functions.provides("f-function")
+    call_sink.record_call(CallRun("f", "f-function", 1, 3, Completed("done")))
+
+
+def test_a_call_takes_no_seq_leaves_the_counter_unchanged_and_writes_one_call_run() -> None:
+    counter = Counter(5)
+    sink = Sink()
+    rows = CallRows()
+    result = _execute_calls(
+        ["f"], Functions({"f": [Completed("done")]}), counter=counter, sink=sink, call_sink=rows
+    )
+    assert result == SetResult((NodeRecord("f", "done", None),), None)
+    assert counter.total() == 5
+    assert sink.rows == []
+    assert rows.rows == [CallRun("f", "f-function", 1, 3, Completed("done"))]
+
+
+def test_an_infra_failure_from_a_call_retries_it_and_the_hook_runs_once_per_attempt() -> None:
+    rows = CallRows()
+    seen: list[BeforeCall] = []
+
+    async def hook(call: BeforeCall) -> None:
+        seen.append(call)
+
+    functions = Functions({"f": [Failed("infra", "busy"), Completed("done")]})
+    result = _execute_calls(["f"], functions, call_sink=rows, before_call=hook)
+    assert result == SetResult((NodeRecord("f", "done", None),), None)
+    assert rows.rows == [
+        CallRun("f", "f-function", 1, 3, Failed("infra", "busy")),
+        CallRun("f", "f-function", 2, 3, Completed("done")),
+    ]
+    assert seen == [BeforeCall(_call("f"), 1), BeforeCall(_call("f"), 2)]
+
+
+def test_an_agent_failure_from_a_call_is_recorded_as_the_failure_outcome_at_once() -> None:
+    functions = Functions({"f": [Failed("agent", "refused")]})
+    result = _execute_calls(["f"], functions)
+    assert result == SetResult((NodeRecord("f", _FAILED, "refused"),), None)
+    assert functions.ran == ["f"]
+
+
+def test_an_undelivered_call_raises_after_cancelling_its_siblings_and_writes_no_row() -> None:
+    functions = Functions({"f": [Failed("undelivered", "nothing")]}, stall=["g"])
+    rows = CallRows()
+    with pytest.raises(ValueError) as raised:
+        _execute_calls(["g", "f"], functions, call_sink=rows)
+    assert str(raised.value) == (
+        "function 'f-function' at node 'f' returned an undelivered failure, "
+        "which a call never returns"
+    )
+    assert functions.cancelled == ["g"]
+    assert rows.rows == []
+
+
+def test_a_call_with_no_function_host_is_refused_before_anything_is_cleared() -> None:
+    with pytest.raises(ValueError) as raised:
+        _execute_calls(["f"], None)
+    assert str(raised.value) == "execute_set: node 'f' is a call and no function host was given"

@@ -1,5 +1,6 @@
-"""Running a node: the `Executor` protocol a host or an adapter implements, and the `NodeResult` it
-returns, `Completed` or `Failed` with a `FailureClass`.
+"""Running a node: the `Executor` protocol a host or an adapter implements, the `FunctionHost`
+protocol that runs a function node's `Call`, and the `NodeResult` both return, `Completed` or
+`Failed` with a `FailureClass`.
 
 The rule:
 
@@ -46,7 +47,7 @@ Deliberately not covered:
 from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol, TypeAlias
 
-from graphscene.model.walk_actions import Dispatch
+from graphscene.model.walk_actions import Call, Dispatch
 
 FailureClass: TypeAlias = Literal["infra", "agent", "undelivered"]
 
@@ -72,3 +73,30 @@ class Executor(Protocol):
     """Runs one dispatched node and returns its result, under this module's rule."""
 
     async def run(self, dispatch: Dispatch) -> NodeResult: ...
+
+
+class FunctionHost(Protocol):
+    """Runs the functions a graph's function nodes name. `provides` answers whether a function name
+    is one the host runs.
+
+    The node contract, which every function `run` executes must keep:
+
+    1. One effect: a call makes at most one change that outlives it and that the host's restore
+       does not undo. Preparation a re-run overwrites is not an effect.
+    2. Check before act: when the effect is already in place, the call returns the outcome acting
+       would have returned, or a distinct declared outcome where the graph must tell the cases
+       apart.
+    3. Repeatable: the same call may run again, and running it again is safe.
+    4. Failure classes: `infra` only when a retry is safe; `agent` for the step's own reported
+       failure; never `undelivered`.
+    5. Cancellable: on `asyncio.CancelledError` it releases what it holds and re-raises.
+    6. A wait is bounded by slicing: within one slice it returns a declared non-verdict outcome,
+       such as `pending`, and the graph routes the node back to itself.
+    7. Inputs are named, not remembered: a call reads only what `Call` carries and never touches
+       the walk state.
+    8. An exception out of `run` is a defect and propagates.
+    """
+
+    def provides(self, function: str) -> bool: ...
+
+    async def run(self, call: Call) -> NodeResult: ...

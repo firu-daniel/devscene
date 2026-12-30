@@ -1,7 +1,9 @@
 /**
  * The written watcher's per-run permission profile, its launch check and its exit sync, driven by
  * one `tick` of the `init`-written `autonomous-watcher.sh` against a fixture, plus the watcher's
- * functions called directly in a shell that sourced it.
+ * functions called directly in a shell that sourced it. Each launch is the stand-in driver's
+ * (`helpers/watcher.mjs`, choice 11), which passes the watcher's `--settings` on to its one session,
+ * the stub that records it.
  *
  * **The rule these tests exist to enforce: a session is launched only on a per-run copy that equals
  * the base profile plus that run's exact deny entries and its wrapper twins — the run copy's spelling
@@ -102,7 +104,7 @@ function wrapperTwins(list, main, copy) {
  * @param {{ optOut?: boolean }} [options]
  */
 async function adoptedFixture(t, { optOut = false } = {}) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -125,6 +127,7 @@ async function adoptedFixture(t, { optOut = false } = {}) {
   const argvPath = join(w.dir, 'watcher-test', 'argv.txt');
   await w.setStub(`printf '%s\\n' "$@" > '${argvPath}'`);
   const basePath = join(w.dir, BASE_PROFILE);
+  const drop = () => writeFile(join(w.dir, STATE_DIR, 'autonomous_inbox', `${w.branch}_task_prompt.md`), 'do it\n', 'utf8');
 
   return {
     ...w,
@@ -133,7 +136,13 @@ async function adoptedFixture(t, { optOut = false } = {}) {
     argvPath,
     basePath,
     base: () => JSON.parse(readFileSync(basePath, 'utf8')),
-    drop: () => writeFile(join(w.dir, STATE_DIR, 'autonomous_inbox', `${w.branch}_task_prompt.md`), 'do it\n', 'utf8'),
+    drop,
+    /** Drop a task prompt and run one pass, which must launch the driver once; `options` are `tick`'s. */
+    async dropAndLaunch(options) {
+      await drop();
+      await w.tick({}, options);
+      assert.deepEqual(w.launches().map(({ engine }) => engine), ['task'], w.watcherLog());
+    },
     /** The `--settings` argument the stub received, or `undefined` when it was never called. */
     settingsArg() {
       if (!existsSync(argvPath)) return undefined;
@@ -237,10 +246,10 @@ function assertBasePlus(profile, base, entries, { main, copy, drops = [], edits 
   assert.deepEqual(withoutAppendable(profile), withoutAppendable(base));
 }
 
-/** One pass that must refuse the launch: the log line, `failed`, one `failed` notice, no stub call. */
+/** One pass that must refuse the launch: the log line, `failed`, one `failed` notice, no driver call. */
 async function assertLaunchRefused(f) {
   await f.tick();
-  assert.equal(f.prompts().length, 0, `the stub was called:\n${f.watcherLog()}`);
+  assert.equal(f.launches().length, 0, `the driver was called:\n${f.watcherLog()}`);
   assert.equal(f.settingsArg(), undefined, 'the stub recorded an argument vector');
   assert.ok(
     f.watcherLog().includes(`not launching '${f.branch}': `),
@@ -256,8 +265,7 @@ test('a task drop launches on a per-run copy at hr_run_profile_file: the base pl
   const f = await adoptedFixture(t);
   if (f === null) return;
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
@@ -288,8 +296,7 @@ test('a launch outside job mode records the per-run copy\'s absolute path as the
   const f = await adoptedFixture(t);
   if (f === null) return;
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
@@ -341,6 +348,7 @@ async function assertNoCopyKindSkipped(t, status, ready) {
   assert.equal(result.status, 0, `the two passes exited ${result.status}\n${result.stdout}\n${result.stderr}`);
   assert.equal(f.settingsArg(), undefined, `a session was launched:\n${f.watcherLog()}`);
   assert.equal(f.record().status, status);
+  assert.equal(f.launches().length, 0, f.watcherLog());
   assert.equal(skipLines(), 2, `the second process's two passes did not log exactly one line:\n${f.watcherLog()}`);
 }
 
@@ -365,8 +373,7 @@ test('another live linked worktree\'s .git pointer is in the clone run\'s per-ru
   t.after(() => rm(other, { recursive: true, force: true }));
   await runGit(f.dir, ['worktree', 'add', '--quiet', '-b', 'feat_other', other]);
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
@@ -397,8 +404,7 @@ test('on a placeholder host a clone\'s per-run copy re-roots the base\'s trio gl
   if (f === null) return;
   await makeSiblings(t, f);
 
-  await f.drop();
-  await f.tick({}, { placeholderHost: true });
+  await f.dropAndLaunch({ placeholderHost: true });
 
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
@@ -458,8 +464,7 @@ test('with the seam off a clone\'s per-run copy is the base plus today\'s entrie
   if (f === null) return;
   await makeSiblings(t, f);
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   const settings = f.settingsArg();
   assert.ok(settings, `the stub was never called:\n${f.watcherLog()}`);
@@ -732,8 +737,7 @@ test('the opt-out profile init renders from sandbox.optOut launches', async (t) 
   assert.equal(base.sandbox.failIfUnavailable, false);
   assert.ok(base._README.some((line) => line.startsWith(SANDBOX_OPT_OUT_MARKER)), 'init wrote no opt-out marker line');
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   assert.ok(f.settingsArg(), `the opt-out profile was refused:\n${f.watcherLog()}`);
   assert.ok(!f.watcherLog().includes('not launching'), f.watcherLog());
@@ -757,8 +761,7 @@ test('a clone run\'s exit syncs its branch into the main checkout', async (t) =>
     ].join('\n'),
   );
 
-  await f.drop();
-  await f.tick();
+  await f.dropAndLaunch();
 
   const log = existsSync(wrapperLog) ? readFileSync(wrapperLog, 'utf8') : '';
   assert.ok(!/WRAPPER_FAILED|DIRECT_FAILED/.test(log), log);

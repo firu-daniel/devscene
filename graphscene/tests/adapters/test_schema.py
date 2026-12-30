@@ -3,16 +3,92 @@ ECMA-262 translator (`graphscene.adapters.schema._ecma_patterns`) translates eve
 `pattern`, translates every `patternProperties` key alike, rewrites only `$` and `.` in the
 constructs it supports, refuses a `pattern` or `patternProperties` key using a construct it does
 not handle, naming its schema path, and copies instance data under `const`, `enum`, `default` and
-`examples` unchanged.
+`examples` unchanged; and that the schema's function-node branch admits a function node's full
+shape and refuses an unknown key and an `atomicWithPredecessor` other than `true`, and that a
+format-5 graph is refused.
+
+Each expected violation is hand-written from the one change made to `valid_generic.json`.
 """
 
+import copy
 import json
 from importlib.resources import files
+from pathlib import Path
 
 import pytest
 from jsonschema import Draft7Validator
 
-from graphscene.adapters.schema import _ecma_patterns
+from graphscene.adapters.schema import _ecma_patterns, schema_violations
+from graphscene.model.errors import Violation
+
+_FIXTURES = Path(__file__).parents[1] / "fixtures" / "flow_graph"
+
+
+def _generic() -> dict[str, object]:
+    loaded = json.loads((_FIXTURES / "valid_generic.json").read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return copy.deepcopy(loaded)
+
+
+def _with_function_node() -> dict[str, object]:
+    graph = _generic()
+    vocabulary = graph["vocabulary"]
+    nodes = graph["nodes"]
+    assert isinstance(vocabulary, dict) and isinstance(nodes, dict)
+    vocabulary["hooks"] = {"announce": {}}
+    vocabulary["functions"] = {"save_draft": {}}
+    nodes["draft"] = {
+        "kind": "function",
+        "function": "save_draft",
+        "args": {"target": "article"},
+        "heartbeat": "saving the draft",
+        "skip": [{"when": "stage_disabled", "to": "review_round"}],
+        "outcomes": {
+            "done": {"to": "review_round"},
+            "crashed": {"binding": "<halt>", "reason": "crash"},
+        },
+        "before": ["announce"],
+        "after": ["announce"],
+        "atomicWithPredecessor": True,
+    }
+    edit_check = nodes["edit_check"]
+    assert isinstance(edit_check, dict)
+    edit_check["atomicWithPredecessor"] = True
+    return graph
+
+
+def _draft(graph: dict[str, object]) -> dict[str, object]:
+    nodes = graph["nodes"]
+    assert isinstance(nodes, dict)
+    draft = nodes["draft"]
+    assert isinstance(draft, dict)
+    return draft
+
+
+def test_the_function_node_branch_admits_the_full_shape() -> None:
+    assert schema_violations(_with_function_node()) == []
+
+
+def test_the_function_node_branch_refuses_an_unknown_key() -> None:
+    graph = _with_function_node()
+    _draft(graph)["agent"] = "article-writer"
+    assert schema_violations(graph) == [
+        Violation("nodes.draft", "Additional properties are not allowed ('agent' was unexpected)")
+    ]
+
+
+def test_the_function_node_branch_refuses_an_atomic_flag_of_false() -> None:
+    graph = _with_function_node()
+    _draft(graph)["atomicWithPredecessor"] = False
+    assert schema_violations(graph) == [
+        Violation("nodes.draft.atomicWithPredecessor", "True was expected")
+    ]
+
+
+def test_a_format_5_graph_is_refused() -> None:
+    graph = _generic()
+    graph["formatVersion"] = 5
+    assert schema_violations(graph) == [Violation("formatVersion", "6 was expected")]
 
 
 def test_the_shipped_schema_is_a_valid_draft_7_schema() -> None:

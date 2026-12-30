@@ -1,18 +1,20 @@
-"""The vocabulary check: the part of a format-5 flow graph's validity JSON Schema cannot express.
+"""The vocabulary check: the part of a format-6 flow graph's validity JSON Schema cannot express.
 
 The rule: every name a flow graph uses is one it declares, every hook name a node uses is declared
-in `vocabulary.hooks` (an absent `vocabulary.hooks` declares none), and each binding is used where
-its primitive allows. `vocabulary_violations` takes a built `FlowGraph` and returns one `Violation`
-per violation, whose `str()` is that violation's `<path>: <reason>` line, in document order:
-nodes in key order; within a node, a round's verdict violation, then its `outcomes` in key order
-(each edge, then its `onCap`), then its `skip` entries, then a terminal's `binding`, then the
-node's `before` hook names and then its `after` hook names, each in list order. Paths use the
-serialized spelling (`onCap`). A binding that is not declared is reported as undeclared alone,
-never also for how it is used.
+in `vocabulary.hooks` (an absent `vocabulary.hooks` declares none), a function node's `function` is
+declared in `vocabulary.functions` (an absent `vocabulary.functions` declares none), and each
+binding is used where its primitive allows. A function node's outcomes, skip entries and hooks are
+checked as a dispatch node's. `vocabulary_violations` takes a built `FlowGraph` and returns one
+`Violation` per violation, whose `str()` is that violation's `<path>: <reason>` line, in document
+order: nodes in key order; within a node, a round's verdict violation, then its `outcomes` in key
+order (each edge, then its `onCap`), then its `skip` entries, then a function node's `function`,
+then a terminal's `binding`, then the node's `before` hook names and then its `after` hook names,
+each in list order. Paths use the serialized spelling (`onCap`). A binding that is not declared is
+reported as undeclared alone, never also for how it is used.
 
 Deliberately not checked:
 - Schema validity and the build, both the caller's and both run first: the graph is validated
-  against the format-5 schema this package ships as data, `schemas/flow-graph.schema.json` inside
+  against the format-6 schema this package ships as data, `schemas/flow-graph.schema.json` inside
   the `graphscene` package (`graphscene/src/graphscene/schemas/` in this repository), then built.
 - Node-id references, reachability and counter caps: `graphscene.engine.static_check`'s.
 - Reading any file: the graph arrives built.
@@ -28,6 +30,8 @@ from graphscene.model.flow_graph import (
     Edge,
     EndBinding,
     FlowGraph,
+    FunctionDeclaration,
+    FunctionNode,
     HookDeclaration,
     InterruptBinding,
     Node,
@@ -128,6 +132,7 @@ def _node_violations(
     bindings: Mapping[str, BindingDeclaration],
     predicates: Mapping[str, PredicateDeclaration],
     hooks: Mapping[str, HookDeclaration],
+    functions: Mapping[str, FunctionDeclaration],
 ) -> list[Violation]:
     node_path = f"nodes.{node_id}"
     found: list[Violation] = []
@@ -148,7 +153,7 @@ def _node_violations(
         elif isinstance(edge, RouteEdge) and edge.on_cap is not None:
             found.extend(_on_cap_violations(f"{path}.onCap", edge.on_cap, bindings))
 
-    skip = (node.skip or ()) if isinstance(node, DispatchNode) else ()
+    skip = (node.skip or ()) if isinstance(node, DispatchNode | FunctionNode) else ()
     for index, entry in enumerate(skip):
         if entry.when not in predicates:
             found.append(
@@ -157,6 +162,14 @@ def _node_violations(
                     f"predicate '{entry.when}' is not declared in vocabulary.predicates",
                 )
             )
+
+    if isinstance(node, FunctionNode) and node.function not in functions:
+        found.append(
+            Violation(
+                f"{node_path}.function",
+                f"function '{node.function}' is not declared in vocabulary.functions",
+            )
+        )
 
     if isinstance(node, TerminalNode):
         binding = bindings.get(node.binding)
@@ -178,6 +191,7 @@ def vocabulary_violations(graph: FlowGraph) -> list[Violation]:
     `<path>: <reason>` line, in document order; `[]` when it has none."""
     vocabulary = graph.vocabulary
     hooks: Mapping[str, HookDeclaration] = vocabulary.hooks or {}
+    functions: Mapping[str, FunctionDeclaration] = vocabulary.functions or {}
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
         found.extend(
@@ -188,6 +202,7 @@ def vocabulary_violations(graph: FlowGraph) -> list[Violation]:
                 vocabulary.bindings,
                 vocabulary.predicates,
                 hooks,
+                functions,
             )
         )
     return found

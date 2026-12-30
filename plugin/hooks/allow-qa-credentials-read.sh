@@ -6,8 +6,8 @@
 #
 # WHY IT EXISTS, AND WHOSE READ IT IS. Only the interactive-test agent reads the
 # file named by `qa.credentialsPath`. The flow that dispatches it does not —
-# `instructions/qa_test_instructions.md` states that flow "does **not** parse the
-# keys or pass them in" — so there are not two sides to this read. Nor does the
+# `instructions/qa_test_instructions.md` tells that flow "Never read them, check
+# for them or pass them" — so there are not two sides to this read. Nor does the
 # corpus spell any BASH command for it: `agents/qa-tester.md` says to read the
 # file directly and leaves the tool and the spelling to the agent, and the one
 # in-tree parser, `scripts/reserve-qa-user.sh`, reads the file from INSIDE a

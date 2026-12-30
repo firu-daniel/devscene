@@ -13,8 +13,9 @@ the `RunSignals`, `DispatchCounter` and `LaunchSink` protocols the host implemen
 `start_run` and `continue_run`, drives a walk end to end through a caller's `Executor`, applying
 `execute_set` set by set and returning a `RunExit`, while step mode, `Walker`, stays the
 synchronous route. Run mode runs the hooks a graph names through a caller's `HookHost`, each with
-its `HookCall`. The surface is re-exported from `graphscene.facade`; no module inside the package
-imports from the package root.
+its `HookCall`, and the `Call` a `FunctionNode` settles through a caller's `FunctionHost`, with its
+`CallRun` rows written to a `CallSink` and its `BeforeCall` hook. The surface is re-exported from
+`graphscene.facade`; no module inside the package imports from the package root.
 
 The boundary: this package imports only the standard library, itself and its declared runtime
 dependencies, and it never reads the harness's configuration file. Harness integration lives in a
@@ -27,11 +28,15 @@ from graphscene.facade import (
     AfterRound,
     AttemptBook,
     Awaiting,
+    BeforeCall,
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
     BindingDeclaration,
     BindingEdge,
+    Call,
+    CallRun,
+    CallSink,
     Completed,
     CounterDeclaration,
     Dispatch,
@@ -47,6 +52,9 @@ from graphscene.facade import (
     FailureClass,
     FileStateStore,
     FlowGraph,
+    FunctionDeclaration,
+    FunctionHost,
+    FunctionNode,
     GateRecord,
     GraphError,
     Halt,
@@ -134,6 +142,7 @@ __all__: list[str] = [
     "EndBinding",
     "PredicateDeclaration",
     "HookDeclaration",
+    "FunctionDeclaration",
     "Vocabulary",
     "CounterDeclaration",
     "OnCapEdge",
@@ -143,6 +152,7 @@ __all__: list[str] = [
     "DispatchNode",
     "RoundNode",
     "TerminalNode",
+    "FunctionNode",
     "Walker",
     "FileStateStore",
     "StateStore",
@@ -159,6 +169,7 @@ __all__: list[str] = [
     "Interrupt",
     "Stop",
     "End",
+    "Call",
     "Refused",
     "GateRecord",
     "Passage",
@@ -166,6 +177,7 @@ __all__: list[str] = [
     "RoundPassage",
     "LedgerPassage",
     "Executor",
+    "FunctionHost",
     "NodeResult",
     "Completed",
     "Failed",
@@ -189,6 +201,8 @@ __all__: list[str] = [
     "RunSignals",
     "DispatchCounter",
     "LaunchSink",
+    "CallRun",
+    "CallSink",
     "clear_set",
     "UndeliveredBreaker",
     "AttemptBook",
@@ -202,5 +216,6 @@ __all__: list[str] = [
     "AfterDispatch",
     "BeforeRound",
     "AfterRound",
+    "BeforeCall",
     "BeforeEnd",
 ]

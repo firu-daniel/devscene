@@ -1,10 +1,12 @@
 """The rule this file exists to enforce: `render` prints a `HostStep` as `flow-walker.sh` prints
 the same action — its header's `OUTPUT` grammar, key for key and in order — with the findings
 files taken from `revision_findings` when non-empty and otherwise from the closed round's
-records, and raises `ValueError` for the faults bash reports as exit 2.
+records, and raises `ValueError` for the faults bash reports as exit 2 and for a `Call`. Wherever
+a block prints the action's passages, the `HostStep.carried` passages step mode passed on the way
+print first, so a call between a node and its successor leaves the bytes unchanged.
 
 Each `HostStep` is built by hand from `graphscene`'s public dataclasses over the harness's own
-format-5 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. The
+format-6 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. The
 values a step read from disk are given as `HostStep.printed`; the one review folder planted under
 `tmp_path` disagrees with them, to show `render` reads none. Every expected text is a literal
 written from `flow-walker.sh`'s `OUTPUT` grammar and `REPRO` block, never taken from the output
@@ -16,6 +18,7 @@ from typing import Final
 
 import pytest
 from graphscene import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -517,3 +520,114 @@ def test_an_action_with_no_rendering_is_refused_by_type(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as raised:
         _render(HostStep(Refused("x")), tmp_path)
     assert str(raised.value) == "no rendering for the action type Refused"
+
+
+def test_a_call_reaching_render_is_refused_by_type(tmp_path: Path) -> None:
+    call = Call("commit_round_fail", "commit_plan_round", {}, {"iteration": 1}, (), ())
+    with pytest.raises(ValueError) as raised:
+        _render(HostStep(call), tmp_path)
+    assert str(raised.value) == "no rendering for the action type Call"
+
+
+def test_a_dispatch_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
+    dispatch = _plan_writer("revision", 1, 1, _CLOSED_FAIL_ROUND, (LedgerPassage("P0"),))
+    step = HostStep(
+        dispatch,
+        (Refusal("plan_review", 3, _NO_CLASS),),
+        carried=(RoundPassage("plan_round", 0, "fail"),),
+    )
+    assert _render(step, tmp_path) == _text(
+        "action: dispatch",
+        "node: plan_writer",
+        "agent: task-plan-writer",
+        "prompt: revision",
+        "arg.iteration: 1",
+        "arg.findings_file: b0.md",
+        "arg.findings_file: f0.md",
+        "arg.findings_file: p0.md",
+        "round: 0 FAIL",
+        "ledger: P0",
+        f"refused: plan_review attempt 3 of 3: {_NO_CLASS}",
+        _PLAN_HEARTBEAT.format(1),
+    )
+
+
+def test_a_sets_carried_lines_go_in_its_first_block_only(tmp_path: Path) -> None:
+    passed = (SkipPassage("business_parity_review", "passed-by-exclusion"),)
+    step = HostStep(
+        DispatchSet("plan_round", 0, _gates(0, 0, False)[1:], passed),
+        carried=(LedgerPassage("P0"),),
+    )
+    assert _render(step, tmp_path) == _text(
+        *_gate_block(
+            "architecture_review",
+            "architecture-reviewer",
+            " · arch",
+            0,
+            0,
+            "full",
+            "ledger: P0",
+            "skip: business_parity_review passed-by-exclusion",
+        ),
+        *_gate_block("plan_review", "task-plan-reviewer", "", 0, 0, "full"),
+    )
+
+
+def test_an_interrupt_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
+    step = HostStep(
+        Interrupt("<ask>", "ui_writer", "ui-tests-plan-writer", "ui_writer", "answered", ()),
+        carried=(RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1")),
+    )
+    assert _render(step, tmp_path) == _text(
+        "action: binding",
+        "binding: <ask>",
+        "node: ui_writer",
+        "agent: ui-tests-plan-writer",
+        "resume: ui_writer",
+        "round: 0 PASS",
+        "ledger: P1",
+    )
+
+
+def test_a_stop_prints_its_carried_lines_after_its_refused_lines(tmp_path: Path) -> None:
+    stop = Stop(
+        binding="<escalate>",
+        node="plan_review",
+        agent="task-plan-reviewer",
+        reason="error",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(GateRecord("plan_review", "error", None),),
+        closed_round=(),
+        passed=(LedgerPassage("P1"),),
+    )
+    step = HostStep(
+        stop,
+        (Refusal("plan_review", 3, _NO_CLASS),),
+        carried=(RoundPassage("plan_round", 0, "pass"),),
+    )
+    assert _render(step, tmp_path) == _text(
+        "action: binding",
+        "binding: <escalate>",
+        "node: plan_review",
+        "agent: task-plan-reviewer",
+        "reason: error",
+        "held: plan_review error",
+        f"refused: plan_review attempt 3 of 3: {_NO_CLASS}",
+        "round: 0 PASS",
+        "ledger: P1",
+    )
+
+
+def test_an_end_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
+    end = End("<terminal_handoff>", "convergence", (("ui_test", "passed"),), ())
+    step = HostStep(end, carried=(LedgerPassage("P2"), SkipPassage("ui_writer", "skipped")))
+    assert _render(step, tmp_path) == _text(
+        "action: binding",
+        "binding: <terminal_handoff>",
+        "node: convergence",
+        "report: ui_test passed",
+        "ledger: P2",
+        "skip: ui_writer skipped",
+    )

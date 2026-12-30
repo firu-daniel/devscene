@@ -1,0 +1,99 @@
+{
+  "formatVersion": 6,
+  "flow": "task_clarification_digest",
+  "description": "Phase D's clarification-digest step. write copies the branch's question and answer files into the branch's digest file; commit commits that file together with the step's ledger entry ticked; tick ticks that entry alone when there is nothing to commit, the write failed or that commit did not land. The graph dispatches no agent. A failed write or a refused digest commit is logged and ticked, never parked: the step is best-effort, so only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with write, so no pause leaves the file uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "written": {},
+      "nothing": {},
+      "not_written": {},
+      "committed": {},
+      "not_committed": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<digest_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "write_clarification_digest": {},
+      "commit_clarification_digest": {},
+      "tick_clarification_digest": {}
+    }
+  },
+  "start": "write",
+  "entries": [
+    "write"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "write": {
+      "kind": "function",
+      "function": "write_clarification_digest",
+      "outcomes": {
+        "written": {
+          "to": "commit"
+        },
+        "nothing": {
+          "to": "tick"
+        },
+        "not_written": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "write"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_clarification_digest",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "digest_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_clarification_digest",
+      "outcomes": {
+        "committed": {
+          "to": "digest_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "digest_end": {
+      "kind": "terminal",
+      "binding": "<digest_end>"
+    }
+  }
+}

@@ -1,19 +1,29 @@
-"""The static check: a built format-5 flow graph's references resolve, and its shape is walkable.
+"""The static check: a built format-6 flow graph's references resolve, and its shape is walkable.
 
 The rule: `static_violations` returns the reference violations
 (`graphscene.engine.references.reference_violations`) alone when there are any. Otherwise it
 returns the graph checks' violations: all of check 1 (`reachable-from-start`), then 2
-(`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`) and 9 (`round-fan-out`).
+(`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`), 9 (`round-fan-out`) and 13
+(`atomic-one-predecessor`).
 Checks 8 and 9 hold two kinds of rule: their round rules run on every round, and their
 review-loop rules run only on a round `graphscene.engine.review_loop` reports as a review
 loop. Check 8's graph-wide clause, that a dispatch node routing a fail verdict with no increment
-is a gate of exactly one round, runs only when the graph declares a review loop. Checks 1, 2, 3
-and 8 report nodes in key order;
+is a gate of exactly one round, runs only when the graph declares a review loop. Check 9's
+review-loop rules let the writer reach its round directly or through its writer chain: the function
+nodes reached from the writer by route edges through function nodes only, each of whose
+predecessors over W, itself aside, is the writer or another node of the chain. The writer or a node
+of its chain routes an outcome to the round, and a route edge of either is admitted into the round;
+a resume at the round is refused, from a chain node too, and so is a skip to the round from any
+dispatch or function node that is not one of its gates. Check 13: a dispatch or function node
+flagged `atomic_with_predecessor` has exactly one predecessor, a node other than itself whose W
+contains it, and that predecessor is not flagged, so flagged nodes never chain. Checks 1, 2, 3, 8
+and 13 report nodes in key order;
 check 9 reports round by round, rounds in key order, and within a round each gate's clauses in
 `gates` order, then the writer, then the other edges and skips that target the round, by source
 node in key order. Every reason opens with its check id. The walked edge set W is: a
-`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to`, and
-a round node's fan-out to each of its `gates`. Check 3 walks F, a node's uncapped route edges and
+`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to` of a
+dispatch or function node, and a round node's fan-out to each of its `gates`; a function node
+contributes exactly what a dispatch node does. Check 3 walks F, a node's uncapped route edges and
 its skips; for a fail edge that is not a gate's edge into its own round, F also walks a round
 node's fan-out to its `gates`, since only that round's join breaks a cycle through its fan-out.
 The checks are total: targets, bindings and outcome
@@ -36,6 +46,7 @@ from graphscene.model.flow_graph import (
     DispatchNode,
     Edge,
     FlowGraph,
+    FunctionNode,
     Node,
     RoundNode,
     RouteEdge,
@@ -59,10 +70,10 @@ def _walked(node: Node) -> list[str]:
             targets.append(edge.to)
         elif edge.resume is not None:
             targets.append(edge.resume)
-    if isinstance(node, DispatchNode):
-        targets.extend(entry.to for entry in node.skip or ())
-    else:
+    if isinstance(node, RoundNode):
         targets.extend(node.gates)
+    else:
+        targets.extend(entry.to for entry in node.skip or ())
     return targets
 
 
@@ -75,7 +86,7 @@ def _uncapped(node: Node) -> list[str]:
         for edge in node.outcomes.values()
         if isinstance(edge, RouteEdge) and edge.increment is None
     ]
-    if isinstance(node, DispatchNode):
+    if not isinstance(node, RoundNode):
         targets.extend(entry.to for entry in node.skip or ())
     return targets
 
@@ -86,6 +97,13 @@ def _uncapped_with_fan_out(node: Node) -> list[str]:
     if isinstance(node, RoundNode):
         targets.extend(node.gates)
     return targets
+
+
+def _routed(node: Node) -> list[str]:
+    """Node's route edges' targets, capped or not."""
+    if isinstance(node, TerminalNode):
+        return []
+    return [edge.to for edge in node.outcomes.values() if isinstance(edge, RouteEdge)]
 
 
 def _reached(
@@ -275,8 +293,39 @@ def _gate_clauses(
     return found
 
 
+def _writer_chain(graph: FlowGraph, loop: ReviewLoop) -> set[str]:
+    """The function nodes that only the loop's writer leads to, as the module docstring states."""
+    writer = graph.nodes.get(loop.writer)
+    chain: set[str] = set()
+    pending = [] if writer is None else _routed(writer)
+    while pending:
+        node_id = pending.pop()
+        node = graph.nodes.get(node_id)
+        if node_id in chain or node_id == loop.writer or not isinstance(node, FunctionNode):
+            continue
+        chain.add(node_id)
+        pending.extend(_routed(node))
+    while True:
+        led_to_from_outside = {
+            target
+            for source, other in graph.nodes.items()
+            if source != loop.writer and source not in chain
+            for target in _walked(other)
+            if target in chain
+        }
+        if not led_to_from_outside:
+            return chain
+        chain -= led_to_from_outside
+
+
 def _admitted(
-    graph: FlowGraph, r: RoundNode, loop: ReviewLoop, node_id: str, outcome: str, edge: Edge
+    graph: FlowGraph,
+    r: RoundNode,
+    loop: ReviewLoop,
+    chain: set[str],
+    node_id: str,
+    outcome: str,
+    edge: Edge,
 ) -> bool:
     """Whether an edge of `node_id` targeting `r` is one clause (v) admits; a non-dispatch gate or
     writer is check 8's alone."""
@@ -285,19 +334,21 @@ def _admitted(
         return True
     if not isinstance(edge, RouteEdge):
         return False
-    if node_id == loop.writer:
+    if node_id == loop.writer or node_id in chain:
         return True
     return node_id in r.gates and _verdict(graph, outcome) is not None
 
 
-def _stray_edges(graph: FlowGraph, r: RoundNode, loop: ReviewLoop) -> list[Violation]:
+def _stray_edges(
+    graph: FlowGraph, r: RoundNode, loop: ReviewLoop, chain: set[str]
+) -> list[Violation]:
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
         if isinstance(node, TerminalNode):
             continue
         for outcome, edge in node.outcomes.items():
             target = edge.to if isinstance(edge, RouteEdge) else edge.resume
-            if target == r.id and not _admitted(graph, r, loop, node_id, outcome, edge):
+            if target == r.id and not _admitted(graph, r, loop, chain, node_id, outcome, edge):
                 found.append(
                     Violation(
                         f"nodes.{node_id}.outcomes.{outcome}",
@@ -306,7 +357,12 @@ def _stray_edges(graph: FlowGraph, r: RoundNode, loop: ReviewLoop) -> list[Viola
                         "an edge of its writer",
                     )
                 )
-        if isinstance(node, DispatchNode) and node_id not in r.gates:
+        check_8s_alone = node_id == loop.writer and not isinstance(node, DispatchNode)
+        if (
+            isinstance(node, DispatchNode | FunctionNode)
+            and node_id not in r.gates
+            and not check_8s_alone
+        ):
             for index, entry in enumerate(node.skip or ()):
                 if entry.to == r.id:
                     found.append(
@@ -329,9 +385,10 @@ def _round_fan_out(graph: FlowGraph) -> list[Violation]:
                 found.extend(_gate_clauses(graph, r, gate, loop))
         if loop is None:
             continue
+        chain = _writer_chain(graph, loop)
         writer = _dispatch(graph, loop.writer)
         if writer is not None and not any(
-            isinstance(edge, RouteEdge) and edge.to == r.id for edge in writer.outcomes.values()
+            r.id in _routed(node) for node in (writer, *(graph.nodes[c] for c in chain))
         ):
             found.append(
                 Violation(
@@ -340,7 +397,30 @@ def _round_fan_out(graph: FlowGraph) -> list[Violation]:
                     "to the round",
                 )
             )
-        found.extend(_stray_edges(graph, r, loop))
+        found.extend(_stray_edges(graph, r, loop, chain))
+    return found
+
+
+def _flagged(node: Node | None) -> bool:
+    return isinstance(node, DispatchNode | FunctionNode) and node.atomic_with_predecessor
+
+
+def _atomic_one_predecessor(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not _flagged(node):
+            continue
+        sources = [
+            source
+            for source, other in graph.nodes.items()
+            if source != node_id and node_id in _walked(other)
+        ]
+        path = f"nodes.{node_id}.atomicWithPredecessor"
+        prefix = f"atomic-one-predecessor: node '{node_id}' is flagged atomicWithPredecessor and"
+        if len(sources) != 1:
+            found.append(Violation(path, f"{prefix} has {len(sources)} predecessors, not 1"))
+        elif _flagged(graph.nodes.get(sources[0])):
+            found.append(Violation(path, f"{prefix} so is its predecessor '{sources[0]}'"))
     return found
 
 
@@ -350,6 +430,7 @@ _CHECKS: tuple[Callable[[FlowGraph], list[Violation]], ...] = (
     _fail_cycle_capped,
     _gate_in_round,
     _round_fan_out,
+    _atomic_one_predecessor,
 )
 
 
