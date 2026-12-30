@@ -15,7 +15,8 @@ For a user-review round, `write_closing_observations` puts the round's label and
 entries after the drive's section, once, whatever an earlier block of another label holds, and the
 commit and the tick flip `R5o` in place of `Do`. The notes of that round's own file join the drive's
 section, each kept beside an earlier one with its heading, and no other notes file is read. A
-session's note of three or more test rounds is left out only when the derived entry counts them.
+session's note of its test rounds or of their fixes is left out only when a derived entry reports
+the same, and then its hypothesis is still added.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -279,8 +280,28 @@ class _Run:
         for suffix in ("", "_2", "_3")[:count]:
             index = self.worktree / f"state/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md"
             index.parent.mkdir(parents=True)
-            index.write_text("# Index\n", encoding="utf-8")
+            index.write_text(
+                "# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+                "1. [x] **Finding 1** — Fix a\n2. [x] **Finding 2** — Fix b\n",
+                encoding="utf-8",
+            )
             commit(self.worktree, [index], "chore: Plant")
+
+    def plant_test_fixes(self, body: str) -> tuple[str, str]:
+        """Three reviews of `body` of test round 1's Finding 1, that finding's commit with no work
+        file and Finding 2's with no fix; the two commits' short shas."""
+        folder = self.worktree / "state/qa_review_point_reviews/feat_x_qa_review/item_1"
+        commit(self.worktree, [plant_review(folder, n, body) for n in range(3)], "chore: Plant")
+        index = self.worktree / "state/qa_reviews/feat_x_qa_review/qa_review_0.md"
+        shas = []
+        for message in (
+            "fix: QA finding 1 — Fix a\n\nmark Finding 1 done — i.md",
+            "fix: QA finding 2 — Fix b\n\nrecord disposition of Finding 2 — refused",
+        ):
+            index.write_text(index.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            commit(self.worktree, [index], message)
+            shas.append(git(self.worktree, "rev-parse", "--short", "HEAD").strip())
+        return shas[0], shas[1]
 
     def plant_closing_conditions(self) -> None:
         reviews = [
@@ -789,16 +810,112 @@ def test_an_older_sessions_note_is_kept_at_two_test_rounds(tmp_path: Path) -> No
     assert run.text == _HEADING + _TEST_ROUNDS_NOTE + _ROUND_LABEL + _ROUND_ENTRIES
 
 
-def test_an_older_sessions_note_is_kept_when_the_rounds_were_not_derived(tmp_path: Path) -> None:
+_SLOW_FIX: Final = "A fix of the interactive tests needed three or more layer reviews"
+_PASSED_REVIEW: Final = "The layer review of the interactive tests' fixes changed nothing"
+_INDEX_ONLY: Final = "Commits of the interactive tests' fixes held no work file"
+
+
+@pytest.mark.parametrize(
+    ("body", "reported", "kept", "replaced"),
+    [
+        (
+            FAIL_BODY,
+            _SLOW_FIX,
+            _PASSED_REVIEW,
+            (
+                "the fix plan: 3 rounds\n- **cost this run:** 1 unit(s)",
+                "the fix plan: 3 rounds; Finding 1 of round 1 of the interactive tests: 3 rounds\n"
+                "- **cost this run:** 2 unit(s)",
+            ),
+        ),
+        (
+            PASS_BODY,
+            _PASSED_REVIEW,
+            _SLOW_FIX,
+            (
+                "business parity review\n- **cost this run:** 1 phase(s)",
+                "business parity review; the layer review of the interactive tests' fixes\n"
+                "- **cost this run:** 2 phase(s)",
+            ),
+        ),
+    ],
+)
+def test_of_a_note_the_entries_report_only_the_hypothesis_is_added(
+    tmp_path: Path, body: str, reported: str, kept: str, replaced: tuple[str, str]
+) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_failed_test_rounds(2)
+    done, disposed = run.plant_test_fixes(body)
+    other_finding = _note(f"QA finding 1 was closed without a fix ({disposed})")
+    other_commit = _note(f"QA finding 2 was closed without a fix ({done})")
+    hypothesis = "- **hypothesis:** a stale server\n\n"
+    run.plant_notes(
+        (
+            _note(reported).removesuffix("\n")
+            + hypothesis
+            + _note(kept)
+            + _note(_INDEX_ONLY)
+            + _note(f"QA finding 2 was closed without a fix ({disposed})")
+            + other_finding
+            + other_commit
+        ).encode()
+    )
+    expected = (
+        _HEADING
+        + _note(reported, evidence="reported in the closing entries; hypothesis: a stale server")
+        + _note(kept)
+        + other_finding
+        + other_commit
+        + _ROUND_LABEL
+        + _ROUND_ENTRIES.replace(*replaced)
+        + "## A unit's commit changed only its index\n"
+        "- **category:** optimization\n"
+        f"- **evidence:** QA finding 1 ({done}): i.md\n"
+        "- **cost this run:** 1 commit(s) with no work file\n\n"
+        "## A unit was closed without a fix\n"
+        "- **category:** agent-contract\n"
+        f"- **evidence:** QA finding 2 ({disposed}): refused\n"
+        "- **cost this run:** 1 unit(s) closed without a fix\n\n"
+    )
+    for _ in range(2):
+        assert run.write() == Completed("written")
+        assert run.text == expected
+    assert not run.notes.exists()
+    assert run.lines == []
+
+
+def test_a_note_is_kept_when_the_entry_names_only_the_rounds_other_fixes(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_failed_test_rounds(2)
+    work = run.worktree / "a.py"
+    work.write_text("x\n", encoding="utf-8")
+    message = "fix: User review finding 7 — Fix 7\n\nmark Finding 7 done — i.md"
+    commit(run.worktree, [work], message)
+    run.plant_notes(_note(_INDEX_ONLY).encode())
+    assert run.write() == Completed("written")
+    assert run.text.startswith(_HEADING + _note(_INDEX_ONLY) + _ROUND_LABEL + _ROUND_ENTRIES)
+    assert "## A unit's commit changed only its index\n" in run.text
+
+
+def test_an_older_sessions_notes_are_kept_when_nothing_was_derived(tmp_path: Path) -> None:
     run = _round(tmp_path)
     run.plant_round_conditions()
     run.plant_failed_test_rounds(3)
+    _, disposed = run.plant_test_fixes(FAIL_BODY)
     index = run.worktree / "state/user_reviews/feat_x_fix_plan_2.md"
     index.write_text("# Index\n", encoding="utf-8")
     commit(run.worktree, [index], "chore: Plant")
-    run.plant_notes(_TEST_ROUNDS_NOTE.encode())
+    notes = (
+        _TEST_ROUNDS_NOTE
+        + _note(_SLOW_FIX)
+        + _note(_INDEX_ONLY)
+        + _note(f"QA finding 2 was closed without a fix ({disposed})")
+    )
+    run.plant_notes(notes.encode())
     assert run.write() == Completed("written")
-    assert run.text == _HEADING + _TEST_ROUNDS_NOTE
+    assert run.text == _HEADING + notes
 
 
 def test_a_round_reads_neither_the_task_runs_notes_nor_another_rounds(tmp_path: Path) -> None:

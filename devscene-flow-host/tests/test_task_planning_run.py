@@ -525,7 +525,7 @@ def test_a_failed_round_is_planned_fixed_and_passed_on_both_routes(
     terminal.gates(ends("fail"), ends("pass"))
     called = forbid_agent_cli(tmp_path / "terminal", monkeypatch)
     action = drive_session(terminal, "task", answers_in_a_terminal(_FAILS_ONCE))
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert not called.exists()
 
     outcome = outcome_of(terminal)
@@ -558,7 +558,7 @@ def test_a_plan_with_nothing_to_fix_is_answered_on_both_routes(
     answers = answers_in_a_terminal(script)
     action = drive_session(terminal, "task", answers, replies=["The machine is back.\n"])
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     for run in (headless, terminal):
         assert _gate_commits(run) == [
             _reviewed(fix_plan()),
@@ -577,7 +577,7 @@ def test_a_round_that_outlasts_two_calls_is_started_once(
 
     action = drive_session(run, "task", {}, while_waiting={2: lambda: run.finish_round("pass")})
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.starts() == [_ROUND_1]
     assert _lane(run) == {f"{_ROUND_1}.{suffix}" for suffix in ("log", "commit", "verdict")}
     assert _gate_commits(run) == [_flip("G")]
@@ -596,7 +596,7 @@ def test_a_session_cut_during_a_round_hands_its_command_back_later(
     status, out, err = hand_back(run, action)
     assert (status, err) == (0, "")
     action = read_action(out)
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.starts() == [_ROUND_1]
 
 
@@ -611,7 +611,7 @@ def test_a_round_a_killed_driver_left_running_is_collected_by_a_session(
 
     action = drive_session(run, "task", {}, while_waiting={1: lambda: run.finish_round("pass")})
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.starts() == [_ROUND_1]
 
 
@@ -624,7 +624,7 @@ def test_a_round_over_an_uncommitted_file_leaves_a_verdict_and_no_commit(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _lane(run) == {f"{_ROUND_1}.log", f"{_ROUND_1}.verdict"}
     assert outcome_of(run).uncommitted == ("?? mine.txt",)
 
@@ -693,7 +693,7 @@ def test_a_failed_round_of_interactive_tests_is_fixed_and_passed_between_the_rev
     with run.with_ui_tests(["The page opens", "The page is ready"]):
         answers = answers_in_a_terminal(script, tests=tests)
         action = drive_session(run, "task", answers, fixes=[{"app/page.txt": "ready\n"}])
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
     outcome = outcome_of(run)
     assert _agents(outcome) == [
@@ -741,7 +741,7 @@ def test_a_finding_of_a_test_closed_without_a_fix_has_the_cause_of_its_own_file(
         answers = answers_in_a_terminal({IMPLEMENTER: [refused]}, tests=tests)
         action = drive_session(run, "task", answers)
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     [closed] = [each for each in outcome_of(run).commits if each.subject.startswith("fix: ")]
     assert (closed.subject, closed.body, closed.files) == (
         "fix: QA finding 1 — The page is blank",
@@ -1004,7 +1004,7 @@ def test_every_kind_of_docs_answer_leaves_one_outcome_wherever_the_run_was_plant
     typed = _gated_run(tmp_path / "typed", monkeypatch, index=True)
     called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
     action = drive_session(typed, "task", answers_in_a_terminal(_documented()))
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert not called.exists()
     assert_same_outcome(_unobserved(outcome), _unobserved(outcome_of(typed)))
 
@@ -1134,7 +1134,7 @@ def test_a_branch_with_no_source_change_needs_no_survey(
     run = TaskPlanningRun(tmp_path, monkeypatch, docs=True, changed=())
     run.commit_gates()
     action = drive_session(run, "task", {})
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.started == []
     assert "- reason: no product-code changes\n" in run.read(DOCS_LIST)
 
@@ -1174,7 +1174,7 @@ def test_the_gates_go_on_to_the_docs_phase_in_either_checkout(
     run.commit_reviews()
     run.gates(ends("pass"))
     action = drive_session(run, "task", answers_in_a_terminal(_SKIPS_ONE))
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.starts() == [_ROUND_1]
     assert marked(run.read(LEDGER), " ") == ()
     assert outcome_of(run).uncommitted == ()
@@ -1418,7 +1418,7 @@ def test_a_typed_run_closes_in_either_checkout(
 
     action = drive_session(run, "task", answers_in_a_terminal(script))
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert action.summary == run.copy / SUMMARY
     assert not called.exists()
     assert _new_commits(run) == list(_CLOSING)
@@ -1544,4 +1544,4 @@ def test_a_ledger_planted_after_the_docs_phase_has_its_closing_entries_as_asked(
     assert marked(ledger, " ") == (("Ds", "Do", "Dc", "D") if closes else ())
     if not closes:
         action = drive_session(run, "task", {})
-        assert (action.kind, action.next_entry, run.started) == ("done", None, []), action
+        assert (action.kind, run.started) == ("done", []), action

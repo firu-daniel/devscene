@@ -1,6 +1,6 @@
 # Autonomous pause/resume + flow-progress ledger (canonical, single source of truth)
 
-This file states the flow-progress ledger and the pause/resume protocol of the autonomous flows. Supervised and semi-autonomous flows use neither.
+This file states the autonomous flows' flow-progress ledger, how the current phase is read off it, and the rules of a commit wrapper's call. Supervised and semi-autonomous flows have no ledger.
 
 ---
 
@@ -11,7 +11,7 @@ The `<…>` names that resolve from outside this file are declared here.
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
-| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the three pause files included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
+| `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 
 ---
@@ -151,7 +151,7 @@ Every entry is the flow host's: `P0` to `D` in a task run, `E` included, and `R0
 
 `R0` never goes back to `[ ]`: a later file that parks stops the run at the screen instead.
 
-`[-]` is **not** a flip: an entry carrying it is already resolved. No fork flips a `[-]` entry, in either direction.
+`[-]` is **not** a flip: an entry carrying it is already resolved. Nothing flips a `[-]` entry, in either direction.
 
 **Never write `[x]` over an entry whose phase never ran** — not for a `phases.*` flag that is `false`, not for
 an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it `[ ]`,
@@ -194,101 +194,9 @@ every commit that cites this section. Halt and hand off through the flow's
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
    re-commit.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
-5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative.
-
-**A user-review round's session takes none of these steps.** It resumes at the list the flow host's `findings:` line
-names, and at nothing else. With no such line it runs nothing and returns to its calling command, whose steps start
-the flow host.
 
 ---
 
-## 2. Pause/resume protocol
-
-### 2.0 The two pause triggers — one protocol, two ways in
-An operator pause reaches the run as `<state_dir>/PAUSE`: honour it by §2.2. A sustained API overload is the one
-pause the run raises itself, by §2.5.
-
-### 2.1 Files — FLAT under `<state_dir>/`, machine-local (never commit them)
-| File | Role | Written by | Removed by |
-|---|---|---|---|
-| `<state_dir>/PAUSE` | **request**: pause this run | the operator | the user, before typing the command again |
-| `<state_dir>/PAUSE_PROGRESS.md` | append-only pause note | the driving fork | never the fork |
-| `<state_dir>/PAUSE_ACK` | **ack**: the run did pause | the driving fork, on a §2.2 or §2.5 pause | never the fork |
-
-Never commit any of the three, and never create a `<state_dir>/pause/` directory.
-
-### 2.2 Honoring a PAUSE (driving fork, folded into the safety contract)
-Before every Agent dispatch, **immediately after** the safety contract's `<state_dir>/STOP` check:
-
-1. `ls <state_dir>/PAUSE` — if **absent**, continue normally.
-2. If **present**, run the **bare** command `git status --porcelain` — no `-C`, which is refused, and no pipe,
-   which hides lines you need — and read its output yourself. If every line begins with `??`, or there is no
-   output, the **tracked** tree is clean. Any other line is a tracked change. Then take the first arm that
-   applies:
-   - **Dirty-tracked** (a unit is between an implementer and its commit call): do **NOT** pause yet. Let the
-     loop proceed through the next commit that cleans the tree, and honour the pause at the checkpoint after it.
-   - **Clean-tracked**: honour the pause now —
-     a. Append an entry to `<state_dir>/PAUSE_PROGRESS.md`: a timestamp, the current phase (from the ledger),
-        the active detail-index state, and the exact next step. **Append, never overwrite**: use the `Write`
-        tool (Read the existing file, if any, then Write back its content plus the new entry) or
-        `echo "<entry>" >> <state_dir>/PAUSE_PROGRESS.md`.
-     b. Create `<state_dir>/PAUSE_ACK` with the `Write` tool (an empty/one-char file) or
-        `echo "" > <state_dir>/PAUSE_ACK`. **Never use `touch`**: it is refused.
-     c. Emit a one-line `PAUSED: <branch> — <phase>` to the run log (ordinary assistant output — no shell).
-        Then tell the user to delete `<state_dir>/PAUSE`, naming its resolved path, and to type this flow's
-        command again to continue.
-     d. **End the session.** Do NOT spin, poll, sleep, or re-dispatch.
-
-Never delete `<state_dir>/PAUSE`, and never call `rm`: the user deletes the file.
-
-### 2.3 Resuming
-The re-entered fork reads `PAUSE_PROGRESS.md` as a hint and resumes by §1.7.
-
-After a §2.5 pause the tree may hold a unit's uncommitted edits. Do not reconcile them: the unit is still
-`[ ]` in its detail index, so re-run it through the normal loop, which supersedes them.
-
-### 2.4 Why `PAUSE_ACK` is separate from `PAUSE`
-Write `PAUSE_ACK` only when you pause. It is what records the run as paused; a run that finishes never writes it.
-
-### 2.5 Self-pause on sustained API overload (no `PAUSE` request involved)
-
-**Trigger.** An Agent dispatch died on an API-infrastructure error rather than on anything the sub-agent did —
-the run log shows `Agent terminated early due to an API error: API Error: 529 Overloaded` (likewise `500`,
-`503`, or `overloaded_error`). The dispatch never ran: it is **not** a reviewer `FAIL`, advances **no** `>= 5`
-iteration cap, and does **not** mean the unit is broken.
-
-**Retry budget — three attempts, ≤60 s of in-turn waiting, then pause.**
-1. Attempt 1 fails → re-dispatch **immediately** (same unit, same prompt).
-2. Attempt 2 fails → **one** bounded backoff of **at most 60 s**, then re-dispatch.
-3. Attempt 3 fails → **self-pause** (below). Do not attempt a fourth.
-
-Each re-dispatch re-runs the full safety contract (STOP + PAUSE checks, `.dispatch_counter` increment) and
-counts against `MAX_TOTAL_DISPATCHES` like any other dispatch.
-
-Never schedule a `Monitor`, sleep for minutes or end the turn meaning to continue: only `PAUSE_ACK` and ending the
-session survive an outage.
-
-**Action:**
-   a. Append an entry to `<state_dir>/PAUSE_PROGRESS.md` as §2.2a states, adding **the reason** (`API overload — 3
-      consecutive dispatch failures`), **the exact dispatch** that could not be placed (its heartbeat label and
-      `#<n>`), and **the tracked-tree state** (**Dirty-tracked tree.** below).
-   b. Write `<state_dir>/PAUSE_ACK` as §2.2b states, **never** with `touch`.
-   c. Emit `PAUSED: <branch> — <phase> (API overload)` to the run log. The `(API overload)` suffix tells
-      this pause apart from an operator's.
-   d. **End the session**, exactly as §2.2d.
-
-**Dirty-tracked tree.** Unlike §2.2, self-pause **regardless of tree state**: the commit that would clean the tree
-waits on a dispatch that fails too. Record every non-`??` path from the bare `git status --porcelain` in the pause
-note.
-
-**A lost sub-agent result is re-earned, never trusted from the note.** When the pause lands before the commit
-call that closes a unit whose sub-agent had already returned a verdict (a `qa-tester` PASS, a reviewer verdict),
-record the verdict in the pause note as a hint only and leave the index box `[ ]`. The resumed run earns it
-again.
-
----
-
-## 3. Interaction with the clean-tree invariant + hard boundary
-- **Not dispatches.** Commit calls are Bash calls and count against no fork's `MAX_TOTAL_DISPATCHES`.
+## 2. Hard boundary
 - **Protected-branch boundary.** The flow never pushes to a protected branch, never merges and never opens a pull
   request.

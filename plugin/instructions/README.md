@@ -5,9 +5,9 @@ These are the instructions the `branch-*` commands and the orchestrating agents 
 How the files fit together:
 
 - A **core** (`*_core.md`) carries a flow, whatever the mode.
-- A **fork** adapts a core to supervised, semi-autonomous or autonomous operation and states only what the mode changes.
+- A **fork** adapts a core to supervised or semi-autonomous operation and states only what the mode changes. An autonomous flow has none: the flow host takes its steps.
 - `plugin/instructions/mode_contract.md` says how a core and a fork compose.
-- The other files are single flows, and shared modules that several flows point at, such as the unit loop (`plugin/instructions/unit_loop_core.md`) and the pause protocol (`plugin/instructions/autonomous_pause_and_ledger.md`).
+- The other files are single flows, and shared modules that several flows point at, such as the unit loop (`plugin/instructions/unit_loop_core.md`) and the flow-progress ledger (`plugin/instructions/autonomous_pause_and_ledger.md`).
 
 Two files belong to no branch flow:
 

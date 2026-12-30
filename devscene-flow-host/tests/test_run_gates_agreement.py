@@ -453,6 +453,7 @@ def test_already_passing_closes_a_finding_here_and_escalates_in_every_loop_flow(
         "task_skeptic_review": escalates,
         "task_interactive_test_fixes": escalates,
         "user_review_fixes": escalates,
+        "user_review_interactive_test_fixes": escalates,
     }
     assert _graph_json()["nodes"]["implement"]["outcomes"]["already_passing"] == {
         "to": "advance",
@@ -477,6 +478,7 @@ def test_a_landed_park_point_advances_in_every_loop_flow_and_here() -> None:
         "task_skeptic_review": advances,
         "task_interactive_test_fixes": advances,
         "user_review_fixes": advances,
+        "user_review_interactive_test_fixes": advances,
     }
     assert _graph_json()["nodes"]["implement"]["outcomes"].get("park_point_landed") == advances
 

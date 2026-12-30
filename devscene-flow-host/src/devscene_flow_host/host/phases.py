@@ -12,8 +12,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
 - The `docs` engine has no ledger: its setup row writes none, and its one phase row, which writes
   the documents, then the `INDEX`, and ends with the run's section of the run summary, owns no
   entry and is walked on every launch.
-- The interactive-test fixes row owns no entry either: the interactive-tests row before it owns `E`,
-  and the two take turns while a failed round's findings are fixed.
+- Neither engine's interactive-test fixes row owns an entry either: the interactive-tests row before
+  it owns `E` or `R4`, and the two take turns while a failed round's findings are fixed.
 
 Deliberately not covered:
 - The ledger ids with no row: the screen's `P0` and `R0`, which the setup row writes.
@@ -43,7 +43,10 @@ from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
 from devscene_flow_host.host.review_docs_flow import REVIEW_DOCS_FLOW
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
-from devscene_flow_host.host.test_round_fixes import TEST_ROUND_FIXES_FLOW
+from devscene_flow_host.host.test_round_fixes import (
+    REVIEW_TEST_ROUND_FIXES_FLOW,
+    TEST_ROUND_FIXES_FLOW,
+)
 from devscene_flow_host.host.ui_test_plan_dispatch import UI_TEST_PLAN_FLOW
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
@@ -136,6 +139,10 @@ REVIEW_INTERACTIVE_TESTS_PHASE: Final = Phase(
     REVIEW_INTERACTIVE_TESTS_FLOW, (REVIEW_QA_ENTRY,), "[roundtests-drive] "
 )
 
+REVIEW_TEST_ROUND_FIXES_PHASE: Final = Phase(
+    REVIEW_TEST_ROUND_FIXES_FLOW, (), "[roundtestfixes-drive] "
+)
+
 REVIEW_RUN_GATES_PHASE: Final = Phase(
     "user_review_run_gates", (USER_REVIEW_RUN_GATES_ENTRY,), "[roundgates-drive] "
 )
@@ -183,6 +190,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             FIX_ITEMS_PHASE,
             UI_TEST_PLAN_PHASE,
             REVIEW_INTERACTIVE_TESTS_PHASE,
+            REVIEW_TEST_ROUND_FIXES_PHASE,
             REVIEW_RUN_GATES_PHASE,
             REVIEW_DOCS_PHASE,
             REVIEW_STATISTICS_PHASE,

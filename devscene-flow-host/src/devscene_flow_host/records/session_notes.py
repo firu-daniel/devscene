@@ -1,8 +1,8 @@
-"""Reads what the session of a run typed in a terminal noted during the interactive tests into its
-notes. That session writes the file: a task run's at `SESSION_OBSERVATIONS`, a user-review round's
-at `SESSION_ROUND_OBSERVATIONS`.
+"""Reads the notes that a session of an earlier version, which made the fixes of the interactive
+tests itself, left of a run typed in a terminal: a task run's at `SESSION_OBSERVATIONS`, a
+user-review round's at `SESSION_ROUND_OBSERVATIONS`. No session writes either file now.
 
-The rule: no bash reader of this file exists; its shape is the one the session is told to append.
+The rule: no bash reader of this file exists; its shape is the one that session was told to append.
 - With `review_round` only that round's file is read, without it only the task run's.
 - A note is a `## <problem>` line and its fields `- **category:**`, `- **evidence:**`,
   `- **cost this run:**` and, optionally, `- **hypothesis:**`. The notes come in file order.

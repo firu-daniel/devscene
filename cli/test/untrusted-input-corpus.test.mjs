@@ -62,7 +62,6 @@ const READER_SIGNAL =
  */
 const OPTIONAL_CITERS = [
   'plugin/instructions/task_plan_writing_instructions_autonomous.md',
-  'plugin/instructions/user_review_fixes_instructions_autonomous.md',
 ];
 
 /**

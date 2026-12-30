@@ -26,7 +26,10 @@ The rule:
 - The drive start: when the drive-start round's arm is `fix`, the saved step's node is in
   `REVIEWED_FIX_LOOP_NODES`, or `fix_unfinished` holds, `host/review_gate_fixes.py` →
   `start_round_fixes` runs over `parked_node` before the walk, and `True` makes the walk start from
-  `resolve`. Any other drive neither publishes nor restores.
+  `resolve`. After `True`, before the walk moves, `host/open_test_round_fix.py` →
+  `clear_restored_test_round_fix` clears the record of a started fix of the round's interactive
+  tests, which `fix_unfinished` can stand for too; after `False`, or at an earlier return, that
+  record stays. Any other drive neither publishes nor restores.
 - The run is `host/run_gates_run.py` → `run_gates_walk`'s, as `run_gates_row`'s is, over
   `gate_units.round_gates` of the round and entry `USER_REVIEW_RUN_GATES_ENTRY`: `FileRunSignals`
   with `TimeBudget(read_deadline(environ))`, boundary `EverySet(MAX_CONCURRENT_DISPATCHES,
@@ -116,6 +119,7 @@ from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.host.loop_answers import ReviewAnswers
 from devscene_flow_host.host.loop_run import RERUN_WHOLE_NODES
 from devscene_flow_host.host.open_fix import open_fix_callbacks
+from devscene_flow_host.host.open_test_round_fix import clear_restored_test_round_fix
 from devscene_flow_host.host.planning_entry import NOTHING_TO_RESUME
 from devscene_flow_host.host.push_points import push_script_path
 from devscene_flow_host.host.review_gate_fixes import start_round_fixes
@@ -272,6 +276,7 @@ async def _run_walk(
             narrate=request.narrate,
             observations=request.observations,
         ):
+            await asyncio.to_thread(clear_restored_test_round_fix, worktree, state_dir, branch)
             outcome, continuing = None, False
     if call is not None and not continuing:
         refusal = await asyncio.to_thread(

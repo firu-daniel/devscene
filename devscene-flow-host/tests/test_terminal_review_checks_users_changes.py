@@ -230,7 +230,7 @@ def _drive(run: _Round, script: Script | None = None, *, replies: Sequence[str] 
 
 
 def _assert_done(run: _Round, action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
     assert marked(ledger, " ") == ()
     assert run.read(LEDGER) == ledger

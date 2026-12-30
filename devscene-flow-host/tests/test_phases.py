@@ -12,7 +12,7 @@ the clarification-digest row, owning `Dc` alone, then the run-complete row, owni
 the screen's `P0` alone has no row.
 The user-review engine's table is the fix-planning row, owning `R1` and `R2`, the fix row, owning
 `R3` alone, the UI-test plan row, owning `RU` alone, the round's interactive-tests row, owning
-`R4` alone, the round's Run gates row, owning `RG` alone,
+`R4` alone, the row of its fixes, owning no entry, the round's Run gates row, owning `RG` alone,
 the round's docs row, owning `R5d` alone, the round's statistics row, owning `R5s` alone,
 the round's observations row, owning `R5o` alone, the round's clarification-digest row, owning
 `R5c` alone, then the round's completion row, owning `R5` alone, so the screen's `R0` alone has
@@ -134,12 +134,13 @@ def test_the_docs_engine_has_one_setup_row_and_one_phase_row_owning_no_entry() -
     )
 
 
-def test_the_user_review_engine_has_one_setup_row_then_its_ten_rows_in_order() -> None:
+def test_the_user_review_engine_has_one_setup_row_then_its_eleven_rows_in_order() -> None:
     assert PHASE_TABLES["user_review"] == (
         Phase("user_review_fix_planning", ("R1", "R2"), "[fixplan-drive] "),
         Phase("user_review_fixes", ("R3",), "[fixes-drive] "),
         Phase("user_review_ui_test_plan", ("RU",), "[uitests-drive] "),
         Phase("user_review_interactive_tests", ("R4",), "[roundtests-drive] "),
+        Phase("user_review_interactive_test_fixes", (), "[roundtestfixes-drive] "),
         Phase("user_review_run_gates", ("RG",), "[roundgates-drive] "),
         Phase("user_review_docs_survey", ("R5d",), "[rounddocs-drive] "),
         Phase("user_review_branch_statistics", ("R5s",), "[roundstats-drive] "),
@@ -202,6 +203,10 @@ def test_the_user_review_engines_graph_files_end_with_the_round_completion() -> 
         (
             "user_review_interactive_tests",
             Path("/repo/scripts/flows/user_review_interactive_tests.graph.json"),
+        ),
+        (
+            "user_review_interactive_test_fixes",
+            Path("/repo/scripts/flows/user_review_interactive_test_fixes.graph.json"),
         ),
         ("user_review_run_gates", Path("/repo/scripts/flows/user_review_run_gates.graph.json")),
         (

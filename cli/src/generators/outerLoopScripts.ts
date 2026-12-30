@@ -250,6 +250,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // The user-review interactive-tests graph. Only a user-review round typed in a terminal walks it,
   // through `flow-walker.sh run`: a headless run skips the interactive tests.
   Object.freeze({ file: 'user_review_interactive_tests.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
+  // The graph of the fixes for a failed test round of a user-review round. Only a user-review round
+  // typed in a terminal walks it: a headless run skips the interactive tests.
+  Object.freeze({ file: 'user_review_interactive_test_fixes.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // The user-review Run gates graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'user_review_run_gates.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),

@@ -87,7 +87,7 @@ written from the task plan's rules, the ledger's template and `unit-commit-lib.s
 and `ucl_subject`.
 
 Deliberately not covered:
-- A failed test round, which hands the round over to the session: `test_terminal_review_round.py`.
+- A failed test round and its fixes: `test_terminal_review_round.py`.
 - An older round that stopped or parked before its plan was committed, a cut at each step of the
   planning, and a change of route before the plan is committed.
 - What an interrupted fix of the same round leaves, and a file the user changes during the fixes,
@@ -312,7 +312,13 @@ _CLOSING_WALKS: Final = {
 # A `STOP` after the tick of `RU` is acted on in the walk of the interactive tests.
 _WALKS_TO_THE_TESTS: Final = {"user_review_ui_test_plan", "user_review_interactive_tests"}
 _LATER_WALKS: Final = (
-    _CLOSING_WALKS | _WALKS_TO_THE_TESTS | {"user_review_run_gates", "user_review_docs_survey"}
+    _CLOSING_WALKS
+    | _WALKS_TO_THE_TESTS
+    | {
+        "user_review_interactive_test_fixes",
+        "user_review_run_gates",
+        "user_review_docs_survey",
+    }
 )
 _AFTER: Final = pytest.mark.parametrize("typed", [False, True], ids=["headless", "typed"])
 
@@ -476,7 +482,7 @@ def _assert_finished(
 ) -> None:
     """Round `number` ended in `action`, every commit since `before` is its own, its section is the
     summary's only one, and the digest holds the questions `asked`."""
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert action.summary == run.copy / SUMMARY
     assert _headers_since(run, before) == {_HEADER.format(number=number)}
     files = _closing_files(run)

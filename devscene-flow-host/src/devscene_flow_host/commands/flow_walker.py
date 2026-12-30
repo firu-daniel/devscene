@@ -18,12 +18,10 @@ escapes `main`. The checks run in bash's order: the command line; the root, from
 `git rev-parse --show-toplevel`; `check-round-file`, which reads no configuration or graph; the
 configuration's `stateDir`; the graph file, its loading and its `flow`; the saved walk for `next`
 and `current`; then the verb. `run` and `returned` leave this order after the root and drive the
-engine, a task run and a user-review round to their ends. They run a task run's interactive tests,
-and the fixes of what those find, between its reviews and its gates, and never hand it over. They
-run a user-review round's interactive tests between its UI-test plan update and its gates, and hand
-the round over at `R4` alone, after each failed test round, with the list of its findings in
-`findings:`: the session has them fixed and types the command again. A `run` of either first stops
-the dev server an earlier call left. A round's last two rows start no agent, the end-of-run checks
+engine, a task run and a user-review round to their ends. They run the interactive tests, and the
+fixes of what those find, between a task run's reviews and its gates, and between a user-review
+round's UI-test plan update and its gates. A `run` of either first stops the dev server an earlier
+call left. A round's last two rows start no agent, the end-of-run checks
 follow them, `summary:` is of the ledger's round, and the `note:` lines of its end name the
 interactive tests still blocked and a dev server that could not be checked. The four other verbs
 reach the walk only through the host's entry points — `open_walker` with `start_walk`,

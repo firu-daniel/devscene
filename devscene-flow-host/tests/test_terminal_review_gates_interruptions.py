@@ -372,8 +372,8 @@ def _typed_again(
     with contextlib.nullcontext() if over else run.stops_after("RG"):
         action = drive_session(run, "user_review", answers, while_waiting=waiting)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    end = ("done", None, None) if over else ("stopped", "stop", None)
-    assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
+    end = ("done", None) if over else ("stopped", "stop")
+    assert (action.kind, action.reason) == end, "\n".join(asked)
 
 
 def _headless(

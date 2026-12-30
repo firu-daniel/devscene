@@ -33,21 +33,27 @@ Over the fixes of a round of interactive tests:
   neither asked about, put back nor committed;
 - a finding whose agent was cut is put back also after a call killed at `pick`;
 - the count of started agents goes on from the number on disk, and from 0 with none there.
+Over the same fixes in a user-review round, where each one is reviewed:
+- an answer reaches the finding its question names, by its test round and its user-review round, and
+  no other, and is used once that finding's commit landed;
+- failed reviews count in their own test round alone, the fifth asks, and its answer starts the
+  count again;
+- a finding cut at `pick` stays open and keeps its reviews.
 
 The graphs are the real `task_implementation`, `task_architecture_review`, `task_branch_review`,
-`task_skeptic_review`, `user_review_fixes` and `task_interactive_test_fixes`, the rows and the
-plugin's prompts the real ones, and the commit wrapper a copy of the real `commit-on-branch.sh`; all
-are read only. One checkout, the main one, is planted under `tmp_path`, its push and restore scripts
-the suite's fakes. The test plays the session, its agents and the user. Every expected value is a
-literal written from the task plan's rules, the graph, the prompt template and the plugin's prompt
-block.
+`task_skeptic_review`, `user_review_fixes`, `task_interactive_test_fixes` and
+`user_review_interactive_test_fixes`, the rows and the plugin's prompts the real ones, and the
+commit wrapper a copy of the real `commit-on-branch.sh`; all are read only. One checkout, the main
+one, is planted under `tmp_path`, its push and restore scripts the suite's fakes. The test plays the
+session, its agents and the user. Every expected value is a literal written from the task plan's
+rules, the graph, the prompt template and the plugin's prompt block.
 
 Deliberately not covered:
 - Whose a file is, case by case: `test_task_files.py`. How one is put back: `test_set_aside.py`.
 - Attempts and overloads over a drive: `test_terminal_drive.py`.
 - The setup row, the screening of an edited prompt and the printed actions: the engine's suites.
 - The drive without a terminal, but for one case of an index left on disk: `test_loop_run.py`.
-- `run_entry_loop` over a round's fixes: `test_terminal_fixes.py`.
+- `run_entry_loop` over the fixes of a user-review round's plan: `test_terminal_fixes.py`.
 """
 
 import asyncio
@@ -86,7 +92,7 @@ from devscene_flow_host.host.loop_rows import (
     SKEPTIC_REVIEW_ROW,
     TASK_ROW,
 )
-from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
+from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.screened_prompt import PromptEdited
 from devscene_flow_host.host.task_files import IGNORED, TaskFiles, TaskFilesStore, loop_units
@@ -2024,3 +2030,173 @@ def test_the_count_of_started_agents_goes_on(
     qa.implements(a="agent 1\n")
     assert isinstance(qa.ends().exit, End)
     assert qa.read("state/.dispatch_counter") == after
+
+
+# --- the fixes of a round of interactive tests in a user-review round -----------------------------
+
+_USER_REVIEW_2: Final = "state/user_reviews/feat_x_review_2.md"
+_ROUTE: Final = "layer: general\nlayers[].path: .\nlayers[].conventions: g.md"
+_TEST_FIX: Final = "Finding 1 of round 1 of the interactive tests of user-review round 1"
+_TEST_FIX_2: Final = "Finding 1 of round 2 of the interactive tests of user-review round 1"
+_ROUND_1_REVIEWS: Final = "state/qa_review_point_reviews/feat_x_qa_review/item_1/"
+_ROUND_2_REVIEWS: Final = "state/qa_review_point_reviews/feat_x_qa_review_2/item_1/"
+
+
+def _first_prompt(folder: str) -> str:
+    return f"Implement 1. fix from {folder}finding_t1_1.md.\n{_ROUTE}"
+
+
+def _again_prompt(folder: str, review: str) -> str:
+    """The prompt of a fix whose edits were undone after `review` failed."""
+    return (
+        f"Implement 1. fix from {folder}finding_t1_1.md.\nAn earlier review of this layer failed, "
+        f"and all of this layer's edits have since been undone: {review}. Implement the whole fix, "
+        f"and resolve that review's Must Fix items.\n{_ROUTE}"
+    )
+
+
+def _fix_prompt(folder: str, review: str) -> str:
+    return f"Fix 1. fix per {review} from {folder}finding_t1_1.md.\n{_ROUTE}"
+
+
+class _ReviewedRoundFixes(_RoundFixes):
+    """The same two lists as rounds of a user-review round's tests, with two review files."""
+
+    graph = _SCRIPTS / "flows" / "user_review_interactive_test_fixes.graph.json"
+
+    def __init__(self, home: Path) -> None:
+        super().__init__(home)
+        self.write(_USER_REVIEW, "- fix it\n")
+        self.write(_USER_REVIEW_2, "- fix it\n")
+        digest = hashlib.sha256(b"- fix it\n").hexdigest()
+        self.write(
+            _LEDGER,
+            "# Flow progress\n\n## Planning\n"
+            + _screened("# Task\n")
+            + f"  - screened: {_USER_REVIEW} sha256={digest}\n"
+            + f"  - screened: {_USER_REVIEW_2} sha256={digest}\n- [ ] R4. Tests\n",
+        )
+        self.commit(_USER_REVIEW, _USER_REVIEW_2, _LEDGER)
+
+    def fixes_round(self, number: int, review_round: int = 1) -> None:
+        self.number = number
+        self.review_round = review_round
+        self.row = test_round_fixes.review_test_round_fix_row(review_round, number)
+
+    def request(self) -> LoopRequest:
+        return replace(
+            super().request(),
+            fix_items=FixItems(
+                unfinished=False,
+                round_number=self.review_round,
+                names=test_round_fixes.names_a_review_test_round_fix,
+            ),
+            own_unit=test_round_fixes.names_review_test_round_fix(self.review_round, self.number),
+        )
+
+    def goes_to_review(self) -> None:
+        agent = self.call()
+        assert isinstance(agent, PendingAgent), agent
+        assert (agent.node, agent.agent) == ("review", "layer-reviewer")
+
+    def reviewed(self, rel: str, *, passes: bool = False) -> None:
+        """The reviewer writes its file and returns."""
+        self.write(rel, "# general review — 1. fix\n\nNo Must Fix.\n" if passes else _FAILED_REVIEW)
+        document: dict[str, object] = {"outcome": "PASS", "findings_file": rel}
+        if not passes:
+            document = {"outcome": "FAIL", "findings_file": rel, "must_fix_count": 1}
+        self.write("state/scratch/flow-walker-feat_x/review.md", return_block(document))
+
+
+@pytest.fixture
+def review_qa(tmp_path: Path) -> _ReviewedRoundFixes:
+    return _ReviewedRoundFixes(tmp_path)
+
+
+def test_a_test_fixs_answer_reaches_the_finding_of_its_own_two_rounds_alone(
+    review_qa: _ReviewedRoundFixes,
+) -> None:
+    qa = review_qa
+    assert qa.hands_out() == _first_prompt(_ROUND_1)
+    assert qa.unit() == _TEST_FIX
+    qa.outcome("blocker", blocker="which button?")
+    question = qa.parks(qa.ends())
+    assert "Raised by: user_review_interactive_test_fixes implement" in question
+    assert f"reason `blocker`, on {_TEST_FIX}.\n" in question
+    qa.answers("The blue one.\n")
+
+    qa.fixes_round(2)
+    assert qa.hands_out() == _first_prompt(_ROUND_2)
+    qa.forget()
+    qa.fixes_round(1, review_round=2)
+    assert qa.hands_out() == _first_prompt(_ROUND_1)
+    qa.forget()
+
+    qa.fixes_round(1)
+    prompt = qa.hands_out()
+    notes = f"\ncontext_notes: answered escalation of {_TEST_FIX} — "
+    assert prompt.startswith(_first_prompt(_ROUND_1) + notes)
+    assert "\nThe blue one.\n" in prompt
+    qa.implements(a="fixed\n")
+    qa.goes_to_review()
+    assert qa.drive.consumed() == ()
+    review = f"{_ROUND_1_REVIEWS}review_0.md"
+    qa.reviewed(review, passes=True)
+    outcome = qa.ends()
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert outcome.consumed == (1,)
+    assert qa.last_commit() == ["a.txt", review, f"{_ROUND_1}qa_review_0.md"]
+
+
+def test_a_test_fixs_failed_reviews_are_counted_in_its_own_test_round(
+    review_qa: _ReviewedRoundFixes,
+) -> None:
+    qa = review_qa
+    for number in range(5):
+        qa.write(f"{_ROUND_1_REVIEWS}review_{number}.md", _FAILED_REVIEW)
+    reviews = [f"{_ROUND_2_REVIEWS}review_{number}.md" for number in range(6)]
+    qa.fixes_round(2)
+    assert qa.hands_out() == _first_prompt(_ROUND_2)
+    for number in range(5):
+        qa.implements(a=f"attempt {number}\n")
+        qa.goes_to_review()
+        qa.reviewed(reviews[number])
+        if number < 4:
+            assert qa.hands_out() == _fix_prompt(_ROUND_2, reviews[number])
+    outcome = qa.ends()
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    question = qa.parks(outcome)
+    assert f"reason `cap`, on {_TEST_FIX_2}.\n" in question
+    assert f"\nReview limit: general — {reviews[4]}\n" in question
+
+    qa.answers("Use a grid.\n")
+    prompt = qa.hands_out()
+    notes = f"\ncontext_notes: answered escalation of {_TEST_FIX_2} — "
+    assert prompt.startswith(_again_prompt(_ROUND_2, reviews[4]) + notes)
+    assert "\nUse a grid.\n" in prompt
+    # The sixth failure on disk is the first one since the answer.
+    qa.implements(a="attempt 5\n")
+    qa.goes_to_review()
+    qa.reviewed(reviews[5])
+    assert qa.hands_out() == _fix_prompt(_ROUND_2, reviews[5])
+
+
+def test_a_call_killed_at_pick_keeps_the_test_fix_and_its_reviews(
+    review_qa: _ReviewedRoundFixes,
+) -> None:
+    qa = review_qa
+    review = f"{_ROUND_1_REVIEWS}review_0.md"
+    qa.hands_out()
+    qa.implements(a="half made\n")
+    qa.goes_to_review()
+    qa.reviewed(review)
+    assert qa.hands_out() == _fix_prompt(_ROUND_1, review)
+    # The next call saved its walk at `pick` and was killed.
+    open_walker(qa.root, "feat_x", load_graph_file(qa.graph)).start("pick")
+
+    qa.forget()
+    assert qa.hands_out() == _again_prompt(_ROUND_1, review)
+    assert qa.unit() == _TEST_FIX
+    assert qa.copies() == {"a.txt": "half made\n"}
+    assert qa.read(review) == _FAILED_REVIEW
+    assert qa.status() == [f"?? {review}"]

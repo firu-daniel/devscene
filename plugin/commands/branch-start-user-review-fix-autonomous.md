@@ -6,12 +6,11 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 ## Resolved values
 
-`<branch>` and `<n>`, the round's number, are ordinary path placeholders: step 2 resolves the first, and the ledger's first line, `(engine: user_review, round <n>)`, gives the second. `<fix_plan_path>` and `<fix_finding_dir>` are resolved in step 5. The tokens below resolve at runtime or from the adopting repository's `devscene.config.json`.
+`<branch>` is an ordinary path placeholder, which step 2 resolves. The tokens below resolve at runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — a run copy, or the main repo — which step 1 derives. A command spells it as the literal absolute path it resolves to, never through a substitution or a variable. |
-| `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory of the generated wrapper scripts; `devscene-scripts/` when the key is absent. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
@@ -24,14 +23,13 @@ description: Run the current branch's user-review fix cycle end-to-end autonomou
 
 This command runs the whole round in one uninterrupted session, with **no** approval gate between the fix plan and the fixes.
 
-- **Everything but the fixes of a failed round of interactive tests** is the flow host's: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the interactive tests, the gates with their fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
-- **The fixes of a failed round of interactive tests** are yours to orchestrate. You do not edit code: you dispatch the specialist agents the instruction file names and act on what they return.
+The flow host runs the whole round: the fix plan, each fix with its reviews and its commit, the UI-test plan update, the interactive tests and the gates, each with their fixes, the documentation phase, the closing steps and the end-of-run checks. You start the agents it names, hand back what they return, and put its questions to the user. Do none of its work yourself.
 
 **This command runs in the checkout it is typed in**, a run copy or the main repo. Create no run copy.
 
 ## Steps
 
-1. **Take the checkout root** from a **bare** `git rev-parse --show-toplevel` → `<repo_root>`. Never nest it as `$(…)` in another command, or carry it across Bash calls in a shell variable. `$APP_ROOT` is `<repo_root>/<app_dir>`. These are the values the `<repo_root>` and `<app_root>` bindings of step 6's instruction file take.
+1. **Take the checkout root** from a **bare** `git rev-parse --show-toplevel` → `<repo_root>`. Never nest it as `$(…)` in another command, or carry it across Bash calls in a shell variable.
 
 2. **Take the branch** from a bare `git branch --show-current` → `<branch>`. If it prints nothing, stop and tell the user that no branch is checked out.
 
@@ -39,12 +37,10 @@ This command runs the whole round in one uninterrupted session, with **no** appr
 
 4. **Take `<plugin_root>`**: it is `${CLAUDE_PLUGIN_ROOT}`, the path as this line shows it. A file you open with `Read` shows that token unfilled; put this path in its place there.
 
-5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. Go to step 6 only when it sends you there. Otherwise the run ends in this step.
-
-6. **Have the findings of a failed test round fixed**, each time step 5 ends at `next: R4`. Keep the path its `findings:` line gave: it names the list to fix, and a later round names another. Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` and follow it for the fixes of that list alone, with the `<fix_plan_path>` and `<fix_finding_dir>` step 5 resolved. After the last fix, go back to step 5 at once and issue the first command again: ask the user nothing, and start no test and no gate yourself. Where the fixes halt, end as that file states and do not go back.
+5. **Start the flow host.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` and follow its `## The session's part` from its first step. The run ends in this step.
 
 ## Hard boundary
 
-The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's `<state_dir>/user_reviews/<branch>_review_<n+1>.md` drop.
+The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's review file under `<state_dir>/user_reviews/`.
 
 The flow **does** push its own **non-protected** run/feature branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — this is expected behaviour, not a boundary violation. The protected-branch prohibition above is unaffected and is enforced by `push-branch.sh` (it self-refuses a branch in `<protected_branches>`) plus the protected-branch guard.

@@ -45,7 +45,8 @@ of every unit that committed in this drive, then the review pairs a landed revie
 without duplicates, whatever the exit. Every other kind's `consumed` and `review_questions` are
 `()`.
 
-With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
+With `LoopRequest.fix_items` set, the row is a user-review round's fixes, those of its fix plan or
+those of one of its failed rounds of interactive tests, which only a run typed in a terminal makes:
 - An untracked file may be a person's, so the run copy is restored only after an interrupted fix.
   The three starts are:
   - an `answered_park` at any node but `limit` and `advance`: `publish_landed` alone, every file
@@ -63,8 +64,9 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
   discards the saved walk: an earlier layer's edits were only in the working tree, so resuming
   there could commit the fix without them. A park at `commit` is continued: over an emptied tree
   the commit answers `no_work`, which leads back to `pick`.
-- One `FixItemAnswers` takes the place of `UnitAnswers`, and one `LayerReviews`, its `cap` the
-  graph's `iteration` cap, goes to the builder, the executor and, as `review_limit`, the functions.
+- One `FixItemAnswers` takes the place of `UnitAnswers`, its `names` being `FixItems.names`, and one
+  `LayerReviews`, its `cap` the graph's `iteration` cap, goes to the builder, the executor and, as
+  `review_limit`, the functions.
 - `on_picked` and `on_committed` also run `host/open_fix.py` → `open_fix_callbacks`' pair.
 - The `run` outcome's `consumed` is `FixItemAnswers.consumed` of its `pending_nodes`, and its
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
@@ -89,11 +91,12 @@ differ, for a row with a `generator`, for one without and for a round's fixes.
   drive. `KillSwitchSignals` wraps the file signals, and a stop with the kill switch present is
   `kind="kill_switch"`.
 - `GuardedLoopFunctions` stands before `EntryLoopFunctions`.
-- With `fix_items` too, its `round_number` is `TerminalLoop`'s `fix_round`, and `None` there is a
-  `ValueError`. `FixItems.unfinished` is not read: `publish_landed` alone is the start, since
-  `start_fix_drive`'s restore would remove the user's files, and `GuardedLoopFunctions` puts an
-  interrupted fix back at `pick`. The `StartLoop(PICK_NODE)` in place of a `ContinueLoop` at `limit`
-  or `advance` holds here too. `TerminalLoop.fix_answers` gives the `FixItemAnswers`;
+- With `fix_items` too, its `names` is `TerminalLoop`'s, its `round_number` is `TerminalLoop`'s
+  `fix_round`, and `None` there is a `ValueError`. `FixItems.unfinished` is not read:
+  `publish_landed` alone is the start, since `start_fix_drive`'s restore would remove the user's
+  files, and `GuardedLoopFunctions` puts an interrupted fix back at `pick`. The
+  `StartLoop(PICK_NODE)` in place of a `ContinueLoop` at `limit` or `advance` holds here too.
+  `TerminalLoop.fix_answers` gives the `FixItemAnswers`;
   `LayerReviews`, the open-fix callbacks and `failed_review` are as above.
 - `AgentsNeeded` passes after `TerminalLoop.hold`; every other end, an exception included, is
   `TerminalLoop.end`. `consumed` is `TerminalLoop.consumed`, the review pairs a landed commit used
@@ -154,6 +157,7 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.host.fix_item_answers import FixItemAnswers
 from devscene_flow_host.host.fix_item_entry import restore_fix_files
+from devscene_flow_host.host.fix_item_row import names_fix
 from devscene_flow_host.host.fix_loop import ADVANCE_NODE
 from devscene_flow_host.host.layer_reviews import FailedReview, LayerReviews
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
@@ -217,11 +221,13 @@ RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 class FixItems:
     """`unfinished` is whether an earlier drive started a fix that has not landed;
     `planned_in_this_drive` is whether this drive ran the round's fix planning; `round_number` is
-    the user-review round's, required in a run typed in a terminal."""
+    the user-review round's, required in a run typed in a terminal; `names` is whether the unit an
+    answered question names is a fix of the row's kind, of any round."""
 
     unfinished: bool
     planned_in_this_drive: bool = False
     round_number: int | None = None
+    names: Callable[[str], bool] = names_fix
 
 
 @dataclass(frozen=True)
@@ -280,6 +286,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     if terminal is None:
         return await _run_walk(request, None)
     worktree = request.worktree
+    fix_items = request.fix_items
     call = await asyncio.to_thread(
         TerminalLoop,
         terminal,
@@ -288,7 +295,8 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         repo_root=worktree,
         state_dir=read_config(worktree).state_dir,
         branch=request.branch,
-        fix_round=None if request.fix_items is None else request.fix_items.round_number,
+        fix_round=None if fix_items is None else fix_items.round_number,
+        names=names_fix if fix_items is None else fix_items.names,
         own_unit=request.own_unit,
     )
     try:
@@ -404,7 +412,14 @@ async def _run_walk(request: LoopRequest, call: TerminalLoop | None) -> LoopOutc
         )
     else:
         answers = (
-            FixItemAnswers(graph, row, repo_root=worktree, state_dir=state_dir, branch=branch)
+            FixItemAnswers(
+                graph,
+                row,
+                repo_root=worktree,
+                state_dir=state_dir,
+                branch=branch,
+                names=request.fix_items.names,
+            )
             if call is None
             else call.fix_answers()
         )

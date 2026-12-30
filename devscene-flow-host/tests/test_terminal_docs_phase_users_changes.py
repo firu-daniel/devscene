@@ -319,7 +319,7 @@ def _drive(
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _asked(run: TaskPlanningRun) -> list[str]:

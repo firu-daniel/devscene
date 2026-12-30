@@ -300,7 +300,7 @@ def _typed_again(
 ) -> None:
     waiting = {} if joined is None else {1: _finishes(run, joined)}
     action = drive_session(run, "task", answers_in_a_terminal(script), while_waiting=waiting)
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _headless(
@@ -1188,7 +1188,7 @@ def test_a_passed_run_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", None)
+    assert action.kind == "done"
     assert _files(run) == files
     assert len(run.started) == started
     assert run.starts() == list(_ROUNDS)

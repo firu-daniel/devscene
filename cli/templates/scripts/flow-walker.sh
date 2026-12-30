@@ -41,9 +41,8 @@
 #   tests, the fixes of their findings and the tick of `E` included, and is
 #   never handed to the session.
 #   A user-review round is driven through its last ledger entry, `R5`, its
-#   interactive tests and the tick of `R4` included. It is handed to the session
-#   at `R4` alone, after each failed round of those tests, for the fixes of the
-#   list `findings:` names, after which the session issues `run` again.
+#   interactive tests, the fixes of their findings and the tick of `R4` included,
+#   and is never handed to the session.
 #   `run` starts the run, or goes on from the files on disk; on `task` and
 #   `user_review` it first stops a dev server of the interactive tests that an
 #   earlier session of the run or the round left. `returned` goes on
@@ -173,11 +172,8 @@
 #             sentence: the file to delete or edit, if any, and the command to
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
-#   done      action: done / when a round is handed over, on `user_review` alone,
-#             next: R4 / findings: <path of the failed test round's merged list,
-#             which has an open entry>. Otherwise no entry is open, and
-#             summary: <path> follows when `HEAD` holds the section of the run
-#             or the round
+#   done      no entry is open: action: done / summary: <path>, when `HEAD` holds
+#             the section of the run or the round
 #
 #   A `then:` command is run as printed: it names this script by its full path
 #   and leaves out the flags HAND-OFF appends.

@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: once the round is over, the improvement observations of a
 user-review round typed in a terminal hold what a headless round records of the same events, from
-every part up to the tick of `R5`, and what the session noted of the interactive tests, each once,
-and nothing of the task run or of another round.
+every part up to the tick of `R5`, and what an earlier version's session noted of the interactive
+tests, each once, and nothing of the task run or of another round.
 
 - One case per kind of entry, by the part that makes it. The planning: an agent that failed and went
   out again, one that ended in error, an overloaded return, a push that failed, and a park; work
@@ -35,6 +35,7 @@ and nothing of the task run or of another round.
   entries and the notes. The derived ones are lost, as in a headless round.
 - One typed start that noticed something is one section, however often the round is typed again. A
   start that noticed nothing leaves none.
+- Either route takes over the notes an earlier version's session left, and makes none.
 - A round that changed its route has the entries of both routes, each once, and the notes.
 - A finished round's entries are not written again by the next round, also when its step landed
   beside the newer review file, when its commit was refused, and when a person took entries out of
@@ -46,10 +47,8 @@ These differences between the routes are allowed, and each is asserted:
 - the number of a session, which a headless run counts on across its drives;
 - the answer to a held push of the update or of the documentation phase, which a typed round screens
   twice, so its session table has one row more;
-- the notes of the interactive tests, which a headless run skips. It has none of its own and takes
-  over those a session left;
-- the testers, and a round handed over for the fixes of a failed test round, which is typed again
-  after them and so has one section more;
+- the testers, and the implementers and reviewers of a failed test round's fixes, which a headless
+  run does not start;
 - a headless drive that ends before the step, which commits what it has as it ends. One that noticed
   nothing and made the file leaves its heading alone.
 
@@ -102,6 +101,7 @@ from round_planning_run import (
     gate_key,
     reviews_fix,
     reviews_test_fix,
+    reviews_test_round_fix,
     updates_statistics,
     updates_ui_tests,
     writes_round_plan,
@@ -323,6 +323,7 @@ _PLAN_CLEAN: Final = "the fix plan's architecture review"
 _FIXES_CLEAN: Final = "the fixes' layer review"
 _TEST_PLAN_CLEAN: Final = "the test fix plan review of gate round 1"
 _TEST_FIXES_CLEAN: Final = "the test fixes' layer review of gate round 1"
+_UI_FIXES_CLEAN: Final = "the layer review of the interactive tests' fixes"
 
 
 def _unchanged(*names: str) -> _Entry:
@@ -449,7 +450,7 @@ def _session(
 
 
 def _assert_over(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _typed(
@@ -2005,9 +2006,7 @@ _AFTER_A_CUT_UPDATE: Final[_Section] = (
     _table(*_UPDATED_AGAIN_ROWS),
     _update_tried_again(1, 1),
 )
-_EVERY_CLEAN_REVIEW: Final[_Section] = (
-    _unchanged(_PLAN_CLEAN, _FIXES_CLEAN, _TEST_PLAN_CLEAN, _TEST_FIXES_CLEAN),
-)
+_CLEAN_REVIEWS: Final = (_PLAN_CLEAN, _FIXES_CLEAN, _TEST_PLAN_CLEAN, _TEST_FIXES_CLEAN)
 _WRITES_NO_STATISTICS: Final[Script] = {STATISTICS_WRITER: [writes_no_statistics("no story index")]}
 
 
@@ -2017,10 +2016,10 @@ def _planted_with_every_part(root: Path, monkeypatch: pytest.MonkeyPatch) -> Rou
     return run
 
 
-def _notes_a_failed_test_and_goes_on(
+def _typed_with_a_failed_test(
     run: RoundPlanningRun, script: Script, root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """One session, whose note is there before it fixes the finding and types the round again."""
+    """One session, up to the round's end. The first test round fails with one finding."""
     # A dev server that cannot be checked would have an entry of its own.
     fake_interactive_tests.plant_process_table(root, monkeypatch)
     blank = fake_interactive_tests.UiFinding("The page is blank")
@@ -2031,9 +2030,6 @@ def _notes_a_failed_test_and_goes_on(
     ]
     # The update writes the plan the test is of.
     with run.with_ui_tests([]):
-        action = _session(run, answers)
-        assert (action.kind, action.next_entry) == ("done", "R4"), action
-        run.notes_tests()
         _assert_over(_session(run, answers, fixes=[{"src/page.txt": "ready\n"}]))
 
 
@@ -2041,33 +2037,32 @@ def _notes_a_failed_test_and_goes_on(
 def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, sessions: int
 ) -> None:
-    """The one session makes its note while it has the finding of a failed interactive test to fix.
-    Of five sessions, the first four end while an agent of the fixes, of the update, of the gates
-    and of the documentation phase is out, and the third one leaves the note."""
+    """The note is one an earlier version's session left: before the one session, or between the
+    third and the fourth of five. The one session has a finding of a failed interactive test fixed.
+    Of five, the first four end while an agent of the fixes, of the update, of the gates and of the
+    documentation phase is out."""
     run = _planted_with_every_part(tmp_path / "terminal", monkeypatch)
     planned = _script([_BAD, writes_round_plan(fixes=[_FIX])])
-    whole = _one_after_another(
-        *(planned, _FIXED_AGAIN, {UI_WRITER: [_BAD, _OPENS_A_TEST]}),
-        *(_GATED_AGAIN, _DOCUMENTED_AGAIN, _WRITES_NO_STATISTICS),
-    )
+    to_the_update = (planned, _FIXED_AGAIN, {UI_WRITER: [_BAD, _OPENS_A_TEST]})
+    from_the_gates = (_GATED_AGAIN, _DOCUMENTED_AGAIN, _WRITES_NO_STATISTICS)
+    clean: Sequence[str] = _CLEAN_REVIEWS
     if sessions == 1:
-        _notes_a_failed_test_and_goes_on(run, whole, tmp_path, monkeypatch)
+        run.notes_tests()
+        tests_reviewed: Script = {LAYER_REVIEWER: [reviews_test_round_fix(1)]}
+        whole = _one_after_another(*to_the_update, tests_reviewed, *from_the_gates)
+        _typed_with_a_failed_test(run, whole, tmp_path, monkeypatch)
         expected = _drives(
             (
                 _table(
                     *(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS, *_UPDATED_AGAIN_ROWS),
-                    _TEST_ROW.format("FAIL"),
+                    *(_TEST_ROW.format("FAIL"), _FIXED, _REVIEWED, _TEST_ROW.format("PASS")),
+                    *(*_GATED_AGAIN_ROWS, _SURVEYED, *_WRITTEN_AGAIN_ROWS, _NOT_STATED),
                 ),
                 *(_tried_again(1), _fix_tried_again(5, 1), _update_tried_again(8, 1)),
-            ),
-            (
-                _table(
-                    *(_TEST_ROW.format("PASS"), *_GATED_AGAIN_ROWS),
-                    *(_SURVEYED, *_WRITTEN_AGAIN_ROWS, _NOT_STATED),
-                ),
-                *(_plan_tried_again(2), _docs_tried_again(8, 1), _NO_STATISTICS, _noted()),
+                *(_plan_tried_again(14), _docs_tried_again(20, 1), _NO_STATISTICS, _noted()),
             ),
         )
+        clean = (*_CLEAN_REVIEWS, _UI_FIXES_CLEAN)
     else:
         _cut_at(run, planned, 5)
         _cut_at(run, _FIXED_AGAIN, 4)
@@ -2098,8 +2093,8 @@ def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
                 *(_docs_tried_again(1, 1), _NO_STATISTICS, _noted()),
             ),
         )
-    block = (_label("Centre the button."), _EVERY_CLEAN_REVIEW)
-    assert _committed(run) == [*expected, block]
+    label = _label("Centre the button.")
+    assert _committed(run) == [*expected, (label, (_unchanged(*clean),))]
     assert len(_commits(run)) == 1
     _assert_only_its_own_commits(run)
     assert not run.exists(_NOTES)
@@ -2107,7 +2102,7 @@ def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
 
     if sessions == 1:
         headless = _planted_with_every_part(tmp_path / "headless", monkeypatch)
-        _headless(headless, whole)
+        _headless(headless, _one_after_another(*to_the_update, *from_the_gates))
         in_one: _Section = (
             _table(
                 *(*_PLANNED_ROWS, *_FIXED_AGAIN_ROWS, *_UPDATED_AGAIN_ROWS, *_GATED_AGAIN_ROWS),
@@ -2116,6 +2111,7 @@ def test_a_round_has_the_entries_of_every_part_and_the_sessions_note(
             *(_tried_again(1), _fix_tried_again(5, 1), _update_tried_again(8, 1)),
             *(_plan_tried_again(10), _docs_tried_again(16, 1), _NO_STATISTICS),
         )
+        block = (label, (_unchanged(*_CLEAN_REVIEWS),))
         assert _unmeasured(_committed(headless)) == [*_drives(in_one), block]
 
 

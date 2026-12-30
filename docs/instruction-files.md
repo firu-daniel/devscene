@@ -66,7 +66,6 @@ This list is closed. Every entry points at the module's `## The fallback`.
 - `plugin/instructions/plan_orchestration_instructions_semi_autonomous.md`
 - `plugin/instructions/task_plan_writing_instructions_autonomous.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
-- `plugin/instructions/user_review_fixes_instructions_autonomous.md`
 - `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md`
 - `cli/src/doctor/checks.ts` — the `PROFILE_MAIN_ANCHOR_CHECK` doc comment and `warn(…)` message
 - `docs/watcher.md` — `### The main-checkout anchor`, **Read.**
@@ -202,7 +201,6 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 - `plugin/agents/skeptic-reviewer.md`
 - `plugin/agents/ui-tests-plan-reviewer.md`
 - `plugin/instructions/autonomous_pause_and_ledger.md`
-- `plugin/instructions/improvement_observations_instructions.md`
 - `plugin/instructions/plan_orchestration_instructions_core.md`
 - `plugin/instructions/qa_test_instructions.md`
 - `plugin/instructions/task_plan_writing_instructions_core.md`
@@ -253,7 +251,21 @@ This list is closed for plugin files. Its plugin entries are the files that carr
 
 `plugin/instructions/mode_contract.md` defines how a mode-free core and a thin fork per mode compose. A core leaves named bindings open and each fork supplies their values. The notes here are for changing a core, a fork or the set of bindings.
 
-The one autonomous fork, the user-review fixes fork, serves a round typed in a terminal. Its session orchestrates one part, the fixes of a failed round of interactive tests, so the fork runs the orchestration core's `### E.3 Fix loop` alone, under three sections of the fixes core: `## Setup (once per session)`, `## Safety contract — applies before EVERY Agent dispatch` and `## What you must NOT do`. The fixes core's Phase A, Phase QA, Phase G and Phase D, and row `UR-A` of the unit loop, serve the semi-autonomous fork as steps. The flow host makes everything else of every autonomous round, headless or typed in a terminal: the fixes with the prompts that row states, the update with the block under `### QA.0 Update the UI-test plan` as the writer's prompt, the gates with the prompts of the orchestration core's Phase G, the documentation phase with the blocks of `plugin/instructions/docs_phase_instructions.md`, and the statistics with the block under `### D.1 Update the branch-statistics file (post-user-review)`. In a typed round it also runs the interactive tests, by its own copy of the rules under `### QA.1+ Run the QA loop (Phase E, E.0–E.4)`; a headless round runs none. The observations, the clarification digest, the completion and the end-of-run checks start no agent and use nothing of the core. In a task run typed in a terminal, the session orchestrates nothing, and no fork serves it. The flow host plans, implements and reviews, runs the interactive tests, makes the fixes of each failed round, and then runs the gates, the documentation phase, the closing steps and the end-of-run checks. The orchestration core's Phase E is run whole, as steps, by its semi-autonomous fork, and by the semi-autonomous fork of the fixes core through QA.1+. In a task run and a user-review round typed in a terminal, the block under its `### E.1 Run QA (one qa-tester dispatch per test case)` is the source of the tester's prompt. Phases A to C2 of the orchestration core serve the semi-autonomous fork as a flow, and every autonomous task run, headless or typed in a terminal, as the source of the reviewers' prompts. Phase G serves the semi-autonomous forks of both flows as steps, and every autonomous task run and user-review round as the source of the prompts that write, review and revise a test fix plan. Phase D serves the semi-autonomous fork as steps, and every autonomous task run as the source of the statistics writer's prompt, the block under its `### D.1 Write the first branch-statistics file (pre-user-review)`. On a headless run no session runs a fork. The run driver starts each agent session itself and cuts its prompt from the plugin's dispatch blocks.
+**No autonomous fork is left, because no session of an autonomous flow orchestrates anything.** In a flow typed in a terminal the session starts the agents the flow host names and puts its questions to the user. On a headless run the run driver starts each agent session itself. On both routes the flow host takes every step, and cuts the agents' prompts from the plugin's documents. So a core serves its supervised or semi-autonomous fork as steps, and the flow host as the source of prompts.
+
+What the fixes core and the unit loop give each of them, in a user-review round:
+
+- **As steps**, the fixes core's Phase A, Phase QA, Phase G and Phase D, and rows `UR-A`, `E.3` and `G.4` of the unit loop, serve the semi-autonomous fork.
+- **As prompts**, for every autonomous round, headless or typed in a terminal, the flow host takes: the fixes' from row `UR-A`, the UI-test plan update's from the block under `### QA.0 Update the UI-test plan`, the gates' from the orchestration core's Phase G, the documentation phase's from the blocks of `plugin/instructions/docs_phase_instructions.md`, and the statistics' from the block under `### D.1 Update the branch-statistics file (post-user-review)`.
+- **In a typed round alone**, the flow host also runs the interactive tests, by its own copy of the rules under `### QA.1+ Run the QA loop (Phase E, E.0–E.4)`, and makes the fixes of each failed round of them, with the prompts row `E.3` states and the layer review of `### Per-unit review step`. A headless round does neither.
+- The observations, the clarification digest, the completion and the end-of-run checks start no agent and use nothing of the core.
+
+What the orchestration core gives each of them:
+
+- **Phases A to C2** serve its semi-autonomous fork as a flow, and every autonomous task run as the source of the reviewers' prompts.
+- **Phase E** is run whole, as steps, by its semi-autonomous fork, and by the semi-autonomous fork of the fixes core through QA.1+. In a task run and a user-review round typed in a terminal, the block under its `### E.1 Run QA (one qa-tester dispatch per test case)` is the source of the tester's prompt. Its `### E.3 Fix loop` serves the semi-autonomous forks alone: the flow host makes these fixes itself, with the prompts row `E.3` states, in a task run with no review per finding.
+- **Phase G** serves the semi-autonomous forks of both flows as steps, and every autonomous task run and user-review round as the source of the prompts that write, review and revise a test fix plan.
+- **Phase D** serves the semi-autonomous fork as steps, and every autonomous task run as the source of the statistics writer's prompt, the block under its `### D.1 Write the first branch-statistics file (pre-user-review)`.
 
 The families are numbered: 1 is the orchestrator loop, 2 task-plan writing, 3 user-review fixing and 4 user-review fix-plan writing.
 
@@ -261,7 +273,9 @@ Family 1 is a core with one fork, the semi-autonomous one.
 
 Family 2 is a core with one fork, the semi-autonomous one. The flow host does the planning of every autonomous task run, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/task_plan_writing_instructions_autonomous.md` is not a fork, although its name looks like one: it binds nothing. It holds what the session does while the flow host drives a task run typed in a terminal, which is the whole run, and the two contracts of class (i) below.
 
-Family 4 is a core with one fork too, the supervised one, `plugin/instructions/user_review_fix_plan_writing_instructions.md`. The flow host plans the fixes of every autonomous round, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` is not a fork either: it binds nothing, and holds what the session does while the flow host drives a typed round, which is all of the round but the fixes of a failed round of interactive tests, and what it shows the user once the round is over.
+Family 3 is a core with one fork, the semi-autonomous one, `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md`.
+
+Family 4 is a core with one fork too, the supervised one, `plugin/instructions/user_review_fix_plan_writing_instructions.md`. The flow host plans the fixes of every autonomous round, headless or typed in a terminal, and cuts the agents' prompts from that core. `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` is not a fork either, and despite its name it covers more than the fix planning. It binds nothing. It holds the session's part of the whole typed round, the interactive tests and their fixes included, and what the session shows the user once the round is over.
 
 ### When to mint a binding — rule (3)
 
@@ -304,10 +318,10 @@ A flow whose family has no core resolves its path placeholders from the `## Setu
 
 This is the closed list of fork-to-fork citations that are kept on purpose. Do not "fix" one that is on it. **A fork-to-fork citation that neither class covers is a Must Fix:** classify it here or remove it.
 
-**Class (i): shared autonomous-only contracts that could move to a family-neutral core.** The file that holds them is not a fork, but an autonomous fork cites it as it would cite one.
+**Class (i): shared autonomous-only contracts that could move to a family-neutral core.** The file that holds them is not a fork, and no fork cites either of them today.
 
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`, which no fork cites today
-- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`, cited by the autonomous fork
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format (canonical, single source of truth)`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`, which `plugin/agents/layer-implementer.md` applies to its own unit
 
 *Reason.* Each is one contract that every autonomous flow shares, so it keeps one owner. No script parses either heading:
 
@@ -318,22 +332,20 @@ To move either section, find every citer with a repo-wide grep at that time. No 
 
 **Class (ii): autonomous-only coordination facts that no core can state.**
 
-- The sentences in which an autonomous fork says which fork owns which commit point or ledger range. There is none today: only one autonomous fork is left.
+- The sentences in which an autonomous fork says which fork owns which commit point or ledger range. There is none today: no autonomous fork is left.
 
 *Reason.* They describe one mode's forks to each other, and rule (3) keeps that in the fork.
 
 **Two moves not to make** on any entry above:
 
 - Do not inline a copy. It gives the contract a second owner.
-- Do not delete the pointer. The park and resume contract and the clean-tree invariant depend on it resolving for a reader of the instruction files.
+- Do not delete the pointer. The park and resume contract depends on it resolving for a reader of the instruction files.
 
 **Before renaming, moving or removing an anchor, sweep for its citers.** Shared modules and files outside the plugin cite these anchors too, and no list of those citers can be closed. Run:
 
 ```bash
 git grep -in "clarification channel"
-git grep -Einw "overrides? [ei]"
 git grep -in "ask-vs-assume"
-git grep -in "clean-tree invariant"
 ```
 
 A hit that is a negation, or that mentions the concept without naming the file or the heading, is not a citation. Resolve each hit to a pointer before grading it.
@@ -361,7 +373,7 @@ A hit that is a negation, or that mentions the concept without naming the file o
     - `host/run_gates_run.py` drives a task run's gates and `host/review_gates_run.py` a round's, each on both routes;
     - `host/terminal_gates.py` and `host/gate_units.py` keep the user's files out of the gates in a flow typed in a terminal, and the first also carries the row's state from one call to the next.
   - Both copies, under `cli/templates/scripts/flows/` and `scripts/flows/`, of `task_run_gates.graph.json` and `user_review_run_gates.graph.json`.
-- **A change to the orchestration core's `## Phase E — QA testing` is also an edit to the flow host**, which runs the interactive tests of a task run and of a user-review round typed in a terminal, one loop for both. In a round typed in a terminal the session runs `### E.3 Fix loop` alone from the core. In the semi-autonomous flows a session runs the whole phase.
+- **A change to the orchestration core's `## Phase E — QA testing` is also an edit to the flow host**, which runs the interactive tests of a task run and of a user-review round typed in a terminal, one loop for both. Only in the semi-autonomous flows does a session run the phase.
   - Under `devscene-flow-host/src/devscene_flow_host/`:
     - `host/dev_server.py` and `host/dev_server_record.py` start and stop the server, as `### E.0 Start the dev server` describes for a session;
     - `host/test_dispatch.py` cuts the tester's prompt from `### E.1 Run QA (one qa-tester dispatch per test case)`, fills its tokens and checks the tester's return. That heading must hold exactly one fenced block, which is why the commit call has a heading of its own, `### E.1.1 Mark a passing test`;
@@ -371,15 +383,21 @@ A hit that is a negation, or that mentions the concept without naming the file o
     - `host/qa_scope.py` holds what else differs between a task run's tests and a round's, with `devscene-flow-host/tests/test_qa_scope.py`;
     - `host/interactive_tests_run.py` drives the row, a task run's and a round's.
   - Both copies, under `cli/templates/scripts/flows/` and `scripts/flows/`, of `task_interactive_tests.graph.json` and `user_review_interactive_tests.graph.json`, whose `promptSource` names the headings of the phase and of E.1.
-  - `devscene-flow-host/tests/test_terminal_tests_agreement.py` holds the ticks, files and commits of a task run's tests and of their fixes to the core's text and to row `E.3`, and `devscene-flow-host/tests/test_terminal_round_tests_agreement.py` those of a round's tests to the core's text and to QA.1+. Each lists the differences it allows.
-- **Row `E.3` has two kinds of runner.** A session runs it as steps in the semi-autonomous task flow, through that flow's fork, and in a user-review round, through both forks of the fixes core: the semi-autonomous one as part of Phase E, the autonomous one alone, over the list a `findings:` line names. In a task run typed in a terminal the flow host runs it, with no review per finding. A headless run or round makes none of these fixes. So a change to the row, or to `### E.3 Fix loop`, is also an edit to the flow host and to the graph:
-  - under `devscene-flow-host/src/devscene_flow_host/`: `host/test_round_fixes.py`, which restates the row's cells, with `devscene-flow-host/tests/test_test_round_fixes.py`; `records/finding_files.py`, which finds a finding's file through the round's list, with `devscene-flow-host/tests/test_finding_files.py`; `host/loop_run.py`, which drives the row; `host/terminal_loop.py`, which keeps the user's files out of a fix's commit; and `host/engine_run.py`, which has the fixes and the rounds of tests take turns;
-  - both copies of the graph, `cli/templates/scripts/flows/task_interactive_test_fixes.graph.json` and `scripts/flows/task_interactive_test_fixes.graph.json`.
+  - `devscene-flow-host/tests/test_terminal_tests_agreement.py` holds the ticks, files and commits of a task run's tests and of their fixes to the core's text and to row `E.3`, and `devscene-flow-host/tests/test_terminal_round_tests_agreement.py` those of a round's tests and of their fixes to the core's text, to QA.1+, to row `E.3` and to `### Per-unit review step`. Each lists the differences it allows.
+- **Only the semi-autonomous flows have a session run row `E.3`**, as part of Phase E, through the semi-autonomous fork of either core. In a task run and in a user-review round typed in a terminal the flow host runs it. A task run's fixes get no review per finding, and a round's get the layer review of `### Per-unit review step`. A headless run or round makes none of these fixes. So a change to the row, or to `### E.3 Fix loop`, is also an edit to the flow host and to the graphs, and for a round so is a change to `### Per-unit review step`:
+  - under `devscene-flow-host/src/devscene_flow_host/`:
+    - `host/test_round_fixes.py` restates the row's cells, in `test_round_fix_row` for a task run and in `review_test_round_fix_row` for a round, with `devscene-flow-host/tests/test_test_round_fixes.py`. The check `fix-row-in-core` in `devscene-flow-host/tests/core_agreement.py` holds a round's findings folder and review prompt to the documents;
+    - `records/finding_files.py` finds a finding's file through the round's list, with `devscene-flow-host/tests/test_finding_files.py`;
+    - `host/loop_run.py` drives the row for both;
+    - `host/terminal_loop.py` keeps the user's files out of a fix's commit;
+    - `host/engine_run.py` has the fixes and the rounds of tests take turns;
+    - `host/open_test_round_fix.py` tells a headless run that takes over a typed round of a fix that was started and not committed, with `devscene-flow-host/tests/test_open_test_round_fix.py`;
+  - both copies, under `cli/templates/scripts/flows/` and `scripts/flows/`, of `task_interactive_test_fixes.graph.json` and `user_review_interactive_test_fixes.graph.json`.
 - Every row passes `--id <K>`, because the commit step finds the entry by its token and never by position. A review index is sorted by ship order, so its leading number and the finding's `K` differ; `plugin/samples/sample_code_review.md` shows this on purpose.
 
 ### Why row `E.3` names an entry core and not a file
 
-Two cores reach row `E.3` and define its QA folders differently. Family 1 uses the folder of its own QA round, unsuffixed in round 1. Family 3 takes the next free `<round>` suffix, so that it does not write into a folder the task flow already produced. The two give the same folder only while the branch has no QA review. A family-3 flow that took family 1's value would write into the task flow's folder, and nothing would report it. In a round typed in a terminal the flow host takes the next free suffix, and the autonomous fork takes both folders from the `findings:` path instead of the `## Setup`.
+Two cores reach row `E.3` and define its QA folders differently. Family 1 uses the folder of its own QA round, unsuffixed in round 1. Family 3 takes the next free `<round>` suffix, so that it does not write into a folder the task flow already produced. The two give the same folder only while the branch has no QA review. A family-3 flow that took family 1's value would write into the task flow's folder, and nothing would report it. In a round typed in a terminal the flow host takes the next free suffix too, for the test round's folder and for the folder of its fixes' reviews alike.
 
 ### Outcomes and markers
 
@@ -408,7 +426,7 @@ Step 5's rule that a landed commit is never repaired is the one statement of it 
 
 ## 4. The ledger and the pause protocol
 
-`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous flows alone. On a headless run the run driver keeps them. In a flow typed in a terminal the flow host flips every ledger entry, `P0` to `D` in a task run, `E` included, and `R0` to `R5` in a user-review round, `R4` included. It honours a pause throughout a task run, during the fixes of a failed round of interactive tests too, and throughout a round but for those fixes, where the fixes fork has the session honour it. The flow host makes the completion check before `D` and before `R5`, on every autonomous route. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
+`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of how the current phase is read off it. It also holds the rules of a commit wrapper's call. It holds no steps for pausing, because no session pauses a run. The ledger and the pause belong to the autonomous flows alone. On a headless run the run driver keeps them. In a flow typed in a terminal the flow host flips every ledger entry, `P0` to `D` in a task run, `E` included, and `R0` to `R5` in a user-review round, `R4` included. It honours a pause throughout a run and a round, the fixes of a failed round of interactive tests included. The flow host makes the completion check before `D` and before `R5`, on every autonomous route. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
 
 ### Who parses the templates
 
@@ -442,7 +460,7 @@ Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU`, `R4` and `R5d` may carry it, becau
 
 `no_ui`, a `phases.*` flag and the headless-run exclusion stay separate because they last for different spans: one branch's finding, every run of the repository, and one run or round. The reader of the Done summary is owed a different sentence for each, and for the last one a way to close the gap from a terminal.
 
-A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledger_phases` and `ucl_ledger_entry` read all three marks. `plugin/commands/branch-status.md` and the autonomous fork name all three. `/devscene:branch-resume` names none and points at the ledger. Before changing the set, search for the literal `[-]`.
+A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledger_phases` and `ucl_ledger_entry` read all three marks. `plugin/commands/branch-status.md` names all three. `/devscene:branch-resume` names none and points at the ledger. Before changing the set, search for the literal `[-]`.
 
 ### Why the entries are split as they are
 
@@ -468,7 +486,6 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - **An `[x]` over a phase that never ran is worse than an open entry**, because it destroys the one record that tells a real completion from a false one.
 - **The completion check is the flow host's, in a task run and in a round, on both routes.** `devscene-flow-host/src/devscene_flow_host/host/completion_check.py` owns what it compares, and `devscene-flow-host/src/devscene_flow_host/host/run_complete_park.py` the question a failed one asks. No instruction file states either. What a change to them reaches is in [section 7](#the-fixes-loop).
 - **The completion check does not pass through the ask-vs-assume policy.** That policy asks whether a decision can be undone. Whether the run may call itself done is not the run's to decide, so a failed check always asks. The check only reads, so it adds no commit point.
-- **Every commit a session makes is a commit point.** The session of a user-review round typed in a terminal is the only one of an autonomous flow that commits, and it makes two kinds: each fix of a failed test round, and the dispatch-additions record. So a new commit point joins the user-review fixes fork's own statements, in `plugin/instructions/user_review_fixes_instructions_autonomous.md`: the list of its commits under ``### `<commit_call>` — the main checkout's wrapper, with `--push` `` and, for a commit made after a list's last fix, the numbered steps of the file's opening. A new commit of the flow host's changes neither.
 
 ### The docs target list
 
@@ -504,23 +521,18 @@ The closing files are the branch's statistics, improvement observations, clarifi
 ### The pause files
 
 - **`PAUSE_ACK` is separate from `PAUSE`.** `PAUSE` asks; `PAUSE_ACK` says the run did pause. A run that finishes while a `PAUSE` is waiting writes no ack, so the watcher cannot take its completion for a pause. The watcher never checks that a request came first, which is what lets a run pause itself.
-- **The four files are flat under `<state_dir>/`.** On a case-insensitive file system, the macOS default, `PAUSE` and a `pause/` directory are the same path.
+- **The pause files are flat under `<state_dir>/`.** On a case-insensitive file system, the macOS default, `PAUSE` and a `pause/` directory are the same path.
 - **The overload pause is raised by the run.** The watcher could detect an overload, but a `PAUSE` it dropped would be honoured only at the run's next check, and a run that ends its turn before that writes no ack and is recorded as `unfinished`. The ack decides how the exit is classified, so the run has to write it.
 
-### Why the pause steps are as they are
+### What the flow host does around a pause
 
-- **A pause falls between dispatches** because the safety contract has control only there. An agent already running finishes first. Waiting for a pending commit call costs one bounded call and leaves a clean tree to resume from.
-- **`git status --porcelain` is run bare.** With `-C` it matches no allow entry and is refused. A pipe is not refused, but it hides lines the classification needs.
-- **`touch` and `rm` are not on the profile's allow list**, so a run writes the ack with `Write` or `echo`, and the files are removed by the watcher on a headless run and by the user in a flow typed in a terminal.
-- **A permission rule over an absolute path starts with `//`.** A single `/` is resolved against the settings file's root and matches nothing. `Read` and `Edit` rules both work this way, `Edit` covers the `Write` tool, and a `Write` path rule is never consulted.
-- **An overload pause ignores the tree state** because the commit that would clean the tree waits on a dispatch that also fails. It is safe: an entry is ticked only by its commit, so a stray edit belongs to a unit still marked `[ ]`, which the resumed run does again.
 - **The flow host commits an open review round before it pauses**, while it plans a task run and while it plans a round's fixes. Otherwise the next drive would review the committed round beside newer drafts.
-- **A verdict whose commit did not land is earned again.** Repeating one test is the price of never marking a test passed on an uncommitted claim. This binds a session, which in a round typed in a terminal holds the verdicts of its fixes' layer reviews alone. For the tests of a task run or a user-review round typed in a terminal the flow host keeps each tester's result, with a digest of the files it is about, in `devscene-flow-host/src/devscene_flow_host/host/test_results.py`, and commits a pass it still holds without running the test again.
+- **A tester's pass whose commit did not land is not lost.** For the tests of a task run or a user-review round typed in a terminal the flow host keeps each tester's result, with a digest of the files it is about, in `devscene-flow-host/src/devscene_flow_host/host/test_results.py`, and commits a pass it still holds without running the test again. A result whose files have changed does not count, and its test runs again.
 - **No local run resumes itself after an overload**, because an outage has no reset time to wait for, unlike a usage limit.
 
 ### Recorded elsewhere
 
-- The watcher's half of a pause, the usage gate and the clean-up of the four files: [`watcher.md`](watcher.md) → `## 4. Pausing, parking and the usage gate`.
+- The watcher's half of a pause, the usage gate and the clean-up of the pause files: [`watcher.md`](watcher.md) → `## 4. Pausing, parking and the usage gate`.
 - The carried pause note: [`remote-execution.md`](remote-execution.md) → `### Resuming without the local watcher`. The bounded automatic resume: the same file → `### API errors`. The job's own time-budget pause: the same file → `### Runs longer than a job`.
 - What a headless session does when its turn ends: [`sandbox-verification.md`](sandbox-verification.md) §5, rows BG1 to BG8. Those rows are observed behaviour of the CLI versions they name, so the protocol does not rely on them.
 
@@ -592,8 +604,8 @@ There are two exclusions:
 - **Not a field on a review index.** An index belongs to the reviewer or writer that wrote it. Orchestrators may not edit it, and the agent's next rewrite would drop the field.
 - **Keyed by the dispatch, with the agent and the iteration.** Two dispatches of one fix loop would otherwise share a key, and the second would be skipped as already recorded.
 - **Quoted, never paraphrased**, because a single "only" can decide which side of the boundary an addition falls on. An agent's report forces a block even when the orchestrator believes its prompt was clean, since that belief is what the report checks.
-- **Written once per phase**, because a write per dispatch would be a commit per dispatch. Additions in a phase that pauses before its write are lost, and writing per phase limits the loss to that one. The fixes of a user-review round typed in a terminal write once per failed test round instead, because the session hands back to the flow host after each.
-- **The step pushes its own commit.** A commit that leaves its push to a later step is pushed only if such a step runs. After the last write before a phase boundary, or a planning loop's write at convergence, none does. A flow that pushes none of its commits does not push here either.
+- **Written once per phase**, because a write per dispatch would be a commit per dispatch. Additions in a phase that pauses before its write are lost, and writing per phase limits the loss to that one.
+- **The step pushes nothing**, because no flow that activates the policy pushes its commits.
 - **The disclosure line is always printed**, so that "nothing was added" and "no record was kept" read differently.
 - **The commit command is written out in the policy**, not taken from `<commit_call>`, because not every activating document binds it.
 
@@ -634,10 +646,10 @@ The clarification digest, `<state_dir>/clarification_digests/<branch>.md`, keeps
 - **The flow host repeats row `UR-A` and the findings root.** `devscene-flow-host/src/devscene_flow_host/host/fix_item_row.py` restates that row's cells and the `<per_item_findings_root>` of the core's `## Setup`. `devscene-flow-host/tests/core_agreement.py` compares the findings folder and the review prompt's first line with the two documents, and the graph's review limit with `### Per-unit review step`.
 - **The flow host reads lines two agents write.** On both routes it takes a Should Fix's commit type from the `**Commit type:**` line `plugin/agents/user-review-fix-plan-writer.md` asks for, and the layer of a failed review from the title `plugin/agents/layer-reviewer.md` gives its file. Rewording either is also an edit to `records/fix_severity.py` or `records/item_reviews.py` under `devscene-flow-host/src/devscene_flow_host/`. Row `UR-A` of `plugin/instructions/unit_loop_core.md` reads the `**Commit type:**` line too, for the semi-autonomous session, so rewording that line is also an edit there.
 - **Phase QA is the orchestration core's Phase E, cited and not copied.** Only the starting round and the plan augment differ.
-- **Only the semi-autonomous flow has a session run QA.1+.** In a round typed in a terminal the flow host runs the interactive tests and flips `R4`, and the session makes the fixes of each failed test round. A change to QA.1+ is therefore also an edit to the flow host, under `devscene-flow-host/src/devscene_flow_host/`. What a change to Phase E itself reaches is in [section 3](#adding-or-changing-a-row).
+- **Only the semi-autonomous flow has a session run QA.1+.** In a round typed in a terminal the flow host runs the interactive tests, makes the fixes of each failed test round and flips `R4`. A change to QA.1+ is therefore also an edit to the flow host, under `devscene-flow-host/src/devscene_flow_host/`. What a change to Phase E itself reaches is in [section 3](#adding-or-changing-a-row).
   - **Which folder a test round takes, and which test rounds count towards `MAX_QA_ROUNDS`**: `read_review_test_round` in `records/ui_test_rounds.py`, with `devscene-flow-host/tests/test_ui_test_rounds.py`. The check `tests-round-cap` holds the number itself.
-  - **The heartbeats' `QA` tag**: `round_qa` in `host/qa_scope.py`, with `devscene-flow-host/tests/test_qa_scope.py`, and the opening of the autonomous fork, which states the tag for the fixes.
-  - **When a typed round goes to its tests, to the session's fixes and to the gates**: `host/engine_run.py`, with `devscene-flow-host/tests/test_terminal_review_round.py`.
+  - **The heartbeats' `QA` tag**: `round_qa` in `host/qa_scope.py`, with `devscene-flow-host/tests/test_qa_scope.py`, for the tests, and `review_test_round_fix_row` in `host/test_round_fixes.py`, with `devscene-flow-host/tests/test_test_round_fixes.py`, for their fixes.
+  - **When a typed round goes to its tests, to their fixes and to the gates**: `host/engine_run.py`, with `devscene-flow-host/tests/test_terminal_review_round.py`.
 - **QA.0 has its own gate and its own ledger entry, `RU`.** `phases.qa` alone gates it, while the QA run (QA.1+), entry `R4`, is also skipped in a headless round. The update needs no browser, and under one shared entry a headless round skipped it too, so a later QA run from a terminal never tested the fixes.
 - **On a headless round, the run driver runs QA.0, and in a round typed in a terminal the flow host runs it alike.** Both send the fenced block under `### QA.0 Update the UI-test plan` as the writer's prompt, commit a changed plan with `RU` ticked under `chore: Add UI-test plan for <branch>`, and otherwise tick `RU` alone in `chore: Flow progress RU for <branch>`. Then the run driver goes on to the round's gates. A typed round goes on to its interactive tests first, and straight to the gates where `R4` is `[-]`. Only the semi-autonomous session runs QA.0 from the core.
   - **A change to that block or its heading** is also an edit to both copies of the graph, `cli/templates/scripts/flows/user_review_ui_test_plan.graph.json` and `scripts/flows/user_review_ui_test_plan.graph.json`, whose `promptSource` names it. Both routes walk that graph.
@@ -673,14 +685,12 @@ The clarification digest, `<state_dir>/clarification_digests/<branch>.md`, keeps
   - **Anything the two routes must do alike**: `devscene-flow-host/tests/test_terminal_review_checks_agreement.py`, which lists the differences it allows.
   - **How a round cut short during the checks goes on**: `devscene-flow-host/tests/test_terminal_review_checks_interruptions.py`.
   - **The lines the step prints**, which are `host/end_of_run_step.py`'s: `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## The session's part`, which quotes the ones the session shows the user.
-- **What the user is told of the interactive tests at a round's end comes from two places**, both kept on disk because another session may finish the round. The flow host prints `note:` lines for each test still blocked and for a dev server it could not check. `devscene-flow-host/src/devscene_flow_host/host/round_test_report.py` owns that record and both lines, with `devscene-flow-host/tests/test_round_test_report.py`. `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## The session's part` quotes how each opens, and how the line on a dev server that may still be running opens, which is `devscene-flow-host/src/devscene_flow_host/host/dev_server_record.py`'s, so rewording one is an edit there too. The other place is the session's report.
-- **The session's report has two owners.** It is the file `<state_dir>/scratch/session_report/<branch>/user_review_<n>.md`, and it holds only the assumptions the session made in the fixes. `plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## The report for the user` has the session write it after a list's last fix, or before a halt or a pause that ends the session. `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## The session's part` has it shown whole at the round's end. A change to its path is an edit to both, and to the description in `cli/templates/state-dir/scratch/README.md` and its copy `harness-runs/scratch/README.md`. The flow host neither reads nor removes the file, and it is never committed.
+- **What the user is told of the interactive tests at a round's end is what the flow host prints.** It prints `note:` lines for each test still blocked and for a dev server it could not check, from a record kept on disk because another session may finish the round. `devscene-flow-host/src/devscene_flow_host/host/round_test_report.py` owns that record and both lines, with `devscene-flow-host/tests/test_round_test_report.py`. `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## The session's part` quotes how each opens, and how the line on a dev server that may still be running opens, which is `devscene-flow-host/src/devscene_flow_host/host/dev_server_record.py`'s, so rewording one is an edit there too.
 - **The round's section of the run summary, which a script writes, reports the round's facts.** A change to how a round's facts are recorded is therefore also an edit to the readers under `devscene-run-report/src/devscene_run_report/records/`. `review_round_phases.py` there tells from the subjects of the UI-test plan's and the statistics' commits whether each was updated, so a step that changed nothing must not commit under that subject.
-- **No fork looks up a Phase G answer.** The autonomous fork and both semi-autonomous forks bind `<park_answer_lookup>` to `none`: in every autonomous task run and round the flow host runs the gates and reads their answers, and a semi-autonomous flow writes no answer file. Keep the row in each fork, because the cores declare the binding and an unbound one halts the flow. The lookup itself is `devscene-flow-host/src/devscene_flow_host/records/clarifications.py` → `pairs_naming`. `cli/test/run-gates-park-answer.test.mjs` accepts `none` or the one command it pins in the autonomous fork's row, so binding another command there is also an edit there.
+- **No fork looks up a Phase G answer.** Both semi-autonomous forks bind `<park_answer_lookup>` to `none`, because a semi-autonomous flow writes no answer file. In every autonomous task run and round the flow host runs the gates and reads their answers. Keep the row in each fork, because the cores declare the binding and an unbound one halts the flow. The lookup itself is `devscene-flow-host/src/devscene_flow_host/records/clarifications.py` → `pairs_naming`.
 - **QA.0 always dispatches the plan writer**, because a user review can introduce UI on a branch that had none.
 - **The augmented plan gets no second review.** Its only new input is a fix plan that already passed the gates. `ui-tests-plan-reviewer` grades against the task prompt, the story index and the per-task files, so it would grade the augment against the wrong requirement. A review loop would also add a findings folder, a commit point and more dispatches. A wrong test is still caught when QA runs it.
 - **The augment is committed before anything else acts on the writer's return**, because a park commits nothing and the resumed command stops on a modified tracked file.
-- **Some of the autonomous fork's override letters are missing, and the others keep theirs**, because other files name an Override by its letter. Per-unit review is on here, so there is no `Override F`. `Override I` writes a notes file of the session's own part, the fixes of a failed round of interactive tests, as [section 9](#9-the-improvement-observations) says.
 
 ---
 
@@ -701,33 +711,20 @@ The screen is the first step of every autonomous engine, and the flow host runs 
 
 ## 9. The improvement observations
 
-The flow host writes and commits the improvement observations of every autonomous task run and user-review round, headless or typed in a terminal. `plugin/instructions/improvement_observations_instructions.md` is the policy for one part of them alone: what the session of a user-review round typed in a terminal notes of its own part, the fixes of a failed round of interactive tests. The session of a task run notes nothing. The module has no step that writes or commits the observations file.
+The flow host writes and commits the improvement observations of every autonomous task run and user-review round, headless or typed in a terminal, and derives every entry itself. No session writes notes, and no instruction file states a rule for them.
 
-- **A round's session notes have two owners.** The `## Override I` of the user-review fixes fork has the session write them to a notes file, and `devscene-flow-host/src/devscene_flow_host/records/session_notes.py` reads them. The flow host's observations step, `devscene-flow-host/src/devscene_flow_host/host/observations_step.py`, then adds each note to the observations file and removes the notes file.
-  - **The paths** are two constants of `session_notes.py`:
-    - `SESSION_ROUND_OBSERVATIONS`, a round's `<state_dir>/scratch/session_observations/<branch>/user_review_<n>.md`. A change to it is an edit there and to the Override, in `plugin/instructions/user_review_fixes_instructions_autonomous.md`;
-    - `SESSION_OBSERVATIONS`, a task run's `<state_dir>/scratch/session_observations/<branch>.md`. It is only read, for notes the session of an earlier version left: no session writes the file, and no instruction file names it.
-  - **The form** is the module's `## The entry format`: a `## ` line with the problem, then the fields `category`, `evidence`, `cost this run` and, optionally, `hypothesis`. A change to it also reaches `session_notes.py`, with `devscene-flow-host/tests/test_session_notes.py`. A change to the categories also reaches `CATEGORIES` in `devscene-flow-host/src/devscene_flow_host/host/observations.py`; a note with a category not in it is filed as `flow-efficiency`.
-- **The session notes a problem on disk when it meets it**, so nothing has to be kept in mind until the end of the run, and no command has a session read the module before its own part starts.
-- **What the flow host observes itself in a flow typed in a terminal** it keeps in a record outside the checkout until its observations step, because the observations file lies in the user's checkout. `devscene-flow-host/src/devscene_flow_host/host/observations.py` owns the record and the file's form, with `devscene-flow-host/tests/test_observations.py`. For a round, `devscene-flow-host/tests/test_terminal_round_observations.py` holds that each part's entries and the session's notes reach the file once.
-- **What went wrong in the interactive tests themselves is the flow host's to note, in a task run and in a user-review round typed in a terminal, and so is what went wrong in a task run's fixes.** No instruction file states a rule for it. The modules are under `devscene-flow-host/src/devscene_flow_host/`:
-  - **A blocked test, a dev server that could not be checked and, in a task run, three or more failed rounds**: `host/test_observations.py` owns the conditions and their texts, with `devscene-flow-host/tests/test_test_observations_host.py`. In a round the headings of the first two end in the round's number. Do not reword `ROUNDS_PROBLEM`: `host/observations_step.py` finds by it the note a round's session of an earlier version left.
-  - **A round's three or more failed test rounds**: `host/round_closing_observations.py`, below, derives them at the round's end.
+- **The entry's format and its categories** are described in `cli/templates/state-dir/improvement_observations/README.md`, with its copy under `harness-runs/`. `devscene-flow-host/src/devscene_flow_host/host/observations.py` writes the entries, and its `CATEGORIES` holds the categories. A change to either is an edit to both places. A change to the categories also reaches `cli/templates/state-dir/improvement_suggestions.md`, which lists them, and its copy under `harness-runs/`.
+- **Notes a session of an earlier version left are still taken over.** `devscene-flow-host/src/devscene_flow_host/records/session_notes.py` reads both notes files for that alone, with `devscene-flow-host/tests/test_session_notes.py`: `SESSION_OBSERVATIONS`, a task run's `<state_dir>/scratch/session_observations/<branch>.md`, and `SESSION_ROUND_OBSERVATIONS`, a round's `<state_dir>/scratch/session_observations/<branch>/user_review_<n>.md`. The flow host's observations step, `devscene-flow-host/src/devscene_flow_host/host/observations_step.py`, adds the notes to the observations file and removes the notes file. The form it reads is the one those sessions were told to write, so it does not follow a change to the entry's format.
+- **What the flow host observes itself in a flow typed in a terminal** it keeps in a record outside the checkout until its observations step, because the observations file lies in the user's checkout. `devscene-flow-host/src/devscene_flow_host/host/observations.py` owns the record and the file's form, with `devscene-flow-host/tests/test_observations.py`. For a round, `devscene-flow-host/tests/test_terminal_round_observations.py` holds that each part's entries and an earlier session's notes reach the file once.
+- **What went wrong in the interactive tests and in their fixes**, in a task run and in a user-review round typed in a terminal, is noted by these modules. They are under `devscene-flow-host/src/devscene_flow_host/`:
+  - **A blocked test, a dev server that could not be checked and, in a task run, three or more failed rounds**: `host/test_observations.py` owns the conditions and their texts, with `devscene-flow-host/tests/test_test_observations_host.py`. In a round the headings of the first two end in the round's number. Do not reword `ROUNDS_PROBLEM`: `reported_note_headings` in `host/round_closing_observations.py` knows by it the note a round's session of an earlier version left.
+  - **A round's three or more failed test rounds, and what went wrong in its fixes**: `host/round_closing_observations.py`, below, derives them at the round's end.
   - **A finding of a task run closed without a fix**: `unfixed_finding_entries` in `host/closing_observations.py`, with `devscene-flow-host/tests/test_closing_observations.py`. Its heading, `UNFIXED_FINDING_HEADING`, is the one an earlier version's session used in its notes, so that such a note and the flow host's entry are not both added. Do not reword it.
-- **A user-review round's conditions derived from committed files have one owner per part of the round:**
-  - **The flow host derives four**, over the fix plan, the fixes and the gates: a unit with three or more rounds, the round's failed test rounds among them, a phase or a reviewer that changed nothing, a commit with no work file and a unit closed without a fix. They are `devscene-flow-host/src/devscene_flow_host/host/round_closing_observations.py`'s alone, with `devscene-flow-host/tests/test_round_closing_observations.py`, so a change to one is no edit to an instruction file. Their problem texts are `devscene-flow-host/src/devscene_flow_host/host/closing_observations.py`'s, which a task run shares. The opening of the round's label is `ROUND_LABEL_PREFIX` in `host/observations.py`.
-  - **The fixes fork derives those of the interactive tests' fixes**, which its `## Override I` lists, after each list's last fix and over all lists of the round: three or more layer reviews of one fix, a layer review that changed nothing, a finding two reviewers raised alike, a finding raised in three or more units, commits with no work file, and a finding closed without a fix. An entry already there is corrected in place. A change to one is an edit to that Override, and to the module where the Override takes the rule from it.
-- **Never write a dispatch cap, or a number worked out from one, into the module or the Override.** The owning core's `## Setup` sets the cap and can change it.
-- **Each category's gloss names a real past failure as a class**, with no project, branch or product name. A category with no example is never assigned.
-- **A disposition left by an earlier merged branch can enter the range** when `origin/<default_branch>` is behind. The short SHA in the entry is what shows it. The module adds no second range rule for that; the fork's `## Override I` keeps only the commits that change its round's own merged indices.
-- **No session checks its notes for machine paths.** The flow host takes them out of each note it adds, as it does for its own entries.
-- **One run's trip-wire is weak evidence.** The cause is decided at triage, once several runs agree.
-
-**Labels other files name.** A change to one is a change to each file that names it:
-
-- `## What the orchestrator may log — rules` and its cap of 5, `## The entry format`, `## Dispositioned units — an entry per unit closed without a fix`, **Comparing rounds**, **Counting rounds.**, the **Index-only commit** trip-wire and `## Reading review findings — the narrow Phase-D exception`, which the fixes fork's `## Override I` names;
-- `## The entry format` once more, in `README.md`, `cli/templates/state-dir/improvement_suggestions.md` and `cli/templates/state-dir/improvement_observations/README.md`, and in this repository's copies of the last two under `harness-runs/`;
-- **The match's one case rule.**, which `.claude/context/conventions.md` names.
+- **A user-review round's conditions derived from committed files** are four, over the fix plan, the fixes, the gates, the interactive tests and their fixes: a unit with three or more rounds, the round's failed test rounds among them, a phase or a reviewer that changed nothing, a commit with no work file and a unit closed without a fix. They are `devscene-flow-host/src/devscene_flow_host/host/round_closing_observations.py`'s alone, with `devscene-flow-host/tests/test_round_closing_observations.py`. Their problem texts are `devscene-flow-host/src/devscene_flow_host/host/closing_observations.py`'s, which a task run shares. The opening of the round's label is `ROUND_LABEL_PREFIX` in `host/observations.py`.
+  - **An earlier session's note of the same facts is left out**, so that one problem is not reported twice. `reported_note_headings` in the first module knows such a note by its heading. Do not reword the headings it compares.
+- **Each category's description names a real past failure as a class**, with no project, branch or product name.
+- **The flow host takes machine paths out** of each earlier session's note it adds, as it does for its own entries.
+- **One run's entry is weak evidence.** The cause is decided at triage, once several runs agree.
 
 ---
 
@@ -747,9 +744,8 @@ The flow host does this loop for every entry, the `INDEX` included, on a headles
 
 - **A change to one of the three dispatch blocks under `## Per-entry loop`** — `### The write dispatch`, `### The review dispatch` and `### The revision dispatch` — also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which cuts each block and fills its tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. A renamed block heading also reaches `plugin/agents/docs-writer.md` and `plugin/agents/docs-reviewer.md`, which name the blocks they are sent. A renamed heading, `## Per-entry loop` itself included, also reaches that node's `promptSource` in `docs_catalog_documents.graph.json`, in both its copies, under `cli/templates/scripts/flows/` and `scripts/flows/`; `devscene-flow-host/tests/test_core_agreement.py` holds the graph to the headings.
 - **A change to a heading or a token under `` ## Final entry — `INDEX` ``**, that heading itself included, also reaches `devscene-flow-host/src/devscene_flow_host/host/catalog_dispatch.py`, which names the four blocks there and fills their tokens, with `devscene-flow-host/tests/test_catalog_dispatch.py`. No `promptSource` names those headings, so no graph changes.
-- **`## The session's part` acts on what `flow-walker.sh run` prints.** `devscene-flow-host/src/devscene_flow_host/commands/terminal_run.py` owns those lines, for a task run and a user-review round too. A change to one also reaches `plugin/instructions/terminal_walk.md`, **OUTPUT** in the header of `cli/templates/scripts/flow-walker.sh` and of its copy `scripts/flow-walker.sh`, and the table of actions in `devscene-flow-host/README.md` → `## The command line`. A change to the `summary:` or `note:` lines also reaches `## The session's part`, here, in `plugin/instructions/task_plan_writing_instructions_autonomous.md` and in `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`. A docs catalog run prints neither of these two:
+- **`## The session's part` acts on what `flow-walker.sh run` prints.** `devscene-flow-host/src/devscene_flow_host/commands/terminal_run.py` owns those lines, for a task run and a user-review round too. A change to one also reaches `plugin/instructions/terminal_walk.md`, **OUTPUT** in the header of `cli/templates/scripts/flow-walker.sh` and of its copy `scripts/flow-walker.sh`, and the table of actions in `devscene-flow-host/README.md` → `## The command line`. A change to the `summary:` or `note:` lines also reaches `## The session's part`, here, in `plugin/instructions/task_plan_writing_instructions_autonomous.md` and in `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`. A docs catalog run does not print this one:
   - **`action: wait`**, a task run's and a user-review round's, with its `waiting_for:` line, ends a call while a gate round still runs or while the dev server of the interactive tests is still starting. No agent is out, and the session issues the printed `then:` command at once. The step verbs `start`, `next` and `current` print an `action: wait` of their own, with other keys, whose reader is `plugin/instructions/task_plan_writing_instructions_core.md`.
-  - **`next:` with `findings:`** hands the session the fixes of a failed round of interactive tests: `next:` names the entry, `R4` alone, and `findings:` the list to fix. Only a user-review round prints them, once per failed test round, and again when the command is issued while a finding of that list is open. After the last fix the session issues the first command again, which starts the next test round. With `R4` `[-]`, as with `phases.qa` off, the flow host goes straight on to the gates and prints neither. No task run prints `next:` or `findings:`: the fixes of a failed round of interactive tests and the next round follow in the same series of calls. An `action: done` without `next:` means the run or the round is over: the call that sees the gates pass goes on to the documentation phase, the closing steps and the end-of-run checks, and hands no entry over. A change to either line also reaches `## The session's part` of `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`, the steps of `plugin/commands/branch-start-user-review-fix-autonomous.md` and, for `findings:`, the opening and `## Override G` of `plugin/instructions/user_review_fixes_instructions_autonomous.md`.
 
 **The flow host's modules, and what a change to each also reaches:**
 

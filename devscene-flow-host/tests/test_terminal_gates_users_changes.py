@@ -272,7 +272,7 @@ def _while_round_1_runs(
 
 
 def _assert_done(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _question(action: Action) -> str:

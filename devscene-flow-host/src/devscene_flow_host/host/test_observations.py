@@ -19,8 +19,8 @@ condition, so it is there once however many calls and sessions take part.
   a name of the server, one of `_SERVER_NAMES`, and a statement that something was not verified:
   one of `_UNVERIFIED`, or `not`, `never`, `cannot` or a word ending in `n't`, followed in the same
   sentence, with at most three words between, by one of `_VERIFY`.
-- `note_rounds` adds nothing below `ROUNDS_THRESHOLD` failed rounds. Its heading is the one the
-  session is told to use.
+- `note_rounds` adds nothing below `ROUNDS_THRESHOLD` failed rounds. Its heading is the one a
+  session of an earlier version used in its notes.
 
 Deliberately not covered:
 - A note that names test `N` and calls something else blocked: it counts as a report.

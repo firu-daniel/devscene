@@ -7,23 +7,20 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 /**
  * The rule this suite enforces: an answered `fixable: 0` park's route — the G.2 clause, the
- * consumed marker, the park's origin and the fork-stated lookup — is spelled identically by every
- * file that writes it and every file that reads it, and the mode-free core names no clarification
- * path; and the core and the Phase G architecture reviewer forbid opening a Phase G answer, which
+ * consumed marker and the park's origin — is spelled identically by every file that writes it and
+ * every file that reads it, and the mode-free core names no clarification path; and the core and the Phase G architecture reviewer forbid opening a Phase G answer, which
  * `test-fix-plan-writer` alone reads.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
  * reaches it. Phase G's flow-graph fixture, `cli/templates/scripts/flows/task_run_gates.graph.json`,
  * held to the core by `devscene-flow-host/tests/core_agreement.py`, reaches the G.2 prompts only as
- * fenced blocks under their headings — not the clause's route, the consumed marker or the
- * fork-stated lookup, which stay this guard's. No other suite quotes G.0 or G.2. A drift between
- * producer and consumer here is silent until a parked run resumes and its answer is never read.
+ * fenced blocks under their headings — not the clause's route or the consumed marker, which
+ * stay this guard's. No other suite quotes G.0 or G.2. A drift between producer and consumer here is
+ * silent until a parked run resumes and its answer is never read.
  *
- * No session of a task run reads a fork, so the user-review fork is the one fork checked here. It owes
- * neither the origin nor the lookup: the flow host runs the gates of a user-review round typed in a
- * terminal and hands `test-fix-plan-writer` its answers. Its `<park_answer_lookup>` row still holds the
- * lookup or `none`, because the core declares the binding and an unbound one halts the flow.
+ * No session of an autonomous flow reads a fork, so no fork is checked here: the flow host runs the
+ * gates and hands `test-fix-plan-writer` its answers.
  *
  * The initial-write prompt is read from `### G.2`, the revision prompt from `### G.2.2`.
  *
@@ -40,14 +37,11 @@ const read = (rel) => ({ rel, text: readFileSync(join(WORKSPACE_ROOT, rel), 'utf
 
 const CORE = read('plugin/instructions/plan_orchestration_instructions_core.md');
 const AGENT = read('plugin/agents/test-fix-plan-writer.md');
-const REVIEW_FORK = read('plugin/instructions/user_review_fixes_instructions_autonomous.md');
 const ARCH_REVIEWER = read('plugin/agents/architecture-reviewer.md');
 
 const CLAUSE = 'Park answer: <question_file> + <answer_file>.';
 const MARKER = 'Park answer consumed:';
 const ORIGIN = 'Phase G test-fix-plan-writer';
-const LOOKUP =
-  "grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/";
 
 function section(file, heading) {
   const lines = file.text.split('\n');
@@ -64,18 +58,6 @@ function lineStarting(sec, prefix) {
   const line = sec.text.split('\n').find((l) => l.startsWith(prefix));
   assert.ok(line, `${sec.where}: no line starting "${prefix}"`);
   return line;
-}
-
-const LOOKUP_ROW = '| `<park_answer_lookup>` | ';
-
-/** Fails unless `fork` binds `<park_answer_lookup>` to `LOOKUP` or to `none`. */
-function assertBindsLookup(fork) {
-  const bindings = section(fork, '## Mode contract — bindings');
-  const value = lineStarting(bindings, LOOKUP_ROW).slice(LOOKUP_ROW.length);
-  assert.ok(
-    value.startsWith(`\`${LOOKUP}\``) || value.startsWith('`none`'),
-    `${bindings.where}: <park_answer_lookup> is not "${LOOKUP}" or "none"`,
-  );
 }
 
 test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
@@ -116,8 +98,7 @@ test('(c) the test-fix-plan-writer origin is named by the core G.2', () => {
   assert.ok(g2.text.includes(ORIGIN), `${g2.where}: "${ORIGIN}" not found`);
 });
 
-test('(d) the user-review fork binds the lookup or none, and the core names no clarification path', () => {
-  assertBindsLookup(REVIEW_FORK);
+test('(d) the core names no clarification path', () => {
   assert.ok(!CORE.text.includes('clarifications/'), `${CORE.rel}: the mode-free core names "clarifications/"`);
 });
 
@@ -150,20 +131,3 @@ test('(h) the Phase G architecture reviewer grades the quoted sentence and never
     "Never open an answer file that the index's `Park answer consumed:` line or a finding's `**Authorised by:**` line names: grade the quoted sentence, because `test-fix-plan-writer` is the answer's only reader.";
   assert.ok(steps.text.includes(noOpen), `${steps.where}: "${noOpen}" not found`);
 });
-
-const forkSample = (row) => ({ rel: 'fork.md', text: `# Fork\n\n## Mode contract — bindings\n\n${row}\n\n## Next\n` });
-
-const NONE_ROW = `${LOOKUP_ROW}\`none\` |`;
-
-for (const [what, row, passes] of [
-  ['the lookup', `${LOOKUP_ROW}\`${LOOKUP}\` — it searches. |`, true],
-  ['none', NONE_ROW, true],
-  ['another command', `${LOOKUP_ROW}\`grep -rl x y/\` |`, false],
-  ['no lookup row', '| `<escalate>` | Stop. |', false],
-]) {
-  test(`a fork with ${what} is ${passes ? 'accepted' : 'refused'}`, () => {
-    const check = () => assertBindsLookup(forkSample(row));
-    if (passes) assert.doesNotThrow(check);
-    else assert.throws(check, { name: 'AssertionError', message: /park_answer_lookup/ });
-  });
-}
