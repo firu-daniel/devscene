@@ -31,3 +31,9 @@
   The same section numbers of another document, such as `docs/guard-verification.md` §2.2, are not citations of this module.
 - `git grep -nE "findings:|asks? (the user )?live" -- plugin/instructions/autonomous_pause_and_ledger.md plugin/instructions/dispatch_discipline_instructions.md plugin/instructions/task_plan_writing_instructions_autonomous.md` prints no line about an autonomous flow's session.
 - `git diff` shows no change under `### 1.6`, but for a sentence that names a session's fork as a writer, and none in the fenced templates of `### 1.3`.
+
+**Deviations from plan:**
+
+- **Assumption:** `## 3. Interaction with the clean-tree invariant + hard boundary` became `## 3. Hard boundary`, because only the protected-branch bullet is left under it. No file under `plugin`, `cli`, `docs`, `devscene-flow-host` or `.claude` cites the old heading, so it is reversible.
+- **Assumption:** the file table of `### 2.1` also says that on a headless run the watcher removes `PAUSE` and `PAUSE_ACK` at the resume (`cli/templates/scripts/autonomous-watcher.sh`), beside the user's deletion of `PAUSE`, which holds for a run typed in a terminal. Reversible: one table cell each.
+- `dispatch_discipline_instructions.md`: the pushed call was the fixes session's alone, since no remaining flow that cites the module pushes. `## Push` and the sentence of `## Best-effort — never a gate` on a failed push changed with it.

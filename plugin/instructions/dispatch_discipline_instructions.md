@@ -102,19 +102,12 @@ Write one block per dispatch that carried an addition, and one per dispatch whos
 
 - **Write once at the end of each phase that owes a block**, before the flow leaves that phase and before any durable phase-completion marker its fork records for it.
 - **A flow with no phases writes once, at its terminal point**: a planning loop at its `## Convergence`, before the hand-off.
-- **The fixes of a user-review round typed in a terminal write once per failed test round**, after its last fix and before the session issues the flow host's command, each time adding to the same record.
 - **A phase that owes no block writes nothing** — no empty block, no empty commit, no note.
 - **Resume safety.** Read the existing file before appending and skip any block whose `## <dispatch key>` is already present. Never rewrite, re-label or reorder a block that is already there.
 
 ## Commit mechanics
 
-Commit through the main checkout's copy of the wrapper. The call stages `<state_dir>/dispatch_additions/<branch>.md` and writes the subject `chore: Log dispatch additions for <branch>`, so name neither. In a flow that pushes its commits:
-
-```zsh
-bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions --push
-```
-
-In a flow that pushes none:
+Commit through the main checkout's copy of the wrapper. The call stages `<state_dir>/dispatch_additions/<branch>.md` and writes the subject `chore: Log dispatch additions for <branch>`, so name neither:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions
@@ -129,11 +122,11 @@ The call prints its return block, or one `error: <line>` with exit 1 (a refusal 
 
 ## Push
 
-Use the form with `--push` in a flow that pushes its commits, and the form without it in a flow that does not. Issue no separate push.
+Pass no `--push` and issue no push: leave the commit unpushed.
 
 ## Best-effort — never a gate
 
-Log any failure at this step — a write error, a wrapper refusal, a push that did not land — and proceed unchanged: it never blocks "branch ready for review" and is never a stop condition. Still revert a dirty tree as `## Commit mechanics` states.
+Log any failure at this step — a write error, a wrapper refusal — and proceed unchanged: it never blocks "branch ready for review" and is never a stop condition. Still revert a dirty tree as `## Commit mechanics` states.
 
 ## The disclosure line
 
