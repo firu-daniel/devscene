@@ -27,4 +27,4 @@
 **Verification:**
 
 - `test_terminal_loop.py` passes, with the cases of the round's other fixes and of a task run's test fixes unchanged.
-- `test_terminal_fixes.py` and `test_loop_run.py` need no change: the default is row `UR-A`'s.
+- `FixItems.names` defaults to `names_fix`, so a caller that passes no `names` behaves as before.

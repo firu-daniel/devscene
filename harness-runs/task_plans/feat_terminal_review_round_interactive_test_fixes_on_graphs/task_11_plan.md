@@ -7,16 +7,16 @@
 ### Targets
 
 - `devscene-flow-host/tests/test_terminal_round_observations.py`
-- `devscene-flow-host/tests/test_terminal_round_starts.py`
-- `devscene-flow-host/tests/test_terminal_fixes_agreement.py`, `test_terminal_review_gates_agreement.py`, `test_terminal_review_gates_users_changes.py`, `test_terminal_ui_test_plan_agreement.py`, `test_terminal_ui_test_plan_interruptions.py`, `test_terminal_ui_test_plan_users_changes.py`, `test_terminal_round_agreement.py`, `test_terminal_review_end_agreement.py` in the same folder, each only where it names the hand-over or the session's fixes
+- `devscene-flow-host/tests/test_terminal_round_starts.py` — one line of the docstring
 
 **Work:**
 
 - [ ] `test_terminal_round_observations.py` → `test_a_round_has_the_entries_of_every_part_and_the_sessions_note`: the one session no longer stops at `R4`, so its rows are those of one drive, with the implementer and the reviewer of the finding among them. The clean reviews of the interactive tests' fixes join the item list of `A phase or reviewer changed nothing`. The note is planted before the drive, as one an earlier version's session left, and still has its entry once.
-- [ ] The other files: run each one, and correct what fails because of the changed order and nothing else. In each header, correct a sentence that gives these fixes, or the hand-over at `R4`, to the session.
-- [ ] Add no case here. Where an old case only proved the hand-over, delete it.
+- [ ] The header of `test_terminal_round_observations.py`: the difference between the routes that names *"a round handed over for the fixes of a failed test round, which is typed again after them and so has one section more"* becomes the testers and the implementers and reviewers of a failed test round's fixes, which a headless run does not start. What it says of the session's notes is of notes an earlier version's session left.
+- [ ] `test_terminal_round_starts.py` → *"Deliberately not covered"*: the bullet *"A failed test round, which hands the round over to the session"* says instead that a failed test round and its fixes are proved in `test_terminal_review_round.py`.
+- [ ] Add no case here.
 
 **Verification:**
 
-- Every file in the targets passes.
-- `git grep -nE "handed over at .?R4|hands? over at .?R4|session (fixes|has them fixed|makes the fixes)" -- devscene-flow-host/tests` prints no line that states it of the present flow, but for the four suites `test_terminal_round_tests_*.py` that Tasks 12 to 15 change.
+- `test_terminal_round_observations.py` and `test_terminal_round_starts.py` pass.
+- `git grep -nE "handed over (at|for)|hands? over at .?R4|hands the round over|session (fixes|has them fixed|makes the fixes)" -- devscene-flow-host/tests` prints no line that states it of the present flow, but for the four suites `test_terminal_round_tests_*.py` that Tasks 12 to 15 change.

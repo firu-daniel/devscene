@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 3. [ ] **Task 3** — Let the reviewed loop take answers by a row's own names _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Hold the new graph to its documents _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Run the fixes between two test rounds _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Let a headless run clear away an interrupted test fix _(layer: devscene-flow-host)_ _(points: 10)_
+6. [ ] **Task 6** — Let a headless run clear away an interrupted test fix _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Derive what went wrong in these fixes at the round's end _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Play the fixes' agents in the planted rounds _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Drop the hand-over from what a call prints _(layer: devscene-flow-host)_ _(points: 15)_
@@ -103,5 +103,6 @@ git grep -lE "[Ii]nteractive[ -]tests?|(^|[^A-Za-z0-9])R4([^0-9A-Za-z]|$)|sessio
 | 23 | `docs/watcher.md`, `docs/remote-execution.md`, `docs/flow-graph-walker.md` (a new dated section; older ones keep their text) | — | A, B | `change` | Task 25 |
 | 24 | `docs/analyze.md`, `docs/config.md`, `schemas/devscene.config.schema.json`, `schemas/negative/README.md` | — | A, B | `no-change` | what a key means and how the tests are configured |
 | 25 | `docs/converging-plan-reviews.md`, `docs/github-integration-research.md`, `docs/github-run-control.md`, `docs/outer-loop-verification.md`, `docs/paid-team-layer-research.md`, `docs/sandbox-record.md`, `docs/sandbox-verification.md`, `docs/team-accounts-research.md`, `docs/typecheck-key-decision.md` | — | A, B | `no-change` | dated records and research, or text on headless runs and jobs |
-| 26 | `README.md`, `ARCHITECTURE.md` | — | A, B | `no-change` | say that the tests exist and what a person types |
-| 27 | `.claude/context/cli.md`, `.claude/context/conventions.md`, `.claude/context/devscene-flow-host.md`, `.claude/context/devscene-run-report.md`, `.claude/context/docs-retrieval.md`, `.claude/context/plugin.md` | — | A, B | `no-change` | conventions documents; the falsified sentences go to `corpus_staleness` |
+| 26 | `README.md` | — | A, B | `change` | Task 22, its link to the deleted observations module |
+| 27 | `ARCHITECTURE.md` | — | A, B | `no-change` | says that the tests exist and what a person types |
+| 28 | `.claude/context/cli.md`, `.claude/context/conventions.md`, `.claude/context/devscene-flow-host.md`, `.claude/context/devscene-run-report.md`, `.claude/context/docs-retrieval.md`, `.claude/context/plugin.md` | — | A, B | `no-change` | conventions documents; the falsified sentences go to `corpus_staleness` |

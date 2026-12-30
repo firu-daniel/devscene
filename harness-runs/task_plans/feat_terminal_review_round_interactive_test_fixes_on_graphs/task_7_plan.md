@@ -30,4 +30,4 @@
 **Verification:**
 
 - `test_round_closing_observations.py`, `test_observations_step.py` and `test_ui_test_rounds.py` pass.
-- `test_closing_observations.py`, a task run's, needs no change.
+- `git diff` shows no change to `devscene-flow-host/src/devscene_flow_host/host/closing_observations.py`, so a task run's entries are derived as before.

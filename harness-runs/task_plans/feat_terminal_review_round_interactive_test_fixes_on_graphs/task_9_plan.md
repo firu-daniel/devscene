@@ -20,5 +20,5 @@
 
 **Verification:**
 
-- `test_terminal_review_round.py`, `test_engine_run.py` and `test_flow_walker.py` pass.
+- `test_terminal_review_round.py` passes, and the package's typecheck finds no use of a removed name in `src/`.
 - `git grep -nE "next_entry|FINDINGS_LINE|NO_OPEN_FINDING" -- devscene-flow-host/src/devscene_flow_host/commands devscene-flow-host/src/devscene_flow_host/host/engine_run.py` prints nothing.

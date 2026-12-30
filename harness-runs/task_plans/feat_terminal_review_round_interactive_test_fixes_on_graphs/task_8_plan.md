@@ -21,5 +21,5 @@
 
 **Verification:**
 
-- `test_round_planning_run.py` and `test_task_planning_run.py` pass.
+- `test_round_planning_run.py` passes.
 - `git grep -n "_has_fixed\|_FIXES_ENTRY\|_TEST_FIX_REVIEWS" -- devscene-flow-host/tests` prints nothing.

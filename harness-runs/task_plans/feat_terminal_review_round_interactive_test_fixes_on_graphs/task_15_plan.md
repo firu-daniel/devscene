@@ -7,6 +7,7 @@
 ### Targets
 
 - `devscene-flow-host/tests/test_terminal_round_tests_takeover.py`
+- `devscene-flow-host/tests/test_terminal_tests_takeover.py` — the docstring only
 
 **Work:**
 
