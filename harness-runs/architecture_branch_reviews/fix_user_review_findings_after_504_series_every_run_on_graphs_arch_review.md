@@ -6,7 +6,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Move the observation-entry literals to the shared records module _(layer: devscene-run-report)_
+1. [x] **Finding 1** — Move the observation-entry literals to the shared records module _(layer: devscene-run-report)_
 2. [ ] **Finding 2** — List a branch's merged test-round indices through their owner _(layer: devscene-flow-host, devscene-run-report)_
 
 ## Should Fix

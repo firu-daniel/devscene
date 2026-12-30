@@ -23,6 +23,7 @@ reader of it exists.
 
 `guarded` turns a source's `RecordError` or `OSError` into an `Unreadable` carrying its text.
 `read_text` reads a UTF-8 file: other bytes are a `RecordError`, an absent file its `OSError`.
+`ENTRY_HEADING` opens an observation entry and `EVIDENCE_PREFIX` its evidence line.
 
 It reads values and decides no wording.
 
@@ -62,6 +63,8 @@ from devscene_flow_host.records.test_fix_plans import (
 
 QA_PHASE: Final = "qa"
 SUMMARY_HEADING: Final = "## Summary"
+ENTRY_HEADING: Final = "## "
+EVIDENCE_PREFIX: Final = "- **evidence:** "
 _SUCCESS_RATE: Final = re.compile(r"- `success_rate`: \*\*`(?P<value>[^`]+)`\*\*.*")
 
 _Fact = TypeVar("_Fact")

@@ -32,8 +32,12 @@ from devscene_flow_host.records.blocked_tests import blocked_problem, listed_cau
 from devscene_flow_host.records.branch_artifacts import OBSERVATIONS_DIRECTORY
 
 from devscene_run_report.records.commit_texts import HEAD, CommitTexts
-from devscene_run_report.records.phase_ledger import Unreadable, guarded
-from devscene_run_report.records.review_round_scope import ENTRY_HEADING, EVIDENCE_PREFIX
+from devscene_run_report.records.phase_ledger import (
+    ENTRY_HEADING,
+    EVIDENCE_PREFIX,
+    Unreadable,
+    guarded,
+)
 
 
 @dataclass(frozen=True)

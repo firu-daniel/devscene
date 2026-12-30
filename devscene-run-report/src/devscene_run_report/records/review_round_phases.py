@@ -86,6 +86,8 @@ from devscene_flow_host.records.test_fix_plans import review_gate_key
 
 from devscene_run_report.records.blocked_causes import read_blocked_tests
 from devscene_run_report.records.phase_ledger import (
+    ENTRY_HEADING,
+    EVIDENCE_PREFIX,
     QA_PHASE,
     HeadlessSkipped,
     LedgerOutcome,
@@ -98,8 +100,6 @@ from devscene_run_report.records.phase_ledger import (
     success_rate,
 )
 from devscene_run_report.records.review_round_scope import (
-    ENTRY_HEADING,
-    EVIDENCE_PREFIX,
     RoundScope,
     added_digest_keys,
     added_entries,
