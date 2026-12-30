@@ -58,7 +58,6 @@ from devscene_flow_host.records.branch_artifacts import (
     CLARIFICATION_DIGEST_DIRECTORY,
     OBSERVATIONS_DIRECTORY,
     QA_REVIEW_FOLDER,
-    QA_REVIEW_INDEX_FILENAME,
     REVIEW_FIX_PLAN,
     STATISTICS_DIRECTORY,
     STATISTICS_FILENAME,
@@ -67,7 +66,7 @@ from devscene_flow_host.records.branch_artifacts import (
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.docs_targets import read_docs_targets, review_round_run
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_bytes, committed_files
+from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.ledger import (
     FIX_IMPLEMENTATION_ENTRY,
     REVIEW_DIGEST_ENTRY,
@@ -83,6 +82,7 @@ from devscene_flow_host.records.readiness import read_committed_readiness, read_
 from devscene_flow_host.records.review_rounds import round_suffix
 from devscene_flow_host.records.statistics_failures import STATISTICS_FAILURE_PROBLEMS
 from devscene_flow_host.records.test_fix_plans import review_gate_key
+from devscene_flow_host.records.ui_test_rounds import merged_indices
 
 from devscene_run_report.records.blocked_causes import read_blocked_tests
 from devscene_run_report.records.phase_ledger import (
@@ -254,7 +254,7 @@ class _Round:
         folders = self._qa_folders()
         own: list[str] = []
         others: list[str] = []
-        for rel in self._merged_indices():
+        for rel in merged_indices(self._root, self._state_dir, self._branch):
             if rel.rpartition("/")[0] in folders:
                 # Read only so that a broken index makes the field `Unreadable`.
                 read_committed_readiness(self._root, rel)
@@ -273,19 +273,6 @@ class _Round:
             review_round=self._scope.number,
         )
         return QaPassed(round=rounds, fixed=fixed, blocked=blocked)
-
-    def _merged_indices(self) -> tuple[str, ...]:
-        """Every merged index of the branch at `HEAD`, newest first."""
-        first = self._rel(QA_REVIEW_FOLDER)
-        name = re.compile(
-            rf"{re.escape(first)}(?:_([0-9]+))?/{re.escape(QA_REVIEW_INDEX_FILENAME)}"
-        )
-        numbered = [
-            (int(match[1] or 1), rel)
-            for rel in committed_files(self._root, f"{first.rpartition('/')[0]}/")
-            if (match := name.fullmatch(rel)) is not None
-        ]
-        return tuple(rel for _, rel in sorted(numbered, reverse=True))
 
     def _qa_folders(self) -> frozenset[str]:
         """The QA folders holding a path a commit of this round changed."""

@@ -27,6 +27,9 @@ folder, or past the base with none. A branch whose ledger in `HEAD` is not that 
 `RecordError` there, and `()` in `failed_review_test_rounds`, which returns the numbers of the same
 failed rounds, ascending, from `HEAD` alone. Neither has a bash reader.
 
+`merged_indices` returns the repo-relative merged index of every round folder of the branch that
+has one in `HEAD`, newest round first, gaps allowed. It has no bash reader.
+
 Deliberately not covered:
 - A shallow clone whose history starts after the round's ledger commit: test rounds of the
   user-review round that the clone's oldest commit holds count as older ones.
@@ -151,6 +154,15 @@ def failed_review_test_rounds(
 ) -> tuple[int, ...]:
     own = _own_rounds(repo_root, state_dir, branch, review_round)
     return () if own is None else own.failed
+
+
+def merged_indices(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
+    held = _round_files(repo_root, state_dir, branch, "HEAD")
+    return tuple(
+        merged_index_path(state_dir, branch, number)
+        for number in sorted(held, reverse=True)
+        if QA_REVIEW_INDEX_FILENAME in held[number]
+    )
 
 
 def read_open_tests(plan: Path) -> tuple[int, ...]:

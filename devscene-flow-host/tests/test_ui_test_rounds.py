@@ -9,7 +9,8 @@ missing plan index given to `read_open_tests`, is a `RecordError` with one exact
 folder in the tree of the commit that began the user-review round's ledger, gaps allowed. The first
 goes on in the highest one while it has no merged index, the second returns the numbers of the
 failed ones, ascending; with another ledger in `HEAD` the first is a `RecordError` with one exact
-message and the second is empty.
+message and the second is empty. `merged_indices` returns the merged indices `HEAD` holds, newest
+round first, from the folders spelled as the harness spells them alone.
 
 Every repository is planted under `tmp_path`; every expected value is a literal written from the
 rule, never taken from the output of the code under test.
@@ -230,6 +231,37 @@ def test_a_branch_whose_ledger_is_another_rounds_has_no_own_rounds(root: Path) -
         "user-review round 1's"
     )
     assert _failed_own(root, 1) == ()
+
+
+def test_the_merged_indices_are_listed_newest_round_first(root: Path) -> None:
+    for suffix in ("", "_2", "_10"):
+        _commit(root, f"runs/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md", _FIXED)
+    assert ui_test_rounds.merged_indices(root, "runs", "feat_x") == (
+        "runs/qa_reviews/feat_x_qa_review_10/qa_review_0.md",
+        "runs/qa_reviews/feat_x_qa_review_2/qa_review_0.md",
+        "runs/qa_reviews/feat_x_qa_review/qa_review_0.md",
+    )
+
+
+def test_a_folder_with_no_committed_merged_index_is_not_listed(root: Path) -> None:
+    _commit(root, _ROUND_1, _FIXED)
+    _commit(root, _ROUND_2_PASS, "PASS\n")
+    _plant(root, _ROUND_3, _OPEN)
+    assert ui_test_rounds.merged_indices(root, "runs", "feat_x") == (
+        "runs/qa_reviews/feat_x_qa_review/qa_review_0.md",
+    )
+
+
+def test_a_folder_the_harness_does_not_spell_is_not_listed(root: Path) -> None:
+    for suffix in ("_1", "_02", "_3"):
+        _commit(root, f"runs/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md", _FIXED)
+    assert ui_test_rounds.merged_indices(root, "runs", "feat_x") == (
+        "runs/qa_reviews/feat_x_qa_review_3/qa_review_0.md",
+    )
+
+
+def test_a_branch_with_no_merged_index_lists_none(root: Path) -> None:
+    assert ui_test_rounds.merged_indices(root, "runs", "feat_x") == ()
 
 
 def test_fixes_have_not_started_on_an_index_head_does_not_hold(root: Path) -> None:
