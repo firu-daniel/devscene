@@ -26,7 +26,7 @@ Deliberately not covered:
 - The forms of a note that count as a report: `test_test_observations_host.py`.
 - The question a session begun from its instructions gets about changed graphs:
   `test_terminal_tests_interruptions.py`.
-- A takeover of a user-review round, whose tests the session runs itself.
+- A takeover of a user-review round: `test_terminal_round_tests_takeover.py`.
 """
 
 import re
