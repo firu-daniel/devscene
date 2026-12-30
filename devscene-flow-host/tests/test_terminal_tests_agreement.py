@@ -264,7 +264,7 @@ def test_three_rounds_leave_what_the_sessions_steps_leave(
         )
         urls = {f"http://localhost:{start.port}" for start in servers.starts()}
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.starts() == [_GATE_ROUND]
 
     out = dict(enumerate(run.started, start=1))
@@ -336,7 +336,7 @@ def test_a_finding_over_two_layers_is_one_commit_and_one_closed_without_a_fix_sa
         )
         action = drive_session(run, "task", answers)
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert [each for each in run.started if each.agent == IMPLEMENTER] == [
         _fix(1, "The list is empty", listed),
         _fix(1, "The list is empty", listed, "general"),
@@ -372,7 +372,7 @@ def test_a_round_with_only_blocked_tests_left_passes_and_leaves_them_open(
     with run.with_ui_tests(["It opens", "It shares"]):
         action = drive_session(run, "task", answers_in_a_terminal({}, tests=tests))
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _commits(run) == [_passed(1, 1), _flip("E"), _flip("G")]
     assert _test_marks(run.read(UI_INDEX)) == "x "
     assert not run.exists(_merged(1))
@@ -393,7 +393,7 @@ def test_with_nothing_to_test_e_is_ticked_in_one_commit(
         action = drive_session(run, "task", {})
         assert servers.starts() == ()
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert run.started == []
     assert [subject for subject, _ in _commits(run)] == [plan, _flip("E")[0], _flip("G")[0]]
     assert run.starts() == [_GATE_ROUND]
@@ -467,7 +467,7 @@ def test_files_uncommitted_before_a_commit_stay_out_of_it(
         drive_session(run, "task", answers, cut=SessionCut(1, wrote=True))
         action = drive_session(run, "task", answers, fixes=[{_PAGE: "fix\n"}])
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _commits(run) == [
         _found(1, "finding_t1_1.md", "qa_review_0_t1.md"),
         _fixed(1, "The page is blank", 1),
@@ -506,7 +506,7 @@ def test_a_held_push_is_asked_about_after_its_commit(
             while_out={1: run.hold_pushes, 3: run.hold_pushes},
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     questions = outcome_of(run).clarifications
     for n, node in ((1, "pass_push"), (2, "tick_push")):
         assert f"\nRaised by: task_interactive_tests {node} " in questions[f"question_{n}.md"]
@@ -541,7 +541,7 @@ def test_a_held_push_of_a_fix_is_asked_about_before_the_next_one(
             fixes=[{_PAGE: f"fix {n}\n"} for n in (1, 2)],
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert landed == [found, first]
     # The answer is screened before it is used, which adds a line to the ledger.
     assert _commits(run) == [
@@ -580,7 +580,7 @@ def test_a_finding_with_no_work_goes_out_once_more_before_the_run_asks(
             before_reply={1: asked},
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert at_the_question == [
         [_fix(1, "The page is blank", f"{_folder(1)}/finding_t1_1.md")] * 2,
     ]

@@ -222,7 +222,7 @@ def test_the_command_typed_after_a_takeover_tests_nothing_and_stops_the_server_l
         assert servers.alive() == ()
         assert len(servers.starts()) == 1
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _testers(run) == 3
     ledger = git(run.copy, "show", f"HEAD:{LEDGER}")
     _assert_skipped(ledger)
@@ -321,7 +321,7 @@ def _two_sessions(run: RoundPlanningRun) -> None:
     """Two failed test rounds, with the tester of the third one out."""
     blocked = _tester(1, blocked="No second account.")
     action = _typed(run, blocked, _tester(2, findings=[_BLANK]), fixes=0)
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    assert action.kind == "done", action
     run.notes_tests(_NOTED[0], evidence=_NOTED[2])
     _typed(
         run,
@@ -358,7 +358,7 @@ def test_three_sessions_leave_each_observation_once_and_the_last_call_tells_the_
             fixes=1,
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     told = [note for note in action.notes if note.startswith(("interactive test ", "the dev "))]
     assert told == [_BLOCKED_TOLD, _UNCHECKED_TOLD]
     assert "R4" in marked(run.read(LEDGER), "x")
@@ -379,7 +379,7 @@ def test_three_failed_test_rounds_are_noted_when_the_user_skips_the_tests_at_the
             before_reply=lambda: _mark(run, "R4", "-"),
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert "3 rounds of the interactive tests failed" in run.question(1)
     assert "R4" in marked(run.read(LEDGER), "-")
     _assert_each_observation_once(run)

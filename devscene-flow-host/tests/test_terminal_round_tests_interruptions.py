@@ -209,9 +209,8 @@ def _open_entries(index: str) -> list[str]:
     return re.findall(r"^\d+\. \[ \] .*$", index, re.MULTILINE)
 
 
-def _assert_handed_over(run: RoundPlanningRun, action: Action, folder: int) -> None:
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
-    assert action.findings == run.copy / _merged(folder)
+def _assert_handed_over(action: Action) -> None:
+    assert action.kind == "done", action
 
 
 def _assert_ended_whole(
@@ -319,12 +318,12 @@ def test_a_session_cut_in_its_fixes_gets_the_same_list_until_the_last_one_is_com
     with run.with_ui_tests(_TITLES) as servers, run.stops_after("RG"):
         before = run.head()
         action = drive_session(run, "user_review", _answers(*_ROUND_1), fixes=_FIXES[:1])
-        _assert_handed_over(run, action, 3)
+        _assert_handed_over(action)
         run.write(_PAGE, "half made\n")
         started = servers.starts()
 
         action = drive_session(run, "user_review", {})
-        _assert_handed_over(run, action, 3)
+        _assert_handed_over(action)
         assert _open_entries(run.read(_merged(3))) == [
             "2. [ ] **Finding 2** — The list is empty _(layer: app)_"
         ]
@@ -402,7 +401,7 @@ def test_an_answered_question_does_not_come_back_and_the_next_review_round_asks_
             # The session ends each time before it commits a fix.
             for _ in range(2):
                 action = drive_session(run, "user_review", answers_in_a_terminal({}))
-                _assert_handed_over(run, action, 5)
+                _assert_handed_over(action)
                 assert run.commits_since(before) == commits[:6]
             # One agent screened the answer.
             assert len(run.started) == agents + 1
@@ -424,7 +423,7 @@ def test_an_answered_question_does_not_come_back_and_the_next_review_round_asks_
 
         closing = answers_in_a_terminal({STATISTICS_WRITER: [updates_statistics()]})
         action = drive_session(run, "user_review", closing)
-        assert (action.kind, action.next_entry) == ("done", None), action
+        assert action.kind == "done", action
 
         run.write("state/user_reviews/feat_x_review_2.md", "1. The label is cut\n")
         plan = {
@@ -515,7 +514,7 @@ def test_tests_a_session_began_by_the_older_instructions_go_on(
         replies = ["continue\n"]
         if at == "a-finding-open":
             action = drive_session(run, "user_review", _answers(), replies=replies)
-            _assert_handed_over(run, action, 3)
+            _assert_handed_over(action)
             assert (_sent(run), servers.starts()) == ([], ())
             replies, fixes = [], _FIXES[1:]
         else:

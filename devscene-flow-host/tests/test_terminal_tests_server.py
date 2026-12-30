@@ -110,7 +110,7 @@ def _only_start_alive(servers: DevServers, number: int) -> None:
 
 
 def _is_whole(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 # --- a round and the next -------------------------------------------------------------------------

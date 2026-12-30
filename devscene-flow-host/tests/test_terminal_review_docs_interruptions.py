@@ -351,8 +351,8 @@ def _typed_again(
     with contextlib.nullcontext() if over else run.stops_after("R5d"):
         action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
     asked = [question.read_text(encoding="utf-8") for question, _ in action.questions]
-    end = ("done", None, None) if over else ("stopped", "stop", None)
-    assert (action.kind, action.reason, action.next_entry) == end, "\n".join(asked)
+    end = ("done", None) if over else ("stopped", "stop")
+    assert (action.kind, action.reason) == end, "\n".join(asked)
 
 
 def _headless(run: RoundPlanningRun, script: _Answers, reply: str | None, consumed: str) -> None:
@@ -1058,6 +1058,6 @@ def test_a_round_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "user_review", {})
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _files(run) == files
     assert len(run.started) == started

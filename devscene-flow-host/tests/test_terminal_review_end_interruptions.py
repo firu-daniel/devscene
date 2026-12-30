@@ -384,7 +384,7 @@ class _GoOn(Protocol):
 def _typed_again(run: RoundPlanningRun, script: Script, reply: _Reply | None = None, /) -> None:
     replies = [_REPLY] if reply is not None and reply.asked_again else []
     action = drive_session(run, "user_review", answers_in_a_terminal(script), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _headless(run: RoundPlanningRun, script: Script, reply: _Reply | None = None, /) -> None:

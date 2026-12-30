@@ -7,7 +7,7 @@ command's `main` in this process with `run`, then with each `then:` command, add
 `--main-repo` and `--flows` that `flow-walker.sh` adds, until an action has nothing for the session
 to do.
 - `read_action` reads a call's output by the grammar `commands/terminal_run.py` documents, and fails
-  on any other line.
+  on any other line, a `next:` or a `findings:` line of a hand-over to the session included.
 - An agent handed out takes its next answer of `answers`: its files are written, those it deletes
   removed, those it names executable made so, and its reply goes to the `return_file:` in the form
   an `Agent` result has. An agent with no answer left fails the case; the screen's reviewer gives
@@ -126,8 +126,6 @@ class Action:
     reason: str | None = None
     go_on: str | None = None
     summary: Path | None = None
-    next_entry: str | None = None
-    findings: Path | None = None
     waiting_for: str | None = None
 
 
@@ -439,9 +437,7 @@ def read_action(text: str) -> Action:
     else:
         assert kind == "done", f"an unknown action: {kind}"
         summary = Path(lines.one("summary")) if lines.next_is("summary") else None
-        next_entry = lines.one("next") if lines.next_is("next") else None
-        findings = None if next_entry is None else Path(lines.one("findings"))
-        action = Action(kind, notes, summary=summary, next_entry=next_entry, findings=findings)
+        action = Action(kind, notes, summary=summary)
     lines.end()
     return action
 

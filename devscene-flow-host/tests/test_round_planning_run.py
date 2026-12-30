@@ -1537,7 +1537,7 @@ def test_a_round_goes_to_its_end_on_both_routes(
     typed = _observed(tmp_path / "typed", monkeypatch)
     called = forbid_agent_cli(tmp_path / "typed", monkeypatch)
     action = drive_session(typed, "user_review", {})
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert action.summary == typed.copy / SUMMARY
     assert not called.exists()
 
@@ -1606,7 +1606,7 @@ def test_a_typed_drive_with_nothing_left_to_do_ends_by_itself(
 
     action = drive_session(run, "user_review", {})
 
-    assert (action.kind, action.next_entry, action.summary) == ("done", None, None), action
+    assert (action.kind, action.summary) == ("done", None), action
     assert run.started == []
     assert _commits(run) == []
 

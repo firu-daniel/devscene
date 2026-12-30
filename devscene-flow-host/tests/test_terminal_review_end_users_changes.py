@@ -268,7 +268,7 @@ def _assert_ended(run: _Round) -> None:
 
 
 def _assert_done(run: _Round, action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     _assert_ended(run)
 
 

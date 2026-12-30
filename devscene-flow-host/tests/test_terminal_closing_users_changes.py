@@ -286,7 +286,7 @@ def _writes_mine(run: TaskPlanningRun, relative: str, text: str = _MINE) -> None
 
 
 def _assert_done(run: TaskPlanningRun, action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert marked(_at_head(run, LEDGER), " ") == ()
     assert run.read(LEDGER) == _at_head(run, LEDGER)
 

@@ -231,7 +231,7 @@ def _assert_ended_whole(
 ) -> None:
     """`sent` is every tester of the case, `fixers` every implementer, `files` what the testers'
     files hold, `failed` the number of failed rounds, and `copies` what was set aside."""
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _sent(run) == list(sent)
     assert _fixers(run) == list(fixers)
     assert _commits(run) == list(commits)

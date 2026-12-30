@@ -449,7 +449,7 @@ def _session(
 
 
 def _assert_over(action: Action) -> None:
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _typed(
@@ -2032,7 +2032,7 @@ def _notes_a_failed_test_and_goes_on(
     # The update writes the plan the test is of.
     with run.with_ui_tests([]):
         action = _session(run, answers)
-        assert (action.kind, action.next_entry) == ("done", "R4"), action
+        assert action.kind == "done", action
         run.notes_tests()
         _assert_over(_session(run, answers, fixes=[{"src/page.txt": "ready\n"}]))
 

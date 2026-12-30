@@ -298,7 +298,7 @@ def _assert_stopped(run: _Round, action: Action, *, left: Sequence[str] = ("R5c"
 
 def _assert_done(run: _Round, action: Action) -> None:
     """The end of a round planted with `nothing_after`."""
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert marked(run.at_head(LEDGER), " ") == ()
     assert run.read(LEDGER) == run.at_head(LEDGER)
 

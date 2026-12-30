@@ -290,7 +290,7 @@ def test_the_command_typed_after_a_takeover_tests_and_fixes_nothing(
         assert servers.alive() == ()
         assert len(servers.starts()) == 1
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _sent(run) == agents
     outcome = outcome_of(run)
     commits = _after_the_plan(outcome)
@@ -505,7 +505,7 @@ def test_three_sessions_leave_each_observation_once(
             refused=[_prohibited(3, _GENERATED)],
         )
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _sent(run)[0] == testers
     sha = _commit_of_the_fix(run, _GENERATED)
     added = _closed_without_a_fix(

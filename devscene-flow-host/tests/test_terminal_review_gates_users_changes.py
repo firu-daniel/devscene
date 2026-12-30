@@ -1512,7 +1512,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
     if edit.left:
         _assert_ended(action)
     else:
-        assert (action.kind, action.next_entry) == ("done", None), action
+        assert action.kind == "done", action
     assert run.agents() == [*_of(edit.before), SCREEN_REVIEWER, *_of(edit.left)]
     assert run.screened() == [path]
     run.assert_left(

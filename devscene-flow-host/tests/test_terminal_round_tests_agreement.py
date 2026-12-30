@@ -417,8 +417,7 @@ def test_what_a_cut_tester_left_stays_out_of_the_findings_commit(
         drive_session(run, "user_review", answers, cut=SessionCut(1, wrote=True))
         action = drive_session(run, "user_review", answers)
 
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
-    assert action.findings == run.copy / _merged(1)
+    assert action.kind == "done", action
     assert run.commits_since(before) == [_found(1, "finding_t1_1.md", "qa_review_0_t1.md")]
     assert "state/qa_reviews/feat_x_qa_review/finding_t1_2.md" in cut.writes
     assert set_aside_copies(run) == dict(cut.writes)

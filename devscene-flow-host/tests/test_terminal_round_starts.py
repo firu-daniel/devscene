@@ -482,7 +482,7 @@ def _assert_finished(
 ) -> None:
     """Round `number` ended in `action`, every commit since `before` is its own, its section is the
     summary's only one, and the digest holds the questions `asked`."""
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert action.summary == run.copy / SUMMARY
     assert _headers_since(run, before) == {_HEADER.format(number=number)}
     files = _closing_files(run)

@@ -317,7 +317,7 @@ _GoOn: TypeAlias = Callable[[TaskPlanningRun, _Answers, str | None, str], None]
 def _typed_again(run: TaskPlanningRun, script: _Answers, reply: str | None, _consumed: str) -> None:
     replies = [] if reply is None else [reply]
     action = drive_session(run, "task", answers_in_a_terminal(script), replies=replies)
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
 
 
 def _headless(run: TaskPlanningRun, script: _Answers, reply: str | None, consumed: str) -> None:
@@ -977,6 +977,6 @@ def test_a_run_past_the_phase_started_again_leaves_a_later_steps_files_alone(
 
     action = drive_session(run, "task", {})
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     assert _files(run) == files
     assert len(run.started) == started

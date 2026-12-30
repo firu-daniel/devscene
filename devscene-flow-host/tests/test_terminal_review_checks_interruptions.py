@@ -246,7 +246,7 @@ def test_a_question_a_headless_drive_left_open_is_asked_by_a_session(
     _correct_the_file(run)
     action = _type(run, replies=[_REPLY])
 
-    assert (action.kind, action.next_entry) == ("done", None), action
+    assert action.kind == "done", action
     _assert_ended(run, [_FIXED, _CORRECTED, _AT_THE_END, _SCREENED, _AT_THE_END], asked=1)
 
 
