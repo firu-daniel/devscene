@@ -14,7 +14,8 @@ interactive tests closed without a fix come last, once each, and a session's own
 For a user-review round, `write_closing_observations` puts the round's label and its derived
 entries after the drive's section, once, whatever an earlier block of another label holds, and the
 commit and the tick flip `R5o` in place of `Do`. The notes of that round's own file join the drive's
-section, each kept beside an earlier one with its heading, and no other notes file is read.
+section, each kept beside an earlier one with its heading, and no other notes file is read. A
+session's note of three or more test rounds is left out only when the derived entry counts them.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -114,6 +115,12 @@ _TASK_RUN_BLOCK: Final = (
 )
 _ROUND_TICKED_LINE: Final = (
     "D: ledger entry R5o ticked: 1234567 chore: Flow progress R5o for feat_x"
+)
+_TEST_ROUNDS_NOTE: Final = (
+    "## The interactive tests needed three or more QA rounds\n"
+    "- **category:** optimization\n"
+    "- **evidence:** 3 failed rounds\n"
+    "- **cost this run:** c\n\n"
 )
 _ROUND_COMMIT_CALL: Final = "--artifact observations --flip R5o --push"
 _ROUND_TICK_CALL: Final = "--artifact ledger-flip --entry R5o --push"
@@ -262,6 +269,18 @@ class _Run:
             plant_review(parity, 0, PASS_BODY),
         ]
         commit(self.worktree, [index, *reviews], "chore: Plant")
+
+    def plant_failed_test_rounds(self, count: int) -> None:
+        """Round 2's ledger committed, then `count` failed test rounds of its own."""
+        self.ledger.write_text(
+            "# Flow progress — feat_x   (engine: user_review, round 2)\n", encoding="utf-8"
+        )
+        commit(self.worktree, [self.ledger], "chore: Plant ledger")
+        for suffix in ("", "_2", "_3")[:count]:
+            index = self.worktree / f"state/qa_reviews/feat_x_qa_review{suffix}/qa_review_0.md"
+            index.parent.mkdir(parents=True)
+            index.write_text("# Index\n", encoding="utf-8")
+            commit(self.worktree, [index], "chore: Plant")
 
     def plant_closing_conditions(self) -> None:
         reviews = [
@@ -742,6 +761,44 @@ def test_a_rounds_notes_join_the_drives_section_once(
     assert run.write() == Completed("written")
     assert run.text == expected
     assert run.lines == []
+
+
+def test_an_older_sessions_note_of_three_test_rounds_is_left_out(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_failed_test_rounds(3)
+    run.plant_notes((_TEST_ROUNDS_NOTE + _note("other")).encode())
+    entries = _ROUND_ENTRIES.replace(
+        "the fix plan: 3 rounds\n- **cost this run:** 1 unit(s)",
+        "the fix plan: 3 rounds; the round's interactive tests: 3 rounds\n"
+        "- **cost this run:** 2 unit(s)",
+    )
+    for _ in range(2):
+        assert run.write() == Completed("written")
+        assert run.text == _HEADING + _note("other") + _ROUND_LABEL + entries
+    assert not run.notes.exists()
+    assert run.lines == []
+
+
+def test_an_older_sessions_note_is_kept_at_two_test_rounds(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_failed_test_rounds(2)
+    run.plant_notes(_TEST_ROUNDS_NOTE.encode())
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _TEST_ROUNDS_NOTE + _ROUND_LABEL + _ROUND_ENTRIES
+
+
+def test_an_older_sessions_note_is_kept_when_the_rounds_were_not_derived(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    run.plant_failed_test_rounds(3)
+    index = run.worktree / "state/user_reviews/feat_x_fix_plan_2.md"
+    index.write_text("# Index\n", encoding="utf-8")
+    commit(run.worktree, [index], "chore: Plant")
+    run.plant_notes(_TEST_ROUNDS_NOTE.encode())
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _TEST_ROUNDS_NOTE
 
 
 def test_a_round_reads_neither_the_task_runs_notes_nor_another_rounds(tmp_path: Path) -> None:

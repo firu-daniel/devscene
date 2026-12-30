@@ -18,7 +18,9 @@ would repeat the step.
     `round_closing_entries` for that round. Each entry is added under that label with
     `add_closing`, which adds nothing the label's block already has. Each note of that round's own
     file is added to the drive's section with `add_note`, which keeps it beside an earlier one
-    with the same heading.
+    with the same heading. A note headed `host/test_observations.py` → `ROUNDS_PROBLEM`, which a
+    session on older instructions writes, is left out while the round has `ROUNDS_THRESHOLD` or
+    more failed test rounds and the derived entry that counts them was made.
   - A note's hypothesis joins its evidence, and a category outside `CATEGORIES` is
     `UNKNOWN_CATEGORY`. The notes file is removed only after its last note was added; a removal
     that fails is one `NOTES_KEPT_LINE`.
@@ -51,6 +53,8 @@ from typing import Final
 from graphscene import Call, Completed, NodeResult
 
 from devscene_flow_host.host.closing_observations import (
+    ROUNDS_PROBLEM,
+    ROUNDS_THRESHOLD,
     ClosingEntry,
     closing_entries,
     unfixed_finding_entries,
@@ -73,10 +77,12 @@ from devscene_flow_host.host.round_closing_observations import (
     round_closing_entries,
     round_closing_label,
 )
+from devscene_flow_host.host.test_observations import ROUNDS_PROBLEM as TEST_ROUNDS_PROBLEM
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import OBSERVATIONS_ENTRY
 from devscene_flow_host.records.session_notes import read_session_notes, session_notes_path
 from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.ui_test_rounds import failed_review_test_rounds
 
 WRITE_CLOSING_OBSERVATIONS: Final = "write_closing_observations"
 COMMIT_OBSERVATIONS: Final = "commit_observations"
@@ -169,11 +175,16 @@ class ObservationsFunctions:
         for entry in entries:
             self._observations.add_once(entry.category, entry.problem, entry.evidence, entry.cost)
 
-    def _take_over_session_notes(self, add: Callable[[str, str, str, str], bool]) -> None:
+    def _take_over_session_notes(
+        self, add: Callable[[str, str, str, str], bool], *, left_out: str | None = None
+    ) -> None:
+        """Adds each note but those headed `left_out`, then removes the notes file."""
         place = (self._repo_root, self._state_dir, self._branch, self._review_round)
         # No `await` between the read and the removal: a cancellation there would leave the notes
         # half taken over.
         for note in read_session_notes(*place):
+            if note.problem == left_out:
+                continue
             category = note.category if note.category in CATEGORIES else UNKNOWN_CATEGORY
             evidence = note.evidence
             if note.hypothesis is not None:
@@ -185,20 +196,27 @@ class ObservationsFunctions:
             self._narrate(NOTES_KEPT_LINE.format(cause=one_line(str(error))))
 
     async def _write_round(self, number: int) -> None:
-        def derive() -> tuple[str, tuple[ClosingEntry, ...]]:
-            label = round_closing_label(self._repo_root, self._state_dir, self._branch, number)
-            entries = round_closing_entries(
-                self._repo_root, self._state_dir, self._branch, number, self._narrate
+        place = (self._repo_root, self._state_dir, self._branch, number)
+
+        def derive() -> tuple[str, tuple[ClosingEntry, ...], bool]:
+            label = round_closing_label(*place)
+            entries = round_closing_entries(*place, self._narrate)
+            # With the entry not derived, the session's note is the only record of the test rounds.
+            tests_counted = (
+                any(entry.problem == ROUNDS_PROBLEM for entry in entries)
+                and failed_review_test_rounds(*place) >= ROUNDS_THRESHOLD
             )
-            return label, entries
+            return label, entries, tests_counted
 
         self._observations.release()
-        label, entries = await asyncio.to_thread(derive)
+        label, entries, tests_counted = await asyncio.to_thread(derive)
         for entry in entries:
             self._observations.add_closing(
                 label, entry.category, entry.problem, entry.evidence, entry.cost
             )
-        self._take_over_session_notes(self._observations.add_note)
+        self._take_over_session_notes(
+            self._observations.add_note, left_out=TEST_ROUNDS_PROBLEM if tests_counted else None
+        )
 
     async def _commit(self) -> Completed:
         try:

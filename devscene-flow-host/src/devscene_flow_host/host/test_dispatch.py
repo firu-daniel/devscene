@@ -1,6 +1,7 @@
-"""The `task_interactive_tests` graph's one dispatch: `TesterPromptBuilder`, its
-`AgentPromptBuilder`; `tester_heartbeat`; `clear_leftovers`; and `TesterExecutor`, a
-`graphscene.Executor` over an inner one that keeps what a tester returned as its test's result.
+"""The one dispatch of the interactive tests' graph, a task run's or a user-review round's:
+`TesterPromptBuilder`, its `AgentPromptBuilder`; `tester_heartbeat`, whose tag is the `QaScope`'s;
+`clear_leftovers`; and `TesterExecutor`, a `graphscene.Executor` over an inner one that keeps what a
+tester returned as its test's result.
 
 The rule: the test is the round's record's `current` (`host/test_results.py`), and none is a
 `ValueError`.
@@ -49,6 +50,7 @@ from devscene_flow_host.host.loop_prompts import (
     render_loop_template,
 )
 from devscene_flow_host.host.paths import render_path
+from devscene_flow_host.host.qa_scope import TASK_QA, QaScope
 from devscene_flow_host.host.set_aside import set_aside
 from devscene_flow_host.host.test_findings import read_test_findings
 from devscene_flow_host.host.test_results import (
@@ -72,7 +74,7 @@ UI_TEST_INDEX_PATH: Final = "ui_test_index"
 UI_TEST_FILES_PATH: Final = "ui_test_files"
 BLOCKER_OUTCOME: Final = "blocker"
 
-TESTER_HEARTBEAT: Final = "[E · qa · test {test} · iter 0] → qa-tester"
+TESTER_HEARTBEAT: Final = "[{tag} · qa · test {test} · iter 0] → qa-tester"
 LEFTOVERS_LINE: Final = (
     "files an earlier tester of test {test} left were moved away: {paths}; "
     "what they held is kept in {folder}"
@@ -86,8 +88,8 @@ _BLOCKED_TESTS_FIELD: Final = "blocked_tests"
 _BLOCKER_FIELD: Final = "blocker"
 
 
-def tester_heartbeat(test: int) -> str:
-    return TESTER_HEARTBEAT.format(test=test)
+def tester_heartbeat(test: int, scope: QaScope = TASK_QA) -> str:
+    return TESTER_HEARTBEAT.format(tag=scope.heartbeat_tag, test=test)
 
 
 class TesterPromptBuilder:

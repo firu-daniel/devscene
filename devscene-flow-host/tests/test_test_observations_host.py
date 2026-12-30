@@ -2,7 +2,8 @@
 checked and three or more failed rounds each reach the run's observations once, however often they
 are noted. A blocked test and an unchecked server add nothing when a note of the session's already
 reports the same under a heading of its own; a note about another test, or one that reports nothing
-of the kind, and notes that cannot be read leave the entry in place.
+of the kind, and notes that cannot be read leave the entry in place. A user-review round's entries
+carry its number and look at that round's notes alone.
 
 The notes file and the observations file are planted under `tmp_path`. Every expected value is a
 literal written from the task plan's rules, never taken from the output of the code under test.
@@ -49,25 +50,27 @@ _ROUNDS: Final = (
 )
 
 
+def _target(tmp_path: Path) -> ObservationsTarget:
+    return ObservationsTarget(
+        repo_root=tmp_path / "copy",
+        main_repo=tmp_path / "copy",
+        state_dir="state",
+        branch="feat_x",
+        wrapper=tmp_path / "commit-on-branch.sh",
+        record=tmp_path / "logs" / "observations.json",
+        home=None,
+        now=datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC),
+        log=lambda _line: None,
+    )
+
+
 class _Run:
     def __init__(self, tmp_path: Path) -> None:
         self.root = tmp_path / "copy"
         self.root.mkdir()
         self.notes = self.root / "state/scratch/session_observations/feat_x.md"
         self.observations = Observations()
-        self.observations.bind(
-            ObservationsTarget(
-                repo_root=self.root,
-                main_repo=self.root,
-                state_dir="state",
-                branch="feat_x",
-                wrapper=tmp_path / "commit-on-branch.sh",
-                record=tmp_path / "logs" / "observations.json",
-                home=None,
-                now=datetime(2026, 12, 1, 10, 0, 0, tzinfo=UTC),
-                log=lambda _line: None,
-            )
-        )
+        self.observations.bind(_target(tmp_path))
         self.observations.start()
 
     def noted(self, problem: str, evidence: str) -> None:
@@ -225,3 +228,60 @@ def test_notes_that_cannot_be_opened_count_as_none(run: _Run) -> None:
     run.blocked()
     run.unchecked_server()
     assert run.entries() == _BLOCKED + _UNCHECKED
+
+
+def _note_in_round(observations: Observations, root: Path, review_round: int) -> None:
+    note_blocked(
+        observations,
+        root,
+        "state",
+        "feat_x",
+        test=3,
+        cause="the page never loaded",
+        review_round=review_round,
+    )
+    note_unchecked_server(observations, root, "state", "feat_x", review_round=review_round)
+
+
+def _of_round(review_round: int) -> str:
+    ending = f" in user-review round {review_round}\n"
+    return _BLOCKED.replace("was blocked\n", f"was blocked{ending}") + _UNCHECKED.replace(
+        "could not be checked\n", f"could not be checked{ending}"
+    )
+
+
+def test_each_review_round_has_entries_of_its_own_beside_the_task_runs(run: _Run) -> None:
+    run.blocked()
+    run.unchecked_server()
+    _note_in_round(run.observations, run.root, 1)
+    _note_in_round(run.observations, run.root, 1)
+    _note_in_round(run.observations, run.root, 2)
+    assert run.entries() == _BLOCKED + _UNCHECKED + _of_round(1) + _of_round(2)
+
+
+def test_a_second_session_of_a_review_round_adds_no_entry_again(tmp_path: Path) -> None:
+    first = _Run(tmp_path)
+    first.blocked()
+    _note_in_round(first.observations, first.root, 1)
+    path = first.root / "state/improvement_observations/feat_x.md"
+    after_the_first = path.read_text(encoding="utf-8")
+    assert "## UI test 3 was blocked in user-review round 1\n" in after_the_first
+
+    second = Observations()
+    second.bind(_target(tmp_path))
+    second.start()
+    _note_in_round(second, first.root, 1)
+    text = path.read_text(encoding="utf-8")
+    assert text.count("## UI test 3 was blocked in user-review round 1\n") == 1
+    assert text.count("tests could not be checked in user-review round 1\n") == 1
+
+
+def test_only_the_notes_of_the_review_round_itself_keep_its_entries_out(run: _Run) -> None:
+    run.noted("Test 3 was blocked", "the dev server is unverified")
+    of_round_1 = run.root / "state/scratch/session_observations/feat_x/user_review_1.md"
+    of_round_1.parent.mkdir()
+    of_round_1.write_bytes(run.notes.read_bytes())
+    _note_in_round(run.observations, run.root, 1)
+    assert run.entries() == ""
+    _note_in_round(run.observations, run.root, 2)
+    assert run.entries() == _of_round(2)

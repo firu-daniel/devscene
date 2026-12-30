@@ -7,9 +7,17 @@ run gets.
   go out one by one. With `phases.qa` off, the call that commits the last fix starts the first gate
   round, as the one that commits a plan with no finding does.
 - With `phases.qa` on, that call hands out the writer of the UI-test plan update, and the call that
-  commits the update ends in `R4` with no gate round started. A fixed round typed again hands the
-  writer out in one call, with nothing asked. Once the session has ticked `R4`, the command typed
-  again starts the gates.
+  commits the update hands out the first tester. A fixed round typed again hands the writer out in
+  one call, with nothing asked. With no test open, the call that commits the update ticks `R4` and
+  starts the gates.
+- Each tester goes out alone, and the call that commits a pass hands out the next. A failed test
+  round is handed over at `R4` with its list of findings. Typed while a fix is open, the command
+  hands over again and starts no server, hands out no tester and commits nothing. Typed after the
+  last fix, it starts the next test round, whose pass goes on to the gates.
+- A dev server that still starts is waited for. A `run` first stops the one a cut session left, also
+  with STOP present, a question open and `R4` resolved. A `returned` never does.
+- The round's end names each test still blocked and a dev server that could not be checked, as does
+  a finished round typed again. A record of them that cannot be read is one note.
 - A gate round is waited for over any number of calls and started once. With `phases.docs` off, its
   pass hands the statistics writer out. Its fail hands out the test fix plan's writer, the plan's
   reviewer and each test fix's implementer and reviewer one by one, and the next gate round follows.
@@ -54,7 +62,8 @@ A fix is committed by a copy of the real `commit-on-branch.sh` inside the round'
 since that script takes the checkout it sits in for the main one, and so is a test fix plan; every
 other commit is that run's wrapper's. The main checkout's `run-summary.sh` is a fake that writes the
 first round's section. The checkout's `run-test-suite.sh` is `fake_launcher.py`'s, and a call's time
-is up at once, so one that finds its gate round running waits.
+is up at once, so one that finds its gate round running waits. The dev server is a fake that answers
+as the host's two functions do. The session's fix of a finding is a plain commit.
 The test is the session: it writes an agent's files and its return file, and calls the command's
 `main` in this process, adding the `--main-repo` and `--flows` that `flow-walker.sh` adds. A random
 step or token is read from the output and its form asserted. Every other expected value is a literal
@@ -65,6 +74,8 @@ Deliberately not covered:
   `test_terminal_fix_planning.py`.
 - What the fix row does with each kind of return: `test_terminal_fixes.py`.
 - What the update's row does with each kind of return: `test_terminal_ui_test_plan.py`.
+- What the interactive tests' row does with each kind of return: `test_interactive_tests_row.py`.
+- A real dev server: `test_dev_server.py` and `test_dev_server_record.py`.
 - What the gates' row does with each kind of return: `test_terminal_review_gates_row.py`.
 - What the docs row does with each kind of return, and each agent's whole prompt:
   `test_terminal_review_docs_row.py`.
@@ -91,10 +102,22 @@ from typing import Final
 
 import pytest
 
+import fake_interactive_tests
 import fake_launcher
+from devscene_flow_host.commands import terminal_run
 from devscene_flow_host.commands.flow_walker import main
+from devscene_flow_host.host import engine_run, interactive_tests_run
+from devscene_flow_host.host import test_round_functions as round_functions
+from devscene_flow_host.host.dev_server import DevServerStarting, Ready
+from devscene_flow_host.host.dev_server_record import (
+    DevServerRecord,
+    DevServerStore,
+    KnownProcess,
+)
+from docs_catalog_drive_run import ScriptedAnswer
 from docs_drive_run import GUIDE_TARGET, SETUP_TARGET, surveys, writes
 from drive_scripts import pushed, set_push_stdout
+from fake_interactive_tests import UI_INDEX, UiFinding, plant_ui_test_plan
 from fake_launcher import LauncherStep, ends, refuse, runs_on
 from fix_item_drive_run import APP, Fix, plan_files
 from fix_plan_drive_run import LEDGER, REVIEW, FixPlanRun
@@ -147,7 +170,6 @@ _ESCALATION: Final = (
 _FIX_1: Final = "fix: User review finding 1 — Centre the button."
 _FIX_2: Final = "fix: User review finding 2 — Share the label."
 _FIXES_CLOSED: Final = "chore: Flow progress R3 for feat_x"
-_UI_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
 _UPDATE_PROMPT: Final = (
     "Augment the UI-test plan. Branch: feat_x. Additional input: user-review fix plan "
     "state/user_reviews/feat_x_fix_plan.md (+ its finding_<K>.md files under "
@@ -156,6 +178,21 @@ _UPDATE_PROMPT: Final = (
 )
 _UPDATE_HEARTBEAT: Final = "[QA · ui-test-augment · iter 0] → ui-tests-plan-writer"
 _UPDATED: Final = "chore: Add UI-test plan for feat_x"
+# The folder of a test round is this with nothing or `_2` behind it.
+_QA: Final = "state/qa_reviews/feat_x_qa_review"
+_QA_LIST: Final = f"{_QA}/qa_review_0.md"
+_TESTER_PROMPT: Final = (
+    "ui_test_index: state/ui_test_plans/feat_x_ui_test_plan.md\n"
+    "ui_test_files_dir: state/ui_test_plans/feat_x/\n"
+    "test_ids: {test}\n"
+    "base_url: http://localhost:3007\n"
+    "findings_folder: {folder}/\n"
+    "iteration: 0"
+)
+_TESTER_HEARTBEAT: Final = "[QA · qa · test {test} · iter 0] → qa-tester"
+_TESTS_TICKED: Final = "chore: Flow progress R4 for feat_x"
+_STARTING: Final = "the dev server on port 3007 is still starting"
+_LEFT: Final = "the run's dev server on port 3007 may still be running (process ids: 99): planted"
 _GATE_LOG: Final = "state/test_run_logs/feat_x/review_1_round_{j}.log"
 _TEST_PLAN: Final = "state/test_fix_plans/feat_x_review_1_round_{j}"
 _TEST_PLAN_REVIEW: Final = "state/test_fix_plan_reviews/feat_x_review_1_round_1/review_0.md"
@@ -244,11 +281,15 @@ _SUMMARY_SCRIPT: Final = (
 )
 # A `run` walks the setup again; a `returned` that goes on with a later step does not.
 _SETUP_PASSED: Final = "note: setup: passed"
-# The rows before the gates, as each call that finds them done notes them.
-_BEFORE_THE_GATES: Final = (
+# The rows before the tests and the gates, as each call that finds them done notes them.
+_BEFORE_THE_TESTS: Final = (
     "note: phase user_review_fix_planning: resolved",
     "note: phase user_review_fixes: resolved",
     "note: phase user_review_ui_test_plan: resolved",
+)
+_BEFORE_THE_GATES: Final = (
+    *_BEFORE_THE_TESTS,
+    "note: phase user_review_interactive_tests: resolved",
 )
 _BEFORE_THE_STATISTICS: Final = (
     *_BEFORE_THE_GATES,
@@ -298,6 +339,32 @@ _UNSAFE: Final[dict[str, object]] = {
 }
 
 
+class _Server:
+    """Answers as `ensure_dev_server` and `stop_dev_server` do."""
+
+    def __init__(self, copy: Path) -> None:
+        self._store = DevServerStore(copy, "state", "feat_x")
+        self.alive = False
+        self.starts = 0
+        self.answers = True
+        self.checked = True
+        self.left: str | None = None
+
+    async def ensure(self, _request: object, **_options: object) -> Ready:
+        if not self.alive:
+            self.alive = True
+            self.starts += 1
+            self._store.write(DevServerRecord(3007, 99, (KnownProcess(99, 5),), 6, "state/log"))
+        if not self.answers:
+            raise DevServerStarting(_STARTING)
+        return Ready("http://localhost:3007", checked=self.checked)
+
+    async def stop(self, *_place: object, **_options: object) -> str | None:
+        self.alive = False
+        self._store.clear()
+        return self.left
+
+
 class _Session:
     """The session's side of one planted round, whose first review file is not screened yet."""
 
@@ -306,6 +373,10 @@ class _Session:
         self.round = FixPlanRun(root, monkeypatch)
         self.copy = self.round.copy
         self.main = root / "main"
+        self.server = _Server(self.copy)
+        monkeypatch.setattr(round_functions, "ensure_dev_server", self.server.ensure)
+        for module in (round_functions, interactive_tests_run, engine_run, terminal_run):
+            monkeypatch.setattr(module, "stop_dev_server", self.server.stop)
         # A path with a blank shows whether a printed command is quoted.
         self.plugin = root / "the plugin"
         self.plugin.symlink_to(_CHECKOUT / "plugin", target_is_directory=True)
@@ -538,15 +609,29 @@ class _Session:
         self.round.write(rel, "# app review\n\nNo Must Fix.\n")
         self.returns("review", return_block({"outcome": "PASS", "findings_file": rel}))
 
-    def update_returns(self) -> None:
-        self.round.write(_UI_INDEX, "updated\n")
+    def update_returns(self, *titles: str) -> None:
+        """The updated plan holds one open test per title."""
+        plant_ui_test_plan(self.copy, titles)
         document = {
             "outcome": "returned",
-            "ui_test_index": _UI_INDEX,
+            "ui_test_index": UI_INDEX,
             "ui_test_files_dir": "state/ui_test_plans/feat_x/",
-            "tests_count": 1,
+            "tests_count": len(titles),
         }
         self.returns("ui_tests_writer", return_block(document))
+
+    def tester_returns(self, answer: ScriptedAnswer) -> None:
+        for rel, text in answer.writes.items():
+            self.round.write(rel, text)
+        self.returns("test", answer.reply)
+
+    def mends(self, k: int) -> None:
+        """The session has finding `k` of the first test round fixed and committed."""
+        listed = self.round.read(_QA_LIST)
+        assert f"\n{k}. [ ] **Finding {k}** " in listed
+        self.round.write(_QA_LIST, listed.replace(f"\n{k}. [ ] ", f"\n{k}. [x] "))
+        self.round.write(_SOURCE, f"a = 1{k}\n")
+        self.round.commit(_QA_LIST, _SOURCE)
 
     def test_plan_returns(self) -> None:
         self.round.write(f"{_TEST_PLAN.format(j=1)}/finding_1.md", "### 1. Mend the test\n")
@@ -639,18 +724,22 @@ class _Session:
         self.updates_writer_is_out(lines, 1)
         return lines
 
-    def at_r4(self) -> list[str]:
-        """The lines of the call that commits the update."""
+    def updated(self, *titles: str) -> list[str]:
+        """The lines of the call that commits the update, whose plan has one test per title."""
         lines = self.at_the_update()
-        self.update_returns()
+        self.update_returns(*titles)
         return self.then(lines)
 
+    def at_the_test(self) -> list[str]:
+        """The lines that hand out the tester of the one open test."""
+        lines = self.updated("one")
+        assert _prompt(lines, "test") == _TESTER_PROMPT.format(test=1, folder=_QA)
+        return lines
+
     def at_round_1(self) -> list[str]:
-        """The lines of the call that leaves gate round 1 running, the interactive tests done."""
-        self.at_r4()
-        self.resolves("R4")
+        """The lines of the call that leaves gate round 1 running, with no interactive test open."""
         self.gates(runs_on())
-        lines = self.run()
+        lines = self.updated()
         self.waits(lines)
         return lines
 
@@ -697,13 +786,9 @@ class _Session:
         self.statistics_writer_is_out(lines, 1)
         return lines
 
-    def resolves(self, *entries: str) -> None:
-        """Commits the ledger with `entries` ticked, or every open entry when none is given."""
-        ledger = self.round.read(LEDGER)
-        for entry in entries:
-            assert f"- [ ] {entry}. " in ledger
-            ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
-        self.round.write(LEDGER, ledger if entries else ledger.replace("- [ ] ", "- [x] "))
+    def resolves(self) -> None:
+        """Commits the ledger with every open entry ticked."""
+        self.round.write(LEDGER, self.round.read(LEDGER).replace("- [ ] ", "- [x] "))
         self.round.commit(LEDGER)
 
     # --- the expected lines -----------------------------------------------------------------------
@@ -742,6 +827,16 @@ class _Session:
         heartbeat = f"{_UPDATE_HEARTBEAT}  (#{number})"
         self.handed_out(lines, "ui_tests_writer", "ui-tests-plan-writer", heartbeat)
         assert _prompt(lines, "ui_tests_writer") == _UPDATE_PROMPT
+
+    def tester_is_out(self, lines: list[str], test: int, number: int, folder: str = _QA) -> None:
+        """`lines` hand out the tester of `test` as dispatch `number`."""
+        heartbeat = f"{_TESTER_HEARTBEAT.format(test=test)}  (#{number})"
+        self.handed_out(lines, "test", "qa-tester", heartbeat)
+        assert _prompt(lines, "test") == _TESTER_PROMPT.format(test=test, folder=folder)
+
+    def hands_over(self) -> list[str]:
+        """The hand-over of the first test round's findings."""
+        return ["action: done", "next: R4", f"findings: {self.copy / _QA_LIST}"]
 
     def statistics_writer_is_out(self, lines: list[str], number: int) -> None:
         """`lines` hand out the statistics writer as dispatch `number`."""
@@ -981,7 +1076,7 @@ def test_a_finished_round_says_so_and_names_the_summary_that_holds_its_section(
 # --- the UI-test plan update ----------------------------------------------------------------------
 
 
-def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_r4(
+def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_hands_out_the_first_tester(
     session: _Session,
 ) -> None:
     session.turns_qa_on()
@@ -991,24 +1086,30 @@ def test_the_last_fix_hands_out_the_updates_writer_and_its_commit_ends_in_r4(
     assert [marks[entry] for entry in ("R3", "RU", "R4")] == ["x", " ", " "]
 
     head = session.head()
-    session.update_returns()
+    session.update_returns("one")
     lines = session.then(lines)
-    resolved = [
-        "note: phase user_review_fix_planning: resolved",
-        "note: phase user_review_fixes: resolved",
-    ]
+    opened = re.fullmatch(r"prompt: <<([0-9a-f]{16})", lines[-9])
+    assert opened is not None, lines
+    token = opened.group(1)
     # The rows are gone over again after the one that ran.
     assert lines == [
-        *resolved,
+        *_BEFORE_THE_TESTS[:2],
         f"note: QA: UI-test plan updated: {session.head().strip()} {_UPDATED}",
-        *resolved,
-        "note: phase user_review_ui_test_plan: resolved",
-        "note: hand-off: next R4",
-        "action: done",
-        "next: R4",
+        *_BEFORE_THE_TESTS,
+        "note: publish: pushed",
+        "note: R4: round 1 runs the open interactive tests",
+        "action: dispatch",
+        "node: test",
+        "agent: devscene:qa-tester",
+        f"heartbeat: {_TESTER_HEARTBEAT.format(test=1)}  (#6)",
+        f"return_file: {session.copy}/state/scratch/flow-walker-feat_x/test.md",
+        f"prompt: <<{token}",
+        *_TESTER_PROMPT.format(test=1, folder=_QA).split("\n"),
+        token,
+        session.returned_command(lines),
     ]
     assert session.subjects(head) == [_UPDATED]
-    assert git(session.copy, "show", f"HEAD:{_UI_INDEX}") == "updated\n"
+    assert "\n1. [ ] **Test 1** — one " in git(session.copy, "show", f"HEAD:{UI_INDEX}")
     marks = session.round.marks("HEAD")
     assert [marks[entry] for entry in ("R3", "RU", "R4")] == ["x", "x", " "]
     assert session.starts() == []
@@ -1030,7 +1131,7 @@ def test_returned_with_the_token_of_the_updates_earlier_writer_is_refused_and_ch
     earlier = session.at_the_update()
     session.returns("ui_tests_writer", "")
     lines = session.then(earlier)
-    session.update_returns()
+    session.update_returns("one")
     head, files = session.head(), session.files()
     step = _then(earlier)[-1]
     assert session.then_answers(earlier) == (
@@ -1040,7 +1141,7 @@ def test_returned_with_the_token_of_the_updates_earlier_writer_is_refused_and_ch
     )
     assert (session.head(), session.files()) == (head, files)
     # The step handed out last still goes on.
-    assert _action(session.then(lines)) == ["action: done", "next: R4"]
+    session.tester_is_out(session.then(lines), 1, 3)
 
 
 def test_the_updates_questions_are_asked_and_their_answer_is_archived_once_it_is_committed(
@@ -1068,49 +1169,160 @@ def test_the_updates_questions_are_asked_and_their_answer_is_archived_once_it_is
     assert session.round.read(_ANSWER.format(n=1)) == "The start screen.\n"
     assert not session.exists("state/clarifications/feat_x/answered")
 
-    session.update_returns()
-    assert _action(session.then(lines)) == ["action: done", "next: R4"]
-    assert not session.exists(_QUESTION.format(n=1))
-    assert not session.exists(_ANSWER.format(n=1))
-    assert session.round.read(_ARCHIVED.format(name="question", n=1)) == question
-    assert session.round.read(_ARCHIVED.format(name="answer", n=1)) == "The start screen.\n"
+    session.update_returns("one")
+    assert _prompt(session.then(lines), "test") != ""
+    session.is_archived(question, "The start screen.\n")
+
+
+# --- the interactive tests ------------------------------------------------------------------------
+
+
+def test_a_failed_test_round_is_handed_over_until_it_is_fixed_and_the_next_leads_to_the_gates(
+    session: _Session,
+) -> None:
+    session.gates(runs_on())
+    lines = session.updated("one", "two")
+    head = session.head()
+    session.tester_returns(fake_interactive_tests.tester_answers(1))
+    lines = session.then(lines)
+    session.tester_is_out(lines, 2, 3)
+    [passed] = session.subjects(head)
+    assert f"note: R4: UI test 1 marked passing: {session.head().strip()} {passed}" in lines
+    index = git(session.copy, "show", f"HEAD:{UI_INDEX}")
+    assert "\n1. [x] **Test 1** " in index
+    assert "\n2. [ ] **Test 2** " in index
+    assert session.server.starts == 1
+
+    head = session.head()
+    findings = [UiFinding("The page is blank"), UiFinding("The list is empty")]
+    session.tester_returns(fake_interactive_tests.tester_answers(2, findings=findings))
+    lines = session.then(lines)
+    assert _notes(lines)[-1] == "note: hand-off: next R4"
+    assert _action(lines) == session.hands_over()
+    [listed] = session.subjects(head)
+    assert f"note: R4: round 1's findings committed: {session.head().strip()} {listed}" in lines
+    assert not session.server.alive
+
+    session.mends(1)
+    head = session.head()
+    for _ in range(2):
+        assert _action(session.run()) == session.hands_over()
+    assert session.head() == head
+    assert session.server.starts == 1
+
+    session.mends(2)
+    lines = session.run()
+    session.tester_is_out(lines, 2, 4, f"{_QA}_2")
+    assert session.server.starts == 2
+    assert session.starts() == []
+
+    session.tester_returns(fake_interactive_tests.tester_answers(2, round_number=2))
+    session.waits(session.then(lines))
+    assert session.round.marks("HEAD")["R4"] == "x"
+    assert session.starts() == ["review_1_round_1"]
+    assert not session.server.alive
+
+
+def test_a_dev_server_still_starting_is_waited_for_and_no_returned_stops_it(
+    session: _Session,
+) -> None:
+    session.server.answers = False
+    lines = session.updated("one")
+    for _ in range(2):
+        assert _action(lines) == [
+            "action: wait",
+            f"waiting_for: {_STARTING}",
+            session.returned_command(lines),
+        ]
+        lines = session.then(lines)
+    session.server.answers = True
+    assert _prompt(session.then(lines), "test") != ""
+    assert session.server.starts == 1
+
+
+def _stop_present(session: _Session) -> list[str]:
+    session.at_the_test()
+    session.round.write("state/STOP", "")
+    return _stopped("stop", f"Delete {session.copy}/state/STOP, then type {_TYPED} to go on.")
+
+
+def _question_open(session: _Session) -> list[str]:
+    lines = session.at_the_test()
+    session.tester_returns(fake_interactive_tests.tester_answers(1, blocker="No browser."))
+    assert _action(session.then(lines)) == session.asks(1)
+    return session.asks(1)
+
+
+def _r4_resolved(session: _Session) -> list[str]:
+    session.at_round_1()
+    return ["action: wait", "waiting_for: review_1_round_1 is still running"]
+
+
+@pytest.mark.parametrize("leads_to", [_stop_present, _question_open, _r4_resolved])
+def test_every_run_first_stops_a_server_a_cut_session_left(
+    session: _Session, leads_to: Callable[[_Session], list[str]]
+) -> None:
+    expected = leads_to(session)
+    session.server.alive = True
+    session.server.left = _LEFT
+    lines = session.run()
+    assert lines[0] == f"note: {_LEFT}"
+    assert _action(lines)[: len(expected)] == expected
+    assert not session.server.alive
+
+
+def test_the_rounds_end_names_the_blocked_test_and_the_unchecked_server(session: _Session) -> None:
+    git(session.copy, "branch", "main")
+    session.server.checked = False
+    lines = session.at_the_test()
+    session.tester_returns(fake_interactive_tests.tester_answers(1, blocked="no test account"))
+    lines = session.then(lines)
+    _goes_on_to_the_statistics(lines)
+    blocked = "note: interactive test 1 is still blocked: no test account"
+    assert blocked not in lines
+    session.statistics_return()
+    lines = session.then(lines)
+    assert _action(lines) == session.ends()
+    *_, checked, told, server = _notes(lines)
+    assert (checked, told) == (_CHECKED, blocked)
+    assert server.startswith("note: the dev server of the interactive tests could not be checked: ")
+
+    # Another session that types the command again is told the same.
+    lines = session.run()
+    assert _action(lines) == session.ends()
+    assert _notes(lines)[-3:] == [told, server, _ALREADY_FINISHED]
+
+    [record] = (session.copy / "state/.flow_walker_state/test_reports").rglob("*.json")
+    record.unlink()
+    record.mkdir()
+    lines = session.run()
+    assert _action(lines) == session.ends()
+    assert _notes(lines)[-3:] == [
+        _CHECKED,
+        "note: what the interactive tests left to report cannot be read: "
+        f"[Errno 21] Is a directory: '{record}'",
+        _ALREADY_FINISHED,
+    ]
 
 
 # --- the gates ------------------------------------------------------------------------------------
 
 
-def test_the_round_is_handed_over_at_r4_until_the_session_ticks_it_and_then_starts_the_gates(
-    session: _Session,
-) -> None:
-    session.gates(runs_on())
-    assert _action(session.at_r4()) == ["action: done", "next: R4"]
-    head = session.head()
-    handed_over = [
-        _SETUP_PASSED,
-        *_BEFORE_THE_GATES,
-        "note: hand-off: next R4",
-        "action: done",
-        "next: R4",
-    ]
-    assert session.run() == handed_over
-    assert session.run() == handed_over
-    assert session.head() == head
-    assert session.starts() == []
-
-    session.resolves("R4")
-    session.waits(session.run())
-    assert session.starts() == ["review_1_round_1"]
-
-
 def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Session) -> None:
-    session.at_r4()
-    session.resolves("R4")
     session.gates(runs_on())
+    lines = session.at_the_update()
     head = session.head()
-    first = session.run()
+    session.update_returns()
+    first = session.then(lines)
+    updated, ticked = git(session.copy, "log", "--reverse", "--format=%H", "-2").split()
     waiting = ["action: wait", "waiting_for: review_1_round_1 is still running"]
     assert first == [
-        _SETUP_PASSED,
+        *_BEFORE_THE_TESTS[:2],
+        f"note: QA: UI-test plan updated: {updated} {_UPDATED}",
+        *_BEFORE_THE_TESTS,
+        "note: publish: pushed",
+        "note: R4: no interactive test is left to run",
+        f"note: R4: ledger entry R4 ticked: {ticked} {_TESTS_TICKED}",
         *_BEFORE_THE_GATES,
         "note: G: round 1 runs its gates",
         "note: [G · gates · round 1] → run-test-suite.sh",
@@ -1124,7 +1336,7 @@ def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Ses
     # Typed again in place of `then:`, the command waits for the same round.
     lines = session.run()
     session.waits(lines)
-    assert session.subjects(head) == []
+    assert session.subjects(head) == [_UPDATED, _TESTS_TICKED]
 
     session.finishes("pass")
     lines = session.then(lines)
@@ -1147,7 +1359,7 @@ def test_the_whole_output_of_a_round_started_waited_for_and_passed(session: _Ses
         token,
         session.returned_command(lines),
     ]
-    assert session.subjects(head) == [_GATES_PASSED]
+    assert session.subjects(head) == [_UPDATED, _TESTS_TICKED, _GATES_PASSED]
     assert session.starts() == ["review_1_round_1"]
 
 
@@ -1157,7 +1369,7 @@ def test_the_whole_output_of_the_call_that_hands_out_the_test_fix_plans_writer(
     lines = session.at_round_1()
     session.finishes("fail")
     lines = session.then(lines)
-    opened = re.fullmatch(r"prompt: <<([0-9a-f]{16})", lines[9])
+    opened = re.fullmatch(r"prompt: <<([0-9a-f]{16})", lines[-4])
     assert opened is not None, lines
     token = opened.group(1)
     assert lines == [
@@ -1229,10 +1441,8 @@ def test_returned_with_the_token_of_an_earlier_wait_is_refused_and_changes_nothi
 def test_a_gate_rounds_refused_start_is_asked_about_and_the_call_that_waits_archives_the_answer(
     session: _Session,
 ) -> None:
-    session.at_r4()
-    session.resolves("R4")
     session.gates(refuse("no config"), runs_on())
-    lines = session.run()
+    lines = session.updated()
     assert _action(lines) == session.asks(1)
     question = session.round.question(1)
     assert "\nRaised by: user_review_run_gates gates (" in question
@@ -1282,14 +1492,14 @@ def test_the_test_fix_plan_writers_answer_is_archived_once_that_plan_is_committe
 def test_a_fifth_failed_gate_round_is_asked_about_and_its_answer_runs_that_round_again(
     session: _Session,
 ) -> None:
-    session.at_r4()
-    session.resolves("R4")
+    lines = session.at_the_update()
     plans = [f"{_TEST_PLAN.format(j=j)}.md" for j in range(1, 5)]
     for plan in plans:
         session.round.write(plan, _TEST_FIX_INDEX.format(mark="x"))
     session.round.commit(*plans)
     session.gates(ends("fail"), ends("pass"))
-    lines = session.run()
+    session.update_returns()
+    lines = session.then(lines)
     assert _action(lines) == session.asks(1)
     question = session.round.question(1)
     assert question.startswith("# Phase G round 5: the gates failed at the round cap of 5\n")
@@ -2077,7 +2287,7 @@ def test_a_stop_while_the_updates_writer_is_out_names_its_file_and_the_next_run_
 ) -> None:
     lines = session.at_the_update()
     head = session.head()
-    session.update_returns()
+    session.update_returns("one")
     path = {"copy": session.copy, "main": session.main}[checkout] / file
     path.touch()
     assert _action(session.then(lines)) == _stopped(
@@ -2086,7 +2296,7 @@ def test_a_stop_while_the_updates_writer_is_out_names_its_file_and_the_next_run_
     assert session.subjects(head) == []
 
     path.unlink()
-    assert _action(session.run()) == ["action: done", "next: R4"]
+    assert _prompt(session.run(), "test") != ""
     assert session.subjects(head) == [_UPDATED]
 
 
@@ -2101,15 +2311,16 @@ def test_a_pause_before_the_updates_writer_goes_out_names_its_file(session: _Ses
     assert _prompt(session.run(), "ui_tests_writer") == _UPDATE_PROMPT
 
 
-def test_a_pause_while_the_updates_writer_is_out_waits_for_the_updates_commit(
+def test_a_pause_while_the_updates_writer_is_out_waits_for_its_commit_and_names_its_file(
     session: _Session,
 ) -> None:
     lines = session.at_the_update()
     head = session.head()
-    session.update_returns()
+    session.update_returns("one")
     session.round.write("state/PAUSE", "")
-    # The session's interactive tests come next, so nothing is left to pause.
-    assert _action(session.then(lines)) == ["action: done", "next: R4"]
+    assert _action(session.then(lines)) == _stopped(
+        "pause", f"Delete {session.copy}/state/PAUSE, then type {_TYPED} to go on."
+    )
     assert session.subjects(head) == [_UPDATED]
 
 

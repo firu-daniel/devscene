@@ -33,11 +33,18 @@ on disk, and `()` when `HEAD` holds none; it has no bash reader.
 hold. It is `None` when that commit holds no ledger, and has `entries` `()` when the ledger there
 has none; one that is not UTF-8 is a `RecordError`. It has no bash reader. A commit the repository
 lacks is git's failure, so the caller asks `records/git_tracked.py` → `holds_commit` first.
+`round_start_commit` is the commit that began a user-review round's ledger: of the commits of
+`HEAD`'s history that change the ledger, newest first, the last one before the first whose ledger is
+absent or names another round or engine. It is `None` when `HEAD`'s ledger is not that round's. It
+has no bash reader. The round's review file does not mark its start: the next round's may be
+committed while this round still runs.
 `require_ledger` is the existence check a caller makes before acting on the ledger. It and every
 on-disk reader that needs the ledger report a missing ledger with the one `_missing` message.
 
 Deliberately not covered:
 - The ledger's other blocks.
+- A shallow clone whose history starts after the round's ledger commit: `round_start_commit` answers
+  the clone's oldest commit.
 """
 
 import re
@@ -48,7 +55,11 @@ from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_file, committed_text
+from devscene_flow_host.records.git_tracked import (
+    commits_changing,
+    committed_file,
+    committed_text,
+)
 
 LEDGER_DIRECTORY: Final = "flow_progress"
 RUN_MODE_HEADING: Final = "## Run mode"
@@ -302,6 +313,20 @@ def read_ledger_at_commit(
     except UnicodeDecodeError:
         raise RecordError(f"{path} at {commit}: not UTF-8 text") from None
     return CommittedLedger(header=parse_ledger_header(text), entries=_entries(text))
+
+
+def round_start_commit(
+    repo_root: Path, state_dir: str, branch: str, review_round: int
+) -> str | None:
+    rel = ledger_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
+    of_round = LedgerHeader(engine=USER_REVIEW_ENGINE, round_number=review_round)
+    start: str | None = None
+    for commit in commits_changing(repo_root, rel):
+        held = read_ledger_at_commit(repo_root, state_dir, branch, commit)
+        if held is None or held.header != of_round:
+            break
+        start = commit
+    return start
 
 
 def _entries(text: str) -> tuple[LedgerEntry, ...]:

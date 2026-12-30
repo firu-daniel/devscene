@@ -6,12 +6,12 @@ The rule: each reader runs one fixed argument vector with no shell, `git -C <rep
 `committed_bytes` is `None` when `git ls-tree --name-only HEAD -- <rel>` prints nothing; otherwise
 it is `git show HEAD:<rel>`'s stdout, unchanged. `committed_text` is `committed_bytes` decoded as
 UTF-8, `None` where that is `None`. `committed_files` is the
-repo-relative paths `git ls-tree -r -z --name-only HEAD -- <rel>` prints, in git's order: every file
-`HEAD` holds at or under `<rel>`, `()` when it holds none. Both unreadable shapes
-are a `RecordError` with a one-line message naming the cause: a non-zero git exit names the command
-and git's first stderr line; bytes `committed_text` cannot decode read `<repo_root>/<rel>: not UTF-8
-text`. An `OSError` launching `git` propagates unchanged. It returns values and decides nothing
-with them.
+repo-relative paths `git ls-tree -r -z --name-only <commit> -- <rel>` prints, in git's order: every
+file `commit`, `HEAD` unless given, holds at or under `<rel>`, `()` when it holds none. No bash
+reader takes a commit there. Both unreadable shapes are a `RecordError` with a one-line message
+naming the cause: a non-zero git exit names the command and git's first stderr line; bytes
+`committed_text` cannot decode read `<repo_root>/<rel>: not UTF-8 text`. An `OSError`
+launching `git` propagates unchanged. It returns values and decides nothing with them.
 
 `uncommitted_changes` maps each committable path that differs from `HEAD`, sorted, to what is on
 disk: `<mode> <blob id>`, or `absent` for a path `HEAD` holds and the disk does not. Only a regular
@@ -24,6 +24,8 @@ submodule of `HEAD` or the index, changed or not, unless a file or a link stands
 untracked embedded repository with its final `/`.
 `committed_file` is one path's mode and raw bytes at `commit`, `HEAD` unless given, `None` when that
 commit holds no file or symbolic link there. `head_commit` is the id of the commit `HEAD` names.
+`commits_changing` is the ids of the commits of `HEAD`'s history that change a path, as `rev-list`
+simplifies that history, every commit before its parents; it has no bash reader.
 `holds_commit` is whether the repository holds a commit, `False` and no `RecordError` for an id it
 does not hold. `same_content_outside` is whether that commit and `HEAD` hold the same paths, modes
 and objects outside `folder`, `False` for a commit `holds_commit` does not find.
@@ -47,10 +49,10 @@ against its first parent. It is `()` with no `origin` ref at all and on a detach
 fetches nothing, so a commit pushed from elsewhere counts as unpushed until the ref is refreshed.
 
 **`uncommitted_changes`, `ignored_files`, `uncommittable_paths`, `modified_tracked_files`,
-`committed_file`, `head_commit`, `holds_commit`, `same_content_outside`, `filtered_paths`,
-`stored_as_committed`, `is_as_committed` and `unpushed_workflow_paths` run outside the sandbox over
-a working copy whose `.git/config` a session may have edited, so they must run nothing that
-configuration names.**
+`committed_file`, `head_commit`, `commits_changing`, `holds_commit`, `same_content_outside`,
+`filtered_paths`, `stored_as_committed`, `is_as_committed` and `unpushed_workflow_paths` run outside
+the sandbox over a working copy whose `.git/config` a session may have edited, so they must run
+nothing that configuration names.**
 They use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr`, `hash-object`,
 `for-each-ref`, `rev-list` and `log`,
@@ -63,6 +65,8 @@ set `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone is a failure a
 Deliberately not covered:
 - A path outside the repository.
 - A `HEAD` that does not exist.
+- The commits a shallow clone lacks: `commits_changing` ends at the clone's oldest commit, which
+  counts as changing every path it holds.
 - Content conversion: a file that a filter or line-ending setting stores in another form than the
   disk's is always in `uncommitted_changes`.
 - A sparse checkout, whose left-out files are `absent`.
@@ -119,8 +123,8 @@ def committed_text(repo_root: Path, rel: str) -> str | None:
         raise RecordError(f"{repo_root / rel}: not UTF-8 text") from None
 
 
-def committed_files(repo_root: Path, rel: str) -> tuple[str, ...]:
-    raw = _git(repo_root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", rel)
+def committed_files(repo_root: Path, rel: str, *, commit: str = "HEAD") -> tuple[str, ...]:
+    raw = _git(repo_root, "ls-tree", "-r", "-z", "--name-only", commit, "--", rel)
     return tuple(os.fsdecode(name) for name in raw.split(b"\0") if name)
 
 
@@ -144,6 +148,11 @@ def committed_file(repo_root: Path, rel: str, *, commit: str = "HEAD") -> Commit
 
 def head_commit(repo_root: Path) -> str:
     return _inert_git(repo_root, "rev-parse", "--verify", "HEAD^{commit}").decode("ascii").strip()
+
+
+def commits_changing(repo_root: Path, rel: str) -> tuple[str, ...]:
+    listed = _inert_git(repo_root, "rev-list", "--topo-order", "HEAD", "--", rel)
+    return tuple(listed.decode("ascii").splitlines())
 
 
 def holds_commit(repo_root: Path, commit: str) -> bool:

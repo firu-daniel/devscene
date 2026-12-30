@@ -1,4 +1,4 @@
-# Improvement observations — noting harness/workflow problems met in a user-review round's interactive tests or their fixes (best-effort)
+# Improvement observations — noting harness/workflow problems met in the fixes of a failed round of interactive tests (best-effort)
 
 ## Resolved values
 
@@ -12,7 +12,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`.
 
 ---
 
-Note the harness, workflow and architecture problems you **met in your session's own part of a user-review round**, the interactive tests and their fixes, in the notes file your fork's Override names, and in no other file. That Override also names the parts of this file you follow, the units and the review folders.
+Note the harness, workflow and architecture problems you **met in your session's own part of a user-review round**, the fixes of a failed round of interactive tests, in the notes file your fork's Override names, and in no other file. That Override also names the parts of this file you follow, the units and the review folders.
 
 **Never a gate.** Log a failure to note a problem and go on.
 
@@ -48,18 +48,14 @@ How to evaluate them:
 
 **Counting rounds.** Count failed reviews, not saved files:
 
-- List each review folder the Override names and read off the rounds that exist. Never assume that the numbers run without gaps.
-- Rounds come in two shapes:
-  - a `review_<i>.md` series in one folder;
-  - a **round-suffixed folder** (`<branch>_x_review/`, `_2/`, `_3/`), whose series is the sibling folders that hold a merged index, named the same in each.
-- A round folder of per-test files with no merged index is a round that passed. Do not count it.
+- List each review folder the Override names and read off the rounds that exist, one per `review_<i>.md` file. Never assume that the numbers run without gaps.
 - An `item_<N>/` folder of a unit with several layers holds every layer's files in one series. Split it by the layer each file's title names (`# <layer> review — …`), and treat each part as its own list.
 - Of the files a per-unit layer review saved, count only one with a `## Must Fix` heading (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`).
-- A unit's number of rounds is the total over every folder the Override gives it: one per counted round folder, and every counted file of an item folder split by layer.
+- A unit's number of rounds is the total of the counted files over every folder the Override gives it, those of every layer included.
 
 **Comparing rounds**, for the **net-new** or **re-raised** split:
 
-- Sort each list's counted files by round and compare each with the one before it in the same list, whatever its number. For a **round-suffixed folder**, that is the merged index of the counted sibling folder before it.
+- Sort each list's counted files by round and compare each with the one before it in the same list, whatever its number.
 - Never compare with another reviewer's folder, or with another layer's part of an item folder.
 - A finding heading in both is *re-raised*; one only in the later is *net-new*. Never guess the split.
 - Report the split per round, as counts.

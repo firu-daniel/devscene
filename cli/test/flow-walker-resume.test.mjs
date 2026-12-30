@@ -19,7 +19,7 @@
  *
  * Citations abbreviated below: *README resume* is `devscene-flow-host/README.md` → `## What it reads,
  * answers and keeps` → **Resuming a round.**; *§1.6* is
- * `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.6 How to flip / create — direct
+ * `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.6 How to commit — direct
  * `commit-on-branch.sh`, never a bare `git commit``; *walker USAGE*, *walker ROUNDS*, *walker OUTPUT*
  * and *walker EXIT CODES* are those paragraphs of the header of
  * `cli/templates/scripts/flow-walker.sh`.
@@ -290,7 +290,7 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
     assert.equal(action.filter(([k, v]) => k === 'ledger' && v === 'P1').length, 1);
   }
 
-  // §1.6 → **Idempotency**: the second commit finds nothing staged.
+  // §1.6, exit **3** — "nothing to commit": the second commit finds nothing staged.
   await runGit(dir, ['checkout', '-q', '-b', BRANCH]);
   const ledger = `${stateDirOf(dir)}/flow_progress/${BRANCH}_progress.md`;
   await writeRelative(dir, ledger, '- [x] P1.\n');

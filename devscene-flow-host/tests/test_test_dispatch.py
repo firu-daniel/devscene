@@ -27,6 +27,7 @@ from graphscene import Completed, Dispatch, Failed, NodeResult, load_graph_file
 # `tester_heartbeat` or `TestResult` as a test.
 from devscene_flow_host.host import test_dispatch as sent
 from devscene_flow_host.host import test_results as kept
+from devscene_flow_host.host.qa_scope import round_qa
 from round_fixtures import commit, init_repo
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
@@ -130,6 +131,10 @@ def test_no_prompt_is_built_when_no_test_is_due(tmp_path: Path) -> None:
 
 def test_the_heartbeat_names_the_test() -> None:
     assert sent.tester_heartbeat(12) == "[E · qa · test 12 · iter 0] → qa-tester"
+
+
+def test_the_heartbeat_of_a_user_review_round_has_its_own_tag() -> None:
+    assert sent.tester_heartbeat(3, round_qa(2)) == "[QA · qa · test 3 · iter 0] → qa-tester"
 
 
 # --- The executor --------------------------------------------------------------------------------

@@ -74,19 +74,20 @@ The rule: one drive, in this order —
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
    fix row, over `fix_item_row` of the active round, by `fixes_resolved`, no active round being a
    `RecordError`; the interactive-tests, Run gates, docs-survey, statistics, observations,
-   clarification-digest, run-complete, fix-planning, UI-test plan, round Run gates, round docs,
-   round statistics, round observations, round clarification-digest and round completion rows by
-   `_function_row_resolved`, with the rule for a mark at `E` below: the row's last entry, `E`, `G`,
-   `Dd`, `Ds`, `Do`, `Dc`, `D`, `R2`, `RU`, `RG`, `R5d`, `R5s`, `R5o`, `R5c` or `R5`, resolved in
-   `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at itself, a saved
-   walk the store cannot read (its `ValueError`) counting as none — both Run gates graphs
-   park after their entry is ticked, so a parked row reaches its runner whatever `G`'s or `RG`'s
-   mark says. The interactive-tests, docs-survey, statistics, observations,
-   clarification-digest, run-complete, fix-planning, UI-test plan, round docs,
-   round statistics, round observations, round clarification-digest and round completion rows are
-   unresolved on a saved `Call` too: each one's commit ticks its entry before the walk leaves the
-   node — either docs row's when it lists nothing to write, its `tick` node's otherwise — and the
-   re-run finds the commit landed and dispatches nothing. With a `terminal`, a walk saved at a
+   clarification-digest, run-complete, fix-planning, UI-test plan, round interactive-tests, round
+   Run gates, round docs, round statistics, round observations, round clarification-digest and round
+   completion rows by `_function_row_resolved`, with the rule for a mark at `E` or `R4` below: the
+   row's last entry, `E`, `G`, `Dd`, `Ds`, `Do`, `Dc`, `D`, `R2`, `RU`, `R4`, `RG`, `R5d`, `R5s`,
+   `R5o`, `R5c` or `R5`, resolved in `read_ledger_entries` and no saved `Interrupt` at a
+   `FunctionNode` resuming at itself, a saved walk the store cannot read (its `ValueError`)
+   counting as none — both Run gates graphs park after their entry is
+   ticked, so a parked row reaches its runner whatever `G`'s or `RG`'s mark says. The
+   interactive-tests, docs-survey, statistics, observations,
+   clarification-digest, run-complete, fix-planning, UI-test plan, round interactive-tests, round
+   docs, round statistics, round observations, round clarification-digest and round completion rows
+   are unresolved on a saved `Call` too: each one's commit ticks its entry before the walk leaves
+   the node — either docs row's when it lists nothing to write, its `tick` node's otherwise — and
+   the re-run finds the commit landed and dispatches nothing. With a `terminal`, a walk saved at a
    function node, as a `Call` or as its park, keeps the docs-survey or the round docs row unresolved
    only where that node can have set the mark of the row's entry, `Dd` or `R5d`, itself: `tick`;
    `switched_off` with the entry at `[-]`; `commit` and `land` with a list on disk whose section for
@@ -94,38 +95,39 @@ The rule: one drive, in this order —
    user's, and the row is resolved. The interactive-test fixes row, which owns no entry, is resolved
    with no `terminal`, once `E` holds a mark, and when `read_test_round` names no list in `fixing`
    and no walk of the row is saved at a function node's park. Any other row runs its flow's runner
-   in `_ROW_RUNNERS`, but for the interactive-tests row of a headless drive or before the fixes, as
-   below — a loop row's is `_run_loop_row`, over `run_entry_loop` and `act_on_loop_exit`, the fix
-   row's is `_run_fix_items_row`, over the same two with `LoopRequest.fix_items` set, told whether
-   the fix-planning row ran in this drive, the
+   in `_ROW_RUNNERS`, but for either interactive-tests row of a headless drive and a task run's
+   before the fixes, as below — a loop row's is `_run_loop_row`, over `run_entry_loop` and
+   `act_on_loop_exit`, the fix row's is `_run_fix_items_row`, over the same two with
+   `LoopRequest.fix_items` set, told whether the fix-planning row ran in this drive, the
    interactive-test fixes row's is `_run_test_round_fixes_row`, over the same two with
-   `test_round_fix_row` of the last failed round, its `own_unit` and `keeps_dispatch_count`, and the
-   UI-test plan, round Run gates, round docs, round statistics, round observations, round
-   clarification-digest and round completion rows' are each told whether any row ran in this
-   drive, the round Run gates row also whether step 3 found a test fix unfinished — a flow with
+   `test_round_fix_row` of the last failed round, its `own_unit` and `keeps_dispatch_count`, the
+   round interactive-tests row's is handed `round_qa` of the ledger's round, and the UI-test plan,
+   round Run gates, round docs, round statistics, round observations, round clarification-digest
+   and round completion rows' are each told whether any row ran in this drive, the
+   round Run gates row also whether step 3 found a test fix unfinished — a flow with
    none being a `ValueError`. The interactive-tests, Run gates, docs-survey, statistics,
-   observations, clarification-digest, run-complete, fix-planning, UI-test plan, round Run gates,
-   round docs, round statistics, round observations, round clarification-digest and round
-   completion rows are handed the request's agent CLI, plugin and session fields as a loop row is.
+   observations, clarification-digest, run-complete, fix-planning, UI-test plan, round
+   interactive-tests, round Run gates, round docs, round statistics, round observations, round
+   clarification-digest and round completion rows are handed the request's agent CLI, plugin and
+   session fields as a loop row is.
    A `handed_off` row starts the table again from its first row, so the committed ledger is
    re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
    ledger order and that no table row owns is a `ValueError` worded `UNOWNED_OPEN_ENTRY`, naming
-   the first such entry, and the row is not run; in a `user_review` drive with a `terminal` it is a
-   hand-off, as below. The
-   engine's `host/screen_record.py` → `SCREEN_ENTRIES` id, which the setup row writes, is not
-   counted. A row whose first entry has no ledger line has nothing preceding it. A headless drive
-   never runs the interactive-tests row: its setup row has marked an open `E` or `R4` skipped, and
-   an `E` still open there is the same fault, naming `E`. With `E` marked it passes the row over
-   whatever walk a typed call saved.
+   the first such entry, and the row is not run. The engine's `host/screen_record.py` →
+   `SCREEN_ENTRIES` id, which the setup row writes, is not counted. A row whose first entry has no
+   ledger line has nothing preceding it. A headless drive never runs an interactive-tests row: its
+   setup row has marked an open `E` or `R4` skipped, `R4` also in a round whose session had begun
+   the tests, and an `E` or `R4` still open there is the same fault, naming it. With the entry
+   marked it passes the row over whatever walk a typed call saved.
 8. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
    `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
-   failure, never a loop. The interactive-tests row and the row of its fixes take turns: when one
-   ends, the other may run again. The fixes' row that ended with a finding of its list still open is
-   a `ValueError` worded `FIXES_LEFT_OPEN`, naming the list.
+   failure, never a loop. The round interactive-tests row is a hand-off instead while the findings
+   of a failed test round wait, as below. A task run's interactive-tests row and the row of its
+   fixes take turns: when one ends, the other may run again. The fixes' row that ended with a
+   finding of its list still open is a `ValueError` worded `FIXES_LEFT_OPEN`, naming the list.
 9. With every row resolved, the ledger's first open entry is a fault: step 8's when a row owns it,
-   step 7's otherwise, the screen's entry included; in a `user_review` drive with a `terminal` it is
-   a hand-off, as below. With none open the drive hands off at
+   step 7's otherwise, the screen's entry included. With none open the drive hands off at
    `NEXT_DONE`, narrated `hand-off: next done` with `DRIVE_NARRATION`.
 On the `docs` engine the drive is steps 1 and 2, then, in this order:
 - `host/catalog_ticks.py` → `reopen_uncommitted_ticks`, each box it opened narrated as
@@ -215,17 +217,22 @@ A `task` drive with a `terminal` differs in this:
   earlier call may have written the report, so a snapshot taken before the row would hide it.
 A `user_review` drive with a `terminal` has a `task` drive's reports commit, and differs from a
 headless one in this:
-- An open entry step 7 or step 9 finds is no fault, whoever owns it: no row runs for it, and the
-  drive hands off with `next_entry` naming it, narrated `hand-off: next <entry>`.
+- The round interactive-tests row, picked again in the same pass with `R4` open, hands the drive off
+  with `next_entry` `R4`, narrated `hand-off: next R4`, while `read_review_test_round` names a list
+  in `fixing`: the session has its findings fixed, and the next call runs the row again. This is the
+  one entry a round hands off at. With no such list it is step 8's fault, and a file that cannot be
+  read is its `RecordError`.
+- A mark at `R4` that `HEAD` holds, `[-]` or `[x]`, resolves that row as a mark at `E` does in a
+  task run: unless the walk is saved at `tick` or `tick_push`, whatever else is saved, and the dev
+  server is stopped and a tester still out is forgotten. Step 3 takes back a mark no commit holds.
 - A hand-off at `NEXT_DONE` has `already_finished` set when the whole call ran no table row and the
   round owed nothing before it: `round_is_finishing`, asked before that hand-off records the checks
   as owed, does not hold. So a call that only finishes an interrupted round's checks has it unset.
-- Its table is the engine's whole one, so after the round observations row it runs the round
-  clarification-digest and the round completion rows. Step 4 discards every row's older walk: a
-  headless run that takes over must not find one. The interactive tests, whose entry is `R4`, are
-  the one part the session runs from its own instructions, and `R4` is the one entry a round hands
-  off at: by step 7 while it is open, whatever walk the gates row has saved. With every row resolved
-  the drive hands off at `NEXT_DONE`.
+- Its table is the engine's whole one, so it goes from the UI-test plan update through the
+  interactive tests to the gates in the same drive, and after the round observations row it runs the
+  round clarification-digest and the round completion rows. Step 4 discards every row's older walk:
+  a headless run that takes over must not find one. With every row resolved the drive hands off at
+  `NEXT_DONE`.
 - The round of the fix row and of every row after it, the round clarification-digest and the round
   completion rows included, is the one in the ledger's first line, in the row's runner and, for the
   fix and the round docs rows, in its resolved check. So a newer review file that comes during any
@@ -233,8 +240,8 @@ headless one in this:
   section, statistics, observations or section of the run summary.
 - A mark of `R5s`, `R5o`, `R5c` or `R5` that `HEAD` holds counts as that step being done, one the
   user committed included, unless a walk of the row is saved at a function node.
-- The round Run gates row is handed `call_ends`. Its `WaitNeeded` passes `run_engine` as
-  `AgentsNeeded` does.
+- The round interactive-tests and the round Run gates rows are handed `call_ends`. Their
+  `WaitNeeded` passes `run_engine` as `AgentsNeeded` does.
 - One that `resumes` a row's flow takes no kill-switch, STOP or held-push step of the start again.
   The branch check stays. Resumed at the setup row, it discards no walk and sets no `restart`; it
   runs that row, then a check of the input files, since one may have changed while the screen's
@@ -250,8 +257,8 @@ headless one in this:
   fix-planning walk is saved. With both resolved the paths are `WHOLE_TREE` and no fix is
   unfinished: while `R3` is open the fix row itself tells the user's files from the run's, while
   `RU` is open the UI-test plan row tells the user's plan files from the run's, while `RG` is open
-  the round Run gates row tells the user's files from the run's, and while `R5d`, `R5s`, `R5o`,
-  `R5c` or `R5` is open that entry's row does.
+  the round Run gates row tells the user's files from the run's, and while `R4`, `R5d`, `R5s`,
+  `R5o`, `R5c` or `R5` is open that entry's row does.
   A resumed setup row is handed the paths too when the ledger is the active round's or its own
   round's fixes have begun.
 - Step 3's `reopen_uncommitted_tick` is given `R3` and every entry after it: a step's entry is
@@ -413,6 +420,7 @@ from devscene_flow_host.host.phases import (
     REVIEW_COMPLETE_PHASE,
     REVIEW_DIGEST_PHASE,
     REVIEW_DOCS_PHASE,
+    REVIEW_INTERACTIVE_TESTS_PHASE,
     REVIEW_OBSERVATIONS_PHASE,
     REVIEW_RUN_GATES_PHASE,
     REVIEW_STATISTICS_PHASE,
@@ -434,6 +442,7 @@ from devscene_flow_host.host.planning_run import (
     run_planning,
 )
 from devscene_flow_host.host.push_points import HELD_PUSH_RAISER, HeldPushError
+from devscene_flow_host.host.qa_scope import round_qa
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.review_complete_run import run_review_complete_row
 from devscene_flow_host.host.review_digest_run import (
@@ -541,6 +550,7 @@ from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices, rev
 from devscene_flow_host.records.ui_test_rounds import (
     TestRound,
     merged_index_path,
+    read_review_test_round,
     read_test_round,
 )
 from devscene_flow_host.records.worktree_branch import read_current_branch
@@ -589,6 +599,7 @@ _FIXES_AND_LATER_ENTRIES: Final = (
 _LEDGER_ROUND_FLOWS: Final = (
     FIX_ITEMS_PHASE.flow,
     UI_TEST_PLAN_PHASE.flow,
+    REVIEW_INTERACTIVE_TESTS_PHASE.flow,
     REVIEW_RUN_GATES_PHASE.flow,
     REVIEW_DOCS_PHASE.flow,
     REVIEW_STATISTICS_PHASE.flow,
@@ -596,7 +607,14 @@ _LEDGER_ROUND_FLOWS: Final = (
     REVIEW_DIGEST_PHASE.flow,
     REVIEW_COMPLETE_PHASE.flow,
 )
-# The nodes of the interactive-tests graph that follow the run's own mark of `E`.
+# The interactive-tests rows, each with its ledger entry. Only a drive with a `terminal` runs one.
+_TESTS_ENTRIES: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        INTERACTIVE_TESTS_PHASE.flow: QA_ENTRY,
+        REVIEW_INTERACTIVE_TESTS_PHASE.flow: REVIEW_QA_ENTRY,
+    }
+)
+# The nodes of either interactive-tests graph that follow the run's own mark of that entry.
 _OWN_TICK_NODES: Final = ("tick", "tick_push")
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
@@ -615,7 +633,7 @@ class EngineRequest:
     observations, round clarification-digest and round completion rows, the last owning `R5`, and
     `screened_checklist`, the SHA-256 of the checklist a run typed in a terminal may commit, handed
     the documents row. `terminal` is set only in such a run; with one, a round's fix row and every
-    row after it are handed the ledger's round. `call_ends` is handed the interactive-tests row,
+    row after it are handed the ledger's round. `call_ends` is handed both interactive-tests rows,
     the Run gates row and, with a `terminal`, the round Run gates row, and is read with a
     `terminal` alone."""
 
@@ -659,10 +677,10 @@ class EngineOutcome:
     answered parks naming a finding still open, the docs-survey row's answers about the switched-off
     phase and the answered pairs of the interactive tests and of their fixes, less `consumed`,
     ascending. `next_entry` is set only by a `user_review` drive with a `terminal` that handed off
-    with an entry open: the first one, `R4`. `already_finished` is true only for a `task` or a
-    `user_review` drive with a `terminal` that handed off with no entry open and ran no row of the
-    table in the whole call, and in a round only when the round owed nothing before that hand-off,
-    its end-of-run checks included."""
+    while the findings of a failed test round wait for their fixes: `R4`. `already_finished` is true
+    only for a `task` or a `user_review` drive with a `terminal` that handed off with no entry open
+    and ran no row of the table in the whole call, and in a round only when the round owed nothing
+    before that hand-off, its end-of-run checks included."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -1144,7 +1162,6 @@ async def _run_table(
     branch = request.branch
     rows = request.table
     typed = request.terminal is not None
-    hands_over = typed and request.engine == USER_REVIEW_ENGINE
     ended: set[str] = set()
     index = 0
     while index < len(rows):
@@ -1153,7 +1170,7 @@ async def _run_table(
         walker = open_walker(worktree, branch, request.graphs[phase.flow])
         if _resolved(phase, walker, worktree, state_dir, branch, typed=typed):
             drive(RESOLVED_NARRATION.format(flow=phase.flow))
-            if phase.flow == INTERACTIVE_TESTS_PHASE.flow:
+            if phase.flow in _TESTS_ENTRIES:
                 await _end_marked_tests(request, state_dir, drive)
             index += 1
             continue
@@ -1164,21 +1181,23 @@ async def _run_table(
             continue
         entries = read_ledger_entries(worktree, state_dir, branch)
         not_run = _unowned_open_entry(request, phase, entries)
-        if not_run is None and not typed and phase.flow == INTERACTIVE_TESTS_PHASE.flow:
-            not_run = QA_ENTRY
+        if not_run is None and not typed:
+            not_run = _TESTS_ENTRIES.get(phase.flow)
         if not_run is not None:
-            if not hands_over:
-                raise _unowned_fault(request, not_run)
-            return await _hand_to_the_session(
-                request,
-                state_dir,
-                drive,
-                consumed,
-                not_run,
-                ended=ended,
-                push_answered=push_answered,
-            )
+            raise _unowned_fault(request, not_run)
         if phase.flow in ended:
+            if phase.flow == REVIEW_INTERACTIVE_TESTS_PHASE.flow and _rounds_fixes_wait(
+                worktree, state_dir, branch
+            ):
+                return await _hand_to_the_session(
+                    request,
+                    state_dir,
+                    drive,
+                    consumed,
+                    REVIEW_QA_ENTRY,
+                    ended=ended,
+                    push_answered=push_answered,
+                )
             raise _ended_fault(phase, entries)
         if typed and phase.flow == FIX_ITEMS_PHASE.flow and request.fixes_planned:
             await asyncio.to_thread(require_screened_round, worktree, state_dir, branch)
@@ -1202,14 +1221,14 @@ async def _run_table(
 
     entries = read_ledger_entries(worktree, state_dir, branch)
     entry = first_open_entry(entries)
-    if entry is not None and not hands_over:
+    if entry is not None:
         owner = owning_phase(request.table, entry)
         if owner is not None:
             raise _ended_fault(owner, entries)
         raise _unowned_fault(request, entry)
     if typed:
         return await _hand_to_the_session(
-            request, state_dir, drive, consumed, entry, ended=ended, push_answered=push_answered
+            request, state_dir, drive, consumed, None, ended=ended, push_answered=push_answered
         )
     await _note_checks_owed(request, state_dir)
     return _hand_off(drive, consumed)
@@ -1411,6 +1430,13 @@ def _test_round(worktree: Path, state_dir: str, branch: str) -> TestRound | None
         return None
 
 
+def _rounds_fixes_wait(worktree: Path, state_dir: str, branch: str) -> bool:
+    """Whether the last failed test round of the ledger's user-review round has a finding whose fix
+    is open."""
+    number = _fix_round(worktree, state_dir, branch, typed=True)
+    return read_review_test_round(worktree, state_dir, branch, number).fixing is not None
+
+
 def _fixes_come_first(request: EngineRequest, state_dir: str, ended: set[str]) -> bool:
     """Whether the interactive-tests row, which is not resolved, is passed over for the fixes of
     the last failed round. When it is not, an implementer of the fixes that is still out is
@@ -1436,15 +1462,15 @@ def _fixes_come_first(request: EngineRequest, state_dir: str, ended: set[str]) -
 async def _end_marked_tests(
     request: EngineRequest, state_dir: str, drive: Callable[[str], None]
 ) -> None:
-    """Ends what a tester or an implementer of the fixes that is still out leaves once `E` is
-    marked: the dev server, which only the row or the next `run` stops otherwise, and the return the
-    drive still waits for."""
+    """Ends what a tester or an implementer of the fixes that is still out leaves once `E` or `R4`
+    is marked: the dev server, which only the row or the next `run` stops otherwise, and the return
+    the drive still waits for."""
     if request.terminal is None:
         return
     left = await stop_dev_server(request.worktree, state_dir, request.branch)
     if left is not None:
         drive(left)
-    _forget_agents(request, INTERACTIVE_TESTS_PHASE.flow, TEST_ROUND_FIXES_PHASE.flow)
+    _forget_agents(request, *_TESTS_ENTRIES, TEST_ROUND_FIXES_PHASE.flow)
 
 
 def _forget_agents(request: EngineRequest, *flows: str) -> None:
@@ -1629,6 +1655,18 @@ async def _run_interactive_tests_row(
 ) -> _RowResult:
     outcome = await run_interactive_tests_row(
         _single_row_request(request, phase, state_dir), call_ends=request.call_ends
+    )
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
+async def _run_review_interactive_tests_row(
+    request: EngineRequest, phase: Phase, state_dir: str
+) -> _RowResult:
+    number = _fix_round(request.worktree, state_dir, request.branch, typed=True)
+    outcome = await run_interactive_tests_row(
+        _single_row_request(request, phase, state_dir),
+        call_ends=request.call_ends,
+        scope=round_qa(number),
     )
     return _RowResult(outcome.kind, outcome.consumed)
 
@@ -1849,6 +1887,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         FIX_PLANNING_PHASE.flow: _run_fix_planning_row,
         FIX_ITEMS_PHASE.flow: _run_fix_items_row,
         UI_TEST_PLAN_PHASE.flow: _run_ui_test_plan_row,
+        REVIEW_INTERACTIVE_TESTS_PHASE.flow: _run_review_interactive_tests_row,
         REVIEW_RUN_GATES_PHASE.flow: _run_review_gates_row,
         REVIEW_DOCS_PHASE.flow: _run_review_docs_row,
         REVIEW_STATISTICS_PHASE.flow: _run_review_statistics_row,
@@ -1865,11 +1904,14 @@ def _resolved(
 ) -> bool:
     if phase.flow == PLANNING_PHASE.flow:
         return planning_resolved(walker, worktree, state_dir, branch)
-    if phase.flow == INTERACTIVE_TESTS_PHASE.flow:
+    if phase.flow in _TESTS_ENTRIES:
+        entry = _TESTS_ENTRIES[phase.flow]
         resolved = _function_row_resolved(
-            walker, worktree, state_dir, branch, QA_ENTRY, call_is_open=True
+            walker, worktree, state_dir, branch, entry, call_is_open=True
         )
-        return resolved or _tests_marked_by_hand(walker, worktree, state_dir, branch, typed=typed)
+        return resolved or _tests_marked_by_hand(
+            walker, worktree, state_dir, branch, entry_id=entry, typed=typed
+        )
     if phase.flow == TEST_ROUND_FIXES_PHASE.flow:
         if not typed or _entry_mark(worktree, state_dir, branch, QA_ENTRY) in RESOLVED_VALUES:
             return True
@@ -1996,11 +2038,12 @@ def _entry_mark(worktree: Path, state_dir: str, branch: str, entry_id: str) -> s
 
 
 def _tests_marked_by_hand(
-    walker: Walker, worktree: Path, state_dir: str, branch: str, *, typed: bool
+    walker: Walker, worktree: Path, state_dir: str, branch: str, *, entry_id: str, typed: bool
 ) -> bool:
-    """Whether `E` holds a mark and the row need not finish its own tick of it, which a headless
-    drive never does. Asked only of a walk `_function_row_resolved` keeps the row open for."""
-    if _entry_mark(worktree, state_dir, branch, QA_ENTRY) not in RESOLVED_VALUES:
+    """Whether `entry_id` holds a mark and the row need not finish its own tick of it, which a
+    headless drive never does. Asked only of a walk `_function_row_resolved` keeps the row open
+    for."""
+    if _entry_mark(worktree, state_dir, branch, entry_id) not in RESOLVED_VALUES:
         return False
     if not typed:
         return True

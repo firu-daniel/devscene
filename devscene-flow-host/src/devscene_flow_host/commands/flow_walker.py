@@ -19,14 +19,16 @@ escapes `main`. The checks run in bash's order: the command line; the root, from
 configuration's `stateDir`; the graph file, its loading and its `flow`; the saved walk for `next`
 and `current`; then the verb. `run` and `returned` leave this order after the root and drive the
 engine, a task run and a user-review round to their ends. They run a task run's interactive tests,
-and the fixes of what those find, between its reviews and its gates, and never hand it over. A `run`
-of a task run first stops the dev server an earlier call left. They hand a user-review round over
-once, at `R4` when it is open, for the interactive tests, after which the session ticks it and types
-the command again; its last two rows start no agent, the end-of-run checks follow them, and
-`summary:` is of the ledger's round. The four other verbs reach the walk only through the host's
-entry points — `open_walker` with `start_walk`, `record_outcome` and `current_step` — never through
-`Walker`'s own methods, which would skip the round-file check, the refusal count and the `refused:`
-lines.
+and the fixes of what those find, between its reviews and its gates, and never hand it over. They
+run a user-review round's interactive tests between its UI-test plan update and its gates, and hand
+the round over at `R4` alone, after each failed test round, with the list of its findings in
+`findings:`: the session has them fixed and types the command again. A `run` of either first stops
+the dev server an earlier call left. A round's last two rows start no agent, the end-of-run checks
+follow them, `summary:` is of the ledger's round, and the `note:` lines of its end name the
+interactive tests still blocked and a dev server that could not be checked. The four other verbs
+reach the walk only through the host's entry points — `open_walker` with `start_walk`,
+`record_outcome` and `current_step` — never through `Walker`'s own methods, which would skip the
+round-file check, the refusal count and the `refused:` lines.
 `current` over a saved pending `Call`, which a run-mode drive leaves, records the call's
 step-mode outcome (`step_mode_outcome`) through `record_outcome`, on this command's own path and
 never `current_step`'s; it is the only `current` that writes the walk.

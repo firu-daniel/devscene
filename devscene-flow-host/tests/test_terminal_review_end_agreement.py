@@ -26,7 +26,7 @@ These differences are allowed, and each is asserted:
   what was committed before it (`test_a_question_at_the_rounds_end`,
   `test_a_held_push_of_the_digest`, `test_a_question_asked_before_the_digest`);
 - in the section, the QA line and what is owed for it, and in the ledger the mark of `R4` and
-  `remote-skipped:`, since the session runs the interactive tests, which a headless round skips
+  `remote-skipped:`, since a typed run makes the interactive tests, which a headless round skips
   (`test_one_session_goes_from_the_documentation_phase_to_the_end`);
 - after a held push, a second screen of the answer in the terminal, at its archived path, which is
   the one its ledger names: a typed call archives what it used when it ends at the screen's agent,

@@ -1,13 +1,14 @@
 """The rule this file exists to enforce: the UI-test plan update of a user-review round typed in a
 terminal neither discards nor commits a change the user made, but for those the list below names.
 An edited review file or task prompt is screened before the next agent goes out, then committed
-alone.
+alone. After the update the run goes on by itself, finds no interactive test open and ticks `R4` in
+a commit of its own. The cases of an edited input leave a test open and end at its tester.
 
 Every case runs twice: in a run copy, and with the main checkout as the worktree. The round's fixes
 are committed and its update is not started. The user has:
 - changes the update has no business with, all at once: a changed, a staged, a deleted, an untracked
   and a mode-changed file, the lessons ledger, the improvement observations, another branch's plan
-  and a file git ignores in this branch's plan folder. The round reaches the tick of `RU` and asks
+  and a file git ignores in this branch's plan folder. The round reaches the tick of `R4` and asks
   nothing, also when the session is cut while the writer is out;
 - a plan file changed, added or deleted before the update, at a blocker's question and at a refused
   commit's: asked about, and again when nothing was done, with no writer started. It goes on once
@@ -15,8 +16,8 @@ are committed and its update is not started. The user has:
 - an edited review file or task prompt, before the writer goes out and while it is out, found safe,
   and found unsafe, which ends the round;
 - a newer review file, while the writer is out and while a question is open: the next `run` stays
-  with the older round while its interactive tests and gates are open, and starts the newer one once
-  commits have both and the four closing entries resolved.
+  with the older round while its gates are open, and starts the newer one once commits have them and
+  the four closing entries resolved.
 
 What cannot be told apart, with the case that shows it:
 - An edit of the plan made while the writer is out goes into the update's commit, with no copy:
@@ -51,8 +52,9 @@ Deliberately not covered:
 - The real commit and restore scripts: the `cli` suite's.
 """
 
+import contextlib
 import hashlib
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final, TypeAlias
@@ -60,6 +62,7 @@ from typing import Final, TypeAlias
 import pytest
 
 from docs_catalog_drive_run import SCREEN_REVIEWER, answers, scripted_answers
+from fake_launcher import ends
 from fix_plan_drive_run import LEDGER, PAIRS, REVIEW, Cut
 from round_fixtures import PASS_BODY, commit, git
 from round_planning_run import (
@@ -78,6 +81,7 @@ from task_planning_run import (
     REPORTS,
     UI_INDEX,
     UI_TEST,
+    UI_TESTER,
     UI_WRITER,
     AgentAnswer,
     answers_in_a_terminal,
@@ -112,15 +116,21 @@ _MINE: Final = "MINE\r\nno newline at the end"
 _MY_EDIT: Final = "MINE\n"
 _REVIEW_2_TEXT: Final = "1. The label is cut\n"
 
-_PLAN: Final[Mapping[str, str]] = {UI_INDEX: "# UI tests\n\nOne test.\n", UI_TEST: "### One\n"}
+# With no test open the run ticks `R4` and starts no dev server.
+_LIST: Final = "## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Test 1** — One\n"
+_PLAN: Final[Mapping[str, str]] = {
+    UI_INDEX: f"# UI tests\n\nOne test.\n\n{_LIST}",
+    UI_TEST: "### One\n",
+}
 _NEW: Final[Mapping[str, str]] = {
-    UI_INDEX: "# UI tests\n\nTwo tests.\n",
+    UI_INDEX: f"# UI tests\n\nTwo tests.\n\n{_LIST}",
     _TEST_2: "### Two\n",
 }
 # What a writer leaves that no second run of it writes.
 _HALF: Final[Mapping[str, str]] = {UI_INDEX: "# UI tests\n\nHalf\n", _TEST_3: "### Half\n"}
 _UPDATES: Final = updates_ui_tests(_NEW)
 _LEAVES_HALF: Final = updates_ui_tests(_HALF)
+_OPEN: Final = {**_NEW, UI_INDEX: _NEW[UI_INDEX].replace("1. [x] ", "1. [ ] ")}
 _ADDS_A_TEST: Final = updates_ui_tests({_TEST_2: _NEW[_TEST_2]})
 _IS_BLOCKED: Final = replace(blocks("docs/ui.md: permission denied"), writes=_HALF)
 
@@ -175,6 +185,8 @@ _SCREENED: Final[_Commit] = ("chore: Flow progress R0 for feat_x", (LEDGER,))
 # The setup's commit of a ledger that changed. A headless run that takes a session's ledger over
 # makes it too, having skipped the interactive tests in it.
 _LEDGER_COMMIT: Final[_Commit] = ("chore: Add flow-progress ledger for feat_x", (LEDGER,))
+_TESTED: Final[_Commit] = ("chore: Flow progress R4 for feat_x", (LEDGER,))
+_GATED: Final[_Commit] = ("chore: Flow progress RG for feat_x", (LEDGER,))
 _OBSERVED: Final[_Commit] = ("chore: Log improvement observations for feat_x", (OBSERVATIONS,))
 
 
@@ -257,7 +269,8 @@ _REFUSED_ASKS: Final = (
 
 class _Round:
     """A planted round at `RU`, its task prompt screened and committed. With `observed` a commit
-    holds the improvement observations. `typed` says whose ledger it has."""
+    holds the improvement observations. `typed` says whose ledger it has: a headless run's has the
+    interactive tests skipped, and a session's has them ticked once the update is there."""
 
     def __init__(
         self,
@@ -279,6 +292,7 @@ class _Round:
         self._apart = {LEDGER, ".gitignore", "devscene.config.json"}
         if not observed:
             self._apart.add(OBSERVATIONS)
+        self._tested = ("R4",) if typed else ()
         self._planted = len(self._shas())
         self.git = RecordedGit(tmp_path, monkeypatch)
 
@@ -292,14 +306,16 @@ class _Round:
         while_out: Mapping[int, Callable[[], None]] | None = None,
         cut: SessionCut | None = None,
         until: str | None = None,
+        last: str | None = None,
         unsafe: bool = False,
     ) -> Action:
-        """With `unsafe` the screen's reviewer finds every file unsafe."""
+        """Ends before the gates, or with `last` once that entry is committed. With `unsafe` the
+        screen's reviewer finds every file unsafe."""
         script = answers_in_a_terminal({UI_WRITER: writer})
         if unsafe:
             script[SCREEN_REVIEWER] = scripted_answers(_UNSAFE)[SCREEN_REVIEWER]
         self.git.forget()
-        with self.run.stops_before_gates():
+        with self.run.stops_before_gates() if last is None else self.run.stops_after(last):
             action = drive_session(
                 self.run,
                 "user_review",
@@ -318,16 +334,25 @@ class _Round:
         replies: Sequence[str] = (),
         while_out: Mapping[int, Callable[[], None]] | None = None,
     ) -> None:
-        """Up to the step after the update, with `RU` ticked."""
+        """Up to the gates, with `RU` ticked, and `R4` too in a session's round."""
         action = self.drive(writer, replies=replies, while_out=while_out)
         self.run.assert_ended_before_gates(action)
-        self.assert_ticked()
+        self.assert_ticked(*self._tested)
 
     def is_refused_its_commit(self) -> None:
         """The update's commit is refused and asked about, and the next one is taken."""
         self.run.refuse_commit_of("ui-test-plan-RU")
         assert _question(self.drive([_UPDATES])) == _REFUSED_ASKS
         self.run.take_commits()
+
+    @contextlib.contextmanager
+    def with_a_dev_server(self) -> Iterator[None]:
+        """What `with_ui_tests` commits counts as planted, and the plan stays `_PLAN`."""
+        with self.run.with_ui_tests([]):
+            self.run.write(UI_INDEX, _PLAN[UI_INDEX])
+            self.run.commit(UI_INDEX)
+            self._planted = len(self._shas())
+            yield
 
     def commits_mine(self, path: str) -> None:
         commit(self.run.copy, [self.run.copy / path], _MY_COMMIT)
@@ -377,9 +402,10 @@ class _Round:
 
     # --- what the cases hold --------------------------------------------------------------------
 
-    def assert_ticked(self) -> None:
+    def assert_ticked(self, *later: str) -> None:
+        """`later` is the entries ticked after `RU`."""
         ledger = git(self.run.copy, "show", f"HEAD:{LEDGER}")
-        assert marked(ledger, "x") == ("R0", "R1", "R2", "R3", "RU")
+        assert marked(ledger, "x") == ("R0", "R1", "R2", "R3", "RU", *later)
         self.run.assert_no_refused_commit()
 
     def assert_left(
@@ -465,7 +491,7 @@ def test_changes_the_update_has_no_business_with_stay_as_the_user_has_them(
     round_.finish(_UPDATES)
 
     files = {path: text for path, text in {**_DONE, **_MY_TEXTS}.items() if path != _DELETED}
-    round_.assert_left(commits=[_UPDATED], files=files, status=_MY_STATUS)
+    round_.assert_left(commits=[_UPDATED, _TESTED], files=files, status=_MY_STATUS)
     round_.assert_blob(f":{_STAGED}", _MINE)
     assert (round_.run.copy / _SCRIPT).stat().st_mode & 0o777 == 0o755
     assert (round_.run.copy / _IGNORED).read_bytes() == _MINE.encode("utf-8")
@@ -512,7 +538,8 @@ _MOMENTS: Final = (
     _Moment("at-a-refused-commit", _REFUSED_ASKS, {**_PLAN, **_NEW}, writers=1),
 )
 _EDITS: Final = (
-    _Edit("changed", UI_INDEX, _MINE),
+    # The run reads the list of the index once the user committed it.
+    _Edit("changed", UI_INDEX, f"{_LIST}\n{_MINE}"),
     _Edit("deleted", UI_TEST, None),
     _Edit("added", _TEST_4, _MINE),
     _Edit("added-then-moved", _TEST_4, _MINE, moved=True),
@@ -594,7 +621,7 @@ def test_a_plan_file_of_the_users_is_asked_about_until_it_is_out_of_the_way(
     round_.finish(_ADDS_A_TEST)
 
     round_.assert_left(
-        commits=[*commits, _updated(_TEST_2)],
+        commits=[*commits, _updated(_TEST_2), _TESTED],
         files={**_REST, **plan, **aside, _TEST_2: _NEW[_TEST_2]},
         status=status,
     )
@@ -619,12 +646,20 @@ _before_or_out: Final = pytest.mark.parametrize(
 def _drive_with_an_edit(
     round_: _Round, path: str, text: str, *, out: bool, unsafe: bool = False
 ) -> Action:
+    """The update leaves a test open, and the session ends where its tester is handed out."""
+
     def edits() -> None:
         (round_.run.copy / path).write_bytes(text.encode("utf-8"))
 
-    if not out:
-        edits()
-    return round_.drive([_UPDATES], while_out={1: edits} if out else None, unsafe=unsafe)
+    with round_.with_a_dev_server():
+        if not out:
+            edits()
+        return round_.drive(
+            [updates_ui_tests(_OPEN)],
+            while_out={1: edits} if out else None,
+            until="test",
+            unsafe=unsafe,
+        )
 
 
 @_in_every_checkout
@@ -637,7 +672,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
 
     action = _drive_with_an_edit(round_, path, _MINE, out=out)
 
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    assert [each.agent for each in action.agents] == [UI_TESTER], action
     round_.assert_ticked()
     assert round_.screened() == [path]
     screened = [_SCREENED, _rescreened(path)]
@@ -646,7 +681,7 @@ def test_an_edited_input_is_screened_and_committed_alone(
     else:
         agents, commits = [SCREEN_REVIEWER, UI_WRITER], [*screened, _UPDATED]
     assert round_.agents() == agents
-    round_.assert_left(commits=commits, files={**_DONE, path: _MINE})
+    round_.assert_left(commits=commits, files={**_DONE, **_OPEN, path: _MINE})
     round_.assert_blob(f"HEAD:{path}", _MINE)
     assert set_aside_copies(round_.run) == {}
     assert round_.questions() == []
@@ -668,7 +703,7 @@ def test_an_unsafe_edit_of_an_input_ends_the_round(
     assert round_.agents() == [*([UI_WRITER] if out else []), SCREEN_REVIEWER]
     round_.assert_left(
         commits=[_UPDATED] if out else [],
-        files={**(_DONE if out else _PLANTED), path: unsafe},
+        files={**_PLANTED, **(_OPEN if out else {}), path: unsafe},
         status=[f" M {path}"],
     )
     round_.assert_blob(f"HEAD:{path}", _PLANTED[path])
@@ -694,12 +729,13 @@ def _assert_updated_and_the_next_run_stays_with_the_older_round(
 ) -> None:
     _assert_updated_beside_the_newer_file(round_, commits)
     agents = round_.agents()
+    round_.run.gates(ends("pass"))
 
-    action = round_.drive()
+    action = round_.drive(last="RG")
 
-    assert (action.kind, action.next_entry) == ("done", "R4"), action
+    assert (action.kind, action.reason) == ("stopped", "stop"), action
     assert round_.agents() == agents
-    _assert_updated_beside_the_newer_file(round_, commits)
+    _assert_updated_beside_the_newer_file(round_, [*commits, _GATED])
 
 
 def _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(
@@ -707,10 +743,8 @@ def _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(
 ) -> None:
     _assert_updated_beside_the_newer_file(round_, commits)
     ledger = round_.run.read(LEDGER)
-    for entry in ("R4", "RG"):
-        assert ledger.count(f"- [ ] {entry}. ") == 1, ledger
-        ledger = ledger.replace(f"- [ ] {entry}. ", f"- [x] {entry}. ")
-    round_.run.write(LEDGER, ledger)
+    assert ledger.count("- [ ] RG. ") == 1, ledger
+    round_.run.write(LEDGER, ledger.replace("- [ ] RG. ", "- [x] RG. "))
     round_.run.commit(LEDGER)
     round_.run.resolve_closing_steps()
 
@@ -732,7 +766,7 @@ def test_a_newer_review_file_dropped_while_the_writer_is_out_waits_for_the_older
     assert round_.agents() == [UI_WRITER]
     assert round_.prompts() == [_PROMPT]
     assert round_.questions() == []
-    _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(round_, [_UPDATED])
+    _assert_updated_and_the_run_after_the_gates_starts_the_newer_round(round_, [_UPDATED, _TESTED])
 
 
 @_in_every_checkout
@@ -768,7 +802,7 @@ def test_a_newer_review_file_dropped_at_a_question_waits_for_the_older_rounds_up
     assert len(later) == (1 if asked == "blocker" else 0)
     assert round_.questions() == ["question_1.md"]
     _assert_updated_and_the_next_run_stays_with_the_older_round(
-        round_, [*before, _SCREENED, _SCREENED, _UPDATED]
+        round_, [*before, _SCREENED, _SCREENED, _UPDATED, _TESTED]
     )
 
 
@@ -785,10 +819,14 @@ def _edits_the_plan(round_: _Round) -> None:
 
 
 def _assert_put_back(
-    round_: _Round, kept: Mapping[str, str], *, status: Sequence[str] = ()
+    round_: _Round,
+    kept: Mapping[str, str],
+    *,
+    later: Sequence[_Commit] = (_TESTED,),
+    status: Sequence[str] = (),
 ) -> None:
     """The next session puts the files of `kept` back, keeps a copy of each and says so, and the
-    update then lands without them."""
+    update then lands without them, with the commits `later` after it."""
     # Cut before the writer wrote, to see the call that put the files back.
     action = round_.drive(cut=SessionCut(1, wrote=False))
 
@@ -802,7 +840,7 @@ def _assert_put_back(
 
     round_.finish(_UPDATES)
 
-    round_.assert_left(commits=[_UPDATED], files=_DONE, status=status)
+    round_.assert_left(commits=[_UPDATED, *later], files=_DONE, status=status)
     assert set_aside_copies(round_.run) == dict(kept)
     assert round_.questions() == []
 
@@ -816,7 +854,7 @@ def test_an_edit_of_the_plan_made_while_the_writer_is_out_goes_into_the_updates_
     round_.finish(_UPDATES, while_out={1: lambda: _edits_the_plan(round_)})
 
     round_.assert_left(
-        commits=[_updated(*_NEW, *_MY_PLAN_EDITS)], files={**_DONE, **_MY_PLAN_EDITS}
+        commits=[_updated(*_NEW, *_MY_PLAN_EDITS), _TESTED], files={**_DONE, **_MY_PLAN_EDITS}
     )
     assert set_aside_copies(round_.run) == {}
     assert round_.questions() == []
@@ -871,7 +909,8 @@ def test_an_edit_of_the_plan_made_before_a_session_takes_over_is_put_back(
     _edits_the_plan(round_)
 
     # A killed drive never commits its observations, and a session leaves them alone.
-    _assert_put_back(round_, {**_HALF, **_MY_PLAN_EDITS}, status=[f"?? {OBSERVATIONS}"])
+    status = [f"?? {OBSERVATIONS}"]
+    _assert_put_back(round_, {**_HALF, **_MY_PLAN_EDITS}, later=[], status=status)
 
 
 @_in_every_checkout
@@ -924,7 +963,7 @@ def test_an_edit_of_the_ledger_goes_into_the_runs_next_commit(
 
     round_.finish(_UPDATES, while_out={1: edits} if out else None)
 
-    round_.assert_left(commits=commits, files=_DONE)
+    round_.assert_left(commits=[*commits, _TESTED], files=_DONE)
     assert git(round_.run.copy, "show", f"HEAD:{LEDGER}").splitlines()[-1] == "MINE"
     assert set_aside_copies(round_.run) == {}
     assert round_.questions() == []
@@ -940,6 +979,6 @@ def test_an_edit_of_the_run_reports_record_is_committed_as_the_record(
     round_.finish(_UPDATES, while_out={1: lambda: round_.run.write(REPORTS, mine)})
 
     recorded: _Commit = ("chore: Record run reports for feat_x", (REPORTS,))
-    round_.assert_left(commits=[_UPDATED, recorded], files={**_DONE, REPORTS: mine})
+    round_.assert_left(commits=[_UPDATED, recorded, _TESTED], files={**_DONE, REPORTS: mine})
     assert set_aside_copies(round_.run) == {}
     assert round_.questions() == []

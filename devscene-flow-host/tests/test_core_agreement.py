@@ -12,7 +12,9 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
 `cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
 `cli/templates/scripts/flows/task_skeptic_review.graph.json`, its interactive-tests graph,
-`cli/templates/scripts/flows/task_interactive_tests.graph.json`, its interactive-test fixes graph,
+`cli/templates/scripts/flows/task_interactive_tests.graph.json`, its user-review round's
+interactive-tests graph, `cli/templates/scripts/flows/user_review_interactive_tests.graph.json`,
+its interactive-test fixes graph,
 `cli/templates/scripts/flows/task_interactive_test_fixes.graph.json`, its Run gates graph,
 `cli/templates/scripts/flows/task_run_gates.graph.json`, its docs-survey graph,
 `cli/templates/scripts/flows/task_docs_survey.graph.json`, its user-review round's docs-survey
@@ -63,6 +65,9 @@ for the interactive-tests graph check 14 requiring the `landed_wrong` of both no
 passed test, of `commit_findings` and of `tick`, and check 24 `tests-round-cap`, holding the failed
 rounds from which the user is asked to its core's `### E.4 Re-test` and requiring `resolve`'s
 `round_cap` to stop with the reason `round_cap`;
+for the user-review round's interactive-tests graph check 24 also holding that number to
+`plugin/instructions/user_review_fixes_instructions_core.md` →
+`### QA.1+ Run the QA loop (Phase E, E.0–E.4)`;
 the interactive-test fixes graph routes no ledger id and declares no `flip_row_entry`, because the
 interactive-tests graph ticks `E`;
 for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
@@ -139,6 +144,7 @@ _DOCS_DOCUMENTS_GRAPH = _FLOWS / "docs_catalog_documents.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
+_REVIEW_TESTS_GRAPH = _FLOWS / "user_review_interactive_tests.graph.json"
 _REVIEW_GATES_GRAPH = _FLOWS / "user_review_run_gates.graph.json"
 _REVIEW_STATISTICS_GRAPH = _FLOWS / "user_review_branch_statistics.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
@@ -333,6 +339,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
         "user_review_fixes": load_graph_file(_FIXES_GRAPH),
         "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+        "user_review_interactive_tests": load_graph_file(_REVIEW_TESTS_GRAPH),
         "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
         "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
         "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
@@ -1664,6 +1671,24 @@ def test_an_interactive_tests_graph_with_no_resolve_node_is_found() -> None:
     ]
 
 
+def test_the_real_round_interactive_tests_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_TESTS_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_tests_round_cap_the_user_review_core_does_not_state_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _GENERATOR_CORE, _FIXES_CORE)
+    _replace(tmp_path, _FIXES_CORE, "`MAX_QA_ROUNDS = 3` counts", "`MAX_QA_ROUNDS = 4` counts")
+
+    assert core_agreement_violations(load_graph_file(_REVIEW_TESTS_GRAPH), tmp_path) == [
+        Violation(
+            "rows.user_review_interactive_tests.round_cap",
+            "tests-round-cap: the user is asked from 3 failed rounds,"
+            " plugin/instructions/user_review_fixes_instructions_core.md states 4 at"
+            " ### QA.1+ Run the QA loop (Phase E, E.0–E.4) `MAX_QA_ROUNDS = <N>`",
+        )
+    ]
+
+
 def test_the_real_interactive_test_fixes_graph_agrees_with_the_real_documents() -> None:
     assert core_agreement_violations(load_graph_file(_TEST_FIXES_GRAPH), _REPO_ROOT) == []
 
@@ -2978,26 +3003,30 @@ def test_a_row_with_no_graph_is_found() -> None:
         ),
         Violation(
             "tables.user_review[3]",
-            "phase-table: flow 'user_review_run_gates' has no graph to check",
+            "phase-table: flow 'user_review_interactive_tests' has no graph to check",
         ),
         Violation(
             "tables.user_review[4]",
-            "phase-table: flow 'user_review_docs_survey' has no graph to check",
+            "phase-table: flow 'user_review_run_gates' has no graph to check",
         ),
         Violation(
             "tables.user_review[5]",
-            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
+            "phase-table: flow 'user_review_docs_survey' has no graph to check",
         ),
         Violation(
             "tables.user_review[6]",
-            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
+            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
         ),
         Violation(
             "tables.user_review[7]",
-            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
         ),
         Violation(
             "tables.user_review[8]",
+            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+        ),
+        Violation(
+            "tables.user_review[9]",
             "phase-table: flow 'user_review_run_complete' has no graph to check",
         ),
         Violation(
@@ -3054,6 +3083,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+            "user_review_interactive_tests": load_graph_file(_REVIEW_TESTS_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
             "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
@@ -3093,6 +3123,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+            "user_review_interactive_tests": load_graph_file(_REVIEW_TESTS_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
             "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),

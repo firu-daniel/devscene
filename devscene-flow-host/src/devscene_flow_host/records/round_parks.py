@@ -29,6 +29,7 @@ from devscene_flow_host.records.clarifications import (
 )
 
 RUN_GATES_PARK_LINE: Final = "Run gates: user-review round {number}"
+INTERACTIVE_TESTS_PARK_LINE: Final = "Interactive tests: user-review round {number}"
 
 
 def read_round_pairs(

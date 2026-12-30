@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: each question of `host/test_round_parks.py` has the title
 and body written here as literals; a quoted text opens no section, no question and no `Test round:`
-line of its own, whatever it holds; and an answered round-cap question is found by its `Test round:`
-line and by no other round's.
+line of its own, whatever it holds; an answered round-cap question is found by its `Test round:`
+line and by no other round's; and a question of a user-review round has that round's line, and no
+other round's, as a line of its own.
 
 Deliberately not covered:
 - Which stop raises which question: the row's.
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from devscene_flow_host.host.qa_scope import TASK_QA, round_qa
 from devscene_flow_host.host.run_records import write_park
 from devscene_flow_host.host.test_round_parks import (
     RoundPark,
@@ -18,6 +20,7 @@ from devscene_flow_host.host.test_round_parks import (
     error_park,
     not_started_park,
     round_cap_park,
+    scoped_body,
 )
 from devscene_flow_host.records.round_parks import read_round_pairs
 
@@ -48,6 +51,62 @@ def test_the_round_cap_question() -> None:
             "Any answer has that list fixed and runs the tests that are still open once more, "
             "unless `E` is marked `[-]`. If that round fails too, the run asks again."
         ),
+    )
+
+
+def test_the_round_cap_question_of_a_user_review_round() -> None:
+    assert round_cap_park(3, _INDEX_3, round_qa(2)) == RoundPark(
+        title="Interactive tests of user-review round 2: 3 rounds of the interactive tests failed",
+        body=(
+            "Interactive tests: user-review round 2\n"
+            "\n"
+            "3 rounds of the interactive tests have failed, so the run asks before it fixes the "
+            "findings of the last one. They are in this list:\n"
+            "\n"
+            "Test round: runs/qa_reviews/feat_x_3/qa_review_0.md\n"
+            "\n"
+            "To end the interactive tests instead, do this before you answer: mark `R4` as `[-]` "
+            "in this branch's ledger, in the `flow_progress` folder of the state directory, and "
+            "commit that change.\n"
+            "\n"
+            "## Q1 — Should the findings be fixed and the tests run again?\n"
+            "\n"
+            "Any answer has that list fixed and runs the tests that are still open once more, "
+            "unless `R4` is marked `[-]`. If that round fails too, the run asks again."
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("park", "title"),
+    [
+        (
+            not_started_park("died", "Interactive tests: user-review round 1", round_qa(2)),
+            "the dev server did not start or did not answer",
+        ),
+        (
+            blocker_park(4, "Interactive tests: user-review round 1", round_qa(2)),
+            "the tester of test 4 cannot proceed",
+        ),
+        (
+            error_park(4, ("Interactive tests: user-review round 1",), round_qa(2)),
+            "no return of test 4's tester could be read",
+        ),
+    ],
+    ids=["log", "blocker", "attempts"],
+)
+def test_a_quoted_line_of_another_round_is_no_line_of_its_own(park: RoundPark, title: str) -> None:
+    assert park.title == f"Interactive tests of user-review round 2: {title}"
+    lines = park.body.split("\n")
+    assert lines[:2] == ["Interactive tests: user-review round 2", ""]
+    assert "> Interactive tests: user-review round 1" in lines
+    assert "Interactive tests: user-review round 1" not in lines
+
+
+def test_only_a_user_review_round_adds_its_line_to_a_body() -> None:
+    assert scoped_body(TASK_QA, "One.\n\nTwo.") == "One.\n\nTwo."
+    assert scoped_body(round_qa(2), "One.\n\nTwo.") == (
+        "Interactive tests: user-review round 2\n\nOne.\n\nTwo."
     )
 
 

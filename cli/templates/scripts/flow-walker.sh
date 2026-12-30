@@ -40,11 +40,13 @@
 #   A task run is driven through its last ledger entry, `D`, its interactive
 #   tests, the fixes of their findings and the tick of `E` included, and is
 #   never handed to the session.
-#   A user-review round is driven through its last ledger entry, `R5`,
-#   and handed to the session once at most: at `R4`, when that entry is open
-#   after the UI-test plan update, for the interactive tests, after which the
-#   session ticks `R4` and issues `run` again.
-#   `run` starts the run, or goes on from the files on disk. `returned` goes on
+#   A user-review round is driven through its last ledger entry, `R5`, its
+#   interactive tests and the tick of `R4` included. It is handed to the session
+#   at `R4` alone, after each failed round of those tests, for the fixes of the
+#   list `findings:` names, after which the session issues `run` again.
+#   `run` starts the run, or goes on from the files on disk; on `task` and
+#   `user_review` it first stops a dev server of the interactive tests that an
+#   earlier session of the run or the round left. `returned` goes on
 #   once every agent of the last `action: dispatch` has answered and each answer
 #   is in its `return_file:`, or at once after an `action: wait`, for which no
 #   return file is owed; its <token> is the one in that action's `then:`. <dir>
@@ -158,11 +160,11 @@
 #             number>) / return_file: <path> / prompt: << and a random token,
 #             the prompt's lines, that token alone on a line / after the last
 #             agent, then: <the `returned` command>
-#   wait      `task` and `user_review` while a gate round runs on past the call,
-#             and `task` while the dev server of the interactive tests still
-#             starts: action: wait / waiting_for: <one line naming the round or
-#             the server's port> / then: <the `returned` command>, run at once;
-#             no agent is out
+#   wait      `task` and `user_review`, while a gate round runs on past the call
+#             or the dev server of the interactive tests still starts:
+#             action: wait / waiting_for: <one line naming the round or the
+#             server's port> / then: <the `returned` command>, run at once; no
+#             agent is out
 #   ask       action: ask / per open question question: <path> and
 #             answer_file: <path> / then: <the `run` command>
 #   stopped   action: stopped / reason: unsafe|unfinished|pause|budget|
@@ -171,8 +173,9 @@
 #             sentence: the file to delete or edit, if any, and the command to
 #             type; for `unsafe` on `user_review`, each file to edit,
 #             `, `-joined> / for `unsafe`, question: <path> per question
-#   done      action: done / next: R4 when a round is handed over, on
-#             `user_review` alone. Otherwise no entry is open, and
+#   done      action: done / when a round is handed over, on `user_review` alone,
+#             next: R4 / findings: <path of the failed test round's merged list,
+#             which has an open entry>. Otherwise no entry is open, and
 #             summary: <path> follows when `HEAD` holds the section of the run
 #             or the round
 #

@@ -62,6 +62,7 @@ const READER_SIGNAL =
  */
 const OPTIONAL_CITERS = [
   'plugin/instructions/task_plan_writing_instructions_autonomous.md',
+  'plugin/instructions/user_review_fixes_instructions_autonomous.md',
 ];
 
 /**
@@ -115,7 +116,6 @@ export const CASES = [
       'plugin/instructions/qa_test_instructions.md': 1,
       'plugin/instructions/task_plan_writing_instructions_core.md': 2,
       'plugin/instructions/user_review_fix_plan_writing_instructions_core.md': 2,
-      'plugin/instructions/user_review_fixes_instructions_autonomous.md': 1,
       'plugin/samples/sample_user_review_fix_plan.md': 1,
     },
     optional: OPTIONAL_CITERS,

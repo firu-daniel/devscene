@@ -11,10 +11,12 @@ owning `Dd` alone, the statistics row, owning `Ds` alone, the observations row, 
 the clarification-digest row, owning `Dc` alone, then the run-complete row, owning `D` alone, so
 the screen's `P0` alone has no row.
 The user-review engine's table is the fix-planning row, owning `R1` and `R2`, the fix row, owning
-`R3` alone, the UI-test plan row, owning `RU` alone, the round's Run gates row, owning `RG`
-alone, the round's docs row, owning `R5d` alone, the round's statistics row, owning `R5s` alone,
+`R3` alone, the UI-test plan row, owning `RU` alone, the round's interactive-tests row, owning
+`R4` alone, the round's Run gates row, owning `RG` alone,
+the round's docs row, owning `R5d` alone, the round's statistics row, owning `R5s` alone,
 the round's observations row, owning `R5o` alone, the round's clarification-digest row, owning
-`R5c` alone, then the round's completion row, owning `R5` alone, so `R0` and `R4` have no row.
+`R5c` alone, then the round's completion row, owning `R5` alone, so the screen's `R0` alone has
+no row.
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup` and the user-review engine's `user_review_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined. The `docs` engine comes last,
@@ -132,11 +134,12 @@ def test_the_docs_engine_has_one_setup_row_and_one_phase_row_owning_no_entry() -
     )
 
 
-def test_the_user_review_engine_has_one_setup_row_then_its_nine_rows_in_order() -> None:
+def test_the_user_review_engine_has_one_setup_row_then_its_ten_rows_in_order() -> None:
     assert PHASE_TABLES["user_review"] == (
         Phase("user_review_fix_planning", ("R1", "R2"), "[fixplan-drive] "),
         Phase("user_review_fixes", ("R3",), "[fixes-drive] "),
         Phase("user_review_ui_test_plan", ("RU",), "[uitests-drive] "),
+        Phase("user_review_interactive_tests", ("R4",), "[roundtests-drive] "),
         Phase("user_review_run_gates", ("RG",), "[roundgates-drive] "),
         Phase("user_review_docs_survey", ("R5d",), "[rounddocs-drive] "),
         Phase("user_review_branch_statistics", ("R5s",), "[roundstats-drive] "),
@@ -196,6 +199,10 @@ def test_the_user_review_engines_graph_files_end_with_the_round_completion() -> 
             "user_review_ui_test_plan",
             Path("/repo/scripts/flows/user_review_ui_test_plan.graph.json"),
         ),
+        (
+            "user_review_interactive_tests",
+            Path("/repo/scripts/flows/user_review_interactive_tests.graph.json"),
+        ),
         ("user_review_run_gates", Path("/repo/scripts/flows/user_review_run_gates.graph.json")),
         (
             "user_review_docs_survey",
@@ -220,13 +227,10 @@ def test_the_user_review_engines_graph_files_end_with_the_round_completion() -> 
     )
 
 
-def test_r0_and_r4_alone_have_no_row() -> None:
+def test_the_screens_r0_alone_has_no_row_in_the_user_review_table() -> None:
     template = ("R0", "R1", "R2", "R3", "RU", "R4", "RG", "R5d", "R5s", "R5o", "R5c", "R5")
 
-    assert [i for i in template if owning_phase(PHASE_TABLES["user_review"], i) is None] == [
-        "R0",
-        "R4",
-    ]
+    assert [i for i in template if owning_phase(PHASE_TABLES["user_review"], i) is None] == ["R0"]
 
 
 def test_the_setup_tables_hold_the_phase_tables_engines() -> None:

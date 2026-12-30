@@ -4,9 +4,12 @@ dev server that could not be checked, and three or more failed rounds.
 The rule: each entry is made through `Observations.add_once` under a heading fixed per test or per
 condition, so it is there once however many calls and sessions take part.
 - `note_blocked` and `note_unchecked_server` add nothing when a note in the session's notes of the
-  task run already reports the same, since such a note has a heading of the session's own, which
-  `add_once` cannot match. Notes that cannot be read, a `RecordError` or an `OSError`, count as
-  none.
+  task run, or with `review_round` of that user-review round alone, already reports the same, since
+  such a note has a heading of the session's own, which `add_once` cannot match. Notes that cannot
+  be read, a `RecordError` or an `OSError`, count as none.
+- With `review_round` the heading of both ends in `IN_REVIEW_ROUND`: `add_once` compares headings
+  over the whole branch file, so an entry of the task run or of another round would otherwise keep
+  this round's out.
 - A note reports test `N` as blocked when the word `blocked`, in any case, stands in its problem or
   its evidence and it names test `N`. It names the tests whose numbers follow `test` or `tests`, in
   any case: one number, or several joined by commas, `and` or `&`, each with nothing, a space, `_`,
@@ -40,6 +43,7 @@ BLOCKED_COST: Final = "one test without a verdict"
 UNCHECKED_SERVER_PROBLEM: Final = "The dev server of the interactive tests could not be checked"
 UNCHECKED_SERVER_EVIDENCE: Final = "the process table could not be read"
 UNCHECKED_SERVER_COST: Final = "the tests ran against a server not known to be the run's own"
+IN_REVIEW_ROUND: Final = " in user-review round {round}"
 ROUNDS_PROBLEM: Final = "The interactive tests needed three or more QA rounds"
 ROUNDS_EVIDENCE: Final = "{failed} failed rounds"
 ROUNDS_COST: Final = "{failed} rounds of fixes and repeated tests"
@@ -69,20 +73,27 @@ def note_blocked(
     *,
     test: int,
     cause: str,
+    review_round: int | None = None,
 ) -> None:
-    notes = _session_notes(repo_root, state_dir, branch)
+    notes = _session_notes(repo_root, state_dir, branch, review_round)
     if not any(_reports_blocked(note, test) for note in notes):
-        observations.add_once("tooling-gap", BLOCKED_PROBLEM.format(test=test), cause, BLOCKED_COST)
+        problem = _of_round(BLOCKED_PROBLEM.format(test=test), review_round)
+        observations.add_once("tooling-gap", problem, cause, BLOCKED_COST)
 
 
 def note_unchecked_server(
-    observations: Observations, repo_root: Path, state_dir: str, branch: str
+    observations: Observations,
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    *,
+    review_round: int | None = None,
 ) -> None:
-    notes = _session_notes(repo_root, state_dir, branch)
+    notes = _session_notes(repo_root, state_dir, branch, review_round)
     if not any(_reports_unverified_server(note) for note in notes):
         observations.add_once(
             "tooling-gap",
-            UNCHECKED_SERVER_PROBLEM,
+            _of_round(UNCHECKED_SERVER_PROBLEM, review_round),
             UNCHECKED_SERVER_EVIDENCE,
             UNCHECKED_SERVER_COST,
         )
@@ -98,9 +109,15 @@ def note_rounds(observations: Observations, failed: int) -> None:
         )
 
 
-def _session_notes(repo_root: Path, state_dir: str, branch: str) -> tuple[SessionNote, ...]:
+def _of_round(problem: str, review_round: int | None) -> str:
+    return problem if review_round is None else problem + IN_REVIEW_ROUND.format(round=review_round)
+
+
+def _session_notes(
+    repo_root: Path, state_dir: str, branch: str, review_round: int | None
+) -> tuple[SessionNote, ...]:
     try:
-        return read_session_notes(repo_root, state_dir, branch)
+        return read_session_notes(repo_root, state_dir, branch, review_round)
     except (RecordError, OSError):
         return ()
 

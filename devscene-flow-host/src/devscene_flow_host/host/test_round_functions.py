@@ -1,15 +1,17 @@
-"""The `task_interactive_tests` graph's function nodes as one GraphScene `FunctionHost`,
-`TestRoundFunctions`, with `TEST_ROUND_FUNCTIONS`, the table of their step-mode outcomes, and
-`cap_answered`.
+"""The function nodes of the interactive tests' graph, a task run's or a user-review round's, as one
+GraphScene `FunctionHost`, `TestRoundFunctions`, with `TEST_ROUND_FUNCTIONS`, the table of their
+step-mode outcomes, and `cap_answered`.
 
-The rule: each function runs one effect, checks before it acts, and is safe to run again. The round
-comes from the tree by `read_test_round` on every call, and the testers' results from
-`RoundResultsStore`.
+The rule: each function runs one effect, checks before it acts, and is safe to run again. Whose
+tests they are is `scope`'s, a `QaScope`: the round comes from the tree by its `test_round` on every
+call, the testers' results from the `RoundResultsStore` of its `review_round`, and its `entry` opens
+every narrated line.
 - `resolve_test_round` has no effect. It is `passed` with no UI-test plan or no open test. With a
-  round's findings still open it is `round_cap` when `ROUND_CAP` or more rounds failed, no fix of
-  that list has started and `cap_answered` does not hold, else `fix`. Otherwise it is `run`.
-- `cap_answered` is whether an answered question of this graph, an archived one included, has the
-  line `TEST_ROUND_LINE` naming the list.
+  round's findings still open it is `round_cap` when `ROUND_CAP` or more of the scope's rounds
+  failed, no fix of that list has started and `cap_answered` does not hold, else `fix`. Otherwise it
+  is `run`.
+- `cap_answered` is whether an answered question of `flow`, an archived one included, has the line
+  `TEST_ROUND_LINE` naming the list.
 - `pick_test` judges by `standing_results`: `uncommitted_pass` for an open test that passed; else
   `next`, the first open test without a result, recorded as `current`; else `done`.
 - `start_dev_server` maps `ensure_dev_server`'s answer. `not_started` carries the cause as its
@@ -23,16 +25,19 @@ comes from the tree by `read_test_round` on every call, and the testers' results
 - `conclude_test_round` stops the dev server first, narrating what may be left, and notes each
   blocked test. With a `FAIL` it writes the merged index and is `failed`. A file there that no
   commit holds is moved away by `set_aside`, unless it already has the text to write. With no `FAIL`
-  it is `passed`, but refused while an open test has no result that counts, since `E` would be
-  ticked over a test that never ran.
+  it is `passed`, but refused while an open test has no result that counts, since the entry would
+  be ticked over a test that never ran.
+- For a user-review round, `start_dev_server` and `conclude_test_round` also keep what the user is
+  told when that round ends, in `RoundTestReportStore`: an unchecked server, and the blocked tests
+  of the test round that ended, none included, so an older one's are dropped.
 - `commit_test_findings` commits the merged index and the files of the `FAIL` results. Every other
   uncommitted path in the round's folder is in the leave-out list, written beside the results'
   record under `RefusalStore`'s lock. The record is cleared once `HEAD` holds the merged index,
   which a second run finds without a commit.
 - Both commits are refused while a file of a result differs from what its tester left and no commit
   holds it.
-- `tick_interactive_tests` calls `note_rounds`, then flips `E` and makes the unpushed `ledger-flip`
-  commit. The record is cleared once that tick is committed.
+- `tick_interactive_tests` flips the scope's entry and makes the unpushed `ledger-flip` commit. The
+  record is cleared once that tick is committed. For the task run it calls `note_rounds` first.
 - `push_branch` is `push_outcome` over the main checkout's push script; a refused push's
   `PushPointError` propagates.
 - A refusal is `Failed("agent", …)` for as long as it holds. A `CommitPointError` or a `RecordError`
@@ -43,6 +48,8 @@ Deliberately not covered:
 - Taking back a tick that no commit holds: the row's, before the walk starts.
 - Stopping the dev server on any end of a call but `conclude_test_round`: the row's.
 - The questions' texts, the walk and its signals.
+- Noting a user-review round's many failed test rounds: that is done when the round ends, because
+  its entry may be resolved without this tick.
 - An edit of the merged index between its writing and its commit: the commit takes the file.
 - An `OSError`: it propagates, as from every commit function.
 """
@@ -82,7 +89,6 @@ from devscene_flow_host.host.dev_server_record import (
 )
 from devscene_flow_host.host.docs_progress import document_digest
 from devscene_flow_host.host.entry_ticks import TICKED_LINE, log_landed
-from devscene_flow_host.host.interactive_tests_flow import INTERACTIVE_TESTS_FLOW
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import (
@@ -94,7 +100,9 @@ from devscene_flow_host.host.planning_functions import (
     push_outcome,
 )
 from devscene_flow_host.host.push_points import PushPointError, push_branch, push_script_path
+from devscene_flow_host.host.qa_scope import TASK_QA, QaScope
 from devscene_flow_host.host.refusals import RefusalStore
+from devscene_flow_host.host.round_test_report import RoundTestReportStore
 from devscene_flow_host.host.set_aside import set_aside
 from devscene_flow_host.host.test_findings import merged_index_text
 from devscene_flow_host.host.test_observations import (
@@ -118,7 +126,6 @@ from devscene_flow_host.records.git_tracked import (
     is_as_committed,
     uncommitted_changes,
 )
-from devscene_flow_host.records.ledger import QA_ENTRY
 from devscene_flow_host.records.readiness import read_committed_readiness, read_readiness
 from devscene_flow_host.records.round_parks import read_round_pairs
 from devscene_flow_host.records.text import encodable_line
@@ -127,7 +134,6 @@ from devscene_flow_host.records.ui_test_rounds import (
     TestRound,
     fixes_started,
     merged_index_path,
-    read_test_round,
     test_index_path,
     test_round_folder,
 )
@@ -166,16 +172,17 @@ ROUND_CAP: Final = 3
 # A line of its own in the round cap's question, which `cap_answered` finds.
 TEST_ROUND_LINE: Final = "Test round: {index}"
 
-RUN_LINE: Final = "E: round {number} runs the open interactive tests"
-NOTHING_OPEN_LINE: Final = "E: no interactive test is left to run"
+RUN_LINE: Final = "{entry}: round {number} runs the open interactive tests"
+NOTHING_OPEN_LINE: Final = "{entry}: no interactive test is left to run"
 FIX_LINE: Final = (
-    "E: round {number} has open findings; they are fixed one by one, then the open tests run again"
+    "{entry}: round {number} has open findings; they are fixed one by one, then the open tests run "
+    "again"
 )
-ROUND_CAP_LINE: Final = "E: {failed} rounds failed; the run asks before the next fixes"
-PASS_LINE: Final = "E: UI test {test} marked passing: {sha} {subject}"
-FINDINGS_LINE: Final = "E: round {number}'s findings committed: {sha} {subject}"
-SERVER_LEFT_LINE: Final = "E: {line}"
-MOVED_LINE: Final = "E: {index} was in the way and no commit holds it; it is kept in {folder}"
+ROUND_CAP_LINE: Final = "{entry}: {failed} rounds failed; the run asks before the next fixes"
+PASS_LINE: Final = "{entry}: UI test {test} marked passing: {sha} {subject}"
+FINDINGS_LINE: Final = "{entry}: round {number}'s findings committed: {sha} {subject}"
+SERVER_LEFT_LINE: Final = "{entry}: {line}"
+MOVED_LINE: Final = "{entry}: {index} was in the way and no commit holds it; it is kept in {folder}"
 
 INDEX_CHANGED_CAUSE: Final = (
     "the commit of UI test {test}'s pass takes {index} whole, and that file holds a change besides "
@@ -196,10 +203,11 @@ _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
 _NOT_REPORTED: Final = "not reported"
 
 
-def cap_answered(repo_root: Path, state_dir: str, branch: str, index: str) -> bool:
-    """`index` is the repo-relative merged index of the round that failed."""
+def cap_answered(repo_root: Path, state_dir: str, branch: str, flow: str, index: str) -> bool:
+    """`flow` is the one the question was raised in, and `index` the repo-relative merged index of
+    the round that failed."""
     line = TEST_ROUND_LINE.format(index=index)
-    return bool(read_round_pairs(repo_root, state_dir, branch, INTERACTIVE_TESTS_FLOW, line))
+    return bool(read_round_pairs(repo_root, state_dir, branch, flow, line))
 
 
 class _RefusedError(Exception):
@@ -226,6 +234,7 @@ class TestRoundFunctions:
         narrate: Callable[[str], None],
         today: Callable[[], date] = date.today,
         read_processes: ProcessReader = read_processes,
+        scope: QaScope = TASK_QA,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -239,7 +248,13 @@ class TestRoundFunctions:
         self._narrate = narrate
         self._today = today
         self._read_processes = read_processes
-        self._store = RoundResultsStore(repo_root, state_dir, branch)
+        self._scope = scope
+        self._store = RoundResultsStore(repo_root, state_dir, branch, scope.review_round)
+        self._report = (
+            None
+            if scope.review_round is None
+            else RoundTestReportStore(repo_root, state_dir, branch, scope.review_round)
+        )
         self._plan = UI_TEST_INDEX.format(state_dir=state_dir, branch=branch)
         self._start_log = ""
 
@@ -282,27 +297,31 @@ class TestRoundFunctions:
         return push_outcome(pushed, self._observations)
 
     def _round(self) -> TestRound:
-        return read_test_round(self._repo_root, self._state_dir, self._branch)
+        return self._scope.test_round(self._repo_root, self._state_dir, self._branch)
+
+    def _say(self, template: str, **values: object) -> None:
+        self._narrate(template.format(entry=self._scope.entry, **values).rstrip())
 
     # --- what comes next --------------------------------------------------------------------------
 
     def _resolve(self) -> Completed:
         test_round = self._round()
         if not test_round.open_tests:
-            self._narrate(NOTHING_OPEN_LINE)
+            self._say(NOTHING_OPEN_LINE)
             return Completed(PASSED_OUTCOME)
         fixing = test_round.fixing
         if fixing is None:
-            self._narrate(RUN_LINE.format(number=test_round.number))
+            self._say(RUN_LINE, number=test_round.number)
             return Completed(RUN_OUTCOME)
+        place = (self._repo_root, self._state_dir, self._branch)
         if (
             test_round.failed >= ROUND_CAP
             and not fixes_started(self._repo_root, fixing)
-            and not cap_answered(self._repo_root, self._state_dir, self._branch, fixing)
+            and not cap_answered(*place, self._scope.flow, fixing)
         ):
-            self._narrate(ROUND_CAP_LINE.format(failed=test_round.failed))
+            self._say(ROUND_CAP_LINE, failed=test_round.failed)
             return Completed(ROUND_CAP_OUTCOME)
-        self._narrate(FIX_LINE.format(number=test_round.number))
+        self._say(FIX_LINE, number=test_round.number)
         return Completed(FIX_OUTCOME)
 
     def _pick(self) -> Completed:
@@ -329,14 +348,19 @@ class TestRoundFunctions:
             self._start_log = answer.log
             return Completed(NOT_STARTED_OUTCOME, self._clean(encodable_line(answer.cause)))
         if not answer.checked:
-            await asyncio.to_thread(
-                note_unchecked_server,
-                self._observations,
-                self._repo_root,
-                self._state_dir,
-                self._branch,
-            )
+            await asyncio.to_thread(self._note_unchecked)
         return Completed(READY_OUTCOME)
+
+    def _note_unchecked(self) -> None:
+        note_unchecked_server(
+            self._observations,
+            self._repo_root,
+            self._state_dir,
+            self._branch,
+            review_round=self._scope.review_round,
+        )
+        if self._report is not None:
+            self._report.set_unchecked_server()
 
     # --- a passed test ----------------------------------------------------------------------------
 
@@ -361,7 +385,7 @@ class TestRoundFunctions:
             if wrong is not None:
                 return commit_outcome(wrong)
             sha, subject = result.commit_sha or _NOT_REPORTED, result.subject or ""
-            self._narrate(PASS_LINE.format(test=test, sha=sha, subject=subject).rstrip())
+            self._say(PASS_LINE, test=test, sha=sha, subject=subject)
         results = {other: result for other, result in held.results.items() if other != test}
         passed = held.passed if test in held.passed else (*held.passed, test)
         await asyncio.to_thread(self._store.write, replace(held, results=results, passed=passed))
@@ -431,30 +455,37 @@ class TestRoundFunctions:
             self._repo_root, self._state_dir, self._branch, read_processes=self._read_processes
         )
         if left is not None:
-            self._narrate(SERVER_LEFT_LINE.format(line=self._clean(left)))
+            self._say(SERVER_LEFT_LINE, line=self._clean(left))
         return await asyncio.to_thread(self._judge)
 
     def _judge(self) -> Completed:
         test_round = self._round()
         held = standing_results(self._repo_root, self._store.read(), test_round)
-        for test, result in held.results.items():
-            if result.outcome == BLOCKED_OUTCOME:
-                note_blocked(
-                    self._observations,
-                    self._repo_root,
-                    self._state_dir,
-                    self._branch,
-                    test=test,
-                    cause=result.cause or "",
-                )
-        if _first(held, FAIL_OUTCOME) is not None:
+        blocked = {
+            test: result.cause or ""
+            for test, result in held.results.items()
+            if result.outcome == BLOCKED_OUTCOME
+        }
+        for test, cause in blocked.items():
+            note_blocked(
+                self._observations,
+                self._repo_root,
+                self._state_dir,
+                self._branch,
+                test=test,
+                cause=cause,
+                review_round=self._scope.review_round,
+            )
+        failed = _first(held, FAIL_OUTCOME) is not None
+        if failed:
             self._write_merged_index(held)
-            return Completed(FAILED_OUTCOME)
-        blocked = [t for t, result in held.results.items() if result.outcome == BLOCKED_OUTCOME]
-        unresolved = [str(test) for test in test_round.open_tests if test not in blocked]
-        if unresolved:
-            raise _RefusedError(NO_RESULT_CAUSE.format(tests=", ".join(unresolved)))
-        return Completed(PASSED_OUTCOME)
+        else:
+            unresolved = [str(test) for test in test_round.open_tests if test not in blocked]
+            if unresolved:
+                raise _RefusedError(NO_RESULT_CAUSE.format(tests=", ".join(unresolved)))
+        if self._report is not None:
+            self._report.set_blocked({test: self._clean(cause) for test, cause in blocked.items()})
+        return Completed(FAILED_OUTCOME if failed else PASSED_OUTCOME)
 
     def _write_merged_index(self, held: RoundResults) -> None:
         root, state_dir, branch = self._repo_root, self._state_dir, self._branch
@@ -472,7 +503,7 @@ class TestRoundFunctions:
         except ValueError as error:
             raise _RefusedError(str(error)) from None
         if folder is not None:
-            self._narrate(MOVED_LINE.format(index=index, folder=folder))
+            self._say(MOVED_LINE, index=index, folder=folder)
         replace_file(path, data)
 
     async def _commit_findings(self) -> Completed:
@@ -490,8 +521,7 @@ class TestRoundFunctions:
             if wrong is not None:
                 return commit_outcome(wrong)
             sha, subject = result.commit_sha or _NOT_REPORTED, result.subject or ""
-            line = FINDINGS_LINE.format(number=test_round.number, sha=sha, subject=subject)
-            self._narrate(line.rstrip())
+            self._say(FINDINGS_LINE, number=test_round.number, sha=sha, subject=subject)
         await asyncio.to_thread(self._store.clear)
         return Completed(COMMITTED_OUTCOME)
 
@@ -515,7 +545,9 @@ class TestRoundFunctions:
         ]
         if not left:
             return None
-        record = test_results_path(self._repo_root, self._state_dir, self._branch)
+        record = test_results_path(
+            self._repo_root, self._state_dir, self._branch, self._scope.review_round
+        )
         path = record.with_name(record.name.removesuffix(".json") + LEAVE_OUT_SUFFIX)
         with RefusalStore(self._repo_root, self._state_dir, self._branch).lock():
             return write_leave_out(self._repo_root, path, left)
@@ -523,23 +555,26 @@ class TestRoundFunctions:
     # --- the ledger -------------------------------------------------------------------------------
 
     async def _tick(self) -> Completed:
-        test_round = await asyncio.to_thread(self._round)
-        note_rounds(self._observations, test_round.failed)
+        entry = self._scope.entry
+        if self._scope.review_round is None:
+            test_round = await asyncio.to_thread(self._round)
+            note_rounds(self._observations, test_round.failed)
         await asyncio.to_thread(
-            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, QA_ENTRY
+            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, entry
         )
         result = await commit_artifact(
             commit_wrapper_path(self._main_repo),
             self._repo_root,
             _LEDGER_FLIP_ARTIFACT,
-            entry=QA_ENTRY,
+            entry=entry,
             push=False,
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
         if outcome.outcome == COMMITTED_OUTCOME:
             if result.committed:
-                log_landed(TICKED_LINE, QA_ENTRY, result, self._narrate, phase=QA_ENTRY)
-            # A blocked result has no file to go stale, so it would count again if `E` is reopened.
+                log_landed(TICKED_LINE, entry, result, self._narrate, phase=entry)
+            # A blocked result has no file to go stale, so it would count again if the entry is
+            # reopened.
             await asyncio.to_thread(self._store.clear)
         return outcome
 
