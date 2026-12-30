@@ -312,7 +312,13 @@ _CLOSING_WALKS: Final = {
 # A `STOP` after the tick of `RU` is acted on in the walk of the interactive tests.
 _WALKS_TO_THE_TESTS: Final = {"user_review_ui_test_plan", "user_review_interactive_tests"}
 _LATER_WALKS: Final = (
-    _CLOSING_WALKS | _WALKS_TO_THE_TESTS | {"user_review_run_gates", "user_review_docs_survey"}
+    _CLOSING_WALKS
+    | _WALKS_TO_THE_TESTS
+    | {
+        "user_review_interactive_test_fixes",
+        "user_review_run_gates",
+        "user_review_docs_survey",
+    }
 )
 _AFTER: Final = pytest.mark.parametrize("typed", [False, True], ids=["headless", "typed"])
 

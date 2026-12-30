@@ -290,6 +290,7 @@ _BEFORE_THE_TESTS: Final = (
 _BEFORE_THE_GATES: Final = (
     *_BEFORE_THE_TESTS,
     "note: phase user_review_interactive_tests: resolved",
+    "note: phase user_review_interactive_test_fixes: resolved",
 )
 _BEFORE_THE_STATISTICS: Final = (
     *_BEFORE_THE_GATES,

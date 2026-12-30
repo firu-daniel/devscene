@@ -31,3 +31,9 @@
 - `test_phases.py`, `test_engine_run.py`, `test_core_agreement.py`, `test_run_driver_command.py` and `test_terminal_round_starts.py` pass. `test_terminal_review_round.py` still expects the hand-over in one case, which Task 9 changes.
 - `git grep -n -A1 -F 'phase user_review_interactive_tests: resolved",' -- devscene-flow-host/tests` shows the new row's `resolved` line, or a constant that holds it, after every match.
 - In `engine_run.py` no path sets `next_entry`.
+
+**Deviations from plan:**
+
+- `test_engine_run.py` holds one case more than the Tests bullet lists: a typed round takes back an uncommitted tick of its last failed list. No other case reaches that call, since a round's start is not a task run's.
+- The `r4-open` case of the test that a fixed round goes on to its end is removed, not changed: the new two-round case and `test_a_failed_test_round_whose_fixes_wait_starts_no_gate_round_in_a_terminal` cover it.
+- **Assumption:** the plan asks for an open finding of "an earlier round"; the case plants it under the ledger of another round, numbered 2, before round 1's. It is reversible, since only the ledger's header decides which test rounds are the round's own.
