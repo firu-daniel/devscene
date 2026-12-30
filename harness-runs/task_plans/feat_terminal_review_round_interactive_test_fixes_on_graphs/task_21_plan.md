@@ -19,3 +19,9 @@
 
 - `git grep -nE "user_review_fixes_instructions_autonomous|improvement_observations_instructions" -- plugin/docs` prints nothing.
 - `git grep -nE "(outside|aside|but for) the fixes of a failed round|fixes of a failed round .*(aside|session)" -- plugin/docs` prints nothing.
+
+**Deviations from plan:**
+
+- **Assumption:** the passages on `<per_unit_review>` in both documents named the unattended fork as what sets it, so they changed too: they now state the setting of an unattended task run and of a user-review round. Reversible: wording alone.
+- **Assumption:** `AUTONOMOUS_FLOW.md` → `## Dispatch additions` now says that the session composes prompts in a supervised or semi-autonomous flow, because the flow host builds every prompt of an autonomous one. Reversible: wording alone.
+- `AUTONOMOUS_FLOW_WHITEBOARD.md` → `## The five layers` still counts thirty-five instruction files, and thirty-six `.md` files with the README. Both are true until Task 22 deletes two files, whose targets do not name this document. The commit that deletes them has to make the counts thirty-three and thirty-four.

@@ -50,7 +50,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 18. [x] **Task 18** — Free the corpus suites from the fixes fork _(layer: cli)_ _(points: 10)_
 19. [x] **Task 19** — Cut the session's instructions down to its own part _(layer: plugin)_ _(points: 15)_
 20. [x] **Task 20** — Take the session's fixes out of the shared modules _(layer: plugin)_ _(points: 15)_
-21. [ ] **Task 21** — Say in the flow documents who makes the fixes _(layer: plugin)_ _(points: 10)_
+21. [x] **Task 21** — Say in the flow documents who makes the fixes _(layer: plugin)_ _(points: 10)_
 22. [ ] **Task 22** — Delete the two instruction files and update this repository's own copies _(layer: general)_ _(points: 20)_
 23. [ ] **Task 23** — Correct the maintainer notes and the gate's list of graphs _(layer: general)_ _(points: 15)_
 24. [ ] **Task 24** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
