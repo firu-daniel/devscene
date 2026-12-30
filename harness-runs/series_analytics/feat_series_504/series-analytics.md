@@ -18,7 +18,9 @@ GitHub shows the same account for every merge. "By hand" therefore rests on the 
 
 ## Major deviations
 
-**No item was left unbuilt. Ten points are worth your review; the first three can lose work or hide a known failure.** Most are decisions that a run or the program manager took and recorded, without a confirmation from you on file. "Today" means read in the code or documentation on `dev`; nothing was run to test it.
+This part covers the whole series. Items the program manager did not merge are marked "merged by hand".
+
+**No item was left unbuilt. Thirteen points are worth your review; the first three can lose work or hide a known failure.** Most are decisions that a run or the program manager took and recorded, without a confirmation from you on file. "Today" means read in the code or documentation on `dev`; nothing was run to test it.
 
 In the paths below, `host/` is `devscene-flow-host/src/devscene_flow_host/host/`.
 
@@ -34,7 +36,7 @@ In the paths below, `host/` is `devscene-flow-host/src/devscene_flow_host/host/`
 3. **A newer review file can abandon the open work of the older round** (#790 to #810). Later prompts asked that rounds do not mix and that the newer file waits.
    - **Today:** a typed round makes it wait only after its fixes are done. Before that, answering a question or typing the command again starts the newer round, and the older round's open fixes are not made. A headless run never waits. The run documented this and the program manager judged it no gap. (`docs/cli.md:824-833`; `host/engine_run.py:1048-1061`)
 
-4. **The macOS gate sandbox is in use, but its isolation was never measured** (#576). Six checks by hand were asked for: refused writes, network, credentials, and so on. You deferred them on 2026-12-10, and all six (`SG1` to `SG6`) are still owed.
+4. **The macOS gate sandbox is in use, but its isolation was never measured** (#576, merged by hand). Six checks by hand were asked for: refused writes, network, credentials, and so on. You deferred them on 2026-12-10, and all six (`SG1` to `SG6`) are still owed.
    - **Today:** headless gate rounds on macOS run through it when the sandbox is on. The checks are not in the issue's list of checks after the series, so they are easy to forget. (`docs/sandbox-verification.md` §11; `docs/sandbox-record.md:305`)
 
 5. **A review round takes over the documents an earlier run left open** (#672, #728, #730). You decided on 2026-12-18 that a round surveys what changed since the last survey "and never resumes an earlier run's list".
@@ -43,8 +45,8 @@ In the paths below, `host/` is `devscene-flow-host/src/devscene_flow_host/host/`
 6. **A docs catalog run can now stop with a question** (#740). You decided on 2026-12-21 that this run "still never parks to ask".
    - **Today:** it stops when a configured end-of-run check still fails or cannot run. The program manager read your decision as covering only claims the writer cannot verify. This needs a yes or no from you. (`host/drive_end.py:87`; `host/end_of_run_step.py:184-207`)
 
-7. **The documentation says a failed push asks you, but it does not** (#771 to #827). The prompts listed a failed push among the questions of a typed run.
-   - **Today:** only a push that is held, or a remote branch that is gone, raises a question. An ordinary failure is recorded and the commits go out with the next push, so a run can end with unpushed commits, which its summary lists. `docs/cli.md` says otherwise at lines 521, 532 and 729 and is right at line 716. (`host/planning_functions.py:215-225`)
+7. **A failed push does not ask you, although the prompts said it would** (#771 to #827). The prompts listed a failed push among the questions of a typed run.
+   - **Today:** a push asks only when it is refused, when it is held for a workflow file, or when the remote branch is gone. An ordinary failure, such as a lost connection, is recorded, and the commits go out with the next push. When the last push fails too, the run can still end as completed. On this machine the commits stay in the run copy. In a GitHub job they are lost, and the pull request is still marked ready. `docs/cli.md` said otherwise on three lines; #829 corrected them and added "When a push fails". (`host/planning_functions.py:215-230`)
 
 8. **Some review observations are no longer reported** (#711, #714, #804, #827). Nobody reports any more that two reviewers raised the same finding, that one kind of defect came up in several units, or that a later finding was a repeat.
    - **Why and who:** a script cannot judge whether two findings are the same. The program manager decided it for headless rounds, then for typed ones. It matters only if you used these notes to improve the harness. (`docs/flow-graph-walker.md:2180`)
@@ -55,17 +57,36 @@ In the paths below, `host/` is `devscene-flow-host/src/devscene_flow_host/host/`
 10. **A question can be missing from a round's clarification digest** (#714). Questions are matched by number, and numbering can restart at 1 when a run's copy is made again. A new question whose number is already in the digest is then left out.
     - **Who:** the program manager found this by reading the code and left it. It has not been seen to happen, and we found no issue for it. (`host/clarification_digest.py:62-75`)
 
+11. **One document that cannot be written or committed stops a whole docs catalog run** (#737, #740). The original item did not say what should happen.
+    - **Today:** the entry stays open, the run is recorded as paused, and every later document waits, on every resume, until someone fixes the cause. In a task run or a review round, a failed document is closed with its cause and the run continues. The program manager decided it. (`host/next_catalog_entry.py`)
+
+12. **A dev server can stay running after a session is closed** (#817). The prompt asked that nothing is left running when a run stops.
+    - **Today:** when the session closes while a tester is out, the server runs until you type the command again. A headless run that takes over does not stop it. The run stops only processes it can prove are its own. (`docs/cli.md:621`)
+
+13. **An unreadable main configuration leaves waiting runs waiting, with no notification** (#757). The prompt asked that a launch whose driver cannot start is recorded as failed, with one notification.
+    - **Today:** a parked, paused or refused run is left as it is and continues once the file is repaired. The only sign is a line in `watcher.log`. The run decided it, because waiting loses nothing. (`docs/watcher.md:363`)
+
 ### Settled
 
 Decided by you, written into the prompt before the run, or low in effect. Listed so you can object.
 
-11. **A change to a workflow file still fails a GitHub job** (#753). You decided that such a run waits for a push by hand. That works for local runs only, because nobody can push from a job's checkout. The program manager made the exception. (`host/push_points.py:102-112`)
-12. **Interactive tests are skipped on every headless launch, also with the sandbox turned off** (#565). The sandbox is the stated reason, but the skip depends on how the run was started. The run chose this and the series issue records it. (`scripts/autonomous-watcher.sh:3216-3231`)
-13. **Stopping a gate round is best effort** (#571, #576, #587). By your decision, a process that leaves the round's group on macOS can outlive the stop. It stays inside the sandbox. (`docs/sandbox-record.md:299`)
-14. **A docs list that cannot be read no longer stops a run** (#749). The run goes on without those documents, and the cause is in its log and observations. The program manager decided it because the docs phase is best effort. (`host/docs_survey_step.py:421-430`)
-15. **More launches are refused than the prompt asked** (#757). A new task on a branch name whose old run is finished is refused; it would otherwise have read as completed with nothing done. (`scripts/autonomous-watcher.sh:3887-3902`)
-16. **Your typed answers reach a reviewer without the untrusted-data markers** (#551). You chose this. The shared rule on untrusted input still asks for the markers, so the two texts disagree. (`plugin/instructions/plan_orchestration_instructions_core.md:270`)
-17. **Saved copies of a graph's position after each commit were never built** (#517 to #524). They were a lead, put off to a later item that never took them up. A lost position is rebuilt from the run's ledger. (`host/engine_run.py:345`)
+14. **A change to a workflow file still fails a GitHub job** (#753). You decided that such a run waits for a push by hand. That works for local runs only, because nobody can push from a job's checkout. The program manager made the exception. (`host/push_points.py:102-112`)
+15. **Interactive tests are skipped on every headless launch, also with the sandbox turned off** (#565, merged by hand). The sandbox is the stated reason, but the skip depends on how the run was started. The run chose this and the series issue records it. (`scripts/autonomous-watcher.sh:3216-3231`)
+16. **Stopping a gate round is best effort** (#571, #576, #587, merged by hand). By your decision, a process that leaves the round's group on macOS can outlive the stop. It stays inside the sandbox. (`docs/sandbox-record.md:299`)
+17. **A docs list that cannot be read no longer stops a run** (#749). The run goes on without those documents, and the cause is in its log and observations. The program manager decided it because the docs phase is best effort. (`host/docs_survey_step.py:421-430`)
+18. **More launches are refused than the prompt asked** (#757). A new task on a branch name whose old run is finished is refused; it would otherwise have read as completed with nothing done. (`scripts/autonomous-watcher.sh:3887-3902`)
+19. **Your typed answers reach a reviewer without the untrusted-data markers** (#551, merged by hand). You chose this. The shared rule on untrusted input still asks for the markers, so the two texts disagree. (`plugin/instructions/plan_orchestration_instructions_core.md:270`)
+20. **Saved copies of a graph's position after each commit were never built** (#517 to #524, merged by hand). They were a lead, put off to a later item that never took them up. A lost position is rebuilt from the run's ledger. (`host/engine_run.py:345`)
+
+## How the series ran
+
+**Much of what the series built has only been tested with stand-ins, and three process gaps are likely to come back.**
+
+- **Never exercised by a real run:** the last 19 items the program manager ran (#764 to #827, #801 included) move the runs typed in a terminal onto graphs. Their tests use planted agents, servers and answers. This repository also has `phases.qa`, `phases.docs` and `phases.parity` off, so its own runs never reach the interactive tests, the documentation phase or the parity review.
+- **Owed, and missing from the issue's own list:** the macOS sandbox checks `SG1` to `SG6` (point 4).
+- **The 300-point limit was not enforced.** The program manager should split a larger item, but 18 of the 47 items it ran (#801 included) were planned above 300 points, up to 510 (#817). Its estimates were often too low, and nothing stopped a run whose plan went over.
+- **A flaky test can be closed without a fix.** A gate finding is closed when its test passes once on its own. In #768 the finding was a real race: it was closed, failed the next round again and cost about 44 minutes. The race is fixed; the rule is unchanged. (`plugin/instructions/unit_loop_core.md:270`)
+- **One cause became 124 gate findings** (#821). The test fix plan makes one finding per failing test, also when it suspects one cause. The run fixed 17 with agents; by your decision the other 107 were ticked by hand, and the next round passed.
 
 ## Last 10 runs, oldest first
 
