@@ -18,7 +18,7 @@ All seven fixes the task prompt asks for are in place, and each one made in code
 
 1. [x] **Finding 3** — Add the push before the summary to `push-branch.sh`'s callers in `docs/watcher.md` _(layer: general)_
 2. [x] **Finding 4** — Add three missing names to the flow host README's table _(layer: devscene-flow-host)_
-3. [ ] **Finding 1** — Read dispositions without the UI-test plan _(layer: devscene-run-report)_
+3. [x] **Finding 1** — Read dispositions without the UI-test plan _(layer: devscene-run-report)_
 4. [ ] **Finding 2** — Look up a blocked test's cause in earlier rounds' entries _(layer: devscene-run-report)_
 
 ---

@@ -11,9 +11,9 @@ writer:
   → **Ask or assume.** writes it. A line carrying the marker anywhere else is skipped.
 - a disposition is a unit commit `devscene_flow_host.records.unit_commits` → `read_unit_commits`
   reads, or an interactive-test finding's commit `test_finding_commits.finding_commits` keeps over
-  the merged indices of the failed test rounds `devscene_flow_host.records.ui_test_rounds` →
-  `read_test_round` counts, with a `disposition` that is not an `already passing` one: its `label`
-  and that cause, all in the branch's commit order.
+  the merged indices `devscene_flow_host.records.ui_test_rounds` → `merged_indices` lists, with a
+  `disposition` that is not an `already passing` one: its `label` and that cause, all in the
+  branch's commit order.
 - the dispatch additions are the `## ` headings of `<state_dir>/dispatch_additions/<branch>.md` when
   git tracks it, read at `HEAD` (the working tree when it is staged only), else `0` with no path:
   the two forms `plugin/instructions/dispatch_discipline_instructions.md` → `## The disclosure line`
@@ -61,7 +61,7 @@ from devscene_flow_host.records.git_tracked import (
     unpushed_workflow_paths,
 )
 from devscene_flow_host.records.readiness import read_committed_readiness
-from devscene_flow_host.records.ui_test_rounds import merged_index_path, read_test_round
+from devscene_flow_host.records.ui_test_rounds import merged_indices
 from devscene_flow_host.records.unit_commits import (
     REMOTE,
     TASK_LABEL,
@@ -162,8 +162,7 @@ def assumption_lines(text: str) -> tuple[str, ...]:
 
 def _dispositions(repo_root: Path, config: HarnessConfig, branch: str) -> tuple[Disposition, ...]:
     commits = read_branch_commits(repo_root, config.default_branch).commits
-    failed = read_test_round(repo_root, config.state_dir, branch).failed
-    indices = [merged_index_path(config.state_dir, branch, n) for n in range(1, failed + 1)]
+    indices = merged_indices(repo_root, config.state_dir, branch)
     units = read_unit_commits(repo_root, config.default_branch) + finding_commits(commits, indices)
     position = {commit.sha: at for at, commit in enumerate(commits)}
     return _closed_unfixed(sorted(units, key=lambda unit: position[unit.sha]))

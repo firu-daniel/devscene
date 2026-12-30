@@ -215,6 +215,26 @@ def test_an_unfixed_test_finding_is_a_disposition_in_commit_order(tmp_path: Path
     )
 
 
+def test_an_unreadable_ui_test_plan_leaves_the_dispositions_whole(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    heading = "## Phase 2 Readiness — Ordered Fix List"
+    _commit(tmp_path, "feat: Task 3 — Add x\n\nrecord disposition of Task 3 — guard refused")
+    _commit(
+        tmp_path,
+        "fix: QA finding 1 — a\n\nrecord disposition of Finding 1 — needs a device",
+        {
+            "state/qa_reviews/feat_x_qa_review/qa_review_0.md": (
+                f"{heading}\n1. [x] **Finding 1** — a\n"
+            ),
+            "state/ui_test_plans/feat_x_ui_test_plan.md": "# plan\n",
+        },
+    )
+    assert _read(tmp_path).dispositions == (
+        Disposition(unit_label="Task 3", cause="guard refused"),
+        Disposition(unit_label="QA finding 1", cause="needs a device"),
+    )
+
+
 def test_a_tracked_dispatch_additions_file_counts_its_blocks(tmp_path: Path) -> None:
     _repo(tmp_path)
     _commit(
