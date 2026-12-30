@@ -30,3 +30,8 @@
 - Every path and symbol the new section names exists.
 - `git grep -nE "hands? over at .R4|session has (its|those|the) findings fixed|user_review_fixes_instructions_autonomous|improvement_observations_instructions" -- docs/watcher.md docs/remote-execution.md` prints nothing.
 - `git diff` of `flow-graph-walker.md` shows added lines alone.
+
+**Deviations from plan:**
+
+- `watcher.md`, beyond the hand-over: the row numbers of the user-review graphs after the interactive tests move up by one, since the new row stands before them. The sequence of a headless round says that a started fix of the interactive tests is put back before the gates. The row on `commit-on-branch.sh` also names what the flow host commits for the interactive tests of a task run and for a round's last two steps, which it left out, and names semi-autonomous flows as the only sessions that commit.
+- The new section names the two deleted instruction files by path, as deleted, and the older name `_hand_to_the_session` as replaced. These are the only names in it that no longer exist.

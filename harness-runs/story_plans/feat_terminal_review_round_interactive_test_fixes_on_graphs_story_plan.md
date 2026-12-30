@@ -54,7 +54,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_terminal_review_round_i
 22. [x] **Task 22** — Delete the two instruction files and update this repository's own copies _(layer: general)_ _(points: 20)_
 23. [x] **Task 23** — Correct the maintainer notes and the gate's list of graphs _(layer: general)_ _(points: 15)_
 24. [x] **Task 24** — Tell the user how the fixes run _(layer: general)_ _(points: 15)_
-25. [ ] **Task 25** — Record the decision and correct the operator documents _(layer: general)_ _(points: 20)_
+25. [x] **Task 25** — Record the decision and correct the operator documents _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
