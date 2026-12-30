@@ -3075,7 +3075,18 @@ It cuts and squash-merges the bump pull request, waits for `publish-main.yml` to
    ```
 
    The script tags the oldest commit on `origin/main`'s first-parent line whose `plugin/.claude-plugin/plugin.json` carries `<version>`. It exits `0` when it tagged or the tag already exists, `1` when it refused or failed, and `2` on bad usage. The script's own header is the full contract.
-4. **The npm publication.** Pushing the tag runs `.github/workflows/release-npm.yml`, which publishes `cli/` with `npm publish --workspace cli` by npm **trusted publishing**: npm trades the job's GitHub OIDC token for a one-shot publish credential, so no npm token exists in this repository's secrets or on the operator's machine, and the package gets a provenance statement. The workflow refuses a tag whose version disagrees with `cli/package.json` or the plugin manifest. A local `npm publish` is no longer part of a release.
+4. **The npm publication.** Pushing the tag runs `.github/workflows/release-npm.yml`, which publishes `cli/` with `npm publish --workspace cli --tag <dist-tag>` by npm **trusted publishing**: npm trades the job's GitHub OIDC token for a one-shot publish credential, so no npm token exists in this repository's secrets or on the operator's machine, and the package gets a provenance statement. The workflow refuses a tag whose version disagrees with `cli/package.json` or the plugin manifest. A local `npm publish` is no longer part of a release.
+
+**A prerelease goes out without touching `main`.** It is for a check that needs a published version before the work reaches `main`, such as a real GitHub job. `release-npm.yml` publishes a version with a prerelease part, such as `0.8.0-rc.1`, under npm's `next` dist-tag, and every other version under `latest`, so `npx devscene@latest` keeps resolving to the last normal release. Do not use `release.sh` or `tag-release.sh` for it: the first publishes to `main`, and the second tags only commits on `main`. By hand:
+
+1. Cut a branch from `origin/publish`, once its `Published-from` trailer names `dev`'s tip. That is the tree `main` would get.
+2. Commit the version bump there, in the four files step 1 above names.
+3. Tag that commit and push the branch and the tag:
+
+   ```
+   git tag -a devscene--v<version> -m "devscene <version>" <commit>
+   git push origin <branch> refs/tags/devscene--v<version>
+   ```
 
 **Trusted publishing is configured once, on npmjs.com.** Under the package's *Settings* → *Trusted Publisher*, choose GitHub Actions with owner `firu-daniel`, repository `devscene` and workflow filename `release-npm.yml`. Renaming the workflow file breaks the link until that setting is changed to match. A release tag pushed before the workflow file reached `main` runs no workflow — the tag names a commit, and the commit is what carries the workflow file.
 
