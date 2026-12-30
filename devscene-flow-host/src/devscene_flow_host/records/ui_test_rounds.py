@@ -9,8 +9,11 @@ unreadable one is that module's `RecordError`. A `Test` entry of the plan index,
 whose id is no number is a `RecordError` too. `read_open_tests` reads the plan index alone, and a
 missing one is a `RecordError` there, while a round read has no open tests then. `is_test_file`
 compares the test's number whole, so test 1 does not own test 12's files. The names of a test's own
-files are the ones `plugin/agents/qa-tester.md` gives them, and this module is their one owner. It
-returns values and decides nothing with them.
+files are the ones `plugin/agents/qa-tester.md` gives them, and this module is their one owner.
+`test_fix_reviews_folder` is `<qa_fix_findings_root>` of
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup (once per session)`, with
+the suffix `test_round_folder` gives the same round. It returns values and decides nothing with
+them.
 
 `read_test_round` counts the rounds of the whole branch. `read_review_test_round` counts one
 user-review round's own: the folders `HEAD` holds a file in whose number is above the base,
@@ -52,6 +55,7 @@ from devscene_flow_host.records.review_rounds import round_suffix
 TEST_WORD: Final = "Test"
 _TEST_INDEX_FILENAME: Final = "qa_review_0_t{test}.md"
 _TEST_FINDING_PREFIX: Final = "finding_t{test}_"
+_TEST_FIX_REVIEWS_FOLDER: Final = "{state_dir}/qa_review_point_reviews/{branch}_qa_review"
 
 
 @dataclass(frozen=True)
@@ -79,6 +83,11 @@ class _OwnRounds:
 
 def test_round_folder(state_dir: str, branch: str, number: int) -> str:
     return QA_REVIEW_FOLDER.format(state_dir=state_dir, branch=branch) + round_suffix(number)
+
+
+def test_fix_reviews_folder(state_dir: str, branch: str, number: int) -> str:
+    folder = _TEST_FIX_REVIEWS_FOLDER.format(state_dir=state_dir, branch=branch)
+    return f"{folder}{round_suffix(number)}/"
 
 
 def merged_index_path(state_dir: str, branch: str, number: int) -> str:

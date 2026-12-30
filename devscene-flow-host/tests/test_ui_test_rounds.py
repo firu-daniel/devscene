@@ -243,6 +243,8 @@ def test_the_paths_carry_the_rounds_number_from_2_on() -> None:
         ui_test_rounds.merged_index_path("runs", "feat_x", 2),
         ui_test_rounds.test_index_path("runs", "feat_x", 1, 4),
         ui_test_rounds.test_index_path("runs", "feat_x", 3, 12),
+        ui_test_rounds.test_fix_reviews_folder("runs", "feat_x", 1),
+        ui_test_rounds.test_fix_reviews_folder("runs", "feat_x", 2),
     ) == (
         "runs/qa_reviews/feat_x_qa_review",
         "runs/qa_reviews/feat_x_qa_review_2",
@@ -250,6 +252,8 @@ def test_the_paths_carry_the_rounds_number_from_2_on() -> None:
         "runs/qa_reviews/feat_x_qa_review_2/qa_review_0.md",
         "runs/qa_reviews/feat_x_qa_review/qa_review_0_t4.md",
         "runs/qa_reviews/feat_x_qa_review_3/qa_review_0_t12.md",
+        "runs/qa_review_point_reviews/feat_x_qa_review/",
+        "runs/qa_review_point_reviews/feat_x_qa_review_2/",
     )
 
 
