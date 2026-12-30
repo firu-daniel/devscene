@@ -40,3 +40,7 @@
 - `tests/test_blocked_tests.py` passes, and `listed_causes` over a line ending in `blocked_list(…)` gives the causes it was built from.
 - `git grep -n "was blocked\"" devscene-flow-host/src` prints a hit in `records/blocked_tests.py` alone.
 - `bash scripts/python-service.sh --package devscene-flow-host lint` reports nothing.
+
+**Deviations from plan:**
+
+- The plan has `test_observations.py` import both `BLOCKED_PROBLEM` and `IN_REVIEW_ROUND`. It imports `IN_REVIEW_ROUND` and `blocked_problem` only: with the heading built by `blocked_problem`, an imported `BLOCKED_PROBLEM` would be unused and fail lint.
