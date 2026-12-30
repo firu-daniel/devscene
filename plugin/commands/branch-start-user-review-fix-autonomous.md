@@ -41,6 +41,6 @@ The flow host runs the whole round: the fix plan, each fix with its reviews and 
 
 ## Hard boundary
 
-The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's `<state_dir>/user_reviews/<branch>_review_<n+1>.md` drop.
+The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final hands-on review out-of-band; their feedback arrives as the next round's review file under `<state_dir>/user_reviews/`.
 
 The flow **does** push its own **non-protected** run/feature branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — this is expected behaviour, not a boundary violation. The protected-branch prohibition above is unaffected and is enforced by `push-branch.sh` (it self-refuses a branch in `<protected_branches>`) plus the protected-branch guard.
