@@ -24,6 +24,7 @@ from devscene_flow_host.records.docs_targets import (
 )
 from devscene_flow_host.records.machine_paths import machine_needles
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -267,9 +268,15 @@ def test_the_qa_forms() -> None:
     assert _phase("QA", qa=QaPassed(0, 0, ())) == (
         "already complete (every UI test was already [x])"
     )
-    assert _phase("QA", qa=QaPassed(1, 0, (4,))) == (
-        "passed on round 1, with 0 finding(s) fixed across the rounds; 1 test(s) blocked — "
-        "Test 4 — cause not recorded in any artifact; it is in the run log"
+    blocked = (
+        BlockedTest(2, "no test account is configured"),
+        BlockedTest(4, Unreadable("o.md: not UTF-8 text")),
+        BlockedTest(6, None),
+    )
+    assert _phase("QA", qa=QaPassed(1, 0, blocked)) == (
+        "passed on round 1, with 0 finding(s) fixed across the rounds; 3 test(s) blocked — "
+        "Test 2 — no test account is configured, Test 4 — could not be read — o.md: not UTF-8 "
+        "text, Test 6 — cause not recorded in any artifact; it is in the run log"
     )
 
 

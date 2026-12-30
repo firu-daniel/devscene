@@ -49,6 +49,7 @@ from devscene_run_report.records.commit_texts import HEAD, CommitTexts
 
 LEDGER_SUBJECT: Final = "chore: Add flow-progress ledger for {branch}"
 ENTRY_HEADING: Final = "## "
+EVIDENCE_PREFIX: Final = "- **evidence:** "
 
 
 def read_round_number(repo_root: Path, state_dir: str, branch: str) -> int:

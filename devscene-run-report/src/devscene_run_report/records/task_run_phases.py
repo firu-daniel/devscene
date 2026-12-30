@@ -14,7 +14,8 @@ first, and where that gives no answer the phase's artifact gives the form:
 - QA is `NoUiTestPlan` when the UI-test index is absent from the working tree; else `QaPassed`,
   its round the consecutive QA round folders that exist, its `fixed` what
   `test_finding_commits.fixed_findings` counts among the branch's commits over each folder's
-  `qa_review_0.md` where one exists, its `blocked` the UI-test index's open `Test` entries;
+  `qa_review_0.md` where one exists, its `blocked` the UI-test index's open `Test` entries, each
+  with the cause `blocked_causes.read_blocked_tests` finds, those folders' indices its own;
 - Run gates is `phase_ledger.gates_passed` over the indices of gate key `task`;
 - docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads from the
   committed target list: `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
@@ -33,7 +34,6 @@ Deliberately not covered:
 - A best-effort step's failure cause, which lives only in the run log: so `NotWritten.cause` is
   `None`, `NotCommitted` carries no cause, and `NoDocsTargetList` does not say why the docs phase
   ended before its survey was committed.
-- A blocked QA test's cause, which no artifact records.
 """
 
 import re
@@ -88,6 +88,7 @@ from devscene_flow_host.records.test_fix_plans import TASK_GATE_KEY
 from devscene_flow_host.records.ui_test_rounds import merged_index_path, test_round_folder
 from devscene_flow_host.records.unit_commits import read_branch_commits
 
+from devscene_run_report.records.blocked_causes import BlockedTest, read_blocked_tests
 from devscene_run_report.records.phase_ledger import (
     QA_PHASE,
     GatesPassed,
@@ -139,7 +140,7 @@ class NoUiTestPlan:
 class QaPassed:
     round: int
     fixed: int
-    blocked: tuple[int, ...]
+    blocked: tuple[BlockedTest, ...]
 
 
 @dataclass(frozen=True)
@@ -303,7 +304,7 @@ class _Run:
         index = self._root / self._rel(UI_TEST_INDEX)
         if not index.exists():
             return NoUiTestPlan()
-        blocked = blocked_tests(index)
+        tests = blocked_tests(index)
         rounds = 0
         merged: list[str] = []
         while (self._root / test_round_folder(self._state_dir, self._branch, rounds + 1)).is_dir():
@@ -314,6 +315,16 @@ class _Run:
                 read_readiness(self._root / rel)
                 merged.append(rel)
         commits = read_branch_commits(self._root, self._config.default_branch).commits
+        blocked = read_blocked_tests(
+            self._root,
+            self._state_dir,
+            self._branch,
+            tests,
+            own_indices=[
+                merged_index_path(self._state_dir, self._branch, number)
+                for number in range(rounds, 0, -1)
+            ],
+        )
         return QaPassed(round=rounds, fixed=fixed_findings(commits, merged), blocked=blocked)
 
     def run_gates(self) -> GatesFact:

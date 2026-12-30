@@ -30,6 +30,7 @@ from devscene_flow_host.records.docs_targets import (
     SkippedTarget,
 )
 
+from devscene_run_report.records.blocked_causes import BlockedTest
 from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
@@ -318,7 +319,41 @@ def test_qa_passed_counts_rounds_fixes_and_the_blocked_tests(tmp_path: Path) -> 
         "fix: QA finding 1 — after a gap",
         {"state/qa_reviews/feat_x_qa_review_4/qa_review_0.md": _qa_index("x")},
     )
-    assert _read(tmp_path).qa == QaPassed(round=2, fixed=2, blocked=(2, 5))
+    assert _read(tmp_path).qa == QaPassed(
+        round=2, fixed=2, blocked=(BlockedTest(2, None), BlockedTest(5, None))
+    )
+
+
+def test_a_blocked_test_carries_the_cause_its_newest_merged_index_lists(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [ ] **Test 5** — Shares\n")
+    context = "## Context\n\nRound: 0 passed, 1 failed, 1 blocked. Blocked: Test 5 — {cause}\n\n"
+    second = _QA_INDEX.replace("_qa_review/", "_qa_review_2/")
+    _commit(
+        tmp_path,
+        "chore: QA rounds",
+        {
+            _QA_INDEX: context.format(cause="an older cause") + _qa_index("x"),
+            second: context.format(cause="no test account is configured") + _qa_index("x"),
+        },
+    )
+    assert _read(tmp_path).qa == QaPassed(
+        round=2, fixed=0, blocked=(BlockedTest(5, "no test account is configured"),)
+    )
+
+
+def test_a_blocked_test_carries_the_cause_the_observations_give(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _write(tmp_path, _UI_INDEX, f"{_HEADING}\n1. [ ] **Test 5** — Shares\n")
+    observations = "## UI test 5 was blocked\n- **evidence:** the page asks for a code\n"
+    _commit(
+        tmp_path,
+        "chore: observations",
+        {"state/improvement_observations/feat_x.md": observations},
+    )
+    assert _read(tmp_path).qa == QaPassed(
+        round=0, fixed=0, blocked=(BlockedTest(5, "the page asks for a code"),)
+    )
 
 
 def test_qa_counts_only_the_findings_the_run_fixed(tmp_path: Path) -> None:
