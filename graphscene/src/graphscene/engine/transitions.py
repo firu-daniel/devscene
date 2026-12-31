@@ -19,7 +19,7 @@ The rule:
   node its outcome routes to.
 - `follow_edge` takes a binding edge to `take_binding`; on a routed edge it resets, then
   increments (a counter reaching its cap takes `onCap` and goes no further), then advances the
-  named round's number, records the edge's report and ledger entry, sets or clears the target's
+  named round's number, records the edge's report and milestone, sets or clears the target's
   prompt, and arrives at `to`.
 - `take_binding` gives `agent` `None` at a round or a function node, and routes on the binding
   declaration's class: an interrupt pauses at the node,
@@ -297,8 +297,8 @@ def follow_edge(
     if advance is not None and isinstance(graph.nodes.get(advance), RoundNode):
         draft.round_numbers[advance] += 1
     _record_report(draft, edge.report)
-    if edge.ledger is not None:
-        draft.passed.append(LedgerPassage(edge.ledger))
+    if edge.milestone is not None:
+        draft.passed.append(LedgerPassage(edge.milestone))
     if edge.prompt is not None:
         draft.prompts[edge.to] = edge.prompt
     else:

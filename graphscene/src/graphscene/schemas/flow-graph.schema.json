@@ -1,13 +1,13 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "flow graph",
-  "description": "The routing of one flow as data, format 6: which agent each node dispatches, which declared function each function node has the host call, where each of its outcomes routes, which round node dispatches a set of gates together, joins them and routes on their recorded verdicts, which counter a revision loop increments and what fires when that counter reaches its cap. The graph declares its own outcomes, bindings and skip predicates under vocabulary, each mapped to an engine primitive, and the engine routes on the primitive, never on the name. This schema checks shape only: that every name a graph uses is one it declares under vocabulary, and that each binding is used where its primitive allows, is checked by graphscene.vocabulary, because JSON Schema cannot take an enum from the document's own data. A graph may also declare hooks under vocabulary and name them before or after a node: the host runs them in run mode, and GraphScene runs none itself. A graph may likewise declare functions under vocabulary and name one on a function node: the host calls it, and GraphScene calls none itself.",
+  "description": "The routing of one flow as data, format 7: which agent each node dispatches, which declared function each function node has the host call, where each of its outcomes routes, which round node dispatches a set of gates together, joins them and routes on their recorded verdicts, which counter a revision loop increments and what fires when that counter reaches its cap. The graph declares its own outcomes, bindings and skip predicates under vocabulary, each mapped to an engine primitive, and the engine routes on the primitive, never on the name. This schema checks shape only: that every name a graph uses is one it declares under vocabulary, and that each binding is used where its primitive allows, is checked by graphscene.vocabulary, because JSON Schema cannot take an enum from the document's own data. A graph may also declare hooks under vocabulary and name them before or after a node: the host runs them in run mode, and GraphScene runs none itself. A graph may likewise declare functions under vocabulary and name one on a function node: the host calls it, and GraphScene calls none itself.",
   "type": "object",
   "additionalProperties": false,
   "required": ["formatVersion", "flow", "description", "vocabulary", "start", "entries", "counters", "paths", "reports", "nodes"],
   "properties": {
     "formatVersion": {
-      "const": 6,
+      "const": 7,
       "description": "Version of this graph format. A change to the key set raises it, so a walker never routes on a graph whose shape it does not know."
     },
     "flow": {
@@ -513,10 +513,10 @@
           "$ref": "#/definitions/identifier",
           "description": "The prompt variant the target node is dispatched with."
         },
-        "ledger": {
+        "milestone": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9.]*$",
-          "description": "The flow-progress ledger entry this route records."
+          "description": "A label for a point the walk reaches on this route. The next step the walk returns lists it among the passages it carries."
         },
         "report": { "$ref": "#/definitions/report" },
         "onCap": { "$ref": "#/definitions/onCapEdge" }

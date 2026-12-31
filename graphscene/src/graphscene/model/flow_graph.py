@@ -1,4 +1,4 @@
-"""The typed, immutable form of a declared format-6 flow graph, built by
+"""The typed, immutable form of a declared format-7 flow graph, built by
 `graphscene.adapters.builder.build_flow_graph`.
 
 - Absent keys: an absent optional key is `None` — `Vocabulary.hooks`, a node's `prompt_source`,
@@ -90,9 +90,14 @@ class RouteEdge:
     increment: str | None
     reset: str | None
     prompt: str | None
-    ledger: str | None
+    milestone: str | None
     report: Mapping[str, str] | None
     on_cap: OnCapEdge | None
+
+    # Temporary.
+    @property
+    def ledger(self) -> str | None:
+        return self.milestone
 
 
 @dataclass(frozen=True)
@@ -177,7 +182,7 @@ Node: TypeAlias = DispatchNode | RoundNode | TerminalNode | FunctionNode
 
 @dataclass(frozen=True)
 class FlowGraph:
-    format_version: Literal[6]
+    format_version: Literal[7]
     flow: str
     description: str
     vocabulary: Vocabulary

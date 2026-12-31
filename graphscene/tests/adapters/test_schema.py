@@ -4,8 +4,8 @@ ECMA-262 translator (`graphscene.adapters.schema._ecma_patterns`) translates eve
 constructs it supports, refuses a `pattern` or `patternProperties` key using a construct it does
 not handle, naming its schema path, and copies instance data under `const`, `enum`, `default` and
 `examples` unchanged; and that the schema's function-node branch admits a function node's full
-shape and refuses an unknown key and an `atomicWithPredecessor` other than `true`, and that a
-format-5 graph is refused.
+shape and refuses an unknown key and an `atomicWithPredecessor` other than `true`, that an
+ordinary edge refuses a key it does not declare, and that a format-6 graph is refused.
 
 Each expected violation is hand-written from the one change made to `valid_generic.json`.
 """
@@ -85,10 +85,23 @@ def test_the_function_node_branch_refuses_an_atomic_flag_of_false() -> None:
     ]
 
 
-def test_a_format_5_graph_is_refused() -> None:
+def test_an_ordinary_edge_refuses_an_undeclared_key() -> None:
     graph = _generic()
-    graph["formatVersion"] = 5
-    assert schema_violations(graph) == [Violation("formatVersion", "6 was expected")]
+    outcomes = _draft(graph)["outcomes"]
+    assert isinstance(outcomes, dict)
+    outcomes["done"]["label"] = "drafted"
+    assert schema_violations(graph) == [
+        Violation(
+            "nodes.draft.outcomes.done",
+            "Additional properties are not allowed ('label' was unexpected)",
+        )
+    ]
+
+
+def test_a_format_6_graph_is_refused() -> None:
+    graph = _generic()
+    graph["formatVersion"] = 6
+    assert schema_violations(graph) == [Violation("formatVersion", "7 was expected")]
 
 
 def test_the_shipped_schema_is_a_valid_draft_7_schema() -> None:

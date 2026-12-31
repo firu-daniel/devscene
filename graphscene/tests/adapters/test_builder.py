@@ -56,7 +56,7 @@ def _hooked() -> FlowGraph:
 
 def _planted() -> dict[str, object]:
     return {
-        "formatVersion": 6,
+        "formatVersion": 7,
         "flow": "planted",
         "description": "Every optional key present.",
         "vocabulary": {
@@ -84,7 +84,7 @@ def _planted() -> dict[str, object]:
                 "agent": "writer",
                 "heartbeat": "[{iteration}]",
                 "outcomes": {
-                    "done": {"to": "round", "ledger": "P1.2", "reset": "attempt"},
+                    "done": {"to": "round", "milestone": "draft.done", "reset": "attempt"},
                     "paused": {
                         "binding": "<pause>",
                         "resume": "draft",
@@ -114,7 +114,7 @@ def _planted() -> dict[str, object]:
 
 def _planted_functions() -> dict[str, object]:
     return {
-        "formatVersion": 6,
+        "formatVersion": 7,
         "flow": "planted_functions",
         "description": "A function node with every optional key, and one with none.",
         "vocabulary": {
@@ -172,7 +172,7 @@ def _planted_functions() -> dict[str, object]:
 
 def test_the_top_level_keys_mirror_the_fixture() -> None:
     graph = _fixture()
-    assert graph.format_version == 6
+    assert graph.format_version == 7
     assert graph.start == "draft"
     assert graph.entries == ("draft", "review_round")
     assert list(graph.nodes) == ["draft", "edit_check", "review_round", "published"]
@@ -257,7 +257,7 @@ def test_every_optional_key_lands_on_its_snake_case_attribute() -> None:
     assert isinstance(draft, DispatchNode)
     done = draft.outcomes["done"]
     assert isinstance(done, RouteEdge)
-    assert done.ledger == "P1.2"
+    assert done.milestone == "draft.done"
     assert done.reset == "attempt"
     assert draft.outcomes["paused"] == BindingEdge(
         binding="<pause>",
@@ -309,7 +309,7 @@ def test_every_function_node_key_lands_on_its_snake_case_attribute() -> None:
                 increment=None,
                 reset=None,
                 prompt=None,
-                ledger=None,
+                milestone=None,
                 report=None,
                 on_cap=None,
             ),
@@ -348,7 +348,7 @@ def test_absent_function_node_keys_build_as_none_and_the_flag_as_false() -> None
                 increment=None,
                 reset=None,
                 prompt=None,
-                ledger=None,
+                milestone=None,
                 report=None,
                 on_cap=None,
             )
