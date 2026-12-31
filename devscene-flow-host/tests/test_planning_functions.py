@@ -30,7 +30,7 @@ from graphscene import (
     Call,
     Completed,
     Failed,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     RoundPassage,
     load_graph_file,
@@ -191,7 +191,7 @@ def test_commit_plan_round_commits_the_round_with_its_flip_and_clears_the_kept_f
     functions = _functions(root, wrapper, _plant_push(tmp_path))
     passed: tuple[Passage, ...] = (
         RoundPassage("plan_round", 1, "fail"),
-        LedgerPassage("P1"),
+        MilestonePassage("P1"),
         RoundPassage("plan_round", 2, "pass"),
     )
     call = _call("commit_round_pass", "commit_plan_round", args={"flip": "P1"}, passed=passed)

@@ -381,7 +381,7 @@ def _graph_without_ledgers() -> FlowGraph:
     graph = _graph_json()
     for node in graph["nodes"].values():
         for edge in node.get("outcomes", {}).values():
-            edge.pop("ledger", None)
+            edge.pop("milestone", None)
     return load_graph(graph)
 
 
@@ -422,11 +422,11 @@ def test_the_real_graph_agrees_with_the_real_documents() -> None:
 
 def test_an_unknown_ledger_id_is_found() -> None:
     graph = _graph_json()
-    graph["nodes"]["plan_round"]["outcomes"]["PASS"]["ledger"] = "P9"
+    graph["nodes"]["plan_round"]["outcomes"]["PASS"]["milestone"] = "P9"
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.plan_round.outcomes.PASS.ledger",
+            "nodes.plan_round.outcomes.PASS.milestone",
             "ledger-id-known: ledger 'P9' is not a task-engine entry of "
             "plugin/instructions/autonomous_pause_and_ledger.md",
         )
@@ -1710,7 +1710,7 @@ def test_the_interactive_test_fixes_graph_ticks_no_ledger_entry() -> None:
         f"nodes.{node_id}.outcomes.{outcome}"
         for node_id, node in graph["nodes"].items()
         for outcome, edge in node.get("outcomes", {}).items()
-        if "ledger" in edge
+        if "milestone" in edge
     ]
 
     assert ticking == []
@@ -3021,7 +3021,7 @@ def test_a_docs_engine_row_owning_a_ledger_id_is_found() -> None:
 
 def test_a_docs_engine_graph_routing_a_ledger_is_found() -> None:
     graph: dict[str, Any] = json.loads(_DOCS_DOCUMENTS_GRAPH.read_text(encoding="utf-8"))
-    graph["nodes"]["next"]["outcomes"]["write"]["ledger"] = "Dd"
+    graph["nodes"]["next"]["outcomes"]["write"]["milestone"] = "Dd"
 
     assert phase_table_violations(
         _REPO_ROOT, {**_real_graphs(), "docs_catalog_documents": load_graph(graph)}
@@ -3185,7 +3185,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
 
 def test_a_setup_graph_routing_a_ledger_is_found() -> None:
     graph = _setup_json()
-    graph["nodes"]["check_task_prompt"]["outcomes"]["present"]["ledger"] = "P0"
+    graph["nodes"]["check_task_prompt"]["outcomes"]["present"]["milestone"] = "P0"
 
     assert phase_table_violations(
         _REPO_ROOT,

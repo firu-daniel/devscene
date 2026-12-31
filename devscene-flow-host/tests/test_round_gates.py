@@ -1,5 +1,5 @@
 """The rule this file exists to enforce: `record_outcome` records a gate's outcome under
-`flow-walker.sh`'s reviewer-file rules on the harness's own format-6 graph,
+`flow-walker.sh`'s reviewer-file rules on the harness's own format-7 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json` — a verdict needs a findings file,
 a round gate's file must pass the round-file check, a refused file records nothing and its gate
 is re-dispatched in the same round once no other gate is out, and the third refusal holds it as
@@ -37,7 +37,7 @@ from graphscene import (
     DispatchSet,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Refused,
     RoundPassage,
     Stop,
@@ -389,7 +389,7 @@ def test_two_threads_recording_two_gates_join_exactly_once(tmp_path: Path) -> No
     joined = joins[0].action
     assert isinstance(joined, Dispatch)
     assert joined.node == "ui_writer"
-    assert joins[0].carried == (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
+    assert joins[0].carried == (RoundPassage("plan_round", 0, "pass"), MilestonePassage("P1"))
     assert joined.passed == ()
     assert not _refusal_file(tmp_path).exists()
 

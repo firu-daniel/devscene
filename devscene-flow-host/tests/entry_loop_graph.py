@@ -4,7 +4,7 @@ construct, so this generator and the host classes of `host/entry_loop.py` and
 `host/loop_prompts.py` are the one place the loop is built.
 
 The rule:
-- `entry_loop_document(review=, already_passing_closes=, closes_row=, generator=)` is a format-6
+- `entry_loop_document(review=, already_passing_closes=, closes_row=, generator=)` is a format-7
   graph, flow `entry_loop`, starting at `pick`: `pick` → `implement` → [`review`] → `advance` →
   `commit` → `push` → `pick`, `pick`'s `done` ending at the terminal.
 - With `closes_row`, `pick`'s `done` goes to `close` instead, and function `flip_row_entry` is
@@ -557,7 +557,7 @@ def entry_loop_document(
     elif generator is not None:
         entries = [GENERATE_NODE, PICK_NODE]
     return {
-        "formatVersion": 6,
+        "formatVersion": 7,
         "flow": FLOW,
         "description": (
             "The per-entry loop over a readiness index's first [ ] entry: one implementer "

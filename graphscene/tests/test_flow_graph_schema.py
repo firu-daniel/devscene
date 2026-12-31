@@ -1,4 +1,4 @@
-"""The rule this file exists to enforce: the format-6 flow-graph schema ships as `graphscene`
+"""The rule this file exists to enforce: the format-7 flow-graph schema ships as `graphscene`
 package data and names no harness vocabulary.
 
 The schema is read through `importlib.resources`, as a consumer of the installed package reads it.
@@ -95,14 +95,14 @@ def harness_names(schema: object) -> list[str]:
     return found
 
 
-def test_the_schema_parses_as_format_6() -> None:
+def test_the_schema_parses_as_format_7() -> None:
     schema = _load_schema()
     assert isinstance(schema, dict)
     properties = schema["properties"]
     assert isinstance(properties, dict)
     format_version = properties["formatVersion"]
     assert isinstance(format_version, dict)
-    assert format_version["const"] == 6
+    assert format_version["const"] == 7
 
 
 def test_node_kinds_stay_a_closed_engine_enum() -> None:

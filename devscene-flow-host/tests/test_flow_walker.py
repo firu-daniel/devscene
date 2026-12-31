@@ -10,7 +10,7 @@ Each case drives `main` with `io.StringIO` streams and `cwd` at a git repository
 code under test. `current` prints the values the step read from disk as they were when it was
 printed.
 
-It also enforces the step-mode pass-through over the format-6 graph's function nodes: `start`,
+It also enforces the step-mode pass-through over the format-7 graph's function nodes: `start`,
 `next` and `current` print the bytes the format-5 graph printed, every passed call's
 `round:` / `ledger:` lines carried into the next block, and a `current` over a walk saved at a
 pending `Call` passes that call without running its function, leaving `HEAD` where it was.

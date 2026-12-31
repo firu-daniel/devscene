@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_skeptic_review",
   "description": "Phase C2: one skeptic-reviewer dispatch over the fixed branch. A question-free PASS commits the skeptic-review index with the C2g tick and runs no meta-review, then ticks C2m and, with no finding to walk, C2f. A FAIL has review-plan-reviewer meta-review the skeptic-review index, a meta FAIL re-dispatching the reviewer under a 5-iteration cap. Questions on either verdict commit the index with no tick, push it and park until answered, and the answer re-dispatch is read as the first dispatch. A meta PASS commits the index and the meta-review findings with the C2g tick, ticks C2m, then walks the per-entry loop over the skeptic-review index's first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the C2f ledger flip and its push.",
   "vocabulary": {

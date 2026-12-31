@@ -39,7 +39,7 @@ from graphscene import (
     DispatchNode,
     DispatchSet,
     FlowGraph,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     RoundPassage,
     SkipPassage,
@@ -195,7 +195,7 @@ def _encode_passage(passage: Passage) -> list[object]:
         return ["skip", passage.node, passage.status]
     if isinstance(passage, RoundPassage):
         return ["round", passage.round, passage.number, passage.verdict]
-    return ["ledger", passage.entry]
+    return ["ledger", passage.name]
 
 
 def _decode(raw: bytes) -> tuple[PrintedReads, tuple[Passage, ...]]:
@@ -242,7 +242,7 @@ def _passage(item: object, index: int) -> Passage:
         ):
             return RoundPassage(fields[0], fields[1], "pass" if fields[2] == "pass" else "fail")
         if tag == "ledger" and len(fields) == 1 and isinstance(fields[0], str):
-            return LedgerPassage(fields[0])
+            return MilestonePassage(fields[0])
     raise ValueError(f"carried[{index}] is not a skip, round or ledger passage")
 
 

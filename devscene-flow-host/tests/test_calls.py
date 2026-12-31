@@ -20,7 +20,7 @@ from graphscene import (
     Dispatch,
     End,
     FileStateStore,
-    LedgerPassage,
+    MilestonePassage,
     Refused,
     Walker,
     load_graph,
@@ -34,12 +34,12 @@ class _NoPredicates:
         return None
 
 
-def _edge(to: str, ledger: str | None = None) -> dict[str, str]:
-    return {"to": to} if ledger is None else {"to": to, "ledger": ledger}
+def _edge(to: str, milestone: str | None = None) -> dict[str, str]:
+    return {"to": to} if milestone is None else {"to": to, "milestone": milestone}
 
 
 _GRAPH: Final = {
-    "formatVersion": 6,
+    "formatVersion": 7,
     "flow": "calls",
     "description": "A writer whose return passes through function nodes.",
     "vocabulary": {
@@ -129,7 +129,7 @@ def test_one_call_is_passed_with_its_passages(tmp_path: Path) -> None:
     step, carried = pass_calls(walker, walker.next("one"))
     assert isinstance(step, Dispatch), step
     assert (step.node, step.passed) == ("again", ())
-    assert carried == (LedgerPassage("P1"),)
+    assert carried == (MilestonePassage("P1"),)
 
 
 def test_two_chained_calls_are_passed_in_order(tmp_path: Path) -> None:
@@ -137,7 +137,7 @@ def test_two_chained_calls_are_passed_in_order(tmp_path: Path) -> None:
     step, carried = pass_calls(walker, walker.next("returned"))
     assert isinstance(step, End), step
     assert (step.node, step.passed) == ("finish", ())
-    assert carried == (LedgerPassage("P1"), LedgerPassage("P2"))
+    assert carried == (MilestonePassage("P1"), MilestonePassage("P2"))
 
 
 def test_a_refusal_from_the_walk_is_returned_as_it_is(tmp_path: Path) -> None:

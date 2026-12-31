@@ -112,7 +112,7 @@ def _with_hooks(*names: str) -> dict[str, object]:
 def _graph(nodes: dict[str, object], vocabulary: dict[str, object] | None = None) -> FlowGraph:
     return build_flow_graph(
         {
-            "formatVersion": 6,
+            "formatVersion": 7,
             "flow": "planted",
             "description": "a planted graph",
             "vocabulary": _vocabulary() if vocabulary is None else vocabulary,

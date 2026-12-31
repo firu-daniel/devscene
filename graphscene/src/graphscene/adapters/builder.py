@@ -1,4 +1,4 @@
-"""`build_flow_graph`, which builds the typed, immutable form of a declared format-6 flow graph
+"""`build_flow_graph`, which builds the typed, immutable form of a declared format-7 flow graph
 (`graphscene.model.flow_graph`) from a parsed graph that has passed the schema check.
 
 The mapping rules, from the schema's declaration to the model:
@@ -234,7 +234,7 @@ def _edge(value: object, path: str) -> Edge:
         increment=_opt_str(fields, "increment", path),
         reset=_opt_str(fields, "reset", path),
         prompt=_opt_str(fields, "prompt", path),
-        ledger=_opt_str(fields, "ledger", path),
+        milestone=_opt_str(fields, "milestone", path),
         report=_opt_str_map(fields, "report", path),
         on_cap=_on_cap(fields["onCap"], _join(path, "onCap")) if "onCap" in fields else None,
     )
@@ -324,15 +324,15 @@ def _node(node_id: str, value: object, path: str) -> Node:
 
 
 def build_flow_graph(graph: Mapping[str, object]) -> FlowGraph:
-    """Build the typed model of `graph`, a parsed format-6 flow graph that already passed the
+    """Build the typed model of `graph`, a parsed format-7 flow graph that already passed the
     schema check."""
     fields = _object(graph, "")
-    if fields.get("formatVersion") != 6 or isinstance(fields.get("formatVersion"), bool):
-        raise TypeError("formatVersion: expected 6")
+    if fields.get("formatVersion") != 7 or isinstance(fields.get("formatVersion"), bool):
+        raise TypeError("formatVersion: expected 7")
     counters = _object(fields.get("counters"), "counters")
     nodes = _object(fields.get("nodes"), "nodes")
     return FlowGraph(
-        format_version=6,
+        format_version=7,
         flow=_str(fields.get("flow"), "flow"),
         description=_str(fields.get("description"), "description"),
         vocabulary=_vocabulary(fields.get("vocabulary"), "vocabulary"),

@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_implementation",
   "description": "Phase A: the per-entry loop over the story index's first [ ] entry with no per-unit review — one implementer dispatch per unit, then one unit commit and a push — then, once no entry is open, the A ledger flip and its push.",
   "vocabulary": {

@@ -9,7 +9,7 @@ round, number, verdict]`, `["ledger", entry]`; a record with no `carried` key re
 absent file reads as `None`; a document not in that shape is refused with a `ValueError` naming
 the file; and nothing the store writes lands outside `printed_reads/`.
 
-Steps are built by hand from `graphscene`'s public dataclasses over the harness's own format-6
+Steps are built by hand from `graphscene`'s public dataclasses over the harness's own format-7
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. Review folders
 and the story index are planted under `tmp_path`. Every expected value is a literal written from
 the rules, never taken from the output of the code under test. After every case,
@@ -27,7 +27,7 @@ from graphscene import (
     DispatchSet,
     FlowGraph,
     GateRecord,
-    LedgerPassage,
+    MilestonePassage,
     RoundPassage,
     SkipPassage,
     Stop,
@@ -174,7 +174,7 @@ def test_carried_passages_read_back_in_order(tmp_path: Path) -> None:
     store = _store(tmp_path)
     carried = (
         RoundPassage("plan_round", 2, "fail"),
-        LedgerPassage("P1"),
+        MilestonePassage("P1"),
         SkipPassage("ui_writer", "skipped"),
     )
     store.write(PrintedReads(review_iterations=(("ui_review", 1),)), carried)
@@ -187,7 +187,7 @@ def test_carried_passages_read_back_in_order(tmp_path: Path) -> None:
         PrintedReads(review_iterations=(("ui_review", 1),)),
         (
             RoundPassage("plan_round", 2, "fail"),
-            LedgerPassage("P1"),
+            MilestonePassage("P1"),
             SkipPassage("ui_writer", "skipped"),
         ),
     )

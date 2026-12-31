@@ -43,7 +43,7 @@ that `Interrupt` when it holds, else `None`, for any graph. `planning_resolved`
 holds exactly when `decide_planning_entry` would return `PlanningDone`, and writes, runs and
 publishes nothing.
 A step is unusable when the ledger contradicts its first node — `P1` `x` inside `P1`'s loop, `P2`
-resolved inside `P2`'s loop, `P1` open inside `P2`'s loop with no `LedgerPassage("P1")` in its
+resolved inside `P2`'s loop, `P1` open inside `P2`'s loop with no `MilestonePassage("P1")` in its
 `passed` — when a dispatch's required index is absent, or when a findings file a revision carries
 exists neither as given nor under the repository root. A ledger entry's loop is derived from the
 graph: every node with an outcome `RouteEdge` naming it, plus such a round node's gates and
@@ -69,7 +69,7 @@ from graphscene import (
     FlowGraph,
     FunctionNode,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     RoundNode,
     RoundResume,
     RouteEdge,
@@ -317,7 +317,8 @@ def _ledger_loop(graph: FlowGraph, entry: str) -> frozenset[str]:
         if not isinstance(node, (DispatchNode, RoundNode)):
             continue
         if not any(
-            isinstance(edge, RouteEdge) and edge.ledger == entry for edge in node.outcomes.values()
+            isinstance(edge, RouteEdge) and edge.milestone == entry
+            for edge in node.outcomes.values()
         ):
             continue
         loop.add(node.id)
@@ -361,7 +362,7 @@ def _usable(
     if first in _ledger_loop(graph, _P2):
         if _resolved(marks.p2):
             return False
-        if marks.p1 != DONE_VALUE and LedgerPassage(_P1) not in action.passed:
+        if marks.p1 != DONE_VALUE and MilestonePassage(_P1) not in action.passed:
             return False
     return True
 

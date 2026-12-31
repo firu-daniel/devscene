@@ -33,7 +33,7 @@ from graphscene import (
     DispatchNode,
     Failed,
     FlowGraph,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     RoundPassage,
     load_graph_file,
@@ -238,7 +238,7 @@ def test_a_passed_round_is_committed_under_its_last_number_with_its_flip(
         passed=(
             RoundPassage("fix_plan_round", 2, "fail"),
             RoundPassage("fix_plan_round", 3, "pass"),
-            LedgerPassage("R1"),
+            MilestonePassage("R1"),
         ),
         wrapper=_plant_wrapper(tmp_path, ledger_flipped=_R1_FLIPPED),
     )
@@ -267,7 +267,7 @@ def test_a_failed_round_is_committed_with_no_flip(tmp_path: Path, review_round: 
 
 def test_a_round_commit_with_no_closed_round_fails_as_the_agent(tmp_path: Path) -> None:
     result = _run(
-        tmp_path, "commit_round_fail", "commit_fix_plan_round", passed=(LedgerPassage("R1"),)
+        tmp_path, "commit_round_fail", "commit_fix_plan_round", passed=(MilestonePassage("R1"),)
     )
 
     assert result == Failed(

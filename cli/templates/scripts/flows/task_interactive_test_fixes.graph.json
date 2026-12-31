@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_interactive_test_fixes",
   "description": "The fixes of Phase E of a task run: the per-entry loop over the first [ ] entry of one failed round's merged list of findings, with no review per finding — one implementer dispatch per layer of the finding, then one commit and a push per finding. Once no finding is open the walk ends at loop_end, and a new round of interactive tests follows. No ledger entry is ticked here: task_interactive_tests ticks E. Only a run typed in a terminal walks this graph: a headless run skips E.",
   "vocabulary": {
