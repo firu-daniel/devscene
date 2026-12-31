@@ -21,7 +21,7 @@ Between the first task and the last host task, the flow host's suite does not pa
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_graphscene_neutral_route_label_name/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Rename the route key to `milestone` in graph format 7 _(layer: graphscene)_ _(points: 20)_
-2. [ ] **Task 2** — Rename the passage to `MilestonePassage` and save it in walk-state version 4 _(layer: graphscene)_ _(points: 20)_
+2. [x] **Task 2** — Rename the passage to `MilestonePassage` and save it in walk-state version 4 _(layer: graphscene)_ _(points: 20)_
 3. [ ] **Task 3** — Move the shipped graphs to format 7 and the `milestone` key _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Read the milestone in the flow host with its output unchanged _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Move the flow host's tests to the milestone names and pin the resume _(layer: devscene-flow-host)_ _(points: 20)_

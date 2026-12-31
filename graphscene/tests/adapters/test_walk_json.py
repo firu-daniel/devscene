@@ -1,10 +1,10 @@
 """The rule this file exists to enforce: `graphscene.adapters.walk_json` turns a `WalkState` into
-its version-3 JSON document and back with no loss, and refuses a malformed document with a
+its version-4 JSON document and back with no loss, and refuses a malformed document with a
 `ValueError` naming the dotted path and the reason; its step document of an action is that
 action's `pending` encoding in the state document and of a `Refused` is
 `{"kind": "refused", "reason": …}`; and it reads a round-resume document into a `RoundResume`,
-refusing a malformed one in the state codec's words. A version-2 document, written before a `Call`
-could be pending, is refused, never migrated.
+refusing a malformed one in the state codec's words. A document of any other version is refused,
+never migrated.
 
 The round-trip states are hand-built, one per pending-action variant; together they carry every
 passage kind, an `OpenRound` with records and every optional field both set and `None`. The
@@ -31,7 +31,7 @@ from graphscene.model.walk_actions import (
     End,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     Refused,
     RoundPassage,
@@ -47,7 +47,7 @@ _PASSED: tuple[Passage, ...] = (
     SkipPassage("parity", "no_parity"),
     RoundPassage("review_round", 2, "fail"),
     RoundPassage("review_round", 3, "pass"),
-    LedgerPassage("lessons"),
+    MilestonePassage("lessons"),
 )
 _DISPATCH_SET_FIELDS = Dispatch(
     node="draft",
@@ -194,7 +194,7 @@ def test_every_state_round_trips_with_no_loss(
 def test_the_document_is_indented_json_with_a_trailing_newline() -> None:
     text = state_to_json(_state("done", End("done", "finish", (("plan", "written"),), ()), None))
     assert text.endswith("}\n")
-    assert text.startswith('{\n "version": 3,\n "flow": "plan",\n')
+    assert text.startswith('{\n "version": 4,\n "flow": "plan",\n')
     assert '"reports": [\n   [\n    "plan",\n    "written"\n   ]\n  ]' in text
 
 
@@ -215,7 +215,7 @@ def test_the_decoded_state_is_immutable() -> None:
 
 
 _DOCUMENT = """{
- "version": 3,
+ "version": 4,
  "flow": "plan",
  "node": "review_round",
  "awaiting": "set",
@@ -239,7 +239,7 @@ _DOCUMENT = """{
   "passed": [
    {"kind": "skip", "node": "parity", "status": "no_parity"},
    {"kind": "round", "round": "review_round", "number": 1, "verdict": "fail"},
-   {"kind": "ledger", "entry": "lessons"}
+   {"kind": "milestone", "name": "lessons"}
   ]
  },
  "counters": {"rounds": 2, "drafts": 4},
@@ -282,7 +282,7 @@ def test_a_hand_written_document_decodes_field_by_field() -> None:
     assert pending.passed == (
         SkipPassage("parity", "no_parity"),
         RoundPassage("review_round", 1, "fail"),
-        LedgerPassage("lessons"),
+        MilestonePassage("lessons"),
     )
     assert len(pending.dispatches) == 1
     dispatch = pending.dispatches[0]
@@ -327,19 +327,20 @@ _REFUSALS: tuple[tuple[str, str, str], ...] = (
     ("version-missing", _planted(version=...), "version: missing key"),
     ("version-1", _planted(version=1), "version: unsupported version 1"),
     ("version-2", _planted(version=2), "version: unsupported version 2"),
-    ("version-4", _planted(version=4), "version: unsupported version 4"),
+    ("version-3", _planted(version=3), "version: unsupported version 3"),
+    ("version-5", _planted(version=5), "version: unsupported version 5"),
     ("version-true", _planted(version=True), "version: unsupported version true"),
-    ("version-float", _planted(version=3.0), "version: unsupported version 3.0"),
+    ("version-float", _planted(version=4.0), "version: unsupported version 4.0"),
     ("missing-key", _planted(skipped=...), "skipped: missing key"),
     ("extra-key", _planted(history=[]), "history: unexpected key"),
     (
         "nested-missing-key",
-        _planted(pending=_pending(passed=[{"kind": "ledger"}])),
-        "pending.passed[0].entry: missing key",
+        _planted(pending=_pending(passed=[{"kind": "milestone"}])),
+        "pending.passed[0].name: missing key",
     ),
     (
         "nested-extra-key",
-        _planted(pending=_pending(passed=[{"kind": "ledger", "entry": "x", "at": 1}])),
+        _planted(pending=_pending(passed=[{"kind": "milestone", "name": "x", "at": 1}])),
         "pending.passed[0].at: unexpected key",
     ),
     ("missing-kind", _planted(pending={"round": "r"}), "pending.kind: missing key"),

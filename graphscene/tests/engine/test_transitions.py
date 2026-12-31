@@ -17,6 +17,8 @@ Deliberately not covered:
 
 from types import MappingProxyType
 
+import pytest
+
 from graphscene.engine.transitions import (
     WalkDraft,
     arrive,
@@ -33,6 +35,8 @@ from graphscene.model.walk_actions import (
     End,
     GateRecord,
     Interrupt,
+    MilestonePassage,
+    Passage,
     Refused,
     RoundPassage,
     SkipPassage,
@@ -285,6 +289,34 @@ def test_reset_runs_before_increment_on_one_edge() -> None:
     assert isinstance(step, Dispatch)
     assert step.node == "b"
     assert step.counters == {"attempt": 1}
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    (
+        ({"milestone": "drafted"}, (SkipPassage("z", "bypassed"), MilestonePassage("drafted"))),
+        ({}, (SkipPassage("z", "bypassed"),)),
+    ),
+    ids=("with-milestone", "without-milestone"),
+)
+def test_a_routed_edge_adds_a_passage_only_when_it_carries_a_milestone(
+    label: dict[str, object], expected: tuple[Passage, ...]
+) -> None:
+    graph = planted(
+        {
+            "a": _dispatch({"done": {"to": "b", **label}}),
+            "b": _dispatch({"done": {"to": "t"}}),
+            "t": _TERMINAL,
+        },
+        start="a",
+        entries=["a"],
+    )
+    draft = WalkDraft.fresh(graph)
+    draft.passed.append(SkipPassage("z", "bypassed"))
+    step = follow_edge(graph, _NO_ANSWERS, draft, "a", _route(graph, "a", "done"))
+    assert isinstance(step, Dispatch)
+    assert step.node == "b"
+    assert step.passed == expected
 
 
 def test_one_below_the_cap_the_routed_edge_advances_the_round_and_arrives() -> None:

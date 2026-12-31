@@ -27,6 +27,11 @@
 - [ ] Tests: move `test_walk_json.py` to version 4 and the new encoding. Its refusal table refuses versions 3 and 5, and the float case is `4.0`; the missing-key and extra-key cases use the milestone object, with the missing key at `pending.passed[0].name`. Rename the constant `_LEDGER` in `test_walk_actions.py`, and "version-3" in the docstring of `test_walking.py`. No walk test follows a labelled route today, so add one to `test_transitions.py`: following an edge that carries a milestone gives a next step whose `passed` ends in `MilestonePassage(<label>)`, and following the same edge without one adds no passage.
 - [ ] `graphscene/README.md`: "format 6" and "format-6" become 7 in `## What it is`, `LedgerPassage` becomes `MilestonePassage` in the `model/` row, and **The walk-state document is version 3** becomes version 4, stating what that document holds now without saying that a name changed. Add one sentence where `## What it is` describes the walk: a route may carry a `milestone`, and the next step's `passed` lists it as a `MilestonePassage`, so a host can tell that the walk reached a named point.
 
+**Deviations from plan:**
+
+- The plan places `MilestonePassage` straight after `RoundPassage` in the imports and in `__all__`. That order is used in `__all__`; the import blocks stay alphabetical, as the lint's import sorting requires.
+- `test_walking.py` also asserted `saved["version"] == 3` in `test_a_round_resumed_with_recorded_gates_dispatches_the_rest_and_joins`; it now asserts 4. The plan named only the docstring.
+
 **Verification:**
 
 - The five edited test files pass.

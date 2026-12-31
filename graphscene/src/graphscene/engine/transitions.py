@@ -65,7 +65,7 @@ from graphscene.model.walk_actions import (
     End,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     Refused,
     RoundPassage,
@@ -298,7 +298,7 @@ def follow_edge(
         draft.round_numbers[advance] += 1
     _record_report(draft, edge.report)
     if edge.milestone is not None:
-        draft.passed.append(LedgerPassage(edge.milestone))
+        draft.passed.append(MilestonePassage(edge.milestone))
     if edge.prompt is not None:
         draft.prompts[edge.to] = edge.prompt
     else:

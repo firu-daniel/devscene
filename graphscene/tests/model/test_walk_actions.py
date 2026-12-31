@@ -15,7 +15,7 @@ from graphscene.model.walk_actions import (
     End,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Refused,
     RoundPassage,
     SkipPassage,
@@ -26,7 +26,7 @@ from graphscene.model.walk_actions import (
 _RECORD = GateRecord("review", "pass", "harness-runs/findings/review_0.md")
 _SKIP = SkipPassage("draft", "skipped")
 _ROUND = RoundPassage("review_round", 1, "fail")
-_LEDGER = LedgerPassage("round 1 closed")
+_MILESTONE = MilestonePassage("round 1 closed")
 _DISPATCH = Dispatch(
     node="draft",
     agent="writer",
@@ -35,7 +35,7 @@ _DISPATCH = Dispatch(
     round_number=None,
     converging=None,
     closed_round=(_RECORD,),
-    passed=(_SKIP, _ROUND, _LEDGER),
+    passed=(_SKIP, _ROUND, _MILESTONE),
 )
 _CALL = Call(
     node="land",
@@ -45,7 +45,7 @@ _CALL = Call(
     closed_round=(_RECORD,),
     passed=(_SKIP,),
 )
-_SET = DispatchSet("review_round", 2, (_DISPATCH,), (_LEDGER,))
+_SET = DispatchSet("review_round", 2, (_DISPATCH,), (_MILESTONE,))
 _WAIT = Wait("review_round", _RECORD, ("parity",))
 _INTERRUPT = Interrupt("ask", "draft", "writer", "draft", "answered", ())
 _STOP = Stop(
@@ -67,7 +67,7 @@ _EVERY_INSTANCE: tuple[object, ...] = (
     _RECORD,
     _SKIP,
     _ROUND,
-    _LEDGER,
+    _MILESTONE,
     _DISPATCH,
     _CALL,
     _SET,
@@ -81,7 +81,7 @@ _EVERY_INSTANCE: tuple[object, ...] = (
 _KINDS: tuple[tuple[type, str], ...] = (
     (SkipPassage, "skip"),
     (RoundPassage, "round"),
-    (LedgerPassage, "ledger"),
+    (MilestonePassage, "milestone"),
     (Dispatch, "dispatch"),
     (Call, "call"),
     (DispatchSet, "set"),

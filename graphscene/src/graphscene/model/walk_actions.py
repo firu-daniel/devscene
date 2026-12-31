@@ -2,7 +2,7 @@
 
 A walk step is an `Action` the host acts on, or `Refused` when the walk could not take the step.
 A `Passage` records a node the walk went through without dispatching it: a skipped node, a closed
-round or a ledger entry.
+round or a milestone.
 
 The rule: every class is a `@dataclass(frozen=True)`, sequences are `tuple`s, mappings are a
 `types.MappingProxyType` over a fresh `dict`, and each variant carries its discriminator as a
@@ -64,12 +64,19 @@ class RoundPassage:
 
 
 @dataclass(frozen=True)
-class LedgerPassage:
-    kind: ClassVar[Literal["ledger"]] = "ledger"
-    entry: str
+class MilestonePassage:
+    kind: ClassVar[Literal["milestone"]] = "milestone"
+    name: str
+
+    # `entry` and `LedgerPassage` are temporary.
+    @property
+    def entry(self) -> str:
+        return self.name
 
 
-Passage: TypeAlias = SkipPassage | RoundPassage | LedgerPassage
+LedgerPassage = MilestonePassage
+
+Passage: TypeAlias = SkipPassage | RoundPassage | MilestonePassage
 
 
 @dataclass(frozen=True)
