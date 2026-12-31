@@ -28,7 +28,7 @@ from graphscene import (
     End,
     FlowGraph,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     RoundPassage,
     SkipPassage,
@@ -204,8 +204,8 @@ def _passed(passed: tuple[Passage, ...]) -> list[str]:
             lines.append(f"skip: {passage.node} {passage.status}")
         elif isinstance(passage, RoundPassage):
             lines.append(f"round: {passage.number} {passage.verdict.upper()}")
-        elif isinstance(passage, LedgerPassage):
-            lines.append(f"ledger: {passage.entry}")
+        elif isinstance(passage, MilestonePassage):
+            lines.append(f"ledger: {passage.name}")
         else:
             raise ValueError(f"no rendering for the passage type {type(passage).__name__}")
     return lines
