@@ -19,7 +19,7 @@ Constraints on the whole story:
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_graphscene_docstring_outside_citations/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Make GraphScene's docstrings self-contained and test for outside citations _(layer: graphscene)_ _(points: 20)_
-2. [ ] **Task 2** — Register the outside-citation test as a tree guard _(layer: general)_ _(points: 5)_
+2. [x] **Task 2** — Register the outside-citation test as a tree guard _(layer: general)_ _(points: 5)_
 
 ## Scope register
 
