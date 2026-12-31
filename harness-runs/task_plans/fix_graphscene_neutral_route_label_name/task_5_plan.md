@@ -27,5 +27,5 @@ All under `devscene-flow-host/tests/`:
 **Verification:**
 
 - Every edited test file passes, `entry_loop_graph.py` and `core_agreement.py` through the edited suites that import them.
-- `git grep -nE 'LedgerPassage|\["ledger"\]|"formatVersion": 6' -- devscene-flow-host` prints only the new refusal case, where it plants the old key.
+- `git grep -nE 'LedgerPassage|\["ledger"\]|"formatVersion": 6' -- devscene-flow-host` prints no line outside these two places: the malformed printed-reads record in `test_printed_reads.py` → `_MALFORMED` (`"carried": [["ledger", "P1"], ["ledger"]]`), which is DevScene's own record format and stays unchanged, and the new refusal case in `test_walking.py`, if the way it plants the old key matches.
 - `git diff -- devscene-flow-host/tests` removes no line containing `ledger: P`.
