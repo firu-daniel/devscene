@@ -10,7 +10,7 @@ One net-new finding: the new scanner still misses an outside path at the edge of
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Flag an outside path at the edge of a bold phrase _(layer: graphscene)_
+1. [x] **Finding 1** — Flag an outside path at the edge of a bold phrase _(layer: graphscene)_
 
 ## Should Fix
 

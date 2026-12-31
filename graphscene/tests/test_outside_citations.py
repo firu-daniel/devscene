@@ -10,6 +10,7 @@ when, without an optional leading `graphscene/`, it names an existing file under
 Deliberately not covered:
 - A document named without a path or an extension.
 - A path holding a placeholder or a glob.
+- A path at the edge of a phrase emphasised with a single `*`, which reads as a glob.
 - A string literal that is not a docstring, because test data names files.
 - Files that are not Python.
 """
@@ -28,6 +29,8 @@ _URL = re.compile(r"https?://[^\s`\"'<>]+")
 _TOKEN = re.compile(r"[\w./~$<>{}*…-]+")
 _PLACEHOLDER = re.compile(r"[$<>{}*…]")
 _EMPHASIS = re.compile(r"(\*+)(.+)\1")
+# Markers left at one edge by a bold phrase; a single `*` is left, because it may be a glob.
+_EMPHASIS_EDGE = re.compile(r"^\*{2,}(?=[\w.])|(?<=\w)\.?\*{2,}$")
 _ENCLOSED = re.compile(r"<([^<>]+)>")
 _EXTENSION = re.compile(r"\.[A-Za-z]\w*")
 
@@ -81,6 +84,7 @@ def _outside_citations(text: str, root: Path) -> list[tuple[int, str]]:
         emphasis = _EMPHASIS.fullmatch(token)
         if emphasis is not None:
             token = emphasis.group(2).rstrip(".…")
+        token = _EMPHASIS_EDGE.sub("", token)
         enclosed = _ENCLOSED.fullmatch(token)
         if enclosed is not None:
             token = enclosed.group(1).rstrip(".…")
@@ -177,6 +181,15 @@ def test_an_outside_path_in_angle_brackets_or_before_an_ellipsis_is_flagged(tmp_
     ]
 
 
+def test_an_outside_path_at_the_edge_of_a_bold_phrase_is_flagged(tmp_path: Path) -> None:
+    source = '"""**See docs/walker.md**\n\n**docs/x.md, the second part.**\n"""\n'
+    _, violations = scan(_plant(tmp_path, source))
+    assert violations == [
+        "src/graphscene/planted.py:1: cites docs/walker.md, outside the package",
+        "src/graphscene/planted.py:3: cites docs/x.md, outside the package",
+    ]
+
+
 def test_a_parent_path_to_an_existing_outside_file_is_flagged(tmp_path: Path) -> None:
     outside = tmp_path / "docs" / "x.md"
     outside.parent.mkdir()
@@ -196,7 +209,9 @@ def test_a_citation_is_reported_on_its_own_line_of_a_docstring(tmp_path: Path) -
 
 
 def test_a_path_holding_a_placeholder_or_a_glob_is_not_flagged(tmp_path: Path) -> None:
-    source = '"""Writes `<state_dir>/x.md`, `{state_dir}/x.md` and `docs/*.md`."""\n'
+    source = (
+        '"""Writes `<state_dir>/x.md`, `{state_dir}/x.md`, `docs/*.md` and `cli/test/x.test*`."""\n'
+    )
     _, violations = scan(_plant(tmp_path, source))
     assert violations == []
 
