@@ -6,6 +6,12 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/graphscene.md` states that the layer owns the format-6 flow-graph schema (opening banner and `## What this layer owns, and what it is not`) and that the walk-state document's top level carries `\"version\": 3` (`## The model and its wire forms`). This branch raises them to format 7 and version 4. Follow-up: a supervised `/devscene:analyze graphscene` or a hand edit that restates both."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/graphscene.md — its opening banner and `## What this layer owns, and what it is not` call the shipped schema the format-6 flow-graph schema, and `## The model and its wire forms` says the walk-state document carries `\"version\": 3`. After this branch the schema is format 7 and the document is version 4, so the restatement gives those two numbers. Route: a supervised `/devscene:analyze graphscene` re-run or a hand edit.",
