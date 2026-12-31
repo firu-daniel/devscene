@@ -28,6 +28,7 @@ _URL = re.compile(r"https?://[^\s`\"'<>]+")
 _TOKEN = re.compile(r"[\w./~$<>{}*…-]+")
 _PLACEHOLDER = re.compile(r"[$<>{}*…]")
 _EMPHASIS = re.compile(r"(\*+)(.+)\1")
+_ENCLOSED = re.compile(r"<([^<>]+)>")
 _EXTENSION = re.compile(r"\.[A-Za-z]\w*")
 
 
@@ -76,10 +77,13 @@ def _outside_citations(text: str, root: Path) -> list[tuple[int, str]]:
     # Blanked at the same length, so a URL is not matched again as a path and offsets hold.
     without_urls = _URL.sub(lambda match: " " * len(match.group()), text)
     for match in _TOKEN.finditer(without_urls):
-        token = match.group().rstrip(".")
+        token = match.group().rstrip(".…")
         emphasis = _EMPHASIS.fullmatch(token)
         if emphasis is not None:
-            token = emphasis.group(2).rstrip(".")
+            token = emphasis.group(2).rstrip(".…")
+        enclosed = _ENCLOSED.fullmatch(token)
+        if enclosed is not None:
+            token = enclosed.group(1).rstrip(".…")
         if _PLACEHOLDER.search(token):
             continue
         if _is_citation(token) and not _resolves(token, root):
@@ -162,6 +166,15 @@ def test_an_outside_path_that_is_not_a_document_is_flagged(tmp_path: Path) -> No
 def test_a_bare_outside_document_name_is_flagged(tmp_path: Path) -> None:
     _, violations = scan(_plant(tmp_path, '"""See `ARCHITECTURE.md`."""\n'))
     assert violations == ["src/graphscene/planted.py:1: cites ARCHITECTURE.md, outside the package"]
+
+
+def test_an_outside_path_in_angle_brackets_or_before_an_ellipsis_is_flagged(tmp_path: Path) -> None:
+    source = '"""See <docs/walker.md>.\n\nSee docs/x.md…\n"""\n'
+    _, violations = scan(_plant(tmp_path, source))
+    assert violations == [
+        "src/graphscene/planted.py:1: cites docs/walker.md, outside the package",
+        "src/graphscene/planted.py:3: cites docs/x.md, outside the package",
+    ]
 
 
 def test_a_parent_path_to_an_existing_outside_file_is_flagged(tmp_path: Path) -> None:

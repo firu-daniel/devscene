@@ -13,7 +13,7 @@ Layer `general`, clean: both tree-guard entries land with the test, `test` is sp
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Reword the two uncovered-case bullets in `test_execution_rules.py` so they stand on their own _(layer: graphscene)_
-2. [ ] **Finding 2** — Flag an outside path in angle brackets or before an ellipsis _(layer: graphscene)_
+2. [x] **Finding 2** — Flag an outside path in angle brackets or before an ellipsis _(layer: graphscene)_
 
 ## Should Fix
 
