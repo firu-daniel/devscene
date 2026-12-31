@@ -94,11 +94,6 @@ class RouteEdge:
     report: Mapping[str, str] | None
     on_cap: OnCapEdge | None
 
-    # Temporary.
-    @property
-    def ledger(self) -> str | None:
-        return self.milestone
-
 
 @dataclass(frozen=True)
 class BindingEdge:

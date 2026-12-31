@@ -68,13 +68,6 @@ class MilestonePassage:
     kind: ClassVar[Literal["milestone"]] = "milestone"
     name: str
 
-    # `entry` and `LedgerPassage` are temporary.
-    @property
-    def entry(self) -> str:
-        return self.name
-
-
-LedgerPassage = MilestonePassage
 
 Passage: TypeAlias = SkipPassage | RoundPassage | MilestonePassage
 
