@@ -437,7 +437,7 @@ Changing an entry id, a header form or a line form in `### 1.3 Templates` is an 
 | `devscene-flow-host/src/devscene_flow_host/records/ledger.py` | the entry form and its marks, the ids it names, both header forms, the exact `screened:` line, the `## Run mode` heading and that block's line forms |
 | `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` | the `## Run mode` heading and the `graph-hash` line |
 | `devscene-flow-host/src/devscene_flow_host/host/ledger_creation.py` | a line-for-line copy of the task-engine block, `host/ledger_templates/task.md`, and of the user-review-engine block, `host/ledger_templates/user_review.md`, and the list of which switch reaches which entry of each; `devscene-flow-host/tests/test_ledger_creation.py` compares the copies |
-| `devscene-flow-host/tests/core_agreement.py` | both engines' entry ids, which the graphs' `ledger` values must name, and the line that opens each block and the line that ends it |
+| `devscene-flow-host/tests/core_agreement.py` | both engines' entry ids, which the graphs' `milestone` values must name, and the line that opens each block and the line that ends it |
 | `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_ledger_phases` | the ids and both header forms, which it groups into the four phases a GitHub run's progress comment shows |
 | `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_ledger_entry` | the entry form, for `--flip` |
 | `cli/templates/scripts/prompt-injection-screen.sh`, its `plan` command | the exact `screened:` line |

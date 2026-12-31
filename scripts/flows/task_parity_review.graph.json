@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_parity_review",
   "description": "Phase A1.5: one business-parity-reviewer dispatch over the implemented branch. Either verdict commits the parity-review index with the A1.5g tick and pushes it. A FAIL then walks the per-entry loop over its first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push; a PASS has no finding to walk. Once no finding is open, the A1.5f ledger flip and its push.",
   "vocabulary": {

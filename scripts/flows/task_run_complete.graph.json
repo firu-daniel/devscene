@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_run_complete",
   "description": "Phase D's run-complete step. check runs the completion check over the ledger and the live phase settings; write writes the branch's run summary with the main checkout's run-summary.sh; commit commits that summary together with the step's ledger entry D ticked; tick ticks D alone when there is nothing to commit, the write failed or that commit did not land. The graph dispatches no agent. A failed write or a refused summary commit is logged and D is still ticked, never parked: only a failed check, a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with write, so no pause leaves the summary uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {

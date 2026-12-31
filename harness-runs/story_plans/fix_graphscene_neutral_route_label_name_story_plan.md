@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_graphscene_neutral_route
 4. [x] **Task 4** — Read the milestone in the flow host with its output unchanged _(layer: devscene-flow-host)_ _(points: 10)_
 5. [x] **Task 5** — Move the flow host's tests to the milestone names and pin the resume _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Remove GraphScene's temporary aliases for the old names _(layer: graphscene)_ _(points: 5)_
-7. [ ] **Task 7** — Update the self-adopted copies and the root documentation _(layer: general)_ _(points: 15)_
+7. [x] **Task 7** — Update the self-adopted copies and the root documentation _(layer: general)_ _(points: 15)_
 
 ## Scope register
 

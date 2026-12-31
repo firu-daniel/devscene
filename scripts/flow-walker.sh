@@ -79,7 +79,7 @@
 #              gate's `PASS` or `FAIL` reads it, absolute as given and relative
 #              under the repository root (ROUNDS, on a refused file).
 #   The graph is `<this script's dir>/flows/<flow>.graph.json`, formatVersion
-#   6; the root is a bare `git rev-parse --show-toplevel` in the working
+#   7; the root is a bare `git rev-parse --show-toplevel` in the working
 #   directory. Each branch keeps its own walk, so a call naming another branch
 #   is not refused; one naming another flow than the branch's saved walk is.
 #
