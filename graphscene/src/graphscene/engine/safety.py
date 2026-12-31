@@ -6,8 +6,7 @@ checks the set's dispatches against
 `ExecutionLimits.dispatch_cap`, halting when `counter.total()` plus the number of `Dispatch`
 members would pass it. A `Call` is never counted against the cap, and a set with no dispatch skips
 the cap check. The first check that fails returns its `Halt`, and `None` means the set may go
-out. This is the order of `docs/flow-graph-walker.md` → `### Item 4` → **On the script-driven
-path.** No halt ever sends part of a set. `clear_set` only checks and never calls
+out. No halt ever sends part of a set. `clear_set` only checks and never calls
 `DispatchCounter.increment`. A STOP or PAUSE raised while a set is out is honoured by the next
 `clear_set`, so a running set is never cancelled. A retry pass is a set like any other. An empty
 set is refused with `ValueError`.

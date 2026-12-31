@@ -44,9 +44,10 @@ The rule:
 - After a pass that had a `Redispatch`, `UndeliveredBreaker.observe(True)` is called, and once the
   breaker is tripped `Halt("undelivered", "<strikes> consecutive sets had an undelivered result")`
   is returned; its limit is the breaker's own. A pass whose every node was recorded calls
-  `observe(False)`. A pass with a `Retry` and no `Redispatch` leaves the breaker unchanged: an
-  infrastructure retry counts neither towards the strikes nor as a delivered set
-  (`docs/flow-graph-walker.md` → `### How each runs a parallel round` → **Cost.**).
+  `observe(False)`. A pass with a `Retry` and no `Redispatch` leaves the breaker unchanged. It adds
+  no strike, because the breaker counts only sets that had an `undelivered` result and an `infra`
+  failure is already bounded by its node's own `max_attempts`. It does not reset the strikes,
+  because the retried node has recorded nothing yet, so the pass is not a delivered set.
 - The next pass is the retried and redispatched nodes' original members, together, in set order,
   after `ExecutionLimits.backoff_seconds` when it is above 0.
 - `SetResult.records` is always the outcomes, then the held failures, each in finish order.
