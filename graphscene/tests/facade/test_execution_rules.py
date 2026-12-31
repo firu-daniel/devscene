@@ -14,8 +14,8 @@ taken from the code's output.
 
 Deliberately not covered:
 
-- The escalation-resume cases (a)-(d): which gates a resume re-dispatches is the host's.
-- The `<ask>` questions park: the host's.
+- Which gates a walk resumed after an agent-reported blocker dispatches again: the host's.
+- Pausing a run to put an agent's questions to a person: the host's.
 - Round-file refusals and their re-dispatch: the host's.
 - Commits, the run log and the clarification and pause files: the host's, run through its
   `HookHost` in run mode.
