@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "user_review_fix_planning",
   "description": "The fix planning of a user-review round in format 6, declaring its own vocabulary: the routing of ${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md. The writer's return is committed, its lessons first and then the draft, and pushed before the review round opens; the round's gates are dispatched together and its round node joins them; a failed round is committed and goes back to the writer for a revision, and a passed one is committed, then the finished fix plan. A writer that returns questions has its lessons committed and pushed, then parks on <questions_ask>; an <ask> park resumes at its own node. The dispatch blocks each agent receives are not here; they stay in that core. Each dispatch node's promptSource names the core heading its dispatch blocks are cut from, and the graph's function nodes are the host's commit and push points. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {

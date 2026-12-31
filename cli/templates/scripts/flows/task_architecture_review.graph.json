@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_architecture_review",
   "description": "Phase A2: one architecture-reviewer dispatch over the implemented branch. Either verdict commits the architecture-review index with the A2g tick and pushes it. A FAIL then walks the per-entry loop over its first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push; a PASS has no finding to walk. Once no finding is open, the A2f ledger flip and its push.",
   "vocabulary": {

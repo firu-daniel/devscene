@@ -1,5 +1,5 @@
 {
-  "formatVersion": 6,
+  "formatVersion": 7,
   "flow": "task_branch_review",
   "description": "Phases B and C: one branch-reviewer dispatch writes the code-review index and review-plan-reviewer meta-reviews it, a FAIL re-dispatching the writer under a 5-iteration cap. Questions on a branch-reviewer return commit the index with no tick and push it, then park until answered; the answer re-dispatch returns to the meta-review. A meta PASS commits the index and the meta-review findings with the Bg tick, ticks Bm, then walks the per-entry loop over the code-review index's first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the C ledger flip and its push.",
   "vocabulary": {
