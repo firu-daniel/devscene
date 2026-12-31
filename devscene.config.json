@@ -166,6 +166,14 @@
       "covers": "graphscene/pyproject.toml"
     },
     {
+      "test": "tests/test_outside_citations.py",
+      "covers": "graphscene/src/graphscene/**"
+    },
+    {
+      "test": "tests/test_outside_citations.py",
+      "covers": "graphscene/tests/**"
+    },
+    {
       "test": "tests/test_boundary.py",
       "covers": "devscene-flow-host/src/devscene_flow_host/**"
     },

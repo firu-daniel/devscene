@@ -1,24 +1,21 @@
 """The rule this file exists to enforce: a caller importing only from `graphscene` applies the
-execution rules end to end, and they reproduce the engine-owned control cases of
-`cli/test/planning-driver-control.test.mjs` on the `StubExecutor` — STOP and the dispatch cap send
-nothing of a set, a STOP or PAUSE raised while a set runs lets the set finish and is honoured
-before the next one, a gate undelivered three sets running self-pauses, an infrastructure failure
-(a stall or a return failing its schema among them) is re-dispatched alone, an agent-reported
-blocker is held with no retry, every launched session gets one `Launch` row, and a gate failing all
-three attempts is held and recorded through a real `Walker` join, where the committed graph's own
-binding stops the walk.
+execution rules end to end on the `StubExecutor` — STOP and the dispatch cap send nothing of a set,
+a STOP or PAUSE raised while a set runs lets the set finish and is honoured before the next one, a
+gate undelivered three sets running self-pauses, an infrastructure failure (a stall or a return
+failing its schema among them) is re-dispatched alone, an agent-reported blocker is held with no
+retry, every launched session gets one `Launch` row, and a gate failing all three attempts is held
+and recorded through a real `Walker` join, where the committed graph's own binding stops the walk.
 
-It imports the public names from `graphscene`, as a caller does (`.claude/context/graphscene.md` →
-`## Tests`). Each case is named after its pilot case and runs with `backoff_seconds=0` through
-`asyncio.run`. `Signals`, `Counter`, `Rows` and `DictHost` are in-test classes satisfying
-`RunSignals`, `DispatchCounter`, `LaunchSink` and `PredicateHost` structurally. Every expected
-literal is hand-written from the script and from reading `valid_generic.json`, never taken from
-the code's output.
+It imports the public names from `graphscene`, as a caller does. Each case runs with
+`backoff_seconds=0` through `asyncio.run`. `Signals`, `Counter`, `Rows` and `DictHost` are in-test
+classes satisfying `RunSignals`, `DispatchCounter`, `LaunchSink` and `PredicateHost` structurally.
+Every expected literal is hand-written from the script and from reading `valid_generic.json`, never
+taken from the code's output.
 
 Deliberately not covered:
 
-- The escalation-resume cases (a)-(d): which gates a resume re-dispatches is the host's.
-- The `<ask>` questions park: the host's.
+- Which gates a walk resumed after an agent-reported blocker dispatches again: the host's.
+- Pausing a run to put an agent's questions to a person: the host's.
 - Round-file refusals and their re-dispatch: the host's.
 - Commits, the run log and the clarification and pause files: the host's, run through its
   `HookHost` in run mode.

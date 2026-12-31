@@ -8,13 +8,12 @@ caller's `HookHost` at their firing points, and the same graph with one hook und
 at stage `vocabulary`. The committed format-7 graph `valid_function.json` runs its function node's
 `Call` through the caller's `FunctionHost`, writing one `CallRun` row and spending no dispatch.
 
-It imports the public names from `graphscene`, as a caller does (`.claude/context/graphscene.md` →
-`## Tests`). Each case runs with `backoff_seconds=0` through `asyncio.run`. `Signals`, `Counter`,
-`Rows`, `DictHost`, `LoggingHooks`, `Publisher` and `CallRows` are in-test classes satisfying
-`RunSignals`, `DispatchCounter`, `LaunchSink`, `PredicateHost`, `HookHost`, `FunctionHost` and
-`CallSink` structurally. Every expected
-literal is hand-written from the script and from reading the fixture or the planted graph, never
-taken from the code's output.
+It imports the public names from `graphscene`, as a caller does. Each case runs with
+`backoff_seconds=0` through `asyncio.run`. `Signals`, `Counter`, `Rows`, `DictHost`,
+`LoggingHooks`, `Publisher` and `CallRows` are in-test classes satisfying `RunSignals`,
+`DispatchCounter`, `LaunchSink`, `PredicateHost`, `HookHost`, `FunctionHost` and `CallSink`
+structurally. Every expected literal is hand-written from the script and from reading the
+fixture or the planted graph, never taken from the code's output.
 
 Deliberately not covered: the run loop's own cases (refusals, interrupts, cancellation, the
 store's thread) are `graphscene/tests/engine/test_run_loop.py`'s.

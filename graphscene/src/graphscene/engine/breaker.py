@@ -4,9 +4,8 @@ The rule: the breaker counts consecutive sets, not sessions. `observe(True)` add
 a set that had an `undelivered` result, and `observe(False)` resets the strikes to 0 for a
 delivered set; it is tripped once its strikes reach its limit. It is independent of every node's
 attempts. Its limit is set at construction and nowhere else (`ExecutionLimits` carries none);
-`3` is GraphScene's default, equal to the pilot's three undelivered sets
-(`docs/flow-graph-walker.md` → `pd_undelivered`), and a limit below 1 is refused with
-`ValueError`.
+`3` is GraphScene's default, so the third consecutive undelivered set trips the breaker, and a
+limit below 1 is refused with `ValueError`.
 
 Deliberately not covered:
 
