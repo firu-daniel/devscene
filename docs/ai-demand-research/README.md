@@ -236,6 +236,8 @@ What this closes (Inference, from the route names):
 
 What stays: R11 sponsorship, now with Studio donations as a second channel. That channel is new; neither research sized it, so SIL's R11 cells (45–65% for a first sponsor, 1–3% for about €1,500 a month at 24 months under S1) are its only anchor (SIL → §1.1).
 
+**Revisable (2026-12-03).** This decision holds until evidence proves a revenue path; then whatever here blocks that path is dropped. Its one reason for closing the governance key was the current licence: anyone can clone the repository, strip the key and resell. The licence is not a constraint on revenue, so if a governance or enterprise variant can hold against that, the closure is reverted ([`../scene-integration-layer-research/README.md`](../scene-integration-layer-research/README.md) → `## Maintainer rulings (2026-12-03)`, R4.1 and R4.2).
+
 The decision covers the suite, not the maintainer's time. Selling integration work, training or a fractional role (P3, P4, P11) sells no suite product, so it is untouched; whether to pursue it stays open.
 
 **How Studio asks** is fork 09's ([`09-studio-donations.md`](09-studio-donations.md)), written after this synthesis. It recommends: a permanent Sponsor link on the Dashboard; a thumbs up/down "How did this run go?" on a Done run's Details screen, where thumbs up shows one support line (from the third Done run, at most 3 times a year, "Don't ask again") and thumbs down opens a pre-filled issue; ratings kept local; GitHub Sponsors only, with no donor perks. It rejects a satisfaction ladder ending in Donate as judgement, not evidence, and leaves the odds at SIL's R11 cells.

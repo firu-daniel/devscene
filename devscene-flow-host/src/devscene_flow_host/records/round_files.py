@@ -1,12 +1,15 @@
 """Reads a reviewer's round file: its verdict, whether a round gate may use it, and the next free
-`review_<n>.md` index and the `FAIL` count of a findings folder.
+`review_<n>.md` index and the `FAIL` count of a findings folder, and the rounds a given set of
+review files holds.
 
 The rule: `review_verdict`, `round_file_problem`, `next_review_index` and `fail_count` read as the
 bash walker's `fw_review_verdict`, `fw_round_file_check`, `fw_next_review_index` and
 `fw_fail_count` do (`cli/templates/scripts/lib/flow-walker-gates.sh`), and `round_file_path`
 resolves a path as `flow-walker.sh`'s `round_file_path` does. A file is read as bytes and split on
-`\\n`, never decoded, so any file `awk` reads is read the same way. These functions return values
-and decide nothing about the walk.
+`\\n`, never decoded, so any file `awk` reads is read the same way. `review_numbers`,
+`must_fix_count` and `fail_verdict_count` have no bash counterpart: each reads only the files it is
+given and never lists a folder, so the caller decides which files count, and each ignores a path
+whose name is not `review_<n>.md`. These functions return values and decide nothing about the walk.
 
 Deliberately not covered:
 - The class name inside `**Class:**`: `plugin/instructions/finding_grades.md` owns that list.
@@ -16,6 +19,7 @@ Deliberately not covered:
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final, Literal
 
@@ -116,6 +120,24 @@ def next_review_index(folder: Path) -> int:
 
 def fail_count(folder: Path) -> int:
     return sum(1 for _, name in _review_entries(folder) if review_verdict(folder / name) == "FAIL")
+
+
+def review_numbers(files: Sequence[Path]) -> tuple[int, ...]:
+    matches = (_REVIEW_NAME.fullmatch(path.name) for path in files)
+    return tuple(sorted({int(match.group(1)) for match in matches if match is not None}))
+
+
+def must_fix_count(files: Sequence[Path]) -> int:
+    heading = MUST_FIX_HEADING.encode()
+    return sum(1 for path in _review_files(files) if heading in (_lines(path) or ()))
+
+
+def fail_verdict_count(files: Sequence[Path]) -> int:
+    return sum(1 for path in _review_files(files) if review_verdict(path) == "FAIL")
+
+
+def _review_files(files: Sequence[Path]) -> list[Path]:
+    return [path for path in files if _REVIEW_NAME.fullmatch(path.name) is not None]
 
 
 def round_file_path(repo_root: Path, findings: str) -> Path:

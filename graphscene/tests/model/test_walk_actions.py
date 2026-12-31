@@ -9,12 +9,13 @@ from types import MappingProxyType
 import pytest
 
 from graphscene.model.walk_actions import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Refused,
     RoundPassage,
     SkipPassage,
@@ -25,7 +26,7 @@ from graphscene.model.walk_actions import (
 _RECORD = GateRecord("review", "pass", "harness-runs/findings/review_0.md")
 _SKIP = SkipPassage("draft", "skipped")
 _ROUND = RoundPassage("review_round", 1, "fail")
-_LEDGER = LedgerPassage("round 1 closed")
+_MILESTONE = MilestonePassage("round 1 closed")
 _DISPATCH = Dispatch(
     node="draft",
     agent="writer",
@@ -34,9 +35,17 @@ _DISPATCH = Dispatch(
     round_number=None,
     converging=None,
     closed_round=(_RECORD,),
-    passed=(_SKIP, _ROUND, _LEDGER),
+    passed=(_SKIP, _ROUND, _MILESTONE),
 )
-_SET = DispatchSet("review_round", 2, (_DISPATCH,), (_LEDGER,))
+_CALL = Call(
+    node="land",
+    function="merge",
+    args=MappingProxyType({"target": "main"}),
+    counters=MappingProxyType({"rounds": 1}),
+    closed_round=(_RECORD,),
+    passed=(_SKIP,),
+)
+_SET = DispatchSet("review_round", 2, (_DISPATCH,), (_MILESTONE,))
 _WAIT = Wait("review_round", _RECORD, ("parity",))
 _INTERRUPT = Interrupt("ask", "draft", "writer", "draft", "answered", ())
 _STOP = Stop(
@@ -58,8 +67,9 @@ _EVERY_INSTANCE: tuple[object, ...] = (
     _RECORD,
     _SKIP,
     _ROUND,
-    _LEDGER,
+    _MILESTONE,
     _DISPATCH,
+    _CALL,
     _SET,
     _WAIT,
     _INTERRUPT,
@@ -71,8 +81,9 @@ _EVERY_INSTANCE: tuple[object, ...] = (
 _KINDS: tuple[tuple[type, str], ...] = (
     (SkipPassage, "skip"),
     (RoundPassage, "round"),
-    (LedgerPassage, "ledger"),
+    (MilestonePassage, "milestone"),
     (Dispatch, "dispatch"),
+    (Call, "call"),
     (DispatchSet, "set"),
     (Wait, "wait"),
     (Interrupt, "interrupt"),
@@ -99,3 +110,9 @@ def test_dispatch_counters_given_as_a_mapping_proxy_stay_read_only() -> None:
     with pytest.raises(TypeError):
         _DISPATCH.counters["rounds"] = 2  # type: ignore[index]
     assert _DISPATCH.counters == {"rounds": 1}
+
+
+def test_call_args_given_as_a_mapping_proxy_stay_read_only() -> None:
+    with pytest.raises(TypeError):
+        _CALL.args["target"] = "dev"  # type: ignore[index]
+    assert _CALL.args == {"target": "main"}

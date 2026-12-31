@@ -34,7 +34,6 @@ _FLOWS: Final = str(_CHECKOUT / "cli" / "templates" / "scripts" / "flows")
 _BRANCH: Final = "feat_x"
 _STATE_DIR: Final = "devscene/"
 _WALK: Final = ("--flow", "task_plan_writing", "--branch", _BRANCH, "--flows", _FLOWS)
-_NONE: Final = ("--skipped", "none")
 _COMMAND: Final = (sys.executable, "-m", "devscene_flow_host.commands.flow_walker")
 _HANG_SECONDS: Final = 60
 _GATES: Final = (
@@ -95,7 +94,7 @@ def _ok(root: Path, *argv: str) -> str:
 
 
 def _gate_call(root: Path, node: str, findings: str) -> tuple[str, ...]:
-    return ("next", *_WALK, "--outcome", "PASS", "--node", node, "--findings", findings, *_NONE)
+    return ("next", *_WALK, "--outcome", "PASS", "--node", node, "--findings", findings)
 
 
 def _at_plan_round(root: Path) -> Path:
@@ -114,8 +113,8 @@ def _at_plan_round(root: Path) -> Path:
     for _, findings in _GATES:
         (root / findings).write_text(PASS_BODY, encoding="utf-8")
     resolved = root.resolve()
-    _ok(resolved, "start", *_WALK, *_NONE)
-    assert _ok(resolved, "next", *_WALK, "--outcome", "returned", *_NONE) == _PENDING_SET
+    _ok(resolved, "start", *_WALK)
+    assert _ok(resolved, "next", *_WALK, "--outcome", "returned") == _PENDING_SET
     return resolved
 
 

@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: the walk's transitions move a draft from node to node by
 the graph's declared primitives alone — skips asked of the host on every arrival, counters reset
 before they increment and capped at `>= cap`, a binding routed on its class, a round dispatched as
-one set of its unskipped gates and closed on its gates' verdicts (`graphscene.engine.transitions`).
+one set of its unskipped gates and closed on its gates' verdicts, a function node settled as a
+`Call` carrying the closed round it arrived with (`graphscene.engine.transitions`).
 
 Every case drives the functions on a `WalkDraft.fresh` over a graph planted through
 `graphscene/tests/engine/walk_support.py` → `planted`, answered by an `AnswerTable`, and every
@@ -16,6 +17,8 @@ Deliberately not covered:
 
 from types import MappingProxyType
 
+import pytest
+
 from graphscene.engine.transitions import (
     WalkDraft,
     arrive,
@@ -26,11 +29,14 @@ from graphscene.engine.transitions import (
 )
 from graphscene.model.flow_graph import Edge, FlowGraph, RouteEdge, TerminalNode
 from graphscene.model.walk_actions import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
     GateRecord,
     Interrupt,
+    MilestonePassage,
+    Passage,
     Refused,
     RoundPassage,
     SkipPassage,
@@ -285,6 +291,34 @@ def test_reset_runs_before_increment_on_one_edge() -> None:
     assert step.counters == {"attempt": 1}
 
 
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    (
+        ({"milestone": "drafted"}, (SkipPassage("z", "bypassed"), MilestonePassage("drafted"))),
+        ({}, (SkipPassage("z", "bypassed"),)),
+    ),
+    ids=("with-milestone", "without-milestone"),
+)
+def test_a_routed_edge_adds_a_passage_only_when_it_carries_a_milestone(
+    label: dict[str, object], expected: tuple[Passage, ...]
+) -> None:
+    graph = planted(
+        {
+            "a": _dispatch({"done": {"to": "b", **label}}),
+            "b": _dispatch({"done": {"to": "t"}}),
+            "t": _TERMINAL,
+        },
+        start="a",
+        entries=["a"],
+    )
+    draft = WalkDraft.fresh(graph)
+    draft.passed.append(SkipPassage("z", "bypassed"))
+    step = follow_edge(graph, _NO_ANSWERS, draft, "a", _route(graph, "a", "done"))
+    assert isinstance(step, Dispatch)
+    assert step.node == "b"
+    assert step.passed == expected
+
+
 def test_one_below_the_cap_the_routed_edge_advances_the_round_and_arrives() -> None:
     graph = _article()
     draft = WalkDraft.fresh(graph)
@@ -519,6 +553,101 @@ def test_an_all_skipped_round_closes_pass_at_once() -> None:
     assert draft.open_round is None
     assert draft.counters == {"attempt": 0}
     assert draft.round_numbers == {"review_round": 0}
+
+
+def _function(outcomes: dict[str, object], **extra: object) -> dict[str, object]:
+    return {"kind": "function", "function": "publish", "outcomes": outcomes, **extra}
+
+
+def _calls() -> FlowGraph:
+    """`a` may be skipped on to the function node `f`, which declares `args`; `g` declares none;
+    `f` and `g` may each be skipped on to the terminal `t`."""
+    return planted(
+        {
+            "a": _dispatch({"done": {"to": "f"}}, skip=_skip("f")),
+            "f": _function(
+                {"done": {"to": "t"}, "crashed": {"binding": "<halt>", "reason": "crash"}},
+                args={"channel": "web", "article": "a.md"},
+                skip=_skip("t", report={"edit_check": "bypassed"}),
+            ),
+            "g": _function({"done": {"to": "t"}}),
+            "t": _TERMINAL,
+        },
+        start="a",
+        entries=["a"],
+    )
+
+
+def test_arrival_at_a_function_node_settles_a_call_with_its_args_and_closed_round() -> None:
+    graph = _calls()
+    draft = WalkDraft.fresh(graph)
+    draft.counters["attempt"] = 2
+    closed = (GateRecord("g2", "rejected", "findings/g2.md"),)
+    host = AnswerTable({("stage_disabled", "a"): True})
+    step = arrive(graph, host, draft, "a", closed_round=closed)
+    expected = Call(
+        node="f",
+        function="publish",
+        args=MappingProxyType({"channel": "web", "article": "a.md"}),
+        counters=MappingProxyType({"attempt": 2}),
+        closed_round=closed,
+        passed=(SkipPassage("a", "bypassed"),),
+    )
+    assert step == expected
+    assert isinstance(step, Call)
+    assert list(step.args) == ["channel", "article"]
+    assert (draft.node, draft.awaiting, draft.pending) == ("f", "call", expected)
+    assert draft.skipped == {"a": "stage_disabled"}
+
+
+def test_a_function_node_declaring_no_args_is_called_with_empty_args() -> None:
+    graph = _calls()
+    draft = WalkDraft.fresh(graph)
+    step = arrive(graph, _NO_ANSWERS, draft, "g")
+    assert step == Call(
+        node="g",
+        function="publish",
+        args=MappingProxyType({}),
+        counters=MappingProxyType({"attempt": 0}),
+        closed_round=(),
+        passed=(),
+    )
+    assert draft.awaiting == "call"
+
+
+def test_a_taken_skip_on_a_function_node_moves_on_with_its_skip_passage() -> None:
+    graph = _calls()
+    draft = WalkDraft.fresh(graph)
+    step = arrive(graph, AnswerTable({("stage_disabled", "f"): True}), draft, "f")
+    expected = End("<finish>", "t", (("edit_check", "bypassed"),), (SkipPassage("f", "bypassed"),))
+    assert step == expected
+    assert (draft.node, draft.awaiting, draft.pending) == ("t", "done", expected)
+    assert draft.skipped == {"f": "stage_disabled"}
+
+
+def test_a_binding_taken_at_a_function_node_names_no_agent() -> None:
+    graph = _calls()
+    closed = (GateRecord("g2", "rejected", None),)
+    step = follow_edge(
+        graph,
+        _NO_ANSWERS,
+        WalkDraft.fresh(graph),
+        "f",
+        _edge(graph, "f", "crashed"),
+        closed_round=closed,
+    )
+    assert step == Stop(
+        binding="<halt>",
+        node="f",
+        agent=None,
+        reason="crash",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=closed,
+        passed=(),
+    )
 
 
 def test_close_round_on_fail_advances_the_round_and_hands_its_records_to_the_writer() -> None:

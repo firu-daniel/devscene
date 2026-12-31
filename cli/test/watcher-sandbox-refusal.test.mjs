@@ -1,10 +1,11 @@
 /**
  * The written watcher's sandbox preflight in `process_inbox_file`, driven by one `tick` against a
  * fixture whose own files are committed and pushed to its `origin`, with the sourced
- * `hr_sandbox_prereq_probe_var` overridden through the helper's `sandboxProbe` option.
+ * `hr_sandbox_prereq_probe_var` overridden through the helper's `sandboxProbe` option. A launch is the
+ * stand-in driver's (`helpers/watcher.mjs`, choice 11), read from `launches()`.
  *
  * **The rule these tests exist to enforce: a fresh local drop on a host with a definite missing
- * sandbox piece never launches a session — the record is `failed`, the drop is archived as
+ * sandbox piece launches neither the driver nor a session — the record is `failed`, the drop is archived as
  * `failed_*` and one `failed` notification names the install fix — unless the main checkout's
  * `sandbox.optOut` carries a non-blank reason; and a drop sent to GitHub is never judged by this
  * host.**
@@ -51,7 +52,7 @@ const missingProbe = (marker) =>
  * @param {{ edit?: (config: any) => void, regenerate?: boolean }} [options]
  */
 async function refusalFixture(t, { edit = () => {}, regenerate = false } = {}) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -100,9 +101,20 @@ async function refusalFixture(t, { edit = () => {}, regenerate = false } = {}) {
   };
 }
 
+/** Neither the driver nor a session was launched. */
+function assertNoLaunch(f) {
+  assert.deepEqual(f.launches(), [], `the driver was launched:\n${f.watcherLog()}`);
+  assert.deepEqual(f.prompts(), [], `a session was launched:\n${f.watcherLog()}`);
+}
+
+/** One launch of the driver, for the task drop. */
+function assertLaunched(f) {
+  assert.deepEqual(f.launches().map(({ engine }) => engine), ['task'], `not one task launch:\n${f.watcherLog()}`);
+}
+
 /** The refusal (a): no launch, `failed`, one `failed_*` archive, one `failed` notice naming the fix. */
 function assertRefused(f) {
-  assert.deepEqual(f.prompts(), [], `the stub was launched:\n${f.watcherLog()}`);
+  assertNoLaunch(f);
   assert.equal(f.record().status, 'failed');
   assert.deepEqual(f.inbox(), []);
   const archived = f.archive();
@@ -124,7 +136,7 @@ test('(a) a definite missing piece refuses the drop before any working copy, and
   assertRefused(f);
 });
 
-test('(b) a taken sandbox.optOut exempts the drop: the stub is launched', async (t) => {
+test('(b) a taken sandbox.optOut exempts the drop: the driver is launched', async (t) => {
   const f = await refusalFixture(t, {
     edit: (config) => {
       config.sandbox = { ...(config.sandbox ?? {}), optOut: { reason: 'r' } };
@@ -135,7 +147,7 @@ test('(b) a taken sandbox.optOut exempts the drop: the stub is launched', async 
 
   await f.drop();
   await f.tickWith(f.missingProbe);
-  assert.equal(f.prompts().length, 1, `the stub was not launched:\n${f.watcherLog()}`);
+  assertLaunched(f);
   assert.equal(f.watcherLog().includes('not launching'), false, f.watcherLog());
 });
 
@@ -152,13 +164,13 @@ test('(c) a blank optOut reason is not a taken opt-out: refused as in (a)', asyn
   assertRefused(f);
 });
 
-test('(d) the helper\'s default probe launches the stub', async (t) => {
+test('(d) the helper\'s default probe launches the driver', async (t) => {
   const f = await refusalFixture(t);
   if (f === null) return;
 
   await f.drop();
   await f.tickWith();
-  assert.equal(f.prompts().length, 1, `the stub was not launched:\n${f.watcherLog()}`);
+  assertLaunched(f);
   assert.equal(f.record().status, 'completed');
 });
 
@@ -174,6 +186,6 @@ test('(e) a drop sent to GitHub Actions never consults the probe and is dispatch
   await f.tickWith(f.missingProbe);
   assert.equal(existsSync(f.marker), false, 'the probe was consulted for a remote drop');
   assert.equal(f.workflowRuns().length, 1, `no dispatch:\n${f.watcherLog()}`);
-  assert.deepEqual(f.prompts(), [], 'the agent stub was launched');
+  assertNoLaunch(f);
   assert.equal(f.record().status, 'running');
 });

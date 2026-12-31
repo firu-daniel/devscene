@@ -22,7 +22,7 @@ import { WATCHER_SCRIPT_NAME, outerLoopScriptsDir } from '../dist/generators/out
 import { PROFILE_LOCAL_PATH, PROFILE_PATH } from '../dist/generators/profileEntries.js';
 import { PLUGIN_KEY } from '../dist/generators/projectSettings.js';
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
-import { createFixture, readJson, runCli, runGit, snapshotTree } from './helpers/fixture.mjs';
+import { createFixture, plantFlowHostEnvironment, readJson, runCli, runGit, snapshotTree } from './helpers/fixture.mjs';
 
 const PROFILE_CHECK = 'profile-drift';
 const SCRIPTS_CHECK = 'outer-loop-scripts';
@@ -69,6 +69,7 @@ async function wired(t) {
   const { dir } = fixture;
   const run = (args, cwd = dir) => runCli(cwd, args, { [CLAUDE_HOME_VARIABLE]: home });
   assertOk(await run(['init']), 'init');
+  plantFlowHostEnvironment(dir);
   return { dir, home, run };
 }
 

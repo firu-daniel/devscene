@@ -42,9 +42,9 @@ Deliberately not covered:
 - Building the usage-to-`Launch` pairing: `host/node_sessions.py` → `NodeSessions`. GraphScene's
   run mode (`graphscene/src/graphscene/engine/run_loop.py`) cannot build it.
 - The per-agent MCP flags and the shared session flags: the host's input. The shared flags
-  include `--add-dir <plugin_dir>`, which the executor does not add. The pilot passes it for
-  every node (`cli/templates/scripts/lib/planning-node-lib.sh` → `pnl_agent_flags`) unless its
-  shared vector already carries it (`PD_PLUGIN_DIR_ADDED`).
+  include `--add-dir <plugin_dir>`, which the executor does not add. The driver passes it for
+  every node (`host/agent_flags.py` → `session_args`) unless its shared vector already carries
+  it (`plugin_dir_added`).
 - The findings-file presence rule: `host/round_gates.py` → `record_outcome`.
 - Writing the stream (live through the `LiveStream`, whole from `SessionUsage.stream`) or a
   session manifest: `host/node_sessions.py` → `NodeSessions`.

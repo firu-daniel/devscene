@@ -2,9 +2,11 @@
  * The written watcher's keep-awake hold — `keep_awake_start` at launch and `keep_awake_pass` on each
  * pass in `autonomous-watcher.sh` — driven through real launches against a fixture whose own files
  * are committed and pushed to its `origin`, with the sourced `hr_keep_awake_probe_var` overridden.
+ * Each launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11), its session the case's stub.
  *
- * **The rule this suite enforces: the hold waits on the engine's own pid and ends with it, and never
- * changes the engine's exit classification or its stream.**
+ * **The rule this suite enforces: the hold waits on the pid the record holds as `engine_pid`, on a
+ * driver launch the launch subshell's own, is gone once the run has ended, and never changes the
+ * run's exit classification or its stream.**
  *
  * `caffeinate` and `systemd-inhibit` are recording stubs placed first on `PATH`, so no real hold is
  * ever taken, and every Linux case reads a temp `HR_POWER_SUPPLY_DIR`, never the host's. Every pass
@@ -12,7 +14,7 @@
  * outlives a pass: one script launches without `wait`, runs each later `tick` when the case asks for
  * it, and a control file ends the stub (`watcher-stall-reset-payloads.test.mjs` → `localStall`).
  * Every bound here is scaled by `HARNESS_TEST_TIME_SCALE` (`helpers/timing.mjs`), and `session()`
- * waits for each pass under the shared driver's `TICK_TIMEOUT_MS`.
+ * waits for each pass under `TICK_TIMEOUT_MS`.
  */
 
 import assert from 'node:assert/strict';
@@ -94,14 +96,14 @@ function stubBodies(records) {
 
 /**
  * A watcher fixture adopted on `origin`'s default branch, with the hold stubs, a power-supply
- * directory on mains and a stub engine that writes its own pid; `keepAwake` sets
+ * directory on mains and a session stub that writes its own pid; `keepAwake` sets
  * `execution.keepAwake` in its `devscene.config.json`.
  *
  * @param {import('node:test').TestContext} t
  * @param {{ keepAwake?: unknown }} [options]
  */
 async function keepAwakeFixture(t, { keepAwake } = {}) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
 
   const configPath = join(w.dir, 'devscene.config.json');
@@ -131,14 +133,14 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
   const ghStub = join(rec, 'gh');
   await writeFile(ghStub, GH_STUB, { mode: 0o755 });
 
-  const enginePidPath = join(rec, 'engine-pid');
+  const sessionPidPath = join(rec, 'session-pid');
   const endPath = join(control, 'end');
-  // The engine's stdout is the stream pipe, so the line it prints is what the stream must carry alone.
-  const engineBody = (tail = '') =>
-    [`printf '%s\\n' "$$" > ${shellQuote(enginePidPath)}`, `printf '%s\\n' '{"type":"system","subtype":"init"}'`, tail]
+  // The session's stdout is the stream pipe, so the line it prints is what the stream must carry alone.
+  const sessionBody = (tail = '') =>
+    [`printf '%s\\n' "$$" > ${shellQuote(sessionPidPath)}`, `printf '%s\\n' '{"type":"system","subtype":"init"}'`, tail]
       .filter(Boolean)
       .join('\n');
-  await w.setStub(engineBody());
+  await w.setStub(sessionBody());
 
   const env = () => ({
     DEVSCENE_GH_CLI: ghStub,
@@ -173,6 +175,10 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
     }
   };
 
+  /** One launch over the whole case, the driver's. */
+  const assertOneLaunch = () =>
+    assert.deepEqual(w.launches().map(({ engine }) => engine), ['task'], `not one task launch\n${w.watcherLog()}`);
+
   /** A live process, a zombie counted as gone. */
   const alive = async (pid) =>
     (
@@ -185,14 +191,25 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
     recorded,
     waitFor,
     alive,
-    engineBody,
+    sessionBody,
     streamText: () => readFileSync(join(w.dir, LOGS, `${w.branch}.stream.jsonl`), 'utf8'),
-    enginePid: () => readFileSync(enginePidPath, 'utf8').trim(),
+    sessionPid: () => readFileSync(sessionPidPath, 'utf8').trim(),
+    /** The pid the hold waits on, as the record holds it. */
+    enginePid: () => String(w.record().engine_pid),
+    /** The details of the `failed` notifications. */
+    failedDetails: () =>
+      w
+        .notifications()
+        .filter((n) => n.event === 'failed')
+        .map((n) => n.detail),
     drop: () => writeFile(join(w.dir, INBOX, `${w.branch}_task_prompt.md`), 'do the thing\n', 'utf8'),
     setPower: (online) => writeFile(join(power, 'AC', 'online'), `${online}\n`, 'utf8'),
     setProbeStatus: (status) => writeFile(join(records, 'probe-status'), `${status}\n`, 'utf8'),
-    /** One pass through the shared driver, its session waited for, with `probe` as the keep-awake probe. */
-    pass: (probe) => (probe === undefined ? w.tick(env()) : w.tick(env(), { keepAwakeProbe: probe })),
+    /** One launching pass through `tick`, the launch waited for, with `probe` as the keep-awake probe. */
+    async pass(probe) {
+      await (probe === undefined ? w.tick(env()) : w.tick(env(), { keepAwakeProbe: probe }));
+      assertOneLaunch();
+    },
     holderGone: (pid) => waitFor(async () => !(await alive(pid)), `holder ${pid} still alive`),
     /** Lines of `watcher.log` that start their message with `prefix`. */
     logLines: (prefix) =>
@@ -206,7 +223,7 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
      * resolves once it has returned; `end()` ends the stub, then the script, and asserts its exit.
      */
     async session(probe) {
-      await w.setStub(engineBody(`until [ -e ${shellQuote(endPath)} ]; do sleep 0.1; done`));
+      await w.setStub(sessionBody(`until [ -e ${shellQuote(endPath)} ]; do sleep 0.1; done`));
       await writeFile(join(w.dir, INBOX, `${w.branch}_task_prompt.md`), 'do the thing\n', 'utf8');
       const script = [
         '. "$1" status >/dev/null',
@@ -246,10 +263,12 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
         );
       await reached(1);
       await waitFor(
-        () => existsSync(enginePidPath) && w.record().keep_awake !== undefined,
+        () => existsSync(sessionPidPath) && w.record().keep_awake !== undefined,
         'the launch recorded no keep_awake',
         TICK_TIMEOUT_MS,
       );
+      assertOneLaunch();
+      assert.equal(String(w.record().engine_pid), String(w.record().pid), 'the hold does not wait on the launch subshell');
       let n = 1;
       return {
         async next() {
@@ -262,6 +281,7 @@ async function keepAwakeFixture(t, { keepAwake } = {}) {
           await writeFile(join(control, 'finish'), '', 'utf8');
           const result = await running;
           assert.equal(result.status, 0, `the session script exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+          assertOneLaunch();
         },
       };
     },
@@ -272,7 +292,7 @@ const HOLDING = (tool, holder, engine) => `keep-awake: holding the host awake fo
 const BATTERY_RELEASE = "keep-awake: on battery — released the hold for 'feat_x'";
 const MAINS_RETAKE = (holder) => `keep-awake: mains power — holding the host awake for 'feat_x' again (systemd-inhibit pid ${holder})`;
 
-test('(a)(c) macOS: caffeinate waits on the engine\'s own pid, is gone once the session is, and stays off the stream', async (t) => {
+test('(a)(c) macOS: caffeinate waits on the recorded engine_pid, is gone once the run has ended, and stays off the stream', async (t) => {
   const f = await keepAwakeFixture(t);
   if (f === null) return;
 
@@ -280,39 +300,44 @@ test('(a)(c) macOS: caffeinate waits on the engine\'s own pid, is gone once the 
   await f.pass(MACOS_PROBE);
   const engine = f.enginePid();
   const record = f.record();
+  assert.match(engine, /^\d+$/);
+  assert.notEqual(engine, f.sessionPid(), 'the hold waits on the session, not on the launch');
   assert.deepEqual(f.recorded('caffeinate'), [['-s', '-i', '-w', engine]]);
   assert.equal(f.recorded('systemd-inhibit'), undefined);
-  assert.equal(String(record.engine_pid), engine);
   assert.equal(record.keep_awake, 'held');
+  assert.equal(record.status, 'completed', f.watcherLog());
   assert.ok(f.watcherLog().includes(HOLDING('caffeinate', record.keep_awake_pid, engine)), f.watcherLog());
   await f.holderGone(record.keep_awake_pid);
   assert.equal(f.streamText().includes('keep-awake'), false, f.streamText());
 });
 
-test('(b)(c) macOS: an engine exiting 3 is classified failed under a hold, and the stream carries no keep-awake text', async (t) => {
+test('(b)(c) macOS: a session exiting 3 is classified failed under a hold, and the stream carries no keep-awake text', async (t) => {
   const f = await keepAwakeFixture(t);
   if (f === null) return;
 
-  await f.setStub(f.engineBody('exit 3'));
+  await f.setStub(f.sessionBody('exit 3'));
   await f.drop();
   await f.pass(MACOS_PROBE);
   const record = f.record();
   assert.equal(record.keep_awake, 'held');
   assert.equal(record.status, 'failed');
+  // The driver's own exit code, whatever its session's was.
+  assert.deepEqual(f.failedDetails(), ['(exit 2)']);
   await f.holderGone(record.keep_awake_pid);
   assert.equal(f.streamText().includes('keep-awake'), false, f.streamText());
 });
 
-test('the driver\'s default probe is silent: off, no keep-awake line, and an exit 3 is failed as under a hold', async (t) => {
+test('the default probe is silent: off, no keep-awake line, and an exit 3 is failed as under a hold', async (t) => {
   const f = await keepAwakeFixture(t);
   if (f === null) return;
 
-  await f.setStub(f.engineBody('exit 3'));
+  await f.setStub(f.sessionBody('exit 3'));
   await f.drop();
   await f.pass();
   const record = f.record();
   assert.equal(record.keep_awake, 'off');
   assert.equal(record.status, 'failed');
+  assert.deepEqual(f.failedDetails(), ['(exit 2)']);
   assert.equal(f.watcherLog().includes('keep-awake:'), false, f.watcherLog());
   assert.equal(f.recorded('caffeinate'), undefined);
   assert.equal(f.recorded('systemd-inhibit'), undefined);
@@ -324,7 +349,7 @@ test('(d) execution.keepAwake false takes no hold, logs nothing, and status name
 
   await f.drop();
   await f.pass(MACOS_PROBE);
-  assert.equal(f.prompts().length, 1, `the stub was not launched\n${f.watcherLog()}`);
+  assert.equal(f.prompts().length, 1, `no session was launched\n${f.watcherLog()}`);
   assert.equal(f.recorded('caffeinate'), undefined);
   assert.equal(f.record().keep_awake, 'off');
   assert.equal(f.watcherLog().includes('keep-awake:'), false, f.watcherLog());
@@ -361,7 +386,7 @@ test('(l) macOS: a hold released by execution.keepAwake false is taken again onc
   assert.equal(record.keep_awake, 'off');
   assert.ok(f.watcherLog().includes("keep-awake: released 'feat_x' — execution.keepAwake is false"), f.watcherLog());
   await f.holderGone(first);
-  assert.ok(await f.alive(engine), 'the engine ended with the hold');
+  assert.ok(await f.alive(engine), 'the launch ended with the hold');
 
   await setKeepAwake(true);
   await session.next();
@@ -376,7 +401,7 @@ test('(l) macOS: a hold released by execution.keepAwake false is taken again onc
   await f.holderGone(second);
 });
 
-test('(e)-(h) Linux: the logind hold waits on the engine, follows mains power pass by pass, and ends with the session', async (t) => {
+test('(e)-(h) Linux: the logind hold waits on the launch, follows mains power pass by pass, and ends with the run', async (t) => {
   const f = await keepAwakeFixture(t);
   if (f === null) return;
 
@@ -384,7 +409,6 @@ test('(e)-(h) Linux: the logind hold waits on the engine, follows mains power pa
   const engine = f.enginePid();
   let record = f.record();
   assert.equal(record.keep_awake, 'held');
-  assert.equal(String(record.engine_pid), engine);
   const first = record.keep_awake_pid;
   assert.ok(await f.alive(first), 'the first holder is not alive');
   const inhibit = f.recorded('systemd-inhibit');
@@ -399,7 +423,7 @@ test('(e)-(h) Linux: the logind hold waits on the engine, follows mains power pa
   assert.ok(f.watcherLog().includes(BATTERY_RELEASE), f.watcherLog());
   assert.equal(record.keep_awake, 'battery');
   await f.holderGone(first);
-  assert.ok(await f.alive(engine), 'the engine ended with the hold');
+  assert.ok(await f.alive(engine), 'the launch ended with the hold');
 
   // (g) mains again: a new live holder.
   await f.setPower(1);
@@ -422,7 +446,7 @@ test('(i) Linux: a refused lock logs once, still launches, and is never retried 
 
   await f.setProbeStatus(1);
   const session = await f.session(LINUX_PROBE);
-  assert.equal(f.prompts().length, 1, `the stub was not launched\n${f.watcherLog()}`);
+  assert.equal(f.prompts().length, 1, `no session was launched\n${f.watcherLog()}`);
   assert.equal(f.record().keep_awake, 'refused');
 
   await f.setProbeStatus(0);
@@ -463,7 +487,7 @@ test('(k) Linux: under the global kill switch a pass on battery still releases t
   assert.ok(f.watcherLog().includes(BATTERY_RELEASE), f.watcherLog());
   assert.equal(f.record().keep_awake, 'battery');
   await f.holderGone(holder);
-  assert.ok(await f.alive(f.enginePid()), 'the engine ended with the hold');
+  assert.ok(await f.alive(f.enginePid()), 'the launch ended with the hold');
 
   await rm(stop);
   await session.end();

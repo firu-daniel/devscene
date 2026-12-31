@@ -3,7 +3,7 @@ walk-state document a file store persists a `WalkState` with (`state_to_json`,
 `state_from_json`), the step document a walk `Step` is reported as (`step_document`), and the
 round-resume document a `RoundResume` is read from (`resume_from_json`).
 
-The rule: the walk-state document's top level carries `"version": 2` beside the state's fields;
+The rule: the walk-state document's top level carries `"version": 4` beside the state's fields;
 every key is the attribute's own name, with no case mapping; each action and passage object
 carries its `kind` first; a `tuple` is a JSON array, an `End.reports` pair a 2-element array, a
 `Mapping` a JSON object in key order, and `None` a JSON `null` under a key that is always present.
@@ -20,7 +20,7 @@ Decoding rebuilds the frozen types with `tuple`s and `MappingProxyType`s over fr
 `graphscene.adapters.builder` builds the graph. A malformed document raises
 `ValueError("<path>: <reason>")`, the path dotted from the root as
 `graphscene.model.errors.Violation.path` writes one and rendered `(root)` for the root, as
-`Violation.__str__` renders it. Refused: a parse failure, a `version` other than 2, a missing or
+`Violation.__str__` renders it. Refused: a parse failure, a `version` other than 4, a missing or
 extra key, a value of the wrong JSON type (a `bool` is never an integer, and a JSON number with a
 fraction part never one either), an unknown `kind`, and an `awaiting` or `verdict` outside its
 `Literal`.
@@ -43,12 +43,13 @@ from typing import TypeVar
 from graphscene.model.flow_graph import Verdict
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Passage,
     Refused,
     RoundPassage,
@@ -59,12 +60,13 @@ from graphscene.model.walk_actions import (
 )
 from graphscene.model.walk_state import Awaiting, OpenRound, RoundResume, WalkState
 
-_VERSION = 2
+_VERSION = 4
 
 _AWAITING: Mapping[str, Awaiting] = {
     "dispatch": "dispatch",
     "set": "set",
     "interrupt": "interrupt",
+    "call": "call",
     "done": "done",
 }
 _VERDICTS: Mapping[str, Verdict] = {"pass": "pass", "fail": "fail"}
@@ -90,7 +92,7 @@ def _passage_out(passage: Passage) -> dict[str, object]:
             "number": passage.number,
             "verdict": passage.verdict,
         }
-    return {"kind": passage.kind, "entry": passage.entry}
+    return {"kind": passage.kind, "name": passage.name}
 
 
 def _passed_out(passed: tuple[Passage, ...]) -> list[object]:
@@ -154,6 +156,16 @@ def _action_out(action: Action) -> dict[str, object]:
             "closed_round": _records_out(action.closed_round),
             "passed": _passed_out(action.passed),
         }
+    if isinstance(action, Call):
+        return {
+            "kind": action.kind,
+            "node": action.node,
+            "function": action.function,
+            "args": dict(action.args),
+            "counters": dict(action.counters),
+            "closed_round": _records_out(action.closed_round),
+            "passed": _passed_out(action.passed),
+        }
     return {
         "kind": action.kind,
         "binding": action.binding,
@@ -175,7 +187,7 @@ def _open_round_out(open_round: OpenRound | None) -> dict[str, object] | None:
 
 
 def state_to_json(state: WalkState) -> str:
-    """Return `state` as the version-2 JSON document, ending in a newline."""
+    """Return `state` as the version-4 JSON document, ending in a newline."""
     document: dict[str, object] = {
         "version": _VERSION,
         "flow": state.flow,
@@ -291,7 +303,7 @@ def _record(value: object, path: str) -> GateRecord:
 
 
 def _passage(value: object, path: str) -> Passage:
-    kind = _kind(value, path, ("skip", "round", "ledger"))
+    kind = _kind(value, path, ("skip", "round", "milestone"))
     if kind == "skip":
         fields = _fields(value, path, ("kind", "node", "status"))
         return SkipPassage(
@@ -305,8 +317,8 @@ def _passage(value: object, path: str) -> Passage:
             number=_int(fields["number"], _join(path, "number")),
             verdict=_literal(_VERDICTS, fields["verdict"], _join(path, "verdict")),
         )
-    fields = _fields(value, path, ("kind", "entry"))
-    return LedgerPassage(entry=_str(fields["entry"], _join(path, "entry")))
+    fields = _fields(value, path, ("kind", "name"))
+    return MilestonePassage(name=_str(fields["name"], _join(path, "name")))
 
 
 def _report(value: object, path: str) -> tuple[str, str]:
@@ -346,7 +358,7 @@ def _dispatch(value: object, path: str) -> Dispatch:
 
 
 def _action(value: object, path: str) -> Action:
-    kind = _kind(value, path, ("dispatch", "set", "wait", "interrupt", "stop", "end"))
+    kind = _kind(value, path, ("dispatch", "set", "wait", "interrupt", "stop", "end", "call"))
     if kind == "dispatch":
         return _dispatch(value, path)
     if kind == "set":
@@ -418,6 +430,18 @@ def _action(value: object, path: str) -> Action:
             closed_round=_tuple(_record, fields["closed_round"], _join(path, "closed_round")),
             passed=_tuple(_passage, fields["passed"], _join(path, "passed")),
         )
+    if kind == "call":
+        fields = _fields(
+            value, path, ("kind", "node", "function", "args", "counters", "closed_round", "passed")
+        )
+        return Call(
+            node=_str(fields["node"], _join(path, "node")),
+            function=_str(fields["function"], _join(path, "function")),
+            args=_mapping(_str, fields["args"], _join(path, "args")),
+            counters=_mapping(_int, fields["counters"], _join(path, "counters")),
+            closed_round=_tuple(_record, fields["closed_round"], _join(path, "closed_round")),
+            passed=_tuple(_passage, fields["passed"], _join(path, "passed")),
+        )
     fields = _fields(value, path, ("kind", "binding", "node", "reports", "passed"))
     return End(
         binding=_str(fields["binding"], _join(path, "binding")),
@@ -453,7 +477,7 @@ _STATE_KEYS = (
 
 
 def state_from_json(text: str) -> WalkState:
-    """Rebuild the `WalkState` a version-2 document written by `state_to_json` holds."""
+    """Rebuild the `WalkState` a version-4 document written by `state_to_json` holds."""
     try:
         parsed: object = json.loads(text)
     except json.JSONDecodeError as error:

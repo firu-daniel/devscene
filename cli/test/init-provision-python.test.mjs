@@ -27,6 +27,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
+import { FLOW_HOST_DIRNAME } from '../dist/flowHost/layout.js';
 import { FLOW_HOST_PROVISION_PROBE_ENV } from '../dist/flowHost/provision.js';
 import { createFixture, INIT_SCRIPTS_DIR, PACKAGE_ROOT, runBash, runCli } from './helpers/fixture.mjs';
 
@@ -52,9 +53,14 @@ const whichOf = async (name) => {
 };
 const NO_JQ = (await whichOf('jq')) === undefined ? 'jq does not resolve on this process\'s PATH' : false;
 
-/** The argv the provisioning script hands `uv` for the fixture at `dir`. */
-const provisionArgv = (dir) =>
-  `sync --frozen --no-dev --no-editable --project ${join(dir, INIT_SCRIPTS_DIR, 'python', 'devscene-flow-host')}`;
+/** The two argvs the provisioning script hands `uv` for the fixture at `dir`: the lock check, then the sync. */
+const provisionArgvs = (dir) => {
+  const workspace = join(dir, INIT_SCRIPTS_DIR, FLOW_HOST_DIRNAME);
+  return [
+    `lock --check --offline --project ${workspace}`,
+    `sync --frozen --all-packages --no-dev --no-editable --project ${workspace}`,
+  ];
+};
 
 /** A fixture whose detection resolves every command, with its own agent-runner home and a stub `uv`. */
 async function repository(t) {
@@ -90,11 +96,11 @@ async function repository(t) {
   return { dir, run, runIsolated, uvCalls };
 }
 
-test('a plain init runs the stub uv once with the provisioning argv, and exits 0', async (t) => {
+test('a plain init runs the stub uv with the provisioning argvs, and exits 0', async (t) => {
   const repo = await repository(t);
   const result = await repo.run(['init']);
   assert.equal(result.status, 0, output(result));
-  assert.deepEqual(repo.uvCalls(), [provisionArgv(repo.dir)]);
+  assert.deepEqual(repo.uvCalls(), provisionArgvs(repo.dir));
   assert.match(output(result), /built the Python environment the flow walker runs in at/);
 });
 
@@ -102,7 +108,7 @@ test('--provision-python behaves as a plain init', async (t) => {
   const repo = await repository(t);
   const result = await repo.run(['init', '--provision-python']);
   assert.equal(result.status, 0, output(result));
-  assert.deepEqual(repo.uvCalls(), [provisionArgv(repo.dir)]);
+  assert.deepEqual(repo.uvCalls(), provisionArgvs(repo.dir));
 });
 
 test('--no-provision-python runs nothing and the note names the command', async (t) => {
@@ -129,7 +135,7 @@ test('a re-run over a built environment and unchanged packages runs nothing and 
   const first = await repo.run(['init']);
   assert.equal(first.status, 0, output(first));
   assert.match(output(first), /files of the shipped Python packages were written/);
-  assert.equal(repo.uvCalls().length, 1);
+  assert.equal(repo.uvCalls().length, 2);
   const env = join(repo.dir, INIT_SCRIPTS_DIR, 'python', '.venv');
   await mkdir(env, { recursive: true });
   await writeFile(join(env, 'pyvenv.cfg'), 'home = /usr/bin\n');
@@ -139,7 +145,7 @@ test('a re-run over a built environment and unchanged packages runs nothing and 
   assert.doesNotMatch(output(second), /was not built/);
   assert.doesNotMatch(output(second), /files of the shipped Python packages were written/);
   assert.doesNotMatch(output(second), /was built from the previous packages/);
-  assert.equal(repo.uvCalls().length, 1);
+  assert.equal(repo.uvCalls().length, 2);
 });
 
 test('--dry-run runs nothing and says what would run', async (t) => {

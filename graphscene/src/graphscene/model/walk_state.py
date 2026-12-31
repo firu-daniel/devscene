@@ -13,6 +13,7 @@ The rule:
 Field meanings:
 
 - `node` is the pending node; it is the round node while a set is pending.
+- `awaiting` is `call` while a `Call` is pending at a function node.
 - `OpenRound.due` is the gates dispatched in this set, in the round's `gates` order.
 - `OpenRound.records` is keyed by gate and holds verdict and held outcomes alike.
 - `prompts` is the prompt variant last routed to each dispatch node; an interrupt's resume
@@ -21,19 +22,22 @@ Field meanings:
 - `skipped` is node → the predicate name that skipped it on its latest arrival, so a cap's
   `round_counts` can drop a node whose predicate has `in_round_counts` false.
 - `RoundResume` is a host's entry into a round at `Walker.start`: `round` is the round node,
-  `number` its round number, and `records` the outcomes already recorded, in any order. It carries
-  no counter, because `start` sets every counter to 0. It is never saved: a resumed walk is saved
-  as an ordinary `WalkState`, so the walk-state document is unchanged.
+  `number` its round number, `records` the outcomes already recorded, in any order, and `counters`
+  the loop counters `start` seeds, every counter it does not name starting at 0. `counters` is
+  frozen as a `MappingProxyType` over a fresh `dict`, so the caller's mapping is never aliased. It
+  is never saved: a resumed walk is saved as an ordinary `WalkState`, so the walk-state document
+  is unchanged.
 """
 
 import contextlib
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from types import MappingProxyType
 from typing import Literal, Protocol, TypeAlias
 
 from graphscene.model.walk_actions import Action, GateRecord
 
-Awaiting: TypeAlias = Literal["dispatch", "set", "interrupt", "done"]
+Awaiting: TypeAlias = Literal["dispatch", "set", "interrupt", "call", "done"]
 
 
 @dataclass(frozen=True)
@@ -49,6 +53,10 @@ class RoundResume:
     round: str
     number: int
     records: tuple[GateRecord, ...] = ()
+    counters: Mapping[str, int] = field(default_factory=lambda: MappingProxyType({}))
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "counters", MappingProxyType(dict(self.counters)))
 
 
 @dataclass(frozen=True)

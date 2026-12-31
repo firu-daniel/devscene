@@ -61,14 +61,17 @@
 #   * a branch with an ACTIVE RUN — one whose record in the run registry
 #     (`<state_dir>/autonomous_logs/registry.json`, shaped
 #     `{"runs": {"<branch>": {"status": …}}}`) is in one of THE LIVE STATUSES:
-#     `running`, `parked`, `park_loop` or `paused`. They are what
+#     `running`, `parked`, `park_loop`, `paused`, or `failed` with a non-empty
+#     `launch_refused`. They are what
 #     `autonomous-watcher.sh` → `process_inbox_file` treats as owning a run
-#     copy: it refuses a fresh launch over a `parked`, `paused` or `park_loop`
-#     record and over a `running` one with a live pid. `live_runs` is their one
+#     copy: it refuses a fresh launch over a `parked`, `paused`, `park_loop` or
+#     refused-launch record and over a `running` one with a live pid.
+#     `live_runs` is their one
 #     list. A parked run is waiting for a clarification answer, a `park_loop`
 #     one for an operator to clear it, and a paused one for a RESUME sentinel,
 #     and removing its copy would discard the pause note the resumed engine is
-#     pointed at.
+#     pointed at. A refused launch waits for a RESUME sentinel too, once what
+#     stopped its run driver is repaired; any other `failed` run is not live.
 #
 # ONLY THE BRANCH'S OWN WORKING COPY IS REMOVED.
 #
@@ -215,8 +218,8 @@
 #                   hr_registry_set "$(hr_state_path "$1" \
 #                   autonomous_logs/registry.json)" feat_gone status running' _ "$d"
 #                 -> the skip line for feat_gone; its clone, branch and planted
-#                    profile are untouched (same with "parked", "park_loop" and
-#                    "paused")
+#                    profile are untouched (same with "parked", "park_loop",
+#                    "paused", and "failed" with a non-empty launch_refused)
 #   unresolvable  printf 'x' > "$d/devscene.config.json"
 #                 -> one line, exit 0, nothing deleted
 #   offline       git -C "$d" remote set-url origin /nonexistent.git
@@ -317,7 +320,7 @@ fi
 # runs" would delete a branch, or a profile, a run is still using.
 live_runs() {
   [ -e "${1-}" ] || return 0
-  jq -r '.runs | to_entries[] | select(.value.status == "running" or .value.status == "parked" or .value.status == "park_loop" or .value.status == "paused") | .key' "$1" 2>/dev/null
+  jq -r '.runs | to_entries[] | select(.value.status == "running" or .value.status == "parked" or .value.status == "park_loop" or .value.status == "paused" or (.value.status == "failed" and (.value.launch_refused // "") != "")) | .key' "$1" 2>/dev/null
 }
 
 active=""

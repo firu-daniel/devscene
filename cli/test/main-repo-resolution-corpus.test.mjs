@@ -2,16 +2,19 @@
  * The `<MAIN_REPO>` resolution clause across the plugin corpus.
  *
  * **The rule this suite exists to enforce: the `<MAIN_REPO>` resolution clause is wire text carried
- * byte-identical at every plugin site that resolves `<MAIN_REPO>`, and its single home's roster
- * (`plugin/instructions/main_repo_resolution.md` → `## Who may cite this`) names exactly those
- * sites.** The expected carrier set is that roster's `${CLAUDE_PLUGIN_ROOT}/` entries (`ROSTER`),
- * each carrying the clause once unless `CLAUSE_COUNT_OVERRIDES` says otherwise, and every entry must
+ * byte-identical at every plugin site that resolves `<MAIN_REPO>`, and the roster of its single
+ * home, `plugin/instructions/main_repo_resolution.md`, names exactly those sites.** The roster is
+ * that module's section of `docs/instruction-files.md`.
+ * The expected carrier set is the roster's `plugin/` entries (`ROSTER`),
+ * each carrying the clause once, and every entry must
  * name an existing file; so a plugin change moves a carrier and its roster entry together, in one
  * unit, with no edit here. Every roster entry not in `EXEMPT` is an autonomous binder and carries the
  * byte-identical `<MAIN_REPO>` `## Resolved values` row (`MAIN_REPO_ROW`); every `EXEMPT` entry
  * carries its reason for needing none;
  * every file with a `<MAIN_REPO>` table row carries the literal-spelling sentence, except
- * `plugin/instructions/main_repo_resolution.md`; and no plugin file spells the push path as `<scripts_dir>/push-branch.sh` under any prefix but
+ * `plugin/instructions/main_repo_resolution.md`; no file but a binder carries that sentence, so a row
+ * whose value the citing flow supplies (an inherited row) fails; and no plugin file spells the push
+ * path as `<scripts_dir>/push-branch.sh` under any prefix but
  * `<MAIN_REPO>/`, passes it a `$` argument, or resolves `<MAIN_REPO>` through "watcher-supplied" or
  * a pipeline. A mention of the bare name `push-branch.sh` with no `<scripts_dir>/` in front is not
  * policed: wrapper-property and inventory sentences ("`push-branch.sh` is non-fatal") use that name
@@ -29,7 +32,8 @@
  *
  * RED ONCE (roster check) — 2026-10-29, the `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md`
  * entry deleted from `## Who may cite this` in the working tree only, then restored: the roster
- * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster.
+ * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster. The
+ * roster has since moved to `docs/instruction-files.md`.
  *
  * RED ONCE (row, missing sentence) — 2026-11-10, the literal-spelling sentence deleted from
  * `plugin/commands/branch-start-docs-autonomous.md`'s `<MAIN_REPO>` row in the working tree only,
@@ -39,17 +43,18 @@
  * RED ONCE (bare push) — 2026-11-10, the hard boundary's push in
  * `plugin/commands/branch-start-docs-autonomous.md` rewritten as "via `<scripts_dir>/push-branch.sh`"
  * in the working tree only, then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit
- * on the bare-spelling pattern.
+ * on the bare-spelling pattern. That file has since stopped stating a push.
  *
  * RED ONCE (prefixed push) — 2026-11-10, the hard boundary's push in
  * `plugin/commands/branch-start-docs-autonomous.md` rewritten as
  * "via `bash <repo_root>/<scripts_dir>/push-branch.sh`" in the working tree only, then restored:
  * `main-repo-resolved-values-row` failed, a `forbidden` hit on the `<MAIN_REPO>/` lookbehind pattern.
+ * That file has since stopped stating a push.
  *
  * RED ONCE (`$` argument) — 2026-11-10, `"$REPO_ROOT"` put as the argument of the Override D push
  * fence in `plugin/instructions/plan_orchestration_instructions_autonomous.md` in the working tree
  * only, then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on the `$`-argument
- * pattern.
+ * pattern. That file has since lost its Override D, the push with it.
  *
  * RED ONCE (`$REPO_ROOT` prose) — 2026-11-10, "It uses the `$REPO_ROOT` the calling command"
  * restored in `plugin/instructions/task_plan_writing_instructions_autonomous.md` in the working tree
@@ -58,14 +63,17 @@
  * RED ONCE (watcher-supplied) — 2026-11-10, "watcher-supplied" inserted into
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on that string.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (pipeline) — 2026-11-10, "`git worktree list --porcelain | head -1`" inserted into
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-resolved-values-row` failed, a `forbidden` hit on the pipeline pattern.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (sentence alone) — 2026-11-10, the literal-spelling sentence deleted from
  * `plugin/instructions/prompt_injection_screen.md`'s `<MAIN_REPO>` row in the working tree only,
  * then restored: `main-repo-literal-spelling` failed, the file missing from its `needle`.
+ * That file has since lost its `<MAIN_REPO>` row.
  *
  * RED ONCE (classification) — 2026-11-10, `plugin/agents/qa-tester.md` removed from `EXEMPT` in
  * this file only, then restored: the binder-classification test failed, the file a clause-carrier
@@ -82,11 +90,11 @@
  * `deepEqual` with `plugin/commands/branch-status.md: 1` in `needle`'s actual and absent from its
  * expected; the roster check failed with that file in the tree's carriers and absent from `ROSTER`;
  * the binder-classification test failed with it in the binders-plus-`EXEMPT` set and absent from
- * the carriers.
+ * the carriers. The roster has since moved to `docs/instruction-files.md`.
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import test from 'node:test';
 
@@ -114,30 +122,50 @@ const MODULE = 'plugin/instructions/main_repo_resolution.md';
 
 const MODULE_LINES = readFileSync(join(WORKSPACE_ROOT, MODULE), 'utf8').split('\n');
 
+const ROSTER_DOC = 'docs/instruction-files.md';
+
+const ROSTER_HEADING = `### \`${MODULE}\``;
+
+const ROSTER_DOC_LINES = readFileSync(join(WORKSPACE_ROOT, ROSTER_DOC), 'utf8').split('\n');
+
 /**
- * The module's `## Who may cite this` plugin entries, as sorted repo-relative paths: the expected
- * clause-carrier set every case below derives from. Only `${CLAUDE_PLUGIN_ROOT}/` entries are read:
- * the repo-relative entries (`cli/…`, `docs/…`) lie outside the cases' `plugin` root.
+ * The `plugin/` entries of `ROSTER_DOC`'s section for `MODULE`, as sorted repo-relative paths: the
+ * expected clause-carrier set every case below derives from. The section's other entries (`cli/…`,
+ * `docs/…`) lie outside the cases' `plugin` root.
  */
 function readRoster(lines) {
-  const start = lines.indexOf('## Who may cite this');
+  const start = lines.indexOf(ROSTER_HEADING);
   if (start === -1) return [];
-  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  const end = lines.findIndex((line, i) => i > start && /^#{1,3} /.test(line));
   return lines
     .slice(start + 1, end === -1 ? undefined : end)
-    .map((line) => line.match(/^- `\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/))
+    .map((line) => line.match(/^- `(plugin\/[^`]+)`/))
     .filter(Boolean)
-    .map((match) => `plugin/${match[1]}`)
+    .map((match) => match[1])
     .sort();
 }
 
-const ROSTER = readRoster(MODULE_LINES);
+const PLUGIN_TEXTS = Object.fromEntries(
+  filesUnder('plugin', '.md').map((file) => [file, readFileSync(join(WORKSPACE_ROOT, file), 'utf8')]),
+);
 
-/** Roster members carrying the clause more than once, with the count each carries. */
-export const CLAUSE_COUNT_OVERRIDES = {
-  // Its `## Resolved values` row and its global kill-switch step each spell the clause.
-  'plugin/commands/branch-start-user-review-fix-autonomous.md': 2,
-};
+const ROSTER = readRoster(ROSTER_DOC_LINES);
+
+/** The files of `texts` (repo-relative path to text) that carry the resolution clause, sorted. */
+const clauseCarriers = (texts) =>
+  Object.keys(texts)
+    .filter((file) => texts[file].includes(NEW_CLAUSE))
+    .sort();
+
+/** Fails unless `listed` names exactly the files of `texts` that carry the resolution clause. */
+const assertListedExactly = (listed, texts) => assert.deepEqual(listed, clauseCarriers(texts));
+
+/** Fails unless every file of `listed` is in `texts` and `listed` is exactly the clause carriers. */
+function assertRosterMatchesTree(listed, texts) {
+  const missing = listed.filter((file) => !Object.hasOwn(texts, file));
+  assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
+  assertListedExactly(listed, texts);
+}
 
 /** Carriers of the resolution clause without `MAIN_REPO_ROW`, each with the reason it needs none. */
 const SUPERVISED_NO_PUSH =
@@ -163,8 +191,8 @@ export const CASES = [
     root: 'plugin',
     glob: '.md',
     needle: NEW_CLAUSE,
-    expected: Object.fromEntries(ROSTER.map((f) => [f, CLAUSE_COUNT_OVERRIDES[f] ?? 1])),
-        forbidden: [OLD_CLAUSE],
+    expected: Object.fromEntries(ROSTER.map((file) => [file, 1])),
+    forbidden: [OLD_CLAUSE],
   },
   {
     id: 'main-repo-resolved-values-row',
@@ -185,13 +213,10 @@ export const CASES = [
     root: 'plugin',
     glob: '.md',
     needle: LITERAL_SPELLING,
-    expected: Object.fromEntries(
-      [...ROW_BINDERS, 'plugin/instructions/prompt_injection_screen.md'].map((file) => [file, 1]),
-    ),
+    expected: Object.fromEntries(ROW_BINDERS.map((file) => [file, 1])),
     forbidden: [],
   },
 ];
-
 
 /** Repo-relative, `/`-separated paths of every file under `root` whose name ends in `glob`. */
 function filesUnder(root, glob) {
@@ -227,18 +252,41 @@ test('corpus cases', async (t) => {
   }
 });
 
-test('main_repo_resolution.md — one `## The fallback`, and a plugin roster equal to the clause carriers in the tree', () => {
+test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in docs/instruction-files.md equal to the clause carriers in the tree', () => {
   assert.equal(MODULE_LINES.filter((line) => line === '## The fallback').length, 1);
-  assert.notEqual(MODULE_LINES.indexOf('## Who may cite this'), -1, `${MODULE} has no \`## Who may cite this\``);
-
-  const missing = ROSTER.filter((file) => !existsSync(join(WORKSPACE_ROOT, file)));
-  assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);
+  assert.notEqual(ROSTER_DOC_LINES.indexOf(ROSTER_HEADING), -1, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
 
   // The tree, not `CASES`, is the other side: the clause case's `expected` is the roster itself.
-  const carriers = filesUnder('plugin', '.md')
-    .filter((file) => readFileSync(join(WORKSPACE_ROOT, file), 'utf8').includes(NEW_CLAUSE))
-    .sort();
-  assert.deepEqual(ROSTER, carriers);
+  assertRosterMatchesTree(ROSTER, PLUGIN_TEXTS);
+});
+
+test('the roster check refuses a listed file that does not exist', () => {
+  const present = 'plugin/commands/present.md';
+  const absent = 'plugin/instructions/absent.md';
+  assert.throws(() => assertRosterMatchesTree([present, absent], { [present]: NEW_CLAUSE }), {
+    message: /^roster entries naming no file: plugin\/instructions\/absent\.md(\n|$)/,
+  });
+});
+
+test('a file on one side alone, the list or the clause carriers, is refused', async (t) => {
+  const first = 'plugin/commands/first.md';
+  const second = 'plugin/commands/second.md';
+  const carrying = `before ${NEW_CLAUSE} after`;
+  const without = 'no clause here';
+
+  // The control: without it, a comparison that always throws would pass both refusals below.
+  assertListedExactly([first, second], { [first]: carrying, [second]: carrying });
+
+  const refused = [
+    { name: 'carrying and not listed', listed: [first], second: carrying },
+    { name: 'listed and not carrying', listed: [first, second], second: without },
+  ];
+  for (const row of refused) {
+    await t.test(row.name, () => {
+      const texts = { [first]: carrying, [second]: row.second };
+      assert.throws(() => assertListedExactly(row.listed, texts), assert.AssertionError);
+    });
+  }
 });
 
 test('every clause-carrier is a row binder or listed in EXEMPT, never both', () => {

@@ -15,7 +15,7 @@ import { describe, it } from 'node:test';
 
 import { MAIN_REPO_ANCHOR_RULE } from '../dist/core/mainRepoAnchor.js';
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
-import { createFixture, runCli } from './helpers/fixture.mjs';
+import { createFixture, plantFlowHostEnvironment, runCli } from './helpers/fixture.mjs';
 
 const PROFILE_FILE = '.claude/settings.autonomous.json';
 const CHECK_ID = 'profile-main-anchor';
@@ -39,6 +39,7 @@ async function wiredFixture(t) {
   t.after(fixture.cleanup);
   const init = await runCli(fixture.dir, ['init']);
   assert.equal(init.status, 0, `init exited ${init.status}\n${init.stdout}\n${init.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 

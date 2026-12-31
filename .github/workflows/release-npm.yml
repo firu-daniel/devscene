@@ -6,7 +6,8 @@
 # the npmjs.com setting is changed to match.
 #
 # Unlike publish-main.yml this file travels to main: a tag push runs the workflow file as it stands
-# in the TAGGED commit, and a release tag always names a commit on main.
+# in the TAGGED commit. A normal release's tag names a commit on main; a prerelease's names a commit
+# on its release branch, and it is published under the `next` dist-tag rather than `latest`.
 name: Release npm
 
 on:
@@ -61,4 +62,15 @@ jobs:
       # The single lockfile lives at the workspace root (cli/README.md → No lockfile of its own).
       - run: npm ci
       # prepublishOnly builds dist/; provenance is attached automatically under trusted publishing.
-      - run: npm publish --workspace cli
+      # A prerelease (a version with a `-` part) goes to the `next` dist-tag, so `npx devscene@latest`
+      # keeps resolving to the last normal release. Everything else goes to `latest`.
+      - name: Publish
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#devscene--v}"
+          case "${version%%+*}" in
+            *-*) dist_tag=next ;;
+            *) dist_tag=latest ;;
+          esac
+          echo "publishing ${version} as ${dist_tag}"
+          npm publish --workspace cli --tag "$dist_tag"

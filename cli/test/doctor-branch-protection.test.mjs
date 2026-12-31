@@ -25,7 +25,7 @@ import { dirname, join } from 'node:path';
 import test, { describe } from 'node:test';
 
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
-import { createFixture, readJson, runCli } from './helpers/fixture.mjs';
+import { createFixture, plantFlowHostEnvironment, readJson, runCli } from './helpers/fixture.mjs';
 
 import { branchRulesEndpoint, classicProtectionEndpoint } from '../dist/doctor/branchProtection.js';
 
@@ -67,6 +67,7 @@ async function wiredFixture(t) {
   t.after(fixture.cleanup);
   const result = await runCli(fixture.dir, ['init']);
   assert.equal(result.status, 0, `init exited ${result.status}\n${result.stdout}\n${result.stderr}`);
+  plantFlowHostEnvironment(fixture.dir);
   return fixture.dir;
 }
 

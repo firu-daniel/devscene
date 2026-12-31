@@ -1,8 +1,8 @@
 /**
  * The main checkout's anchor as the written watcher sets it, and the outer-loop scripts' silence on it.
  *
- * **The rule these tests exist to enforce: every session the watcher launches carries the main
- * checkout's path in the anchor variable, set from the watcher's own `MAIN_REPO` and never passed on
+ * **The rule these tests exist to enforce: every run driver the watcher launches, and so the session
+ * that driver runs, carries the main checkout's path in the anchor variable, set from the watcher's own `MAIN_REPO` and never passed on
  * from the watcher's environment, and no other outer-loop script names the variable outside a
  * comment.** The name is `MAIN_REPO_ANCHOR_VARIABLE`'s (`cli/src/core/mainRepoAnchor.ts`); the guard
  * is built from that constant, so a renamed constant fails here until the template follows.
@@ -23,7 +23,7 @@ const RECORDED = 'watcher-test/main-anchor.txt';
 
 /** A fixture with one parked run whose answer is in, and a stub that records the anchor it was given. */
 async function parkedRunRecordingAnchor(t) {
-  const w = await createWatcherFixture(t);
+  const w = await createWatcherFixture(t, { driver: true });
   if (w === null) return null;
   await w.writeQuestion(1, '## Q1\n');
   await w.seedRecord();
@@ -33,7 +33,8 @@ async function parkedRunRecordingAnchor(t) {
 }
 
 async function recordedAnchor(w) {
-  assert.equal(w.prompts().length, 1, `expected one resume:\n${w.watcherLog()}`);
+  assert.equal(w.launches().length, 1, `expected one driver launch:\n${w.watcherLog()}`);
+  assert.equal(w.prompts().length, 1, `expected one session:\n${w.watcherLog()}`);
   return readFile(join(w.dir, RECORDED), 'utf8');
 }
 

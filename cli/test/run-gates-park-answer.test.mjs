@@ -7,16 +7,22 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 /**
  * The rule this suite enforces: an answered `fixable: 0` park's route — the G.2 clause, the
- * consumed marker, the park's origin and the fork-stated lookup — is spelled identically by every
- * file that writes it and every file that reads it, and the mode-free core names no clarification
- * path; and before Phase D, no orchestrator and no reviewer but `test-fix-plan-writer` reads a
- * Phase G answer, and Phase D's clarification digest is the one later reader.
+ * consumed marker and the park's origin — is spelled identically by every file that writes it and
+ * every file that reads it, and the mode-free core names no clarification path; and the core and the Phase G architecture reviewer forbid opening a Phase G answer, which
+ * `test-fix-plan-writer` alone reads.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
- * reaches it: no flow-graph fixture covers Phase G (the planning graph's checks cover the
- * task-plan-writing graph only), and no other suite quotes G.0 or G.2. A drift between producer and
- * consumer here is silent until a parked run resumes and its answer is never read.
+ * reaches it. Phase G's flow-graph fixture, `cli/templates/scripts/flows/task_run_gates.graph.json`,
+ * held to the core by `devscene-flow-host/tests/core_agreement.py`, reaches the G.2 prompts only as
+ * fenced blocks under their headings — not the clause's route or the consumed marker, which
+ * stay this guard's. No other suite quotes G.0 or G.2. A drift between producer and consumer here is
+ * silent until a parked run resumes and its answer is never read.
+ *
+ * No session of an autonomous flow reads a fork, so no fork is checked here: the flow host runs the
+ * gates and hands `test-fix-plan-writer` its answers.
+ *
+ * The initial-write prompt is read from `### G.2`, the revision prompt from `### G.2.2`.
  *
  * Deliberately not covered: whether an orchestrator session actually follows G.0's pending-answer
  * arm, and whether a live session actually refrains from reading a Phase G answer. Both need a live
@@ -31,17 +37,11 @@ const read = (rel) => ({ rel, text: readFileSync(join(WORKSPACE_ROOT, rel), 'utf
 
 const CORE = read('plugin/instructions/plan_orchestration_instructions_core.md');
 const AGENT = read('plugin/agents/test-fix-plan-writer.md');
-const TASK_FORK = read('plugin/instructions/plan_orchestration_instructions_autonomous.md');
-const REVIEW_FORK = read('plugin/instructions/user_review_fixes_instructions_autonomous.md');
-const PLANNING_FORK = read('plugin/instructions/task_plan_writing_instructions_autonomous.md');
-const FIX_PLANNING_FORK = read('plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md');
 const ARCH_REVIEWER = read('plugin/agents/architecture-reviewer.md');
 
 const CLAUSE = 'Park answer: <question_file> + <answer_file>.';
 const MARKER = 'Park answer consumed:';
 const ORIGIN = 'Phase G test-fix-plan-writer';
-const LOOKUP =
-  "grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/";
 
 function section(file, heading) {
   const lines = file.text.split('\n');
@@ -60,7 +60,7 @@ function lineStarting(sec, prefix) {
   return line;
 }
 
-test('(a) the Park answer clause closes both prompt forms in the core G.2 and the agent contract', () => {
+test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
   const g2 = section(CORE, '### G.2 Write and review the test fix plan');
   assert.ok(
     g2.text.includes(
@@ -68,11 +68,12 @@ test('(a) the Park answer clause closes both prompt forms in the core G.2 and th
     ),
     `${g2.where}: the initial-write prompt does not end with "${CLAUSE}"`,
   );
+  const g22 = section(CORE, '### G.2.2 Revise the test fix plan');
   assert.ok(
-    g2.text.includes(
+    g22.text.includes(
       `Revise the test fix plan at <test_fix_plan_path> per architecture findings: <findings_file>. ${CLAUSE}`,
     ),
-    `${g2.where}: the revision prompt does not end with "${CLAUSE}"`,
+    `${g22.where}: the revision prompt does not end with "${CLAUSE}"`,
   );
 
   const contract = section(AGENT, '## Invocation contract');
@@ -92,23 +93,12 @@ test('(b) the consumed marker is written by the agent and tested by the core G.0
   assert.ok(g0.text.includes(`grep -c '^${MARKER}'`), `${g0.where}: "grep -c '^${MARKER}'" not found`);
 });
 
-test('(c) the test-fix-plan-writer origin is named by the core G.2 and by all three forks', () => {
-  const sites = [
-    section(CORE, '### G.2 Write and review the test fix plan'),
-    section(TASK_FORK, '### `<escalate>` — the clarification reroute'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the park-and-yield clarification reroute'),
-    section(PLANNING_FORK, '## Override 2 — resumability'),
-  ];
-  for (const sec of sites) {
-    assert.ok(sec.text.includes(ORIGIN), `${sec.where}: "${ORIGIN}" not found`);
-  }
+test('(c) the test-fix-plan-writer origin is named by the core G.2', () => {
+  const g2 = section(CORE, '### G.2 Write and review the test fix plan');
+  assert.ok(g2.text.includes(ORIGIN), `${g2.where}: "${ORIGIN}" not found`);
 });
 
-test('(d) both implementation forks bind the same lookup, and the core names no clarification path', () => {
-  for (const fork of [TASK_FORK, REVIEW_FORK]) {
-    const bindings = section(fork, '## Mode contract — bindings');
-    assert.ok(bindings.text.includes(LOOKUP), `${bindings.where}: the <park_answer_lookup> command differs from "${LOOKUP}"`);
-  }
+test('(d) the core names no clarification path', () => {
   assert.ok(!CORE.text.includes('clarifications/'), `${CORE.rel}: the mode-free core names "clarifications/"`);
 });
 
@@ -133,19 +123,6 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
     "- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause.",
     `${mustNot.where}: the "- Do NOT open a park" bullet drifted`,
   );
-});
-
-test('(g) every fork an orchestrator resumes through forbids opening a Phase G answer', () => {
-  const noRead =
-    "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Phase D's clarification digest is the one later step that reads it, and it quotes it verbatim into its committed record.";
-  const sites = [
-    section(PLANNING_FORK, '## Override 2 — resumability'),
-    section(FIX_PLANNING_FORK, '## Override 2 — resumability'),
-    section(REVIEW_FORK, '### `<escalate>` / `<ask>` — the park-and-yield clarification reroute'),
-  ];
-  for (const sec of sites) {
-    assert.ok(sec.text.includes(noRead), `${sec.where}: the Phase G no-read passage not found`);
-  }
 });
 
 test('(h) the Phase G architecture reviewer grades the quoted sentence and never opens the answer', () => {

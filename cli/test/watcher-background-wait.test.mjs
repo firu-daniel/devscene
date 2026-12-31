@@ -1,22 +1,22 @@
 /**
- * The written watcher's background-wait ceiling and its stopped-agents tripwire — the export in
- * `spawn_engine`'s launch subshell and `log_stopped_background_tasks` in `autonomous-watcher.sh` —
- * driven through a pause-resume launch: a `paused` record, an empty `devscene/RESUME`, one `tick`.
+ * The written watcher's background-wait ceiling and its stopped-agents tripwire — `session_env`'s
+ * export and `log_stopped_background_tasks` in `autonomous-watcher.sh` — driven through a
+ * pause-resume launch: a `paused` record, an empty `devscene/RESUME`, one `tick`.
  *
- * **The rule this suite enforces: every engine session the watcher spawns carries a zero
- * background-wait ceiling whatever the watcher's own environment says, and a session whose CLI
- * stopped background tasks is named in `watcher.log`, whatever its classification.**
+ * **The rule this suite enforces: every run driver the watcher launches, and so the session that
+ * driver runs, carries a zero background-wait ceiling whatever the watcher's own environment says,
+ * and a launch whose CLI stopped background tasks is named in `watcher.log`, whatever its
+ * classification.**
  *
- * The stub reads the ceiling from inside the session, so the value asserted is the one the engine
- * would see. The stopped line is the one the agent CLI printed to stderr in the
- * `fix_task_offer_check_script` run log (Claude Code 2.1.314, 2026-10-30); the launch line's
- * `2>>"$log_path"` is what puts it in the run log.
+ * The launch is the stand-in driver's (`helpers/watcher.mjs`, choice 11). The stub reads the ceiling
+ * from inside the session it runs, so the value asserted is the one a session would see. The stopped
+ * line is the one the agent CLI printed to stderr in the `fix_task_offer_check_script` run log
+ * (Claude Code 2.1.314, 2026-10-30); the stand-in lets it through to its own stderr, which
+ * `planning_driver_run` appends to the run log.
  *
  * Each case was run red once against the fixture's installed copy of the watcher, never the tracked
  * template:
- * - the export removed → `env, default` fails (`unset`);
- * - the export written as `"${CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS:-0}"`, so an operator value wins →
- *   `env, inherited` and `env, override file` fail (`600000`);
+ * - the export removed → the three `env` cases fail (`unset`);
  * - the offset dropped, so the whole run log is scanned → `earlier session only` fails;
  * - the scan call removed → `stopped line` and `stopped line, paused` fail.
  */
@@ -46,6 +46,7 @@ async function resumeOnce(f, body, env = {}) {
   await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
   await f.setStub(body);
   await f.tick(env);
+  assert.equal(f.launches().length, 1, f.watcherLog());
   assert.equal(f.prompts().length, 1, f.watcherLog());
 }
 
@@ -65,7 +66,7 @@ function stoppedLines(f) {
 }
 
 test('env, default: the session sees a zero ceiling', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const probe = ceilingProbe(f);
 
@@ -75,7 +76,7 @@ test('env, default: the session sees a zero ceiling', async (t) => {
 });
 
 test('env, inherited: a ceiling in the watcher environment does not reach the session', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const probe = ceilingProbe(f);
 
@@ -85,7 +86,7 @@ test('env, inherited: a ceiling in the watcher environment does not reach the se
 });
 
 test('env, override file: a ceiling in watcher.env does not reach the session', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const probe = ceilingProbe(f);
   const configDir = join(f.dir, 'home', '.config', 'devscene');
@@ -98,7 +99,7 @@ test('env, override file: a ceiling in watcher.env does not reach the session', 
 });
 
 test('stopped line: one watcher.log line names the branch, and the record is completed', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, `${printStopped}\n${finishedLedgerBody(f.branch)}`);
@@ -108,7 +109,7 @@ test('stopped line: one watcher.log line names the branch, and the record is com
 });
 
 test('stopped line, paused: the line is logged and the record is paused', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
 
   await resumeOnce(f, `: > ${STATE_DIR}/PAUSE_ACK\n${printStopped}`);
@@ -118,7 +119,7 @@ test('stopped line, paused: the line is logged and the record is paused', async 
 });
 
 test('earlier session only: a stopped line already in the run log is not logged again', async (t) => {
-  const f = await createWatcherFixture(t);
+  const f = await createWatcherFixture(t, { driver: true });
   if (f === null) return;
   const logsDir = join(f.dir, STATE_DIR, 'autonomous_logs');
   await mkdir(logsDir, { recursive: true });

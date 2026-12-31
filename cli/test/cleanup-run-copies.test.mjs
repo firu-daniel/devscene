@@ -246,11 +246,17 @@ test('a gone branch with a completed clone record: the clone, its run profile, i
   assert.equal(await f.localHas(GONE), false, `${GONE} was not deleted:\n${output(r)}`);
 });
 
-for (const status of ['running', 'parked', 'park_loop', 'paused']) {
-  test(`a gone branch with a ${status} clone record: nothing is removed`, async (t) => {
+for (const [name, ...fields] of [
+  ['running', 'status', 'running'],
+  ['parked', 'status', 'parked'],
+  ['park_loop', 'status', 'park_loop'],
+  ['paused', 'status', 'paused'],
+  ['refused-launch', 'status', 'failed', 'launch_refused', 'the run driver could not start'],
+]) {
+  test(`a gone branch with a ${name} clone record: nothing is removed`, async (t) => {
     const f = await fixture(t);
     const dir = await f.clone(GONE);
-    await f.record(GONE, 'status', status);
+    await f.record(GONE, ...fields);
     await f.publish(GONE);
     await f.gone(GONE);
     const profile = await f.plantProfile(GONE);
@@ -262,6 +268,20 @@ for (const status of ['running', 'parked', 'park_loop', 'paused']) {
     assert.equal(await f.localHas(GONE), true, `${GONE} was deleted:\n${output(r)}`);
   });
 }
+
+test('a gone branch with a failed clone record whose launch_refused is empty: the clone, its run profile and the branch are removed', async (t) => {
+  const f = await fixture(t);
+  const dir = await f.clone(GONE);
+  await f.record(GONE, 'status', 'failed', 'launch_refused', '');
+  await f.publish(GONE);
+  await f.gone(GONE);
+  const profile = await f.plantProfile(GONE);
+
+  const r = await sweepBoth(f);
+  assert.equal(await exists(dir), false, `the clone was not removed:\n${output(r)}`);
+  assert.equal(await exists(profile), false, `the run profile was not removed:\n${output(r)}`);
+  assert.equal(await f.localHas(GONE), false, `${GONE} was not deleted:\n${output(r)}`);
+});
 
 test("a clone record naming another branch's clone, also recorded: skipped, and that clone and both profiles survive", async (t) => {
   const f = await fixture(t);

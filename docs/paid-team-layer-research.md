@@ -40,7 +40,7 @@ Three kinds of statement:
    - Keys are given to companies free of charge at first.
    - It is accepted that a clone can patch out the key check. The licence, not the code, is what forbids that.
 
-Like every decision here, new evidence can reopen these.
+Like every decision here, new evidence can reopen these. Since 2026-12-03 that is a general rule, and the licence is not a constraint on revenue: see [`scene-integration-layer-research/README.md`](scene-integration-layer-research/README.md) → `## Maintainer rulings (2026-12-03)`, R4.1 and R4.2.
 
 ---
 

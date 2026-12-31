@@ -3,7 +3,7 @@
  *
  * It is its own module because every command that reports a name set renders it through this — the
  * layer-gap pair (`doctor`'s `layer-drift` detail and `init`'s uncovered-directory line, one
- * derivation between them in `core/layerCoverage.ts`) and the write plan's `merged` action qualifier
+ * derivation between them in `config/layerCoverage.ts`) and the write plan's `merged` action qualifier
  * (`core/writer.ts`) included. A private copy in any of them would be free to drift in its separator
  * or its cap and make one repository read as two different answers.
  */

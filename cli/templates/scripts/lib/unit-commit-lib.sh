@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# unit-commit-lib.sh — the readiness-entry tick, every unit and artifact commit
+# unit-commit-lib.sh — the readiness-entry and ledger-entry ticks, every unit and artifact commit
 # subject, the unit's body record and stage set, and the artifact table.
 #
 # The rule this library exists to enforce: every unit and artifact commit
-# subject is built from the readiness index or this file's artifact table,
-# never from a caller's text.
+# subject is built from the readiness index, this file's artifact table or the
+# file of the document being committed, never from a caller's text.
 #
 # SOURCED, NEVER EXECUTED, by `commit-on-branch.sh` (its `--unit` and
 # `--artifact` front end). It sets no shell option, makes
@@ -19,8 +19,10 @@
 # one `unit-commit-lib: <cause>` line on stderr.
 #
 # THE ARTIFACT TABLE is `ucl_artifact`'s `case`, the single declaration of
-# every artifact kind's subject and path set. Each subject spells the branch as
-# `$branch`, so the fixed-form-subject probe of `## Commit-message policy`
+# every artifact kind's subject and path set, with one exception:
+# the rows of `docs-document` and `docs-catalog-document` hold their path sets
+# alone, and `ucl_document_subject` builds their subjects from the document. Each subject in the table spells the
+# branch as `$branch`, so the fixed-form-subject probe of `## Commit-message policy`
 # reaches it. `devscene-flow-host`'s commit points read it through the wrapper,
 # as `commit-on-branch.sh --artifact <kind>`
 # (`devscene_flow_host/host/commit_points.py` → `commit_artifact`).
@@ -38,6 +40,10 @@
 #   printf '## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Task 2** — Add `x` _(layer: cli)_\n\n## Next\n' > "$i"
 #   ucl_entry_find "$i" Task 2; echo "$? $UCL_ENTRY_LINENO $UCL_ENTRY_STATE"   -> 0 3 open
 #   ucl_tick "$i" 3; ucl_entry_find "$i" Task 2; echo "$UCL_ENTRY_STATE"       -> done
+#   ucl_open_besides "$i" Task 2; echo "$?"                                    -> 1
+#   printf '# Ledger\n- [ ] P1. Plan\n' > "$r/p.md"
+#   ucl_ledger_entry "$r/p.md" P1; echo "$? $UCL_LEDGER_LINENO $UCL_LEDGER_STATE"  -> 0 2 open
+#   ucl_ledger_tick "$r/p.md" 2; ucl_ledger_entry "$r/p.md" P1; echo "$UCL_LEDGER_LINE"  -> - [x] P1. Plan
 #   ucl_short_title "$UCL_ENTRY_LINE"; echo "$UCL_OUT"                         -> Add x
 #   ucl_index_kind s s/story_plans/feat_x_story_plan.md; echo "$UCL_KIND"      -> story
 #   ucl_unit_label story 2; ucl_unit_prefix story feat_x '' ''
@@ -47,10 +53,23 @@
 #   ucl_record_cause "$r/d.md" Disposition d.md; echo "$UCL_OUT"              -> refused
 #   ucl_body_record 'Task 2' "$UCL_OUT" '' 1 ''; echo "$UCL_OUT"               -> record disposition of Task 2 — refused
 #   printf 'M\0s/story_plans/feat_x_story_plan.md\0--others\0' > "$r/l"; UCL_STAGE_FILE="$r/st"
-#   ucl_stage_set "$r/l" s/story_plans/feat_x_story_plan.md '' d.md ''; echo "$UCL_WORK_COUNT"  -> 0
-#   ucl_severity "$i" 2; echo "$?"                                             -> 1, no `### 2. ` pointer
+#   ucl_stage_set "$r/l" s/story_plans/feat_x_story_plan.md '' d.md '' s/improvement_observations/feat_x.md \
+#     s/run_summaries/feat_x_reports.json
+#   echo "$UCL_WORK_COUNT $UCL_CHANGED_COUNT"                                  -> 0 1
+#   printf 'a.txt\0b c.txt\0' > "$r/left"
+#   ucl_read_leave_out "$r/left"; ucl_left_out 'b c.txt'; echo "$? ${#UCL_LEAVE_OUT[@]}"  -> 0 2
+#   ucl_severity "$i" 2; echo "$?"                                         -> 1, no `### 2. ` pointer
 #   ucl_artifact ledger-flip s feat_x '' '' P1; echo "$UCL_SUBJECT ${UCL_PATHS[*]}"
 #     -> chore: Flow progress P1 for feat_x s/flow_progress/feat_x_progress.md
+#   ucl_artifact docs-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
+#     -> [] s/docs_catalog/feat_x_doc_targets.md
+#   ucl_artifact docs-catalog-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
+#     -> [] s/docs_catalog/feat_x_docs.md
+#   printf 'intro\n# Use `x`\n' > "$r/guide.md"
+#   ucl_document_subject new "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: new Use x
+#   ucl_document_subject catalog "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: Use x
+#   printf 'no heading\n' > "$r/guide.md"
+#   ucl_document_subject update "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: update guide
 
 UCL_READINESS_HEADING='## Phase 2 Readiness — Ordered Fix List'
 UCL_SUBJECT_MAX=72
@@ -143,6 +162,86 @@ ucl_tick() {
   { head -c $((off + 1)) "$file" && printf 'x' && tail -c +$((off + 3)) "$file"; } >"$tmp" \
     && chmod 644 "$tmp" && mv "$tmp" "$file" \
     || { rm -f "$tmp"; ucl_fail "cannot rewrite the index '$file'"; return 2; }
+  return 0
+}
+
+# ucl_open_besides <index_file> <Task|Finding|Test> <K> — 0 when the readiness
+# section holds a `[ ]` entry other than `**<word> <K>**`, else 1.
+ucl_open_besides() {
+  local file="${1-}" word="${2-}" k="${3-}" line inside=no digits rest
+  case "$word" in
+    Task | Finding | Test) ;;
+    *) ucl_fail "ucl_open_besides takes Task, Finding or Test, not '$word'"; return 2 ;;
+  esac
+  ucl_id_ok "$k" || { ucl_fail "'$k' is not an entry id"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the index '$file'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ "$inside" = no ]; then
+      [ "$line" = "$UCL_READINESS_HEADING" ] && inside=yes
+      continue
+    fi
+    case "$line" in
+      '## '*) break ;;
+    esac
+    digits="${line%%[!0-9]*}"
+    [ -n "$digits" ] || continue
+    rest="${line#"$digits"}"
+    case "$rest" in
+      ". [ ] **$word $k** — "*) ;;
+      '. [ ] '*) return 0 ;;
+    esac
+  done <"$file"
+  return 1
+}
+
+# ucl_ledger_entry <ledger_file> <id> — the first line opening `- [ ] <id>.`,
+# `- [x] <id>.` or `- [-] <id>.` decides, as `devscene-flow-host`'s
+# `host/commit_points.py` → `flip_ledger_entry` does: UCL_LEDGER_LINE,
+# UCL_LEDGER_LINENO and UCL_LEDGER_STATE (`open`, `done` or `skipped`); 1 when
+# no line names <id>.
+ucl_ledger_entry() {
+  local file="${1-}" id="${2-}" line n=0
+  UCL_LEDGER_LINE=""
+  UCL_LEDGER_LINENO=""
+  UCL_LEDGER_STATE=""
+  ucl_id_ok "$id" || { ucl_fail "'$id' is not an entry id"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the ledger '$file'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case "$line" in
+      "- [ ] $id."*) UCL_LEDGER_STATE=open ;;
+      "- [x] $id."*) UCL_LEDGER_STATE=done ;;
+      "- [-] $id."*) UCL_LEDGER_STATE=skipped ;;
+      *) continue ;;
+    esac
+    UCL_LEDGER_LINE="$line"
+    UCL_LEDGER_LINENO="$n"
+    return 0
+  done <"$file"
+  return 1
+}
+
+# ucl_ledger_tick <ledger_file> <lineno> — that line's `- [ ] ` becomes
+# `- [x] `, every other byte unchanged; 1 when the line is not open.
+ucl_ledger_tick() {
+  local file="${1-}" n="${2-}" line off tmp dir
+  case "$n" in
+    '' | 0 | *[!0-9]*) ucl_fail "'$n' is not a line number"; return 2 ;;
+  esac
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the ledger '$file'"; return 2; }
+  line=$(sed -n "${n}p" "$file")
+  case "$line" in
+    '- [ ] '*) ;;
+    '- [x] '* | '- [-] '*) return 1 ;;
+    *) ucl_fail "line $n of '$file' is not a ledger entry"; return 2 ;;
+  esac
+  ucl_bytes "$(head -n $((n - 1)) "$file"; printf '.')"
+  off=$((UCL_N - 1))
+  dir=$(dirname "$file")
+  tmp=$(mktemp "$dir/.ucl-tick.XXXXXX") || { ucl_fail "cannot create a temporary file beside '$file'"; return 2; }
+  { head -c $((off + 3)) "$file" && printf 'x' && tail -c +$((off + 5)) "$file"; } >"$tmp" \
+    && chmod 644 "$tmp" && mv "$tmp" "$file" \
+    || { rm -f "$tmp"; ucl_fail "cannot rewrite the ledger '$file'"; return 2; }
   return 0
 }
 
@@ -301,23 +400,83 @@ ucl_unit_prefix() {
   return 0
 }
 
-# ucl_subject <prefix> <label> <title> — UCL_SUBJECT, at most 72 bytes; the
-# title is cut at the last space that fits, or dropped with its ` — `.
-ucl_subject() {
-  local base="${1-}: ${2-}" title="${3-}" best="" cand rest w
-  [ -n "${1-}" ] && [ -n "${2-}" ] || { UCL_SUBJECT=""; ucl_fail "ucl_subject needs <prefix> <label>"; return 2; }
-  ucl_normalise "$title"
-  rest="$UCL_OUT"
+# ucl_fit_words <lead> <normalised_text> — UCL_OUT, the leading words of the
+# text that keep `<lead><words>` within UCL_SUBJECT_MAX bytes; empty when none
+# fits.
+ucl_fit_words() {
+  local lead="${1-}" rest="${2-}" best="" cand w
   while [ -n "$rest" ]; do
     w="${rest%% *}"
     rest="${rest#"$w"}"
     rest="${rest# }"
     if [ -n "$best" ]; then cand="$best $w"; else cand="$w"; fi
-    ucl_bytes "$base — $cand"
+    ucl_bytes "$lead$cand"
     [ "$UCL_N" -le "$UCL_SUBJECT_MAX" ] || break
     best="$cand"
   done
-  if [ -n "$best" ]; then UCL_SUBJECT="$base — $best"; else UCL_SUBJECT="$base"; fi
+  UCL_OUT="$best"
+}
+
+# ucl_subject <prefix> <label> <title> — UCL_SUBJECT, at most 72 bytes; the
+# title is cut at the last space that fits, or dropped with its ` — `.
+ucl_subject() {
+  local base="${1-}: ${2-}" title="${3-}"
+  [ -n "${1-}" ] && [ -n "${2-}" ] || { UCL_SUBJECT=""; ucl_fail "ucl_subject needs <prefix> <label>"; return 2; }
+  ucl_normalise "$title"
+  ucl_fit_words "$base — " "$UCL_OUT"
+  if [ -n "$UCL_OUT" ]; then UCL_SUBJECT="$base — $UCL_OUT"; else UCL_SUBJECT="$base"; fi
+  return 0
+}
+
+# ucl_cut_bytes <text> <max> — UCL_OUT, at most <max> bytes of the text, never
+# ending inside a UTF-8 character.
+ucl_cut_bytes() {
+  local t="${1-}" max="${2-}" next
+  ucl_bytes "$t"
+  if [ "$UCL_N" -gt "$max" ]; then
+    while [ "$max" -gt 0 ]; do
+      # The first byte cut off: a continuation byte means the cut falls inside
+      # a character.
+      next=$(printf '%s' "$t" | tail -c +$((max + 1)) | head -c 1 | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c)
+      [ "$((next + 0))" -eq 0 ] || break
+      max=$((max - 1))
+    done
+    t=$(printf '%s' "$t" | head -c "$max")
+  fi
+  ucl_trim "$t"
+}
+
+# ucl_document_subject <new|update|catalog> <document_file> <document_rel> —
+# UCL_SUBJECT, `docs: <new|update> <title>`, or `docs: <title>` for `catalog`,
+# at most 72 bytes. The title is the
+# file's first line opening `# `, cut at the last word that fits; with no such
+# line, or when no word fits, it is <document_rel>'s file name without `.md`.
+ucl_document_subject() {
+  local word="${1-}" file="${2-}" rel="${3-}" line title="" lead
+  UCL_SUBJECT=""
+  case "$word" in
+    new | update) lead="docs: $word " ;;
+    catalog) lead="docs: " ;;
+    *) ucl_fail "ucl_document_subject takes new, update or catalog, not '$word'"; return 2 ;;
+  esac
+  [ -n "$rel" ] || { ucl_fail "ucl_document_subject needs <document_rel>"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the document '$rel'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '# '*) title="${line#??}"; break ;;
+    esac
+  done <"$file"
+  ucl_normalise "$title"
+  ucl_fit_words "$lead" "$UCL_OUT"
+  if [ -z "$UCL_OUT" ]; then
+    title="${rel##*/}"
+    ucl_normalise "${title%.md}"
+    title="$UCL_OUT"
+    ucl_bytes "$lead"
+    ucl_cut_bytes "$title" $((UCL_SUBJECT_MAX - UCL_N))
+  fi
+  [ -n "$UCL_OUT" ] || { ucl_fail "the document '$rel' yields no title"; return 2; }
+  UCL_SUBJECT="$lead$UCL_OUT"
   return 0
 }
 
@@ -427,18 +586,50 @@ ucl_under() {
   return 1
 }
 
-# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel>
+# ucl_read_leave_out <leave_out_abs> — the NUL-separated, repo-relative paths of
+# that file into the array UCL_LEAVE_OUT, which `ucl_left_out` tests.
+ucl_read_leave_out() {
+  local file="${1-}" rec
+  UCL_LEAVE_OUT=()
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the leave-out list '$file'"; return 2; }
+  while IFS= read -r -d '' rec || [ -n "$rec" ]; do
+    [ -z "$rec" ] || UCL_LEAVE_OUT+=("$rec")
+  done <"$file"
+  return 0
+}
+
+# ucl_left_out <path> — 0 when <path> equals, whole, an entry of the list the
+# last `ucl_read_leave_out` or `ucl_stage_set` read.
+ucl_left_out() {
+  local e
+  for e in ${UCL_LEAVE_OUT[@]+"${UCL_LEAVE_OUT[@]}"}; do
+    [ "$e" != "$1" ] || return 0
+  done
+  return 1
+}
+
+# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel> [<observations_rel>] [<reports_rel>] [<leave_out_abs>]
 # — the NUL-separated stage set into the file UCL_STAGE_FILE names;
-# UCL_WORK_COUNT and UCL_INDEX_ONLY_SET.
+# UCL_WORK_COUNT, UCL_INDEX_ONLY_SET and UCL_CHANGED_COUNT, the number of
+# listed paths. A listed path equal to <observations_rel> or <reports_rel> is
+# left out of all four, and so is one, other than <plan_rel>, equal to a path in
+# the file <leave_out_abs> (`ucl_read_leave_out`); an empty or missing
+# value excludes nothing. <findings_rel> is staged as one folder, so the caller
+# drops a left-out path under it (`ucl_left_out`).
 ucl_stage_set() {
-  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}"
+  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}" observations="${6-}" reports="${7-}" leave_out="${8-}"
   local rec status="" section=diff p have e set=""
   local -a paths
   UCL_WORK_COUNT=0
   UCL_INDEX_ONLY_SET=""
+  UCL_CHANGED_COUNT=0
+  UCL_LEAVE_OUT=()
   [ -n "${UCL_STAGE_FILE-}" ] || { ucl_fail "UCL_STAGE_FILE is not set"; return 2; }
   [ -n "$plan" ] || { ucl_fail "ucl_stage_set needs <plan_rel>"; return 2; }
   [ -f "$listing" ] && [ -r "$listing" ] || { ucl_fail "cannot read the listing '$listing'"; return 2; }
+  if [ -n "$leave_out" ]; then
+    ucl_read_leave_out "$leave_out" || return 2
+  fi
   paths=("$plan")
   [ -z "$findings" ] || paths=("${paths[@]}" "$findings")
   while IFS= read -r -d '' rec || [ -n "$rec" ]; do
@@ -451,6 +642,10 @@ ucl_stage_set() {
       p="$rec"
     fi
     [ -n "$p" ] || { status=""; continue; }
+    if [ -n "$observations" ] && [ "$p" = "$observations" ]; then status=""; continue; fi
+    if [ -n "$reports" ] && [ "$p" = "$reports" ]; then status=""; continue; fi
+    if [ "$p" != "$plan" ] && ucl_left_out "$p"; then status=""; continue; fi
+    UCL_CHANGED_COUNT=$((UCL_CHANGED_COUNT + 1))
     if [ -n "$findings" ] && ucl_under "$p" "$findings"; then status=""; continue; fi
     status=""
     have=no
@@ -477,7 +672,8 @@ ucl_stage_set() {
 
 # ucl_artifact <kind> <state_dir> <branch> <round> <iteration> <entry> —
 # UCL_SUBJECT and the array UCL_PATHS. The single declaration of every
-# artifact kind's subject and path set.
+# artifact kind's subject and path set; `docs-document` and
+# `docs-catalog-document` leave UCL_SUBJECT empty for `ucl_document_subject`.
 ucl_artifact() {
   local kind="${1-}" s="${2-}" branch="${3-}" round="${4-}" iteration="${5-}" entry="${6-}" sfx=""
   UCL_SUBJECT=""
@@ -530,6 +726,10 @@ ucl_artifact() {
       UCL_SUBJECT="chore: Flow progress $entry for $branch"
       UCL_PATHS=("$s/flow_progress/${branch}_progress.md")
       ;;
+    graph-hash)
+      UCL_SUBJECT="chore: Record graph hash for $branch"
+      UCL_PATHS=("$s/flow_progress/${branch}_progress.md")
+      ;;
     statistics)
       UCL_SUBJECT="chore: Add branch statistics for $branch"
       UCL_PATHS=("$s/branch_statistics/$branch/statistics.md")
@@ -549,6 +749,24 @@ ucl_artifact() {
     clarification-digest)
       UCL_SUBJECT="chore: Record clarification digest for $branch"
       UCL_PATHS=("$s/clarification_digests/$branch.md")
+      ;;
+    docs-targets)
+      UCL_SUBJECT="chore: Record docs targets for $branch"
+      UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
+      ;;
+    docs-document)
+      UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
+      ;;
+    docs-catalog-document)
+      UCL_PATHS=("$s/docs_catalog/${branch}_docs.md")
+      ;;
+    run-reports)
+      UCL_SUBJECT="chore: Record run reports for $branch"
+      UCL_PATHS=("$s/run_summaries/${branch}_reports.json")
+      ;;
+    run-summary)
+      UCL_SUBJECT="chore: Add run summary for $branch"
+      UCL_PATHS=("$s/run_summaries/$branch.md")
       ;;
     lessons)
       UCL_SUBJECT="chore: Record lessons for $branch"
@@ -572,6 +790,9 @@ ucl_artifact() {
       ;;
     rescreened-input)
       UCL_SUBJECT="chore: Commit re-screened input edit for $branch"
+      ;;
+    end-of-run-fixes)
+      UCL_SUBJECT="chore: Apply end-of-run fixes for $branch"
       ;;
     *) ucl_fail "'$kind' is not an artifact kind"; return 2 ;;
   esac

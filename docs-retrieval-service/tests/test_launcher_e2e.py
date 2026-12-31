@@ -8,8 +8,8 @@ launcher resolves `devscene-docs-retrieval` off the venv's `bin` on `PATH`, not 
 
 Only the MCP-client case is `container`-marked, by its own decorator; a module-level marker would
 also mark the exit-3 case, which needs no database and must run wherever 13c runs. Both cases
-need `bash`, `git` and `jq` on this process's `PATH` and `npm run build`'s `cli/dist`; a missing one
-fails the case rather than skipping it.
+need `bash`, `git`, `jq` and `dirname` on this process's `PATH` and `npm run build`'s `cli/dist`; a
+missing one fails the case rather than skipping it.
 """
 
 import asyncio
@@ -55,12 +55,14 @@ def _required(name: str) -> str:
 
 
 def _launcher_path() -> str:
-    """The venv's `bin`, where the console script lives, then the directories of `git` and `jq`."""
+    """The venv's `bin`, where the console script lives, then the directories of `git`, `jq` and
+    `dirname`, which the launcher calls before it settles its own `PATH`."""
     directories: list[str] = []
     for directory in (
         str(Path(sys.executable).parent),
         str(Path(_required("git")).parent),
         str(Path(_required("jq")).parent),
+        str(Path(_required("dirname")).parent),
     ):
         if directory not in directories:
             directories.append(directory)

@@ -6,32 +6,31 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "No Must Fix, or the parity phase is disabled. A round file was written in plan-review mode only.",
+      "description": "No Must Fix in plan-review mode, no finding of any grade in implemented-solution mode; the review file was written.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "No Must Fix, or the parity phase is disabled." },
-        "findings_file": { "type": "string", "minLength": 1, "description": "Plan-review mode only: the round file's full path." },
-        "reason": { "type": "string", "minLength": 1, "description": "The disabled-phase no-op only: the disabled phase, on one line." }
+        "outcome": { "const": "PASS", "description": "No Must Fix in plan-review mode; no finding in implemented-solution mode." },
+        "findings_file": { "type": "string", "minLength": 1, "description": "The flat round file in plan-review mode, the index in implemented-solution mode; full path." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "findings_file"],
       "additionalProperties": false
     },
     {
       "type": "object",
-      "description": "At least one Must Fix; the findings were written.",
+      "description": "At least one Must Fix in plan-review mode, any finding in implemented-solution mode; the findings were written.",
       "properties": {
-        "outcome": { "const": "FAIL", "description": "At least one Must Fix." },
+        "outcome": { "const": "FAIL", "description": "At least one Must Fix in plan-review mode; any finding in implemented-solution mode." },
         "findings_file": { "type": "string", "minLength": 1, "description": "The flat round file in plan-review mode, the index in implemented-solution mode; full path." },
-        "must_fix_count": { "type": "integer", "minimum": 1, "description": "The number of Must Fix findings." }
+        "must_fix_count": { "type": "integer", "minimum": 0, "description": "The number of Must Fix findings: at least 1 in plan-review mode, at least 0 in implemented-solution mode." }
       },
       "required": ["outcome", "findings_file", "must_fix_count"],
       "additionalProperties": false
     },
     {
       "type": "object",
-      "description": "A cited input could not be read; no findings file was written.",
+      "description": "The parity phase is disabled, or a cited input could not be read; no findings file was written.",
       "properties": {
-        "outcome": { "const": "blocker", "description": "A cited input could not be read." },
-        "blocker": { "type": "string", "minLength": 1, "description": "The unreadable path and the refusal, on one line." }
+        "outcome": { "const": "blocker", "description": "The parity phase is disabled, or a cited input could not be read." },
+        "blocker": { "type": "string", "minLength": 1, "description": "The disabled phase, or the unreadable path and the refusal, on one line." }
       },
       "required": ["outcome", "blocker"],
       "additionalProperties": false

@@ -18,7 +18,15 @@ import test from 'node:test';
 import { DEFAULTS } from '../dist/config/model.js';
 import { OUTER_LOOP_SCRIPTS, outerLoopRelativePath } from '../dist/generators/outerLoopScripts.js';
 import { WRAPPER_SCRIPTS } from '../dist/generators/scripts.js';
-import { createFixture, readJson, runCli, runGit, snapshotTree, INIT_SCRIPTS_DIR } from './helpers/fixture.mjs';
+import {
+  createFixture,
+  plantFlowHostEnvironment,
+  readJson,
+  runCli,
+  runGit,
+  snapshotTree,
+  INIT_SCRIPTS_DIR,
+} from './helpers/fixture.mjs';
 
 /** The two wrappers every `init` writes, whatever the stack. */
 const VERIFIER_FILES = WRAPPER_SCRIPTS.filter(({ key }) => key === 'typecheck' || key === 'test').map(({ file }) => file);
@@ -116,6 +124,7 @@ test('a configless init writes scriptsDir as the init directory and puts every s
   assert.equal(config.commands.test, `bash ${INIT_SCRIPTS_DIR}/${TEST_WRAPPER}`);
   assertScriptsUnder(dir, INIT_SCRIPTS_DIR);
 
+  plantFlowHostEnvironment(dir);
   await assertDoctorClean(dir);
 });
 
@@ -130,6 +139,7 @@ test('init --scripts-dir writes that directory and puts every script there', asy
   assertScriptsUnder(dir, scriptsDir);
   assert.equal(existsSync(join(dir, INIT_SCRIPTS_DIR)), false, `init created ${INIT_SCRIPTS_DIR}/`);
 
+  plantFlowHostEnvironment(dir);
   await assertDoctorClean(dir);
 });
 
@@ -148,6 +158,7 @@ test('a seeded scriptsDir "scripts" config is kept byte for byte by init, init -
   assertScriptsUnder(dir, 'scripts');
   assert.equal(existsSync(join(dir, INIT_SCRIPTS_DIR)), false, `init --force created ${INIT_SCRIPTS_DIR}/`);
 
+  plantFlowHostEnvironment(dir);
   const before = await snapshotTree(dir);
   await runOk(dir, ['doctor']);
   assert.deepEqual(await snapshotTree(dir), before, 'doctor changed the tree');
@@ -162,5 +173,6 @@ test('a seeded config with no scriptsDir resolves to the init directory, is kept
   assertScriptsUnder(dir, INIT_SCRIPTS_DIR);
   assert.doesNotMatch(init.stderr, /scriptsDir/, `init warned about scriptsDir\n${init.stderr}`);
 
+  plantFlowHostEnvironment(dir);
   await assertDoctorClean(dir);
 });

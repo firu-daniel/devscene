@@ -550,6 +550,16 @@ test('a checkout path with a space, a % or a quote is escaped for the directive 
   assert.ok(!launchd.text.includes('%%'), 'a systemd escape reached the plist');
 });
 
+test('the launchd agent asks for no CPU or disk limits, and the systemd unit sets none', () => {
+  // Without a process type launchd throttles the job and everything it starts, gate rounds included.
+  const launchd = unitFor('launchd', '/Users/ada/Work/checkout', { unitDir: '/Users/ada/Library/LaunchAgents' });
+  assert.match(launchd.text, /<key>ProcessType<\/key>\s*<string>Interactive<\/string>/);
+  assert.doesNotMatch(launchd.text, /<key>(Nice|LowPriorityIO|LowPriorityBackgroundIO|SoftResourceLimits|HardResourceLimits)<\/key>/);
+
+  const systemd = unitFor('systemd', '/home/ada/checkout', { unitDir: '/home/ada/.config/systemd/user' });
+  assert.doesNotMatch(systemd.text, /^(Nice|CPU\w+|IO\w+|Slice)=/m);
+});
+
 test('both units carry the PATH they were rendered with, and neither carries an empty one', () => {
   const repoRoot = '/Users/ada/Work/checkout';
 
