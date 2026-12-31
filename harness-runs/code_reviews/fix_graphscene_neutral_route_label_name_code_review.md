@@ -14,7 +14,7 @@ Checks run in this review: `ruff` and `mypy` pass for `graphscene` and `devscene
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Name `RouteEdge.milestone` in the flow host README's check 15 _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Name the milestone in the two setup-graph bullets of `docs/flow-graph-walker.md` _(layer: general)_
+2. [x] **Finding 2** — Name the milestone in the two setup-graph bullets of `docs/flow-graph-walker.md` _(layer: general)_
 
 ## Should Fix
 
