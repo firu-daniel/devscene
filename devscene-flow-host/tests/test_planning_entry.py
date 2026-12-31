@@ -33,7 +33,7 @@ from graphscene import (
     Dispatch,
     FlowGraph,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     RoundResume,
     Stop,
     Walker,
@@ -680,9 +680,15 @@ def test_a_saved_call_carrying_the_p1_passage_is_continued(tmp_path: Path) -> No
     step = walker.next("PASS", "plan_review", _PLAN_REVIEW_0)
     assert isinstance(step, Call), step
     assert step.node == "commit_round_pass"
-    assert LedgerPassage("P1") in step.passed
+    assert MilestonePassage("P1") in step.passed
     _pair(tmp_path, 1, "ui-tests-plan-writer")
-    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
+
+    resumed = open_walker(tmp_path, _BRANCH, _graph())
+    saved = resumed.current()
+    assert saved == step
+    assert isinstance(saved, Call), saved
+    assert MilestonePassage("P1") in saved.passed
+    assert _decide(resumed, tmp_path) == ContinueWalk(None, ())
 
 
 def test_a_missing_story_index_makes_a_gate_set_unusable(tmp_path: Path) -> None:

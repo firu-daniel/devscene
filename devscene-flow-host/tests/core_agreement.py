@@ -19,7 +19,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `IMPLEMENT_NODE` and `host/entry_loop.py` → `REVIEW_NODE`:
 
 - 4 — retired; its number is not reused.
-- 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
+- 5 `ledger-id-known`: every route edge's `milestone` is a task-engine entry of `LEDGER_DOC` →
   `### 1.3 Templates`.
 - 6 `findings-folder-in-core`: every dispatch node's `findingsFolder`, and the directory of every
   round node's revision note, is a backticked path in the flow core's `## Setup` step 2 table,
@@ -209,13 +209,13 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   each one reported at `tables.docs[<i>].entries[<j>]`; the row's `flow` is a key of
   `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `tables.<engine>[<i>]`;
   each row entry is an id of the block and of no earlier row, reported at
-  `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of the row's graph is one of
+  `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.milestone` of the row's graph is one of
   the row's entries, reported at `tables.<engine>[<i>]`. Then, for
   each engine of `host/phases.py` → `SETUP_TABLES` in key order and each row in table order: the
   engine is a key of the phase tables, reported at `setup.<engine>`; the row's `flow` is a key of
   `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `setup.<engine>[<i>]`;
   the row owns no ledger id, reported at `setup.<engine>[<i>].entries[<j>]`; and its graph
-  routes no `RouteEdge.ledger`, reported at `setup.<engine>[<i>]`.
+  routes no `RouteEdge.milestone`, reported at `setup.<engine>[<i>]`.
 
 An owner document, section or phrase that yields nothing is a finding, never an empty pass.
 Within a check, nodes come in key order, and a node's skip entries and outcomes in declaration
@@ -697,12 +697,12 @@ def _ledger_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
     for node_id, node in graph.nodes.items():
         if isinstance(node, (DispatchNode, RoundNode)):
             for outcome, edge in node.outcomes.items():
-                if isinstance(edge, RouteEdge) and edge.ledger is not None:
-                    if edge.ledger not in ids:
+                if isinstance(edge, RouteEdge) and edge.milestone is not None:
+                    if edge.milestone not in ids:
                         found.append(
                             Violation(
-                                f"nodes.{node_id}.outcomes.{outcome}.ledger",
-                                f"ledger-id-known: ledger '{edge.ledger}' is not a task-engine "
+                                f"nodes.{node_id}.outcomes.{outcome}.milestone",
+                                f"ledger-id-known: ledger '{edge.milestone}' is not a task-engine "
                                 f"entry of {LEDGER_DOC}",
                             )
                         )
@@ -1897,13 +1897,13 @@ def _row_route_violations(at: str, row: Phase, graph: FlowGraph) -> list[Violati
         if not isinstance(node, (DispatchNode, FunctionNode, RoundNode)):
             continue
         for outcome, edge in node.outcomes.items():
-            if not isinstance(edge, RouteEdge) or edge.ledger is None:
+            if not isinstance(edge, RouteEdge) or edge.milestone is None:
                 continue
-            if edge.ledger not in row.entries:
+            if edge.milestone not in row.entries:
                 found.append(
                     Violation(
                         at,
-                        f"phase-table: flow '{row.flow}' routes ledger '{edge.ledger}' at"
+                        f"phase-table: flow '{row.flow}' routes ledger '{edge.milestone}' at"
                         f" nodes.{node_id}.outcomes.{outcome}, which its row does not own",
                     )
                 )

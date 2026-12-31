@@ -1,5 +1,6 @@
-"""The rule this file exists to enforce: the harness's own format-6 graph,
-`cli/templates/scripts/flows/task_plan_writing.graph.json`, loads through every library check
+"""The rule this file exists to enforce: the harness's own format-7 graph,
+`cli/templates/scripts/flows/task_plan_writing.graph.json`, loads through every library check,
+is refused at the schema check when an edge carries the format-6 key `ledger`,
 and walks through `open_walker` on records planted under `tmp_path`: phases decide each skip,
 an unanswerable predicate refuses without writing, and each branch walks in its own state file.
 The raw `Walker` passes no function node, so each case records the commit node's `committed` and
@@ -16,19 +17,23 @@ Deliberately not covered:
 import json
 from pathlib import Path
 
+import pytest
 from graphscene import (
     Call,
     Dispatch,
     DispatchSet,
     End,
     FlowGraph,
-    LedgerPassage,
+    GraphError,
+    MilestonePassage,
     Passage,
     Refused,
     RoundPassage,
     SkipPassage,
+    Violation,
     Wait,
     Walker,
+    load_graph,
     load_graph_file,
 )
 
@@ -76,7 +81,7 @@ def _through_convergence_calls(walker: Walker, joined: object, skip: SkipPassage
     """From the round's `PASS` join, with `ui_writer` skipped: `commit_round_pass`,
     `push_round_pass`, `commit_task_plan`, `push_task_plan`, then `convergence`."""
     _assert_call(
-        joined, "commit_round_pass", (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
+        joined, "commit_round_pass", (RoundPassage("plan_round", 0, "pass"), MilestonePassage("P1"))
     )
     _assert_call(walker.next("committed"), "push_round_pass", ())
     _assert_call(walker.next("pushed"), "commit_task_plan", (skip,))
@@ -89,6 +94,23 @@ def _through_convergence_calls(walker: Walker, joined: object, skip: SkipPassage
 
 def test_the_harness_graph_loads_through_every_check() -> None:
     assert _graph().flow == "task_plan_writing"
+
+
+def test_the_harness_graph_with_the_old_ledger_key_is_refused() -> None:
+    graph = json.loads(_GRAPH.read_text(encoding="utf-8"))
+    passing = graph["nodes"]["plan_round"]["outcomes"]["PASS"]
+    passing["ledger"] = passing.pop("milestone")
+
+    with pytest.raises(GraphError) as raised:
+        load_graph(graph)
+
+    assert raised.value.stage == "schema"
+    assert raised.value.violations == (
+        Violation(
+            "nodes.plan_round.outcomes.PASS",
+            "Additional properties are not allowed ('ledger' was unexpected)",
+        ),
+    )
 
 
 def test_phases_off_skip_parity_and_qa(tmp_path: Path) -> None:
@@ -140,7 +162,7 @@ def test_a_run_mode_skipped_line_skips_nothing(tmp_path: Path) -> None:
     _assert_call(
         walker.next("PASS", node="plan_review"),
         "commit_round_pass",
-        (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1")),
+        (RoundPassage("plan_round", 0, "pass"), MilestonePassage("P1")),
     )
     _assert_call(walker.next("committed"), "push_round_pass", ())
 
@@ -155,7 +177,7 @@ def test_a_run_mode_skipped_line_skips_nothing(tmp_path: Path) -> None:
     assert isinstance(ui_review, Dispatch), ui_review
     assert ui_review.node == "ui_review"
 
-    _assert_call(walker.next("PASS"), "commit_ui_test_plan", (LedgerPassage("P2"),))
+    _assert_call(walker.next("PASS"), "commit_ui_test_plan", (MilestonePassage("P2"),))
     _assert_call(walker.next("committed"), "push_ui_test_plan", ())
     _assert_call(walker.next("pushed"), "commit_task_plan", ())
     _assert_call(walker.next("committed"), "push_task_plan", ())

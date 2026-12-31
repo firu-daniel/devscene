@@ -6,7 +6,7 @@ a block prints the action's passages, the `HostStep.carried` passages step mode 
 print first, so a call between a node and its successor leaves the bytes unchanged.
 
 Each `HostStep` is built by hand from `graphscene`'s public dataclasses over the harness's own
-format-6 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. The
+format-7 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. The
 values a step read from disk are given as `HostStep.printed`; the one review folder planted under
 `tmp_path` disagrees with them, to show `render` reads none. Every expected text is a literal
 written from `flow-walker.sh`'s `OUTPUT` grammar and `REPRO` block, never taken from the output
@@ -25,7 +25,7 @@ from graphscene import (
     FlowGraph,
     GateRecord,
     Interrupt,
-    LedgerPassage,
+    MilestonePassage,
     Refused,
     RoundPassage,
     SkipPassage,
@@ -85,7 +85,7 @@ def _plan_writer(
     iteration: int,
     round_number: int,
     closed_round: tuple[GateRecord, ...] = (),
-    passed: tuple[SkipPassage | RoundPassage | LedgerPassage, ...] = (),
+    passed: tuple[SkipPassage | RoundPassage | MilestonePassage, ...] = (),
 ) -> Dispatch:
     return Dispatch(
         node="plan_writer",
@@ -188,7 +188,7 @@ def test_the_three_gate_set_is_three_full_blocks_back_to_back(tmp_path: Path) ->
 
 
 def test_the_sets_passed_lines_go_in_the_first_block_only(tmp_path: Path) -> None:
-    passed = (RoundPassage("plan_round", 1, "fail"), LedgerPassage("P0"))
+    passed = (RoundPassage("plan_round", 1, "fail"), MilestonePassage("P0"))
     step = HostStep(DispatchSet("plan_round", 2, _gates(2, 2, True), passed))
     assert _render(step, tmp_path) == _text(
         *_gate_block(
@@ -488,7 +488,7 @@ def test_the_terminal_handoff_carries_its_report_lines(tmp_path: Path) -> None:
             ("plan_review", "passed"),
             ("ui_test", "passed"),
         ),
-        (LedgerPassage("P2"),),
+        (MilestonePassage("P2"),),
     )
     assert _render(HostStep(end), tmp_path) == _text(
         "action: binding",
@@ -530,7 +530,7 @@ def test_a_call_reaching_render_is_refused_by_type(tmp_path: Path) -> None:
 
 
 def test_a_dispatch_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
-    dispatch = _plan_writer("revision", 1, 1, _CLOSED_FAIL_ROUND, (LedgerPassage("P0"),))
+    dispatch = _plan_writer("revision", 1, 1, _CLOSED_FAIL_ROUND, (MilestonePassage("P0"),))
     step = HostStep(
         dispatch,
         (Refusal("plan_review", 3, _NO_CLASS),),
@@ -556,7 +556,7 @@ def test_a_sets_carried_lines_go_in_its_first_block_only(tmp_path: Path) -> None
     passed = (SkipPassage("business_parity_review", "passed-by-exclusion"),)
     step = HostStep(
         DispatchSet("plan_round", 0, _gates(0, 0, False)[1:], passed),
-        carried=(LedgerPassage("P0"),),
+        carried=(MilestonePassage("P0"),),
     )
     assert _render(step, tmp_path) == _text(
         *_gate_block(
@@ -576,7 +576,7 @@ def test_a_sets_carried_lines_go_in_its_first_block_only(tmp_path: Path) -> None
 def test_an_interrupt_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
     step = HostStep(
         Interrupt("<ask>", "ui_writer", "ui-tests-plan-writer", "ui_writer", "answered", ()),
-        carried=(RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1")),
+        carried=(RoundPassage("plan_round", 0, "pass"), MilestonePassage("P1")),
     )
     assert _render(step, tmp_path) == _text(
         "action: binding",
@@ -600,7 +600,7 @@ def test_a_stop_prints_its_carried_lines_after_its_refused_lines(tmp_path: Path)
         round_counts=(),
         held=(GateRecord("plan_review", "error", None),),
         closed_round=(),
-        passed=(LedgerPassage("P1"),),
+        passed=(MilestonePassage("P1"),),
     )
     step = HostStep(
         stop,
@@ -622,7 +622,7 @@ def test_a_stop_prints_its_carried_lines_after_its_refused_lines(tmp_path: Path)
 
 def test_an_end_prints_its_carried_lines_ahead_of_its_own(tmp_path: Path) -> None:
     end = End("<terminal_handoff>", "convergence", (("ui_test", "passed"),), ())
-    step = HostStep(end, carried=(LedgerPassage("P2"), SkipPassage("ui_writer", "skipped")))
+    step = HostStep(end, carried=(MilestonePassage("P2"), SkipPassage("ui_writer", "skipped")))
     assert _render(step, tmp_path) == _text(
         "action: binding",
         "binding: <terminal_handoff>",

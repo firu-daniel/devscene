@@ -41,7 +41,7 @@ _CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
 def _graph() -> FlowGraph:
     return load_graph(
         {
-            "formatVersion": 6,
+            "formatVersion": 7,
             "flow": "planted_row",
             "description": "Two function nodes, each parking at itself when its call fails.",
             "vocabulary": {

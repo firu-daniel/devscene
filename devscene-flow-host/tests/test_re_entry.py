@@ -11,7 +11,7 @@ rather than re-reading the folder, reading it only when no record exists, and th
 `current_step` over a walk saved at a pending `Call` returns that `Call` as saved, writing
 nothing.
 
-The graph is the harness's own format-6 graph,
+The graph is the harness's own format-7 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json`. Config, review files and git
 history are planted under `tmp_path` through `round_fixtures`. Every expected set's gates and
 round number are literals written from the `STATE` paragraph and `A REFUSED ROUND FILE`, never

@@ -99,7 +99,7 @@ _PLAN: Final = PendingAgent("plan", "task-plan-writer", "Do plan as task-plan-wr
 def _load(flow: str, start: str, nodes: Mapping[str, object]) -> FlowGraph:
     return load_graph(
         {
-            "formatVersion": 6,
+            "formatVersion": 7,
             "flow": flow,
             "description": "A planted graph.",
             "vocabulary": {
