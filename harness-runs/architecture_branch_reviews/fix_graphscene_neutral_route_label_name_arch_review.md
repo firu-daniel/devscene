@@ -6,7 +6,7 @@ Branch `fix_graphscene_neutral_route_label_name`, reviewed 2026-12-31 against `o
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Six graph descriptions still name format 6 and the ledger edge _(layer: cli, general)_
+1. [x] **Finding 1** — Six graph descriptions still name format 6 and the ledger edge _(layer: cli, general)_
 
 ## Should Fix
 
